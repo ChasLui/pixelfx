@@ -1,7 +1,8 @@
 # AGENTS.md
 
-pixelfx is a Node library of pixel art effects, packaged as a skill for Claude Code (`.claude-plugin/`) and Codex
-(`.codex-plugin/`, `.agents/plugins/`). The skill is `skills/pixelfx/SKILL.md`.
+pixelfx is a Node library of pixel art effects, packaged as a skill for Claude Code (`.claude-plugin/`), Codex
+(`.codex-plugin/`, `.agents/plugins/`) and Antigravity (`.antigravity-plugin/`). pi installs the repo as a package,
+which exposes `skills/`; opencode, dsh and omp read `.agents/skills/pixelfx`, a copy of `skills/pixelfx/SKILL.md`.
 
 ## Commands
 
@@ -27,7 +28,7 @@ pixelfx is a Node library of pixel art effects, packaged as a skill for Claude C
 - Honour `o.palette` (`fit(o.palette, n)` accepts any length) and `o.seed`.
 - Report errors and warnings. Fix what `node tools/check.mjs <id>` reports, then look at the render.
 - `src/fx/index.js` and `docs/CATALOG.md` are generated. Edit the effect, then run `node tools/index.mjs`.
-- The version lives in `package.json`, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`. Change all
-  three, then run `node tools/check-plugins.mjs`.
+- The version lives in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and
+  `.antigravity-plugin/plugin.json`. Change all four, then run `node tools/check-plugins.mjs`.
 - Keep `README.md` and `skills/pixelfx/SKILL.md` commands true. A command that fails is a bug.
 - The quality bar is `docs/AUTHORING.md` ("The bar"): lines and light, not fills. Credit an adapted recipe.

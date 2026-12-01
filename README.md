@@ -153,7 +153,8 @@ The body is yours to use too: `skeleton(pose)` gives you every joint of a pose i
 
 ## the skill.
 
-The `pixelfx` skill teaches Claude Code and Codex to find, use, export and make effects. Install it as a plugin:
+The `pixelfx` skill teaches Claude Code, Codex, Antigravity, pi, opencode, dsh and omp to find, use, export and
+make effects. Install it as a plugin:
 
 ```
 /plugin marketplace add patch-gg/pixelfx
@@ -167,7 +168,21 @@ codex plugin marketplace add patch-gg/pixelfx
 codex plugin add pixelfx@pixelfx
 ```
 
-or copy `skills/pixelfx` into `~/.claude/skills/`. Then ask for what you want:
+In Antigravity:
+
+```
+agy plugin install https://github.com/patch-gg/pixelfx
+```
+
+In pi:
+
+```
+pi install git:github.com/patch-gg/pixelfx
+```
+
+opencode, dsh and omp need no install: inside this repo they read the skill from `.agents/skills/pixelfx`, a copy
+of the real thing that `tools/check-plugins.mjs` keeps identical. Anywhere else, copy `skills/pixelfx` into
+`~/.agents/skills/` (or `~/.claude/skills/`). Then ask for what you want:
 
 - "Add a frost nova to my mage's ultimate."
 - "Make five takes on a coin pickup sparkle and show me the best two."

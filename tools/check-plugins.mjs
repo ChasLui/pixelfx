@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Check what the hosts load: each plugin manifest parses, every host agrees on one version, and the
-// skill each manifest points at exists with a matching name.
+// Check what the hosts load: each plugin manifest parses, every host agrees on one version, the
+// skill each manifest points at exists with a matching name, and the .agents/skills copy stays identical.
 
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PLUGIN_MANIFESTS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
+const PLUGIN_MANIFESTS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json"];
+const MARKETPLACE_PLUGINS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
 const VERSIONED = ["package.json", ...PLUGIN_MANIFESTS];
 const MARKETPLACES = [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"];
 
@@ -42,7 +43,13 @@ for (const rel of PLUGIN_MANIFESTS) {
   if (name !== m.name) fail(`skills/${m.name}/SKILL.md names itself ${JSON.stringify(name)}, not ${JSON.stringify(m.name)}`);
 }
 
-const names = new Set(PLUGIN_MANIFESTS.map((rel) => json[rel]?.name).filter(Boolean));
+const agentsSkill = join(ROOT, ".agents/skills/pixelfx/SKILL.md");
+const canonicalSkill = join(ROOT, "skills/pixelfx/SKILL.md");
+if (!existsSync(agentsSkill)) fail(".agents/skills/pixelfx/SKILL.md: missing, hosts that read it get no skill");
+else if (readFileSync(agentsSkill, "utf8") !== readFileSync(canonicalSkill, "utf8"))
+  fail(".agents/skills/pixelfx/SKILL.md: differs from skills/pixelfx/SKILL.md");
+
+const names = new Set(MARKETPLACE_PLUGINS.map((rel) => json[rel]?.name).filter(Boolean));
 for (const rel of MARKETPLACES) {
   const listed = new Set((json[rel]?.plugins ?? []).map((p) => p?.name));
   for (const name of names) if (!listed.has(name)) fail(`${rel}: no plugin entry named ${JSON.stringify(name)}`);
