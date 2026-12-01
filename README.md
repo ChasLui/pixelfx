@@ -182,7 +182,7 @@ pi install git:github.com/ChasLui/pixelfx
 
 opencode, dsh and omp need no install: inside this repo they read the skill from `.agents/skills/pixelfx`, a copy
 of the real thing that `tools/check-plugins.mjs` keeps identical. Anywhere else, copy `skills/pixelfx` into
-`~/.agents/skills/` (or `~/.claude/skills/`). Then ask for what you want:
+`~/.agents/skills/`; opencode also reads `~/.claude/skills/`, omp and dsh do not. Then ask for what you want:
 
 - "Add a frost nova to my mage's ultimate."
 - "Make five takes on a coin pickup sparkle and show me the best two."
