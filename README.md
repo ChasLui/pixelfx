@@ -180,6 +180,8 @@ In pi:
 pi install git:github.com/ChasLui/pixelfx
 ```
 
+pi reads only the `skills/` directory of an installed package; the `.agents/skills` copy is for opencode, dsh and omp.
+
 opencode, dsh and omp need no install: inside this repo they read the skill from `.agents/skills/pixelfx`, a copy
 of the real thing that `tools/check-plugins.mjs` keeps identical. Anywhere else, copy `skills/pixelfx` into
 `~/.agents/skills/`; opencode also reads `~/.claude/skills/`, omp and dsh do not. Then ask for what you want:
