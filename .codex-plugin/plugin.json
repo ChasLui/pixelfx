@@ -1,0 +1,41 @@
+{
+  "name": "pixelfx",
+  "version": "0.3.1",
+  "description": "Pixel art effects and animations as code: a library of ready-made effects in 20 categories, sprite sheet export for any engine, and a skill that makes new effects by drafting, rendering, looking and refining.",
+  "author": {
+    "name": "Patch",
+    "url": "https://patch.gg"
+  },
+  "homepage": "https://github.com/patch-gg/pixelfx",
+  "repository": "https://github.com/patch-gg/pixelfx",
+  "license": "MIT",
+  "keywords": [
+    "pixel-art",
+    "vfx",
+    "effects",
+    "animation",
+    "sprite-sheet",
+    "gamedev",
+    "canvas",
+    "godot",
+    "unity",
+    "phaser"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "pixelfx",
+    "shortDescription": "Pixel art effects and sprite animations as code",
+    "longDescription": "Find, recolor and export the pixelfx library's effects, or draft, render, look at and refine new ones until they look hand-animated.",
+    "developerName": "Patch",
+    "category": "gamedev",
+    "capabilities": [
+      "Instructions"
+    ],
+    "websiteURL": "https://github.com/patch-gg/pixelfx",
+    "defaultPrompt": [
+      "Add a frost nova to my mage's ultimate.",
+      "Make five takes on a coin pickup sparkle.",
+      "Export the fire category as sprite sheets for Godot."
+    ]
+  }
+}

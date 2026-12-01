@@ -1,0 +1,20 @@
+{
+  "name": "pixelfx",
+  "interface": {
+    "displayName": "pixelfx"
+  },
+  "plugins": [
+    {
+      "name": "pixelfx",
+      "source": {
+        "source": "local",
+        "path": "."
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "gamedev"
+    }
+  ]
+}
