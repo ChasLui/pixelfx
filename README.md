@@ -78,7 +78,7 @@ function tick(dt) {
 }
 ```
 
-Install from GitHub with `npm i github:patch-gg/pixelfx`, or copy `src/core` and the effects you want.
+Install from GitHub with `npm i github:ChasLui/pixelfx`, or copy `src/core` and the effects you want.
 
 **In any engine** (Godot, Unity, GameMaker, Defold, LÖVE, Bevy), use sprite sheets:
 
@@ -157,27 +157,27 @@ The `pixelfx` skill teaches Claude Code, Codex, Antigravity, pi, opencode, dsh a
 make effects. Install it as a plugin:
 
 ```
-/plugin marketplace add patch-gg/pixelfx
+/plugin marketplace add ChasLui/pixelfx
 /plugin install pixelfx@pixelfx
 ```
 
 In Codex:
 
 ```
-codex plugin marketplace add patch-gg/pixelfx
+codex plugin marketplace add ChasLui/pixelfx
 codex plugin add pixelfx@pixelfx
 ```
 
 In Antigravity:
 
 ```
-agy plugin install https://github.com/patch-gg/pixelfx
+agy plugin install https://github.com/ChasLui/pixelfx
 ```
 
 In pi:
 
 ```
-pi install git:github.com/patch-gg/pixelfx
+pi install git:github.com/ChasLui/pixelfx
 ```
 
 opencode, dsh and omp need no install: inside this repo they read the skill from `.agents/skills/pixelfx`, a copy

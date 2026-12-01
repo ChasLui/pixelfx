@@ -6,8 +6,8 @@
     "name": "Patch",
     "url": "https://patch.gg"
   },
-  "homepage": "https://github.com/patch-gg/pixelfx",
-  "repository": "https://github.com/patch-gg/pixelfx",
+  "homepage": "https://github.com/ChasLui/pixelfx",
+  "repository": "https://github.com/ChasLui/pixelfx",
   "license": "MIT",
   "keywords": [
     "pixel-art",
@@ -31,7 +31,7 @@
     "capabilities": [
       "Instructions"
     ],
-    "websiteURL": "https://github.com/patch-gg/pixelfx",
+    "websiteURL": "https://github.com/ChasLui/pixelfx",
     "defaultPrompt": [
       "Add a frost nova to my mage's ultimate.",
       "Make five takes on a coin pickup sparkle.",
