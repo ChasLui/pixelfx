@@ -39,7 +39,7 @@ static func in_field(seed: int) -> LIB.Field:
 	return LIB.field(func(x: float, y: float) -> float:
 		var ux: float = (x - W / 2.0) / (W / 2.0)
 		var uy: float = (y - H / 2.0) / (H / 2.0)
-		var m: float = pow(pow(ux, 4.0) + pow(uy, 4.0), 0.25)
+		var m: float = M.pow(M.pow(ux, 4.0) + M.pow(uy, 4.0), 0.25)
 		return (1.0 - m) * SC + 14.0 * M.fbm(x / 44.0, y / 44.0, seed, 3) + 2.4 * M.fbm(x / 7.0, y / 7.0, seed + 9, 2) + 7.0 * (0.5 - y / H))
 
 static func out_field(seed: int) -> LIB.Field:
@@ -154,7 +154,7 @@ class Inst extends RefCounted:
 		dim_col = C.hex(SIM.SMOKE_RAMP[3])
 
 	func k_in(tt: float) -> float:
-		return a.lo - 8.0 + (a.hi - a.lo + 8.0) * pow(maxf(0.0, tt) / SELF.CLOSE, 1.25)
+		return a.lo - 8.0 + (a.hi - a.lo + 8.0) * M.pow(maxf(0.0, tt) / SELF.CLOSE, 1.25)
 
 	func k_out(tt: float) -> float:
 		if tt < SELF.POP:
@@ -267,11 +267,11 @@ class Inst extends RefCounted:
 				var sp: float = R.range(50.0, 150.0)
 				var life: float = R.range(0.4, 0.9)
 				var sz: int = 2 if R.chance(0.3) else 1
-				ps.spawn(SIM.P.EMBER, b.ox + cos(an) * 3.0, b.oy + sin(an) * 2.0, cos(an) * sp, sin(an) * sp * 0.7 - 40.0, life, 0, sz)
+				ps.spawn(SIM.P.EMBER, b.ox + M.cos(an) * 3.0, b.oy + M.sin(an) * 2.0, M.cos(an) * sp, M.sin(an) * sp * 0.7 - 40.0, life, 0, sz)
 			for j in 10:
 				var an: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(120.0, 260.0)
-				ps.spawn(SIM.P.SPARK, b.ox, b.oy, cos(an) * sp, sin(an) * sp - 50.0, R.range(0.15, 0.35))
+				ps.spawn(SIM.P.SPARK, b.ox, b.oy, M.cos(an) * sp, M.sin(an) * sp - 50.0, R.range(0.15, 0.35))
 		if t >= SELF.POP and t < SELF.OPEN + 0.2:
 			var k := k_out(t)
 			while pout < b.order.size() and b.f[b.order[pout]] <= k:
@@ -291,7 +291,7 @@ class Inst extends RefCounted:
 			var r := 0.0
 			while r <= ht:
 				var u: float = r / maxf(1.0, ht)
-				var half: float = w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + M.noise(tt * 9.0 + r * 0.45, nn) * 0.5
+				var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + M.noise(tt * 9.0 + r * 0.45, nn) * 0.5
 				if half >= 0.3:
 					var cx: float = x + sway * u * u * lh + M.noise(tt * 4.0 + r * 0.2, nn + 7) * u * 1.1
 					for cxp in range(int(M.jround(cx - half)), int(M.jround(cx + half)) + 1):
@@ -373,7 +373,7 @@ class Inst extends RefCounted:
 				px.add(warm, 0.3 * (1.0 - vv))
 				return
 		if e < 22.0:
-			px.add(warm, 0.2 * pow(1.0 - e / 22.0, 2.0))
+			px.add(warm, 0.2 * M.pow(1.0 - e / 22.0, 2.0))
 		px.put(char_col if uu - 6.4 < 1.6 * th + jit[i] else ink)
 
 	func draw_smoke(p, p0) -> void:
@@ -418,9 +418,9 @@ class Inst extends RefCounted:
 			_fade = 1.0 - M.smooth(SELF.COVER - 0.15, SELF.COVER, t) if _inphase else 1.0
 			for j in 64:
 				var q: float = j / 63.0
-				fl[j] = 0.75 + 0.25 * sin(t * 7.0 + q * 9.0)
-				hvarr[j] = 0.3 * sin(t * 5.5 + q * 11.0)
-				tw[j] = 1 if sin(t * 13.0 + q * 40.0) > -0.5 else 0
+				fl[j] = 0.75 + 0.25 * M.sin(t * 7.0 + q * 9.0)
+				hvarr[j] = 0.3 * M.sin(t * 5.5 + q * 11.0)
+				tw[j] = 1 if M.sin(t * 13.0 + q * 40.0) > -0.5 else 0
 			var px := LIB.pixels(p0)
 			var ord: PackedInt32Array = _fd.order
 			var total := ord.size()

@@ -50,7 +50,7 @@ const MARK_BIG := ["...#.#...", "...#.#...", "..##.##..", "###...###", "........
 
 static func pulse(t: float, at: float, w := 0.06) -> float:
 	var q := fmod(fmod(t - at, D) + D + D / 2.0, D) - D / 2.0
-	return exp(-pow(q / w, 2.0))
+	return M.exp(-M.pow(q / w, 2.0))
 
 static func beat(t: float) -> float:
 	return pulse(t, LUB) + 0.65 * pulse(t, DUB)
@@ -90,18 +90,18 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Hh := C.fit(o.heat, 4)
 	var a: Dictionary = o.actor
 	var b := beat(t)
-	var stamp := exp(-since(t, LUB) / 0.18)
+	var stamp := M.exp(-since(t, LUB) / 0.18)
 	FLY.cycle(t, D, 9, o.seed + 2, func(r) -> float: return r.range(0.7, 1.1), func(age: float, life: float, r, _i: int) -> void:
 		var u := age / life
 		var x0: float = r.range(-16, 16)
 		var y: float = a.y + r.range(10, 40) - age * r.range(14, 22)
 		var len: float = r.range(6, 11)
 		var ph: float = r.range(0, M.TAU)
-		var k := sin(PI * u) * 0.55
+		var k := M.sin(PI * u) * 0.55
 		for d in range(0, int(ceil(len))):
-			p.dot(x0 - len / 2.0 + d, y + int(M.jround(sin(d * 0.9 + ph + age * 12.0) * 0.8)), F[2] if d % 3 else F[1], k * (1.0 - absf(d / len - 0.5) * 1.4)))
+			p.dot(x0 - len / 2.0 + d, y + int(M.jround(M.sin(d * 0.9 + ph + age * 12.0) * 0.8)), F[2] if d % 3 else F[1], k * (1.0 - absf(d / len - 0.5) * 1.4)))
 	p.shade(-30, -4, 30, 8, func(x: float, y: float, out) -> void:
-		var d := sqrt(pow(x / 28.0, 2.0) + pow((y - 0.5) / 4.5, 2.0))
+		var d := sqrt(M.pow(x / 28.0, 2.0) + M.pow((y - 0.5) / 4.5, 2.0))
 		if d < 1.0:
 			out.l = F[3]
 			out.k = (0.2 + 0.3 * b) * (1.0 - d) * (1.0 - d))
@@ -170,10 +170,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				var u := age / life
 				var ang: float = -PI / 2.0 + side * (0.5 + 0.2 * RNG.rand(i, side, 5))
 				var sp := (90.0 + 40.0 * RNG.rand(i, side, 7)) * power
-				var x: float = side * a.w * 0.36 + cos(ang) * L.travel(sp, 0.0, 7.0, age)
-				var y: float = a.y + 3 + sin(ang) * L.travel(sp, 0.0, 7.0, age) - 8.0 * age
+				var x: float = side * a.w * 0.36 + M.cos(ang) * L.travel(sp, 0.0, 7.0, age)
+				var y: float = a.y + 3 + M.sin(ang) * L.travel(sp, 0.0, 7.0, age) - 8.0 * age
 				var rad: float = (1.0 + 3.2 * sqrt(u)) * (0.8 + 0.4 * RNG.rand(i, side, 9))
-				var k := minf(1.0, u * 12.0) * pow(1.0 - u, 2.0)
+				var k := minf(1.0, u * 12.0) * M.pow(1.0 - u, 2.0)
 				p.disc(x, y, rad, steam, 0.7 * k)
 				p.disc(x - rad * 0.2, y - rad * 0.25, rad * 0.6, C.WHITE, 0.6 * k)
 				if u < 0.3:
@@ -189,8 +189,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		for i in n:
 			var ang: float = -PI / 2.0 + ((i + 0.5) / n - 0.5) * 4.4
 			var r0 := 15.0 + 6.0 * k
-			var ca := cos(ang)
-			var sa := sin(ang)
+			var ca := M.cos(ang)
+			var sa := M.sin(ang)
 			var cx := 0.0
 			var cy: float = a.y + 12
 			var pts: Array = []
@@ -206,7 +206,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var age := st - 0.02 * RNG.rand(i, 12)
 		if age < 0.0 or age > life:
 			continue
-		var x: float = (RNG.rand(i, 13) - 0.5) * 30.0 + sin(age * 9.0 + i) * 1.5 * age
+		var x: float = (RNG.rand(i, 13) - 0.5) * 30.0 + M.sin(age * 9.0 + i) * 1.5 * age
 		var y: float = -1.0 + L.travel(-(40.0 + 50.0 * RNG.rand(i, 14)), -20.0, 1.6, age)
 		L.ember(p, x, y, age / life, [Hh[3], Hh[2], Hh[1]], age + i)
 	for i in 12:

@@ -31,7 +31,7 @@ static func stone_shape(R, n := -1) -> Array:
 	for i in n:
 		var a: float = a0 + ((i + R.range(-0.28, 0.28)) * MATH.TAU) / n
 		var r: float = R.range(0.72, 1.12)
-		pts.append([cos(a) * r, sin(a) * r * squash])
+		pts.append([MATH.cos(a) * r, MATH.sin(a) * r * squash])
 	return pts
 
 static func _in_poly(V: Array, x: float, y: float) -> bool:
@@ -54,8 +54,8 @@ static func _rock_at(i: int, j: int, n: int) -> bool:
 static func draw_rock(p, x: float, y: float, s: float, a: float, pts: Array, S: Array, alpha := 1.0, white := false) -> void:
 	var n := S.size()
 	var top := n - 2
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := MATH.cos(a)
+	var sa := MATH.sin(a)
 	if s < 1.4:
 		p.dot(x, y, S[top - 1], alpha)
 		p.dot(x + 1, y, S[top - 3], alpha)
@@ -67,7 +67,7 @@ static func draw_rock(p, x: float, y: float, s: float, a: float, pts: Array, S: 
 		V.append([(u * ca - v * sa) * s, (u * sa + v * ca) * s])
 	var ang := []
 	for vv in V:
-		ang.append(atan2(vv[1], vv[0]))
+		ang.append(MATH.atan2(vv[1], vv[0]))
 	var lit := []
 	var m := V.size()
 	for i in m:
@@ -97,7 +97,7 @@ static func draw_rock(p, x: float, y: float, s: float, a: float, pts: Array, S: 
 			_MASK[k] = 1 if _in_poly(V, dx, dy) else 0
 			if _MASK[k] == 0:
 				continue
-			var g := atan2(dy, dx)
+			var g := MATH.atan2(dy, dx)
 			var f := 0
 			for q in ang.size():
 				var a0: float = ang[q]
@@ -139,7 +139,7 @@ static func draw_rock(p, x: float, y: float, s: float, a: float, pts: Array, S: 
 			p.dot(X, Y, c, alpha)
 
 static func _spike_hw(u: float, side: int, w: float, sp: Dictionary) -> float:
-	var v := (w / 2.0) * pow(maxf(0.0, 1.0 - u), 0.85) + 0.3
+	var v := (w / 2.0) * MATH.pow(maxf(0.0, 1.0 - u), 0.85) + 0.3
 	for nn in sp.notches:
 		if int(nn.side) == side and u > float(nn.u) and u < float(nn.u) + 0.07:
 			v -= float(nn.d) * (1.0 - u * 0.5)
@@ -306,15 +306,15 @@ static func _leaf_side(i: int, j: int, ca: float, sa: float, len: float, w: floa
 	var v := -(i + 0.5) * sa + (j + 0.5) * ca
 	if u < 0.0 or u > len:
 		return 0
-	var half := w * pow(sin((PI * u) / len), 0.75)
+	var half := w * MATH.pow(MATH.sin((PI * u) / len), 0.75)
 	if absf(v) > half:
 		return 0
 	return 1 if v < 0.0 else 2
 
 static func draw_leaf(p, x: float, y: float, len: float, wid: float, ang: float, fl: float, pal: Array, alpha := 1.0) -> void:
-	var ca := cos(ang)
-	var sa := sin(ang)
-	var sq := cos(fl)
+	var ca := MATH.cos(ang)
+	var sa := MATH.sin(ang)
+	var sq := MATH.cos(fl)
 	var w := maxf(0.55, absf(sq) * wid)
 	var under := sq < 0.0
 	var R := int(ceil(len / 2.0 + 2.0))
@@ -426,12 +426,12 @@ class Gas extends RefCounted:
 
 	func at(q: Dictionary, t: float) -> Dictionary:
 		var age := t - float(q.t0)
-		var e := 1.0 - exp(-age * 2.2)
+		var e := 1.0 - MATH.exp(-age * 2.2)
 		var sw := minf(1.0, age)
-		var x := float(q.x) + (float(q.vx) / 2.2) * e + sin(t * 1.7 + float(q.seed)) * 2.5 * sw
-		var y := float(q.y) + (float(q.vy) / 2.2) * e - float(q.rise) * age + sin(t * 1.3 + float(q.seed) * 2.0) * 1.5 * sw
+		var x := float(q.x) + (float(q.vx) / 2.2) * e + MATH.sin(t * 1.7 + float(q.seed)) * 2.5 * sw
+		var y := float(q.y) + (float(q.vy) / 2.2) * e - float(q.rise) * age + MATH.sin(t * 1.3 + float(q.seed) * 2.0) * 1.5 * sw
 		var u := MATH.clamp(age / maxf(0.01, float(q.end) - float(q.t0)))
-		var r := float(q.r0) + (float(q.r1) - float(q.r0)) * (1.0 - pow(1.0 - minf(1.0, age / 1.2), 3.0))
+		var r := float(q.r0) + (float(q.r1) - float(q.r0)) * (1.0 - MATH.pow(1.0 - minf(1.0, age / 1.2), 3.0))
 		return { x = x, y = y, r = r, a = MATH.clamp(age / 0.15) * (1.0 - MATH.clamp((u - 0.4) / 0.6)), u = u }
 
 	func draw(p, t: float, belly, body, cap, hi = 0, k := 1.0, glow = 0) -> void:

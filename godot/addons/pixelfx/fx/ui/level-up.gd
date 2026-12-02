@@ -66,7 +66,7 @@ static func _static_init() -> void:
 		})
 
 static func width_at(t: float) -> float:
-	return 0.0 if t < REL else 12 * (1 + 0.4 * exp(-(t - REL) * 10)) * (1 - 0.82 * M.smooth(RET - 0.12, RET + 0.16, t))
+	return 0.0 if t < REL else 12 * (1 + 0.4 * M.exp(-(t - REL) * 10)) * (1 - 0.82 * M.smooth(RET - 0.12, RET + 0.16, t))
 
 static func column(p, Cp: Array, t: float) -> void:
 	var a := t - REL
@@ -117,7 +117,7 @@ static func column(p, Cp: Array, t: float) -> void:
 static func plate(p, Cp: Array, t: float, k: float) -> void:
 	if k <= 0.02:
 		return
-	var rx: float = 9 + 9 * k + sin(t * 9)
+	var rx: float = 9 + 9 * k + M.sin(t * 9)
 	var ry := 2.2
 	p.shade(-rx, -ry, rx, ry, func(x: float, y: float, o) -> void:
 		var dx := x / rx
@@ -135,16 +135,16 @@ static func rays(p, Cp: Array, t: float, k: float, cx: float, cy: float) -> void
 		return
 	for i in 20:
 		var an: float = (i / 20.0) * M.TAU + 0.08
-		var ca := cos(an)
-		var sa := sin(an)
+		var ca := M.cos(an)
+		var sa := M.sin(an)
 		var is_long := i % 2 == 0
 		if absf(sa) < 0.4:
 			continue
-		var r0: float = 1 / sqrt(pow(ca / 52.0, 2) + pow(sa / 12.0, 2)) + 2 * k
+		var r0: float = 1 / sqrt(M.pow(ca / 52.0, 2) + M.pow(sa / 12.0, 2)) + 2 * k
 		var len: float = (15 + 7 * RNG.rand(i, 9) if is_long else 7 + 4 * RNG.rand(i, 8)) * k
 		if len < 1:
 			continue
-		var sh: float = 0.75 + 0.25 * sin(t * 7 + i * 2.1)
+		var sh: float = 0.75 + 0.25 * M.sin(t * 7 + i * 2.1)
 		var x0: float = cx + ca * r0
 		var y0: float = cy + sa * r0
 		var ca2 := ca
@@ -246,17 +246,17 @@ class Inst extends RefCounted:
 			if kind < 0.42:
 				var an: float = R.range(0, M.TAU)
 				var D: float = R.range(22, 70)
-				x = cos(an) * D
-				y = -1 - absf(sin(an)) * D * 0.1
-				tx = cos(an) * 3
+				x = M.cos(an) * D
+				y = -1 - absf(M.sin(an)) * D * 0.1
+				tx = M.cos(an) * 3
 				ty = -1
 			elif kind < 0.84:
 				var an: float = R.range(0, M.TAU)
 				var D: float = R.range(34, 64)
-				x = cos(an) * D
-				y = minf(-3.0, -20 + sin(an) * D * 0.85)
-				tx = cos(an) * 11
-				ty = -20 + sin(an) * 14
+				x = M.cos(an) * D
+				y = minf(-3.0, -20 + M.sin(an) * D * 0.85)
+				tx = M.cos(an) * 11
+				ty = -20 + M.sin(an) * 14
 			else:
 				if t < REL * 0.4:
 					continue
@@ -287,19 +287,19 @@ class Inst extends RefCounted:
 			for i in 22:
 				var an: float = (i / 22.0) * M.TAU + R.range(-0.12, 0.12)
 				var sp: float = R.range(260, 460)
-				var y0: float = -18 + sin(an) * 8
-				var vy: float = sin(an) * sp * 0.8
+				var y0: float = -18 + M.sin(an) * 8
+				var vy: float = M.sin(an) * sp * 0.8
 				var life: float = R.range(0.1, 0.2)
 				if vy > 0:
 					life = minf(life, -y0 / vy)
 				elif vy < 0:
 					life = minf(life, (y0 + 104) / -vy)
-				life = minf(life, 78 / absf(cos(an) * sp))
-				spawn(SIM.P.MOTE, cos(an) * 6, y0, cos(an) * sp, vy, life, PAL[7] if R.chance(0.4) else PAL[6], 1, 0, SIM.PF.BACK if (an > 0.3 and an < PI - 0.3) else 0)
+				life = minf(life, 78 / absf(M.cos(an) * sp))
+				spawn(SIM.P.MOTE, M.cos(an) * 6, y0, M.cos(an) * sp, vy, life, PAL[7] if R.chance(0.4) else PAL[6], 1, 0, SIM.PF.BACK if (an > 0.3 and an < PI - 0.3) else 0)
 			for i in 26:
 				var an: float = -PI / 2 + R.range(-1.3, 1.3)
 				var sp: float = R.range(120, 290)
-				spawn(SIM.P.SPARK, R.range(-5, 5), -2, cos(an) * sp, sin(an) * sp, R.range(0.35, 0.8))
+				spawn(SIM.P.SPARK, R.range(-5, 5), -2, M.cos(an) * sp, M.sin(an) * sp, R.range(0.35, 0.8))
 			for i in 16:
 				spawn(SIM.P.STAR, R.range(-10, 10), R.range(-36, -4), R.range(-30, 30), -R.range(15, 60), R.range(0.6, 1.3), R.pick([PAL[7], PAL[6], PAL[5]]), R.range(1.5, 2.6) if R.chance(0.35) else R.range(0.4, 0.9), 0, SIM.PF.BACK if R.chance(0.4) else 0)
 		var W: float = SELF.width_at(t)
@@ -355,7 +355,7 @@ class Inst extends RefCounted:
 				for i in 3:
 					var an: float = R.range(0, M.TAU)
 					var sp: float = R.range(20, 55)
-					spawn(SIM.P.STAR, lt.cx + R.range(-3, 3), BASE - 7 + R.range(-4, 4), cos(an) * sp, sin(an) * sp - 15, R.range(0.3, 0.6), R.pick([PAL[7], PAL[6]]), 0.6 if i else R.range(1.2, 2))
+					spawn(SIM.P.STAR, lt.cx + R.range(-3, 3), BASE - 7 + R.range(-4, 4), M.cos(an) * sp, M.sin(an) * sp - 15, R.range(0.3, 0.6), R.pick([PAL[7], PAL[6]]), 0.6 if i else R.range(1.2, 2))
 		ps.update(dt)
 		lights.update(dt)
 
@@ -363,15 +363,15 @@ class Inst extends RefCounted:
 		SELF.rays(p, PAL, t, M.ease("outExpo", M.seg(t, LANDED, LANDED + 0.2)) * (1 - M.ease("inQuad", M.seg(t, EXIT - 0.15, EXIT + 0.1))), 0, TY + 7)
 		if t < REL:
 			var k: float = M.seg(t, 0.02, REL)
-			SIM.band(p, 0, 0, 4 + 52 * (1 - M.ease("inQuad", k)), 0.2, 1.5, k * 1.1, PAL, func(g: float) -> bool: return sin(g) < 0)
+			SIM.band(p, 0, 0, 4 + 52 * (1 - M.ease("inQuad", k)), 0.2, 1.5, k * 1.1, PAL, func(g: float) -> bool: return M.sin(g) < 0)
 		for cfg in [[0.0, 72.0, 4.0], [0.08, 46.0, 2.5]]:
 			var k: float = (t - REL - cfg[0]) / 0.55
 			if k > 0 and k < 1:
-				SIM.band(p, 0, 0, 5 + cfg[1] * M.ease("outCubic", k), 0.2, maxf(1.0, cfg[2] * (1 - k)), 1.15 - k, PAL, func(g: float) -> bool: return sin(g) < 0, k < 0.15)
+				SIM.band(p, 0, 0, 5 + cfg[1] * M.ease("outCubic", k), 0.2, maxf(1.0, cfg[2] * (1 - k)), 1.15 - k, PAL, func(g: float) -> bool: return M.sin(g) < 0, k < 0.15)
 		for h0 in halos:
 			var k: float = (t - h0) / 0.6
 			if k > 0 and k < 1:
-				SIM.band(p, 0, -2 - 72 * M.ease("outQuad", k), (SELF.width_at(t) * 1.45 + 4) * (1 - 0.4 * k), 0.3, 1.5, (1 - k) * 1.4, PAL, func(g: float) -> bool: return sin(g) < 0, k < 0.12)
+				SIM.band(p, 0, -2 - 72 * M.ease("outQuad", k), (SELF.width_at(t) * 1.45 + 4) * (1 - 0.4 * k), 0.3, 1.5, (1 - k) * 1.4, PAL, func(g: float) -> bool: return M.sin(g) < 0, k < 0.12)
 		SELF.column(p, PAL, t)
 		SELF.plate(p, PAL, t, 0.55 * M.seg(t, 0.05, REL) if t < REL else 1 - M.smooth(RET - 0.1, GONE + 0.2, t))
 		ps.draw(p, "back")
@@ -380,26 +380,26 @@ class Inst extends RefCounted:
 	func draw(p, t2: float, o: Dictionary) -> void:
 		if t < REL:
 			var k: float = M.seg(t, 0.02, REL)
-			SIM.band(p, 0, 0, 4 + 52 * (1 - M.ease("inQuad", k)), 0.2, 1.5, k * 1.1, PAL, func(g: float) -> bool: return sin(g) >= 0)
+			SIM.band(p, 0, 0, 4 + 52 * (1 - M.ease("inQuad", k)), 0.2, 1.5, k * 1.1, PAL, func(g: float) -> bool: return M.sin(g) >= 0)
 		for cfg in [[0.0, 72.0, 4.0], [0.08, 46.0, 2.5]]:
 			var k: float = (t - REL - cfg[0]) / 0.55
 			if k > 0 and k < 1:
-				SIM.band(p, 0, 0, 5 + cfg[1] * M.ease("outCubic", k), 0.2, maxf(1.0, cfg[2] * (1 - k)), 1.15 - k, PAL, func(g: float) -> bool: return sin(g) >= 0, k < 0.15)
+				SIM.band(p, 0, 0, 5 + cfg[1] * M.ease("outCubic", k), 0.2, maxf(1.0, cfg[2] * (1 - k)), 1.15 - k, PAL, func(g: float) -> bool: return M.sin(g) >= 0, k < 0.15)
 		for h0 in halos:
 			var k: float = (t - h0) / 0.6
 			if k > 0 and k < 1:
-				SIM.band(p, 0, -2 - 72 * M.ease("outQuad", k), (SELF.width_at(t) * 1.45 + 4) * (1 - 0.4 * k), 0.3, 1.5, (1 - k) * 1.4, PAL, func(g: float) -> bool: return sin(g) >= 0, k < 0.12)
+				SIM.band(p, 0, -2 - 72 * M.ease("outQuad", k), (SELF.width_at(t) * 1.45 + 4) * (1 - 0.4 * k), 0.3, 1.5, (1 - k) * 1.4, PAL, func(g: float) -> bool: return M.sin(g) >= 0, k < 0.12)
 		var lit: float = M.smooth(REL - 0.02, REL + 0.04, t) * (1 - M.smooth(RET, 2.5, t))
-		L.tint_actor(p, ACTOR, (0.0 if t < REL else (1.0 if t < REL + 0.06 else exp(-(t - REL - 0.06) / 0.07))), [PAL[4], PAL[5], PAL[6]])
+		L.tint_actor(p, ACTOR, (0.0 if t < REL else (1.0 if t < REL + 0.06 else M.exp(-(t - REL - 0.06) / 0.07))), [PAL[4], PAL[5], PAL[6]])
 		L.light_actor(p, ACTOR, PAL[5], 0.1 * M.seg(t, 0.05, REL) * (1 - lit) + 0.06 * lit, 0.6 * lit, t)
 		L.halo_actor(p, ACTOR, PAL[5], 0.85 * lit * (1 - M.smooth(RET, GONE + 0.3, t)) + 0.3 * lit, t)
 		if t < REL:
 			var k: float = M.seg(t, 0.05, REL)
-			var beat: float = 1 + 0.4 * exp(-pow(t - REL * 0.6, 2.0) / 0.001)
+			var beat: float = 1 + 0.4 * M.exp(-M.pow(t - REL * 0.6, 2.0) / 0.001)
 			SIM.sparkle(p, 0, -2, (1 + 4 * k * k) * beat, PAL[6], PAL[5], 0.3 + 0.4 * k)
 		elif t < REL + 0.22:
 			var a := (t - REL) / 0.22
-			SIM.flare(p, 0, -4, 28 * pow(1 - a, 1.5), 1 - a, PAL)
+			SIM.flare(p, 0, -4, 28 * M.pow(1 - a, 1.5), 1 - a, PAL)
 			p.glow(0, -16, 48, C.WHITE, 0.3 * (1 - a))
 		ps.draw(p, "front")
 		draw_rush(p, false)
@@ -446,9 +446,9 @@ class Inst extends RefCounted:
 				SIM.sparkle(p, lt.cx, BASE - 7, 6 * (1 - u) * (1 - u), PAL[6], PAL[5], 0.5)
 		var g := (t - SHINE - 0.3) / 0.26
 		if g > 0 and g < 1:
-			SIM.sparkle(p, right - 2, TY + 1, 7 * sin(g * PI), PAL[6], PAL[5], 0.6)
+			SIM.sparkle(p, right - 2, TY + 1, 7 * M.sin(g * PI), PAL[6], PAL[5], 0.6)
 		for s in sats:
 			var u: float = (t - s.t0) / s.dur
 			if u > 0 and u < 1:
-				SIM.sparkle(p, s.x, s.y, s.L * pow(sin(u * PI), 0.7), PAL[6], PAL[5], 0.5)
+				SIM.sparkle(p, s.x, s.y, s.L * M.pow(M.sin(u * PI), 0.7), PAL[6], PAL[5], 0.5)
 		lights.draw(p)

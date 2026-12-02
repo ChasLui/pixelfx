@@ -59,7 +59,7 @@ class Inst extends RefCounted:
 			var d: float = REACH * sqrt(R.range(0.04, 0.92))
 			var big := i % 5 < 2
 			var L := (3 + (1 if i % 5 == 0 else 0)) if big else (1 if i % 5 == 2 else 2)
-			sites.append({ x = cos(a) * d, z = sin(a) * d, t0 = _passed(d) + R.range(0.0, 0.06), rise = R.range(18.0, 34.0), life = R.range(0.9, 1.3), sway = R.range(0.0, M.TAU), L = L, thick = 3 if big else 1, popped = false })
+			sites.append({ x = M.cos(a) * d, z = M.sin(a) * d, t0 = _passed(d) + R.range(0.0, 0.06), rise = R.range(18.0, 34.0), life = R.range(0.9, 1.3), sway = R.range(0.0, M.TAU), L = L, thick = 3 if big else 1, popped = false })
 		for i in 14:
 			riders.append({ a = (float(i) / 14.0) * M.TAU + R.range(-0.2, 0.2), w = R.range(0.6, 1.1) * (1.0 if i % 2 else -1.0) })
 
@@ -67,7 +67,7 @@ class Inst extends RefCounted:
 		return 0.0 if tt < SEED else REACH * M.ease("outCubic", M.seg(tt, SEED, SEED + ROLL))
 
 	func _passed(d: float) -> float:
-		return SEED + ROLL * (1.0 - pow(1.0 - minf(0.999, d / REACH), 1.0 / 3.0))
+		return SEED + ROLL * (1.0 - M.pow(1.0 - minf(0.999, d / REACH), 1.0 / 3.0))
 
 	func _wash(p) -> void:
 		var fr := _front(t)
@@ -77,7 +77,7 @@ class Inst extends RefCounted:
 			var d := sqrt(x * x + (y / SY) * (y / SY))
 			if d > fr:
 				return
-			var k := exp(-(t - _passed(d)) / 0.35) * M.smooth(fr, fr - 6.0, d) * (1.0 - M.smooth(1.4, 1.9, t))
+			var k := M.exp(-(t - _passed(d)) / 0.35) * M.smooth(fr, fr - 6.0, d) * (1.0 - M.smooth(1.4, 1.9, t))
 			if k < 0.04:
 				return
 			out.l = PAL[4]
@@ -91,17 +91,17 @@ class Inst extends RefCounted:
 		var k := 1.0 if u < 0.7 else (1.0 - u) / 0.3
 		if k <= 0.0:
 			return
-		var keep = (func(g: float) -> bool: return sin(g) < 0.0) if back else (func(g: float) -> bool: return sin(g) >= 0.0)
+		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
 		SIM.band(p, 0.0, 0.0, fr, SY, maxf(2.0, 7.0 * (1.0 - u * 0.7)), k, PAL.slice(2), keep, t < SEED + 0.08)
-		LIB.oval(p, 0.0, 0.0, fr + 1.0, (fr + 1.0) * SY, func(g: float) -> int: return C.WHITE if sin(g) > 0.3 else PAL[6], k * (0.7 if back else 1.0), keep)
+		LIB.oval(p, 0.0, 0.0, fr + 1.0, (fr + 1.0) * SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.3 else PAL[6], k * (0.7 if back else 1.0), keep)
 		var n := int(ceil(fr * 0.9))
 		for j in n:
 			var g := (float(j) / n) * M.TAU
-			var near := sin(g) >= 0.0
+			var near := M.sin(g) >= 0.0
 			if near == back or RNG.rand(j, int(floor(t * 20.0))) > 0.45:
 				continue
-			var x := cos(g) * fr
-			var y := sin(g) * fr * SY
+			var x := M.cos(g) * fr
+			var y := M.sin(g) * fr * SY
 			var h: float = (1.0 + RNG.rand(j, 7) * 4.0) * k * (1.0 if near else 0.6)
 			var i := 1
 			while i <= h:
@@ -109,19 +109,19 @@ class Inst extends RefCounted:
 				i += 1
 		for r in riders:
 			var g: float = r.a + r.w * (t - SEED) * 2.2
-			var near := sin(g) >= 0.0
+			var near := M.sin(g) >= 0.0
 			if near == back:
 				continue
-			var x := cos(g) * fr
-			var y := sin(g) * fr * SY
+			var x := M.cos(g) * fr
+			var y := M.sin(g) * fr * SY
 			if near:
-				SIM.sparkle(p, x, y - 1.0, 2.0 + (1.0 if sin(t * 9.0 + r.a * 5.0) > 0.3 else 0.0), C.WHITE, PAL[6], 0.35 * k)
+				SIM.sparkle(p, x, y - 1.0, 2.0 + (1.0 if M.sin(t * 9.0 + r.a * 5.0) > 0.3 else 0.0), C.WHITE, PAL[6], 0.35 * k)
 			else:
 				p.dot(x, y, PAL[6], k)
 		if not back:
 			for i in 8:
 				var g := (float(i) / 8.0) * M.TAU
-				p.glow(cos(g) * fr, sin(g) * fr * SY - 2.0, 16.0, PAL[4], 0.22 * k)
+				p.glow(M.cos(g) * fr, M.sin(g) * fr * SY - 2.0, 16.0, PAL[4], 0.22 * k)
 
 	func _sprouts(p, back: bool) -> void:
 		for s in sites:
@@ -130,7 +130,7 @@ class Inst extends RefCounted:
 				continue
 			var u: float = a / s.life
 			var h: float = s.rise * M.ease("outCubic", u)
-			var x: float = s.x + sin(a * 4.0 + s.sway) * 1.5 * u
+			var x: float = s.x + M.sin(a * 4.0 + s.sway) * 1.5 * u
 			var y: float = s.z * SY - 2.0 - h
 			var pop := M.ease("outBack", M.clamp(a / 0.12), 2.6)
 			var end: float = s.life - 0.15
@@ -138,7 +138,7 @@ class Inst extends RefCounted:
 			if a < 0.04:
 				SIM.sparkle(p, x, y, 3.0, C.WHITE, PAL[6], 0.5)
 			elif a < end:
-				LIB.plus(p, x, y, L, (1 if L < 3 else int(s.thick)) if back else int(s.thick), PAL.slice(0, 7) if back else PAL, 0.8 if back else 1.0, (not back) and sin(a * 12.0 + s.sway * 3.0) > 0.8)
+				LIB.plus(p, x, y, L, (1 if L < 3 else int(s.thick)) if back else int(s.thick), PAL.slice(0, 7) if back else PAL, 0.8 if back else 1.0, (not back) and M.sin(a * 12.0 + s.sway * 3.0) > 0.8)
 			else:
 				var v: float = (a - end) / 0.15
 				for e in [[1, 1], [1, -1], [-1, 1], [-1, -1]]:
@@ -155,13 +155,13 @@ class Inst extends RefCounted:
 		if t < SEED - 0.04 and R.chance(0.7):
 			var a: float = R.range(0.0, M.TAU)
 			var D: float = R.range(24.0, 48.0)
-			var x := cos(a) * D
-			var y: float = sin(a) * D * SY - R.range(1.0, 8.0)
+			var x := M.cos(a) * D
+			var y: float = M.sin(a) * D * SY - R.range(1.0, 8.0)
 			var T2: float = R.range(0.16, 0.24)
 			var l := sqrt(x * x + (y + 3.0) * (y + 3.0))
 			if l == 0.0:
 				l = 1.0
-			var v := (l * 3.0) / (exp(3.0 * T2) - 1.0)
+			var v := (l * 3.0) / (M.exp(3.0 * T2) - 1.0)
 			ps.spawn(SIM.P.STREAK, x, y, (-x / l) * v, ((-3.0 - y) / l) * v, T2, PAL[6] if R.chance(0.5) else PAL[5])
 		if not released and t >= SEED:
 			released = true
@@ -180,7 +180,7 @@ class Inst extends RefCounted:
 				var sp: float = R.range(40.0, 120.0)
 				var life: float = R.range(0.4, 0.8)
 				var col: int = C.WHITE if R.chance(0.5) else PAL[6]
-				ps.spawn(SIM.P.STAR, 0.0, -3.0, cos(a) * sp, sin(a) * sp, life, col, R.range(0.6, 2.0))
+				ps.spawn(SIM.P.STAR, 0.0, -3.0, M.cos(a) * sp, M.sin(a) * sp, life, col, R.range(0.6, 2.0))
 		for s in sites:
 			if not s.popped and t >= s.t0:
 				s.popped = true
@@ -196,7 +196,7 @@ class Inst extends RefCounted:
 			var fr := _front(t)
 			var a: float = R.range(0.0, M.TAU)
 			var d: float = fr * sqrt(R.next())
-			ps.spawn(SIM.P.EMBER, cos(a) * d, sin(a) * d * SY - 1.0, R.range(-5.0, 5.0), -R.range(10.0, 30.0), R.range(0.5, 1.0), PAL[5], 1.0, 0.0, 4 if sin(a) < 0.0 else 0)
+			ps.spawn(SIM.P.EMBER, M.cos(a) * d, M.sin(a) * d * SY - 1.0, R.range(-5.0, 5.0), -R.range(10.0, 30.0), R.range(0.5, 1.0), PAL[5], 1.0, 0.0, 4 if M.sin(a) < 0.0 else 0)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -213,7 +213,7 @@ class Inst extends RefCounted:
 			SIM.sparkle(p, 0.0, -3.0, 2.0 + 4.0 * k * k, C.WHITE, PAL[6], 0.3 + 0.4 * k)
 			p.glow(0.0, -3.0, 10.0 + 16.0 * k, PAL[4], 0.5 * k)
 		elif t < SEED + 0.2:
-			SIM.flare(p, 0.0, -3.0, 22.0 * pow(1.0 - (t - SEED) / 0.2, 1.5), 1.0 - (t - SEED) / 0.2, PAL.slice(3))
+			SIM.flare(p, 0.0, -3.0, 22.0 * M.pow(1.0 - (t - SEED) / 0.2, 1.5), 1.0 - (t - SEED) / 0.2, PAL.slice(3))
 		var g := M.seg(t, SEED, SEED + 0.5)
 		if g > 0.0 and g < 1.0:
 			var top := -4.0 - 46.0 * M.ease("outCubic", minf(1.0, g * 2.2)) - 10.0 * g

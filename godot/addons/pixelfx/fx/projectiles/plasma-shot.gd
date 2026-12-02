@@ -23,7 +23,7 @@ const META := {
 }
 
 static func _tail(x: float, w: float, T0: float) -> float:
-	return sin(x * 0.2 + w * 2.0) * (0.3 + ((T0 - x) / 44.0) * 1.8)
+	return M.sin(x * 0.2 + w * 2.0) * (0.3 + ((T0 - x) / 44.0) * 1.8)
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var Cc: Array = C.fit(o.palette, 8)
@@ -46,11 +46,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var balls := [{ x = 0.0, y = 0.0, r = R, h = 1.0, core = 0.8 }]
 	for i in 3:
 		var a: float = w * [2.0, -3.0, 5.0][i] + (i * M.TAU) / 3.0
-		var d: float = R * (0.5 + 0.1 * sin(w * 3.0 + i * 2.0))
-		balls.append({ x = cos(a) * d - 0.4, y = sin(a) * d * 0.8, r = R * 0.32, h = 1.0, core = 1.0 })
+		var d: float = R * (0.5 + 0.1 * M.sin(w * 3.0 + i * 2.0))
+		balls.append({ x = M.cos(a) * d - 0.4, y = M.sin(a) * d * 0.8, r = R * 0.32, h = 1.0, core = 1.0 })
 	for i in range(1, 7):
 		var bx: float = -R * (0.5 + i * 0.42)
-		var wag: float = sin(w * 2.0 - i * 0.9) * (0.3 + i * 0.28)
+		var wag: float = M.sin(w * 2.0 - i * 0.9) * (0.3 + i * 0.28)
 		var br: float = R * (0.62 - i * 0.08)
 		balls.append({ x = bx, y = wag, r = br, h = 0.96 - i * 0.05, core = sqrt((5.2 - i * 0.65) * 0.3) / br })
 	var drops := []
@@ -58,7 +58,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := age / life
 		var pull: float = r.range(450.0, 800.0)
 		var dx: float = -R * 2.9 - 0.5 * pull * age * age - r.range(0.0, 16.0) * age
-		var dy: float = sin(w * 2.0 - 5.4 + age * 12.0) * 2.0 + r.range(-30.0, 30.0) * age * (0.4 + age)
+		var dy: float = M.sin(w * 2.0 - 5.4 + age * 12.0) * 2.0 + r.range(-30.0, 30.0) * age * (0.4 + age)
 		var rad: float = R * r.range(0.3, 0.48) * (1.0 - k * 0.6)
 		drops.append({ x = dx, y = dy, r = rad, h = 0.97 * (1.0 - k * 0.75), core = sqrt(maxf(0.0, 1.0 - k * 1.3) * 7.0 * 0.3) / rad, k = k })
 	)
@@ -93,8 +93,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var pts := []
 		for i in range(0, n + 1):
 			var a: float = a0 + (span * i) / n
-			var rr: float = R + 0.6 + hgt * sin((PI * i) / n) + (g.range(-0.5, 0.5) if i % n != 0 else 0.0)
-			pts.append([cos(a) * rr - 0.4, sin(a) * rr * 0.92])
+			var rr: float = R + 0.6 + hgt * M.sin((PI * i) / n) + (g.range(-0.5, 0.5) if i % n != 0 else 0.0)
+			pts.append([M.cos(a) * rr - 0.4, M.sin(a) * rr * 0.92])
 		p.polyline(pts, Cc[5] if j != 0 else Cc[6])
 		p.px(pts[3][0], pts[3][1], C.WHITE)
 		p.glow(pts[3][0], pts[3][1], 6, Cc[5], 0.4)
@@ -103,18 +103,18 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var a: float = g.range(-2.2, 2.2)
 		var l: float = g.range(1.5, 4.0)
 		var r0: float = R + 1
-		var x0: float = cos(a) * r0 - 0.4
-		var y0: float = sin(a) * r0 * 0.92
-		p.line(x0, y0, x0 + cos(a) * l, y0 + sin(a) * l, Cc[4] if j % 2 != 0 else Cc[5])
+		var x0: float = M.cos(a) * r0 - 0.4
+		var y0: float = M.sin(a) * r0 * 0.92
+		p.line(x0, y0, x0 + M.cos(a) * l, y0 + M.sin(a) * l, Cc[4] if j % 2 != 0 else Cc[5])
 	var SP := [C.WHITE, Cc[6], Cc[5], Cc[3]]
 	LIB.beat(t, D, 14, S + 5, func(r) -> float: return r.range(0.12, 0.3), func(age: float, life: float, r, _i) -> void:
 		var a: float = r.range(-2.4, 2.4)
 		var sp: float = r.range(60.0, 130.0)
-		var w2 := LIB.wake(cos(a) * (R + 1), sin(a) * (R + 1), cos(a) * sp, sin(a) * sp, age, V * 0.7, 4.0, 0.0)
+		var w2 := LIB.wake(M.cos(a) * (R + 1), M.sin(a) * (R + 1), M.cos(a) * sp, M.sin(a) * sp, age, V * 0.7, 4.0, 0.0)
 		if w2[0] > left + 4 and absf(w2[1]) < 26:
 			LIB.spark(p, w2[0], w2[1], w2[2], w2[3], 1.0 - age / life, SP, 0.4, 0.015, 6.0)
 	)
-	var pulse := 0.85 + 0.15 * sin(w * 4.0)
+	var pulse := 0.85 + 0.15 * M.sin(w * 4.0)
 	p.glow(-2, 0, 34, Cc[3], 0.8 * pulse)
 	p.glow(0, 0, 16, Cc[4], 0.35 * pulse)
 	p.glow(1, 0, 7, Cc[6], 0.3 * pulse)

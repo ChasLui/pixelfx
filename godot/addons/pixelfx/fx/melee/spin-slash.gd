@@ -88,10 +88,10 @@ class Inst extends RefCounted:
 		DIM = [PAL[0], PAL[0], PAL[1], PAL[2], PAL[3], PAL[4], PAL[5]]
 
 	func _turn(tt: float) -> float:
-		return 1.0 - pow(1.0 - M.clamp(tt / SELF.SW), 1.6)
+		return 1.0 - M.pow(1.0 - M.clamp(tt / SELF.SW), 1.6)
 
 	func _passed_at(f: float) -> float:
-		return SELF.SW * (1.0 - pow(1.0 - M.clamp(f), 1.0 / 1.6))
+		return SELF.SW * (1.0 - M.pow(1.0 - M.clamp(f), 1.0 / 1.6))
 
 	func _body(p, s: Dictionary, w0: float, lag: float, half: int, rim: bool) -> void:
 		var U: float = M.TAU * _turn(t - lag)
@@ -101,7 +101,7 @@ class Inst extends RefCounted:
 		LIB.smear(p, s, 0.0, U, w0, func(u: float, r: float, out, _a: float) -> void:
 			var age: float = t - lag - _passed_at(u / M.TAU)
 			var lead: float = U - u
-			var w: float = w0 * pow(M.clamp(lead / 0.85), 0.5) * (0.3 + 0.7 * exp(-age / 0.075)) * pow(M.clamp(u / 1.3), 0.7)
+			var w: float = w0 * M.pow(M.clamp(lead / 0.85), 0.5) * (0.3 + 0.7 * M.exp(-age / 0.075)) * M.pow(M.clamp(u / 1.3), 0.7)
 			if w < 0.45:
 				return
 			var q: float = (s.R - r) / w
@@ -116,14 +116,14 @@ class Inst extends RefCounted:
 		_body(p, A, W, 0.0, half, true)
 		if t < SELF.SW + 0.04:
 			LIB.glow_along(p, A, A.R - 5.0, 0.0, M.TAU * _turn(t), 14.0, PAL[3], func(u: float) -> float:
-				return (0.2 if half < 0 else 0.3) * exp(-(t - _passed_at(u / M.TAU)) / 0.08), half)
+				return (0.2 if half < 0 else 0.3) * M.exp(-(t - _passed_at(u / M.TAU)) / 0.08), half)
 		if t < SELF.SW:
 			return
 		var f: float = (t - SELF.SW) / SELF.FLARE
 		var ramp: Array = DIM if half < 0 else PAL
 		if f < 1.0:
 			var R: float = A.R + 6.0 * M.ease("outCubic", f)
-			var th: float = 9.0 if f < 0.13 else maxf(1.0, 6.0 * pow(1.0 - f, 1.5) + 0.5)
+			var th: float = 9.0 if f < 0.13 else maxf(1.0, 6.0 * M.pow(1.0 - f, 1.5) + 0.5)
 			var S: Dictionary = A.duplicate()
 			S.R = R
 			var step: int = 6 if f < 0.13 else (5 if f < 0.3 else (4 if f < 0.55 else 3))
@@ -152,7 +152,7 @@ class Inst extends RefCounted:
 				if l == 0.0:
 					l = 1.0
 				var sp: float = Rg.range(40.0, 120.0)
-				ps.spawn(SIM.P.MOTE, tr.x, tr.y, tr.dx * sp + (ox / l) * sp * 0.35, tr.dy * sp * 0.6 - Rg.range(5.0, 30.0), Rg.range(0.22, 0.45), PAL[4 + Rg.int_r(0.0, 1.0)], 0.55, 0.0, SIM.PF.BACK if sin(tr.a) < 0.0 else 0)
+				ps.spawn(SIM.P.MOTE, tr.x, tr.y, tr.dx * sp + (ox / l) * sp * 0.35, tr.dy * sp * 0.6 - Rg.range(5.0, 30.0), Rg.range(0.22, 0.45), PAL[4 + Rg.int_r(0.0, 1.0)], 0.55, 0.0, SIM.PF.BACK if M.sin(tr.a) < 0.0 else 0)
 				u += 0.3
 			last_u = U
 		if not closed and t >= SELF.SW:
@@ -160,18 +160,18 @@ class Inst extends RefCounted:
 			lights.add(A.cx, A.cy + 4.0, 90.0, PAL[3], 0.4, 0.4)
 			var end: Dictionary = LIB.travel(A, M.TAU)
 			for i in 9:
-				var a: float = atan2(end.dy, end.dx) + Rg.range(-0.45, 0.35)
+				var a: float = M.atan2(end.dy, end.dx) + Rg.range(-0.45, 0.35)
 				var sp: float = Rg.range(160.0, 360.0)
-				ps.spawn(SIM.P.SPARK, end.x, end.y, cos(a) * sp, sin(a) * sp - Rg.range(20.0, 70.0), Rg.range(0.14, 0.36))
+				ps.spawn(SIM.P.SPARK, end.x, end.y, M.cos(a) * sp, M.sin(a) * sp - Rg.range(20.0, 70.0), Rg.range(0.14, 0.36))
 			for i in 16:
 				var u2: float = Rg.range(0.0, M.TAU)
 				var tr: Dictionary = LIB.travel(A, u2)
 				var sp: float = Rg.range(110.0, 260.0)
-				ps.spawn(SIM.P.SPARK, tr.x, tr.y, tr.dx * sp, tr.dy * sp - Rg.range(20.0, 80.0), Rg.range(0.12, 0.32), 0, 1.0, 0.0, SIM.PF.BACK if sin(tr.a) < 0.0 else 0)
+				ps.spawn(SIM.P.SPARK, tr.x, tr.y, tr.dx * sp, tr.dy * sp - Rg.range(20.0, 80.0), Rg.range(0.12, 0.32), 0, 1.0, 0.0, SIM.PF.BACK if M.sin(tr.a) < 0.0 else 0)
 			for i in 6:
 				var u3: float = Rg.range(0.0, M.TAU)
 				var xy: Array = LIB.on_swing(A, A.R + Rg.range(-1.0, 3.0), u3)
-				ps.spawn(SIM.P.STAR, xy[0], xy[1], 0.0, -Rg.range(2.0, 8.0), Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.2, 2.6), Rg.range(0.04, 0.16), SIM.PF.BACK if sin(A.a0 + A.dir * u3) < 0.0 else 0)
+				ps.spawn(SIM.P.STAR, xy[0], xy[1], 0.0, -Rg.range(2.0, 8.0), Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.2, 2.6), Rg.range(0.04, 0.16), SIM.PF.BACK if M.sin(A.a0 + A.dir * u3) < 0.0 else 0)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -191,7 +191,7 @@ class Inst extends RefCounted:
 		if t < SELF.SW + 0.05:
 			var U: float = M.TAU * _turn(t)
 			var xy2: Array = LIB.on_swing(A, A.R - 5.0, U)
-			var far: bool = sin(A.a0 + A.dir * U) < 0.0
+			var far: bool = M.sin(A.a0 + A.dir * U) < 0.0
 			p.glow(xy2[0], xy2[1], 26.0 if far else 38.0, PAL[3], (0.3 if far else 0.5) * (1.0 - M.smooth(SELF.SW - 0.04, SELF.SW + 0.05, t)))
 		ps.draw(p, "front")
 		lights.draw(p)

@@ -33,21 +33,21 @@ static func arm(A: Dictionary, t: float):
 	var rise: float = M.ease("outBack", e, 1.6) * (1.0 - M.ease("inQuad", d))
 	var hidden: float = (1.0 - rise) * A.L
 	var grip: float = grip_of(A, t)
-	var strain: float = (sin(t * 47.0 + A.ph) * 0.03) if (t > A.t0 + 0.5 and t < A.td) else 0.0
+	var strain: float = (M.sin(t * 47.0 + A.ph) * 0.03) if (t > A.t0 + 0.5 and t < A.td) else 0.0
 	var elbow: float = A.bend * (0.3 + 0.7 * grip) * (1.0 - d) + strain
-	var lean: float = A.lean + 0.06 * sin(t * 2.2 + A.ph) + d * A.lean * 0.6
+	var lean: float = A.lean + 0.06 * M.sin(t * 2.2 + A.ph) + d * A.lean * 0.6
 	var th: float = -PI / 2.0 + lean
-	var x: float = A.x - cos(th) * hidden
-	var y: float = A.y - sin(th) * hidden
+	var x: float = A.x - M.cos(th) * hidden
+	var y: float = A.y - M.sin(th) * hidden
 	var pts := []
 	var n: int = int(ceil(A.L / 0.5))
 	for i in range(0, n + 1):
 		var s: float = i * 0.5
 		var u: float = s / A.L
 		pts.append({ x = x, y = y, th = th, w = A.W * (1.0 - 0.5 * u) + 0.4, u = u })
-		th += 0.5 * (elbow * exp(-pow((u - 0.52) / 0.07, 2.0)) / (0.07 * sqrt(PI) * A.L) + A.curve / A.L)
-		x += cos(th) * 0.5
-		y += sin(th) * 0.5
+		th += 0.5 * (elbow * M.exp(-M.pow((u - 0.52) / 0.07, 2.0)) / (0.07 * sqrt(PI) * A.L) + A.curve / A.L)
+		x += M.cos(th) * 0.5
+		y += M.sin(th) * 0.5
 	return pts
 
 static func grip_of(A: Dictionary, t: float) -> float:
@@ -60,8 +60,8 @@ static func draw_arm(p, A: Dictionary, pts: Array, C8: Array) -> void:
 	for q in pts:
 		if q.y > surf:
 			continue
-		var nx: float = -sin(q.th)
-		var ny: float = cos(q.th)
+		var nx: float = -M.sin(q.th)
+		var ny: float = M.cos(q.th)
 		var ks: int = 1 if nx * LX + ny * LY >= 0.0 else -1
 		var v: float = -q.w
 		while v <= q.w:
@@ -74,8 +74,8 @@ static func draw_arm(p, A: Dictionary, pts: Array, C8: Array) -> void:
 	for q in pts:
 		if q.y > surf:
 			continue
-		var nx: float = -sin(q.th)
-		var ny: float = cos(q.th)
+		var nx: float = -M.sin(q.th)
+		var ny: float = M.cos(q.th)
 		var f: float = nx * LX + ny * LY
 		var ks: int = 1 if f >= 0.0 else -1
 		var l: float = ks * q.w
@@ -96,8 +96,8 @@ static func draw_hand(p, A: Dictionary, pts: Array, C8: Array, t: float) -> void
 	if tip.y > A.y - 2.0:
 		return
 	var th: float = tip.th
-	var dx: float = cos(th)
-	var dy: float = sin(th)
+	var dx: float = M.cos(th)
+	var dy: float = M.sin(th)
 	var nx: float = -dy
 	var ny: float = dx
 	var g: float = grip_of(A, t)
@@ -107,7 +107,7 @@ static func draw_hand(p, A: Dictionary, pts: Array, C8: Array, t: float) -> void
 	p.shade(cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0, func(x: float, y: float, out) -> void:
 		var a: float = (x - cx) * dx + (y - cy) * dy
 		var b: float = (x - cx) * nx + (y - cy) * ny
-		var d: float = pow(a / 3.0, 2.0) + pow(b / 2.7, 2.0)
+		var d: float = M.pow(a / 3.0, 2.0) + M.pow(b / 2.7, 2.0)
 		if d > 1.25:
 			return
 		if d > 1.0:
@@ -115,15 +115,15 @@ static func draw_hand(p, A: Dictionary, pts: Array, C8: Array, t: float) -> void
 			return
 		out.c = C8[2] if b * side < -1.0 else C8[1])
 	var bone := func(x0: float, y0: float, ang: float, ln: float, last: bool) -> Array:
-		var x1: float = x0 + cos(ang) * ln
-		var y1: float = y0 + sin(ang) * ln
-		var ox: float = M.jround(-sin(ang) * side * -1.0)
-		var oy: float = M.jround(cos(ang) * side * -1.0)
+		var x1: float = x0 + M.cos(ang) * ln
+		var y1: float = y0 + M.sin(ang) * ln
+		var ox: float = M.jround(-M.sin(ang) * side * -1.0)
+		var oy: float = M.jround(M.cos(ang) * side * -1.0)
 		p.line(x0, y0, x1, y1, C8[1])
 		p.line(x0 + ox, y0 + oy, x1 + ox, y1 + oy, C8[5])
 		if last:
 			p.px(x1, y1, C.WHITE)
-			p.px(x1 + cos(ang), y1 + sin(ang), C8[7])
+			p.px(x1 + M.cos(ang), y1 + M.sin(ang), C8[7])
 		return [x1, y1]
 	var spread: float = 1.0 - 0.65 * maxf(0.0, g)
 	var curl: float = g * 1.2
@@ -220,11 +220,11 @@ class Inst extends RefCounted:
 				if pts != null:
 					var q: Dictionary = pts[pts.size() - 1]
 					lights.append({ x = q.x, y = q.y, r = 22, k = 0.7, life = 0.2, max = 0.2 })
-					A.snap = { x = q.x + cos(q.th) * 4.0, y = q.y + sin(q.th) * 4.0, t0 = t }
+					A.snap = { x = q.x + M.cos(q.th) * 4.0, y = q.y + M.sin(q.th) * 4.0, t0 = t }
 					for i in 6:
 						var a: float = R.range(0, M.TAU)
 						var sp: float = R.range(60, 130)
-						ps.spawn(SIM.P.SPARK, A.snap.x, A.snap.y, cos(a) * sp, sin(a) * sp - 20.0, R.range(0.12, 0.3))
+						ps.spawn(SIM.P.SPARK, A.snap.x, A.snap.y, M.cos(a) * sp, M.sin(a) * sp - 20.0, R.range(0.12, 0.3))
 					puffs.spawn(LIB.PK.SOOT, A.snap.x, A.snap.y, 0.0, -12.0, 0.6, 3.5)
 			if not A.down and t >= A.td + 0.28:
 				A.down = true

@@ -101,7 +101,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var a: Array = r.pick(E)
 		var ang: float = r.range(0.0, M.TAU)
 		var d: float = r.range(6.0, 14.0)
-		var b := [a[0] + cos(ang) * d, a[1] + sin(ang) * d]
+		var b := [a[0] + M.cos(ang) * d, a[1] + M.sin(ang) * d]
 		for k in 10:
 			var cc: Array = r.pick(E)
 			if sqrt((cc[0] - b[0]) * (cc[0] - b[0]) + (cc[1] - b[1]) * (cc[1] - b[1])) < 5.0 and sqrt((cc[0] - a[0]) * (cc[0] - a[0]) + (cc[1] - a[1]) * (cc[1] - a[1])) > 4.0:
@@ -128,13 +128,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			if age >= life:
 				continue
 			var xy: Array = E[int(floor(q.next() * E.size()))]
-			var ang: float = atan2(xy[1] + 19.0, xy[0]) + q.range(-0.7, 0.7)
+			var ang: float = M.atan2(xy[1] + 19.0, xy[0]) + q.range(-0.7, 0.7)
 			var sp: float = q.range(60.0, 150.0) * k
-			var fl := LIB.flight(xy[0], xy[1], cos(ang) * sp, sin(ang) * sp - 30.0, age, { floor = 0.0 })
+			var fl := LIB.flight(xy[0], xy[1], M.cos(ang) * sp, M.sin(ang) * sp - 30.0, age, { floor = 0.0 })
 			LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S)
 	FLY.cycle(t, P, 8, o.seed + 3, func(g) -> float: return g.range(0.15, 0.3), func(age: float, life: float, q, _i: int) -> void:
 		var xy: Array = E[int(floor(q.next() * E.size()))]
-		var ang: float = atan2(xy[1] + 19.0, xy[0]) + q.range(-0.6, 0.6)
+		var ang: float = M.atan2(xy[1] + 19.0, xy[0]) + q.range(-0.6, 0.6)
 		var sp: float = q.range(50.0, 110.0)
-		var fl := LIB.flight(xy[0], xy[1], cos(ang) * sp, sin(ang) * sp - 20.0, age, { floor = 0.0 })
+		var fl := LIB.flight(xy[0], xy[1], M.cos(ang) * sp, M.sin(ang) * sp - 20.0, age, { floor = 0.0 })
 		LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S))

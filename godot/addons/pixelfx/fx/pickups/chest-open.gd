@@ -49,18 +49,18 @@ static var DUST_COL: int = C.hex("#5e5068")
 
 static func lid_rows(th: float) -> Array:
 	var best := {}
-	var ct := cos(th)
-	var st := sin(th)
+	var ct := M.cos(th)
+	var st := M.sin(th)
 	var i := 0
 	while i <= 260:
 		var al: float = (i / 260.0) * PI
-		var dz: float = LA + LA * cos(al)
-		var dy: float = LB * sin(al)
+		var dz: float = LA + LA * M.cos(al)
+		var dy: float = LB * M.sin(al)
 		var z: float = -LA + dz * ct - dy * st
 		var y: float = HB + dz * st + dy * ct
 		if y >= HB - 0.05:
-			var nz: float = cos(al) / LA
-			var ny: float = sin(al) / LB
+			var nz: float = M.cos(al) / LA
+			var ny: float = M.sin(al) / LB
 			var nl: float = sqrt(nz * nz + ny * ny)
 			nz /= nl
 			ny /= nl
@@ -115,7 +115,7 @@ static func paint_hoard(C8: Array, W: Array, g: float) -> void:
 		y += 1
 	var x2 := -9
 	while x2 < 9:
-		var top: int = -13 - int(M.jround(2.2 * pow(cos(((x2 + 0.5) / 10.0) * (PI / 2.0)), 1.4)))
+		var top: int = -13 - int(M.jround(2.2 * M.pow(M.cos(((x2 + 0.5) / 10.0) * (PI / 2.0)), 1.4)))
 		var yy := top
 		while yy < -13:
 			L.set_px(x2, yy, heat(5.0 if yy == top else 4.0 + (1.0 if RNG.rand(x2, yy, 3) < 0.3 else 0.0), g, C8))
@@ -157,7 +157,7 @@ static func paint_lid(C8: Array, W: Array, th: float, g: float) -> void:
 					if RNG.rand(x >> 1, int(M.jround(u * 6.0)), 11) < 0.2:
 						cc = W[maxi(0, W.find(cc) - 1)]
 			else:
-				var k: float = g * pow(u / PI, 1.3)
+				var k: float = g * M.pow(u / PI, 1.3)
 				if u < 0.3:
 					cc = heat(1.0, g, C8)
 				elif r.get("seam", false):
@@ -271,8 +271,8 @@ class Inst extends RefCounted:
 				G = SELF.GEMS[(i - n) % SELF.GEMS.size()] if gem else null,
 				x = R.range(-7, 7),
 				y = -12.0,
-				vx = sin(a) * sp,
-				vy = -cos(a) * sp,
+				vx = M.sin(a) * sp,
+				vy = -M.cos(a) * sp,
 				t0 = SELF.T_OPEN + 0.03 + R.range(0, 0.2),
 				up = false,
 				rest = false,
@@ -304,15 +304,15 @@ class Inst extends RefCounted:
 			var k: float = 0.1 + 0.45 * M.smooth(0, SELF.T_OPEN, t) + 0.5 * M.smooth(SELF.T_OPEN - 0.14, SELF.T_OPEN, t)
 			for rr in SELF.RATTLES:
 				if t > rr[0]:
-					k += 0.45 * rr[1] * exp(-(t - rr[0]) * 9.0)
+					k += 0.45 * rr[1] * M.exp(-(t - rr[0]) * 9.0)
 			return k
-		return (0.62 + 0.3 * exp(-(t - SELF.T_OPEN) * 5.0)) * (1.0 - M.smooth(SELF.T_COLLECT - 0.3, SELF.T_POOF, t)) + 0.05 * sin(t * 9.0)
+		return (0.62 + 0.3 * M.exp(-(t - SELF.T_OPEN) * 5.0)) * (1.0 - M.smooth(SELF.T_COLLECT - 0.3, SELF.T_POOF, t)) + 0.05 * M.sin(t * 9.0)
 
 	func ray_k(r: Dictionary) -> float:
 		var u: float = t - SELF.T_OPEN - r.d
 		if u < 0.0:
 			return 0.0
-		return M.ease("outCubic", M.clamp(u / 0.1)) * (1.0 - M.smooth(1.0, 2.1, u)) * (0.72 + 0.28 * sin(t * r.f + r.ph))
+		return M.ease("outCubic", M.clamp(u / 0.1)) * (1.0 - M.smooth(1.0, 2.1, u)) * (0.72 + 0.28 * M.sin(t * r.f + r.ph))
 
 	func shake() -> Dictionary:
 		var dx := 0.0
@@ -323,10 +323,10 @@ class Inst extends RefCounted:
 			if u < 0.0 or u > 0.18:
 				continue
 			var e: float = 1.0 - u / 0.18
-			dx += sin(u * 90.0) * 1.6 * rr[1] * e
+			dx += M.sin(u * 90.0) * 1.6 * rr[1] * e
 			if u < 0.06 and rr[1] > 0.5:
 				hop = 1.0
-			lid = maxf(lid, maxf(0.0, sin(u * 38.0)) * 0.13 * rr[1] * e)
+			lid = maxf(lid, maxf(0.0, M.sin(u * 38.0)) * 0.13 * rr[1] * e)
 		if t >= SELF.T_OPEN and t < SELF.T_OPEN + 0.08:
 			hop = 1.0
 		var strain: float = M.smooth(SELF.T_OPEN - 0.14, SELF.T_OPEN, t)
@@ -343,7 +343,7 @@ class Inst extends RefCounted:
 		var w := 30.0
 		var z := 0.55
 		var wd: float = w * sqrt(1.0 - z * z)
-		return 1.98 * (1.0 - exp(-z * w * u) * (cos(wd * u) + ((z * w) / wd) * sin(wd * u)))
+		return 1.98 * (1.0 - M.exp(-z * w * u) * (M.cos(wd * u) + ((z * w) / wd) * M.sin(wd * u)))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -369,7 +369,7 @@ class Inst extends RefCounted:
 			while i < 7:
 				var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 				var sp: float = R.range(120, 260)
-				ps.spawn(SIM.P.SPARK, R.range(-8, 8), -13.0, cos(a) * sp, sin(a) * sp, R.range(0.12, 0.26))
+				ps.spawn(SIM.P.SPARK, R.range(-8, 8), -13.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.12, 0.26))
 				i += 1
 			i = 0
 			while i < 8:
@@ -382,7 +382,7 @@ class Inst extends RefCounted:
 			if R.chance(0.12):
 				var a: float = R.range(-1, 1)
 				var d: float = R.range(10, 40)
-				ps.spawn(SIM.P.STAR, sin(a) * d, -12.0 - cos(a) * d, 0.0, -R.range(4, 12), R.range(0.3, 0.7), C.WHITE if R.chance(0.5) else C8[6], R.range(0.5, 2))
+				ps.spawn(SIM.P.STAR, M.sin(a) * d, -12.0 - M.cos(a) * d, 0.0, -R.range(4, 12), R.range(0.3, 0.7), C.WHITE if R.chance(0.5) else C8[6], R.range(0.5, 2))
 		for it in loot:
 			if it.gone or t < it.t0:
 				continue
@@ -397,7 +397,7 @@ class Inst extends RefCounted:
 				while i < 4:
 					var a: float = R.range(0, M.TAU)
 					var sp: float = R.range(25, 55)
-					ps.spawn(SIM.P.STAR, it.x, y, cos(a) * sp - it.x * 0.25, sin(a) * sp - 20.0, R.range(0.3, 0.55), (it.G[5] if it.gem else C8[6]) if i else C.WHITE, R.range(0.6, 1.5))
+					ps.spawn(SIM.P.STAR, it.x, y, M.cos(a) * sp - it.x * 0.25, M.sin(a) * sp - 20.0, R.range(0.3, 0.55), (it.G[5] if it.gem else C8[6]) if i else C.WHITE, R.range(0.6, 1.5))
 					i += 1
 				continue
 			if it.rest:
@@ -505,21 +505,21 @@ class Inst extends RefCounted:
 					var a: float = -PI / 2.0 + (x / 11.0) * 1.25
 					var ln: float = (7.0 + RNG.rand(i, int(floor(t * 30.0)), 1) * 12.0) * minf(1.0, sh.lid / 0.05)
 					var y0: float = -10.0 - sh.hop
-					p.line(x, y0, x + cos(a) * ln, y0 + sin(a) * ln, func(u: float, _v: float) -> int:
+					p.line(x, y0, x + M.cos(a) * ln, y0 + M.sin(a) * ln, func(u: float, _v: float) -> int:
 						return C.WHITE if u < 0.25 else (C8[6] if u < 0.6 else C8[5]), func(u: float, _v: float) -> float:
 						return 1.15 - u)
-					p.glow_line(x, y0, x + cos(a) * ln * 0.7, y0 + sin(a) * ln * 0.7, 3.0, C8[5], 0.25)
+					p.glow_line(x, y0, x + M.cos(a) * ln * 0.7, y0 + M.sin(a) * ln * 0.7, 3.0, C8[5], 0.25)
 					i += 1
 		for r in rays:
 			var k: float = ray_k(r)
 			if k <= 0.01:
 				continue
-			var ox: float = sin(r.a) * 7.0
+			var ox: float = M.sin(r.a) * 7.0
 			var oy := -12.0
-			var dx: float = sin(r.a)
-			var dy: float = -cos(r.a)
-			var ln: float = r.len * (0.88 + 0.12 * sin(t * r.f * 0.7 + r.ph))
-			var tw: float = tan(r.w)
+			var dx: float = M.sin(r.a)
+			var dy: float = -M.cos(r.a)
+			var ln: float = r.len * (0.88 + 0.12 * M.sin(t * r.f * 0.7 + r.ph))
+			var tw: float = M.tan(r.w)
 			var x1: float = ox + dx * ln
 			var y1: float = oy + dy * ln
 			p.shade(minf(ox, x1) - 8.0, minf(oy, y1) - 8.0, maxf(ox, x1) + 8.0, maxf(oy, y1) + 8.0, func(x: float, y: float, out) -> void:
@@ -534,10 +534,10 @@ class Inst extends RefCounted:
 				if f <= 0.0:
 					return
 				out.l = C8[6] if q < hw * 0.45 else C8[5]
-				out.k = k * 0.55 * f * pow(1.0 - d / ln, 1.4) * M.smooth(5.0, 14.0, d))
+				out.k = k * 0.55 * f * M.pow(1.0 - d / ln, 1.4) * M.smooth(5.0, 14.0, d))
 		if t >= SELF.T_OPEN and t < SELF.T_OPEN + 0.2:
 			var a: float = (t - SELF.T_OPEN) / 0.2
-			SIM.flare(p, 0.0, -14.0, 22.0 * pow(1.0 - a, 1.4), 1.0 - a, C8)
+			SIM.flare(p, 0.0, -14.0, 22.0 * M.pow(1.0 - a, 1.4), 1.0 - a, C8)
 		for it in loot:
 			if not it.up or it.gone:
 				continue
@@ -549,23 +549,23 @@ class Inst extends RefCounted:
 			var spin: float = it.spin
 			var flat := false
 			if it.rest and not it.gem:
-				var w: float = exp(-it.settle * 8.0) * absf(cos(it.settle * 22.0))
+				var w: float = M.exp(-it.settle * 8.0) * absf(M.cos(it.settle * 22.0))
 				ax = 0.0
-				spin = acos(M.clamp(0.5 + 0.5 * w, 0.0, 1.0))
+				spin = M.acos(M.clamp(0.5 + 0.5 * w, 0.0, 1.0))
 				flat = w < 0.12
-				y = -1.5 - lift if flat else -it.r * cos(spin) - lift
+				y = -1.5 - lift if flat else -it.r * M.cos(spin) - lift
 			if it.y > -10.0:
 				LIB.blobShadow(p, it.x, 3.0, 0.7 * (1.0 - M.clamp(-it.y / 30.0)))
 			if it.gem:
 				LIB.gemlet(SELF.IL, p, it.x, y, it.r, 0.4 * signf(it.vs) if it.rest else it.spin, it.G, wh)
 			else:
-				LIB.coin(SELF.IL, p, M.jround(it.x) + 0.5 if flat else it.x, y, it.r, ax, acos(0.5) if flat else spin, C8, wh, 1.0, not flat)
+				LIB.coin(SELF.IL, p, M.jround(it.x) + 0.5 if flat else it.x, y, it.r, ax, M.acos(0.5) if flat else spin, C8, wh, 1.0, not flat)
 			p.glow(it.x, y, 9.0, it.G[4] if it.gem else C8[5], 0.26 if it.rest else 0.18)
 			p.glow(it.x, y, 3.0, C.WHITE, 0.12)
 			if it.rest and t < it.pop:
 				var u: float = fmod(t * 0.9 + it.ph, 1.0)
 				if u < 0.16:
-					LIB.glint(p, it.x - 1.0, y - 1.5, 2.6 * sin((u / 0.16) * PI), it.G[5] if it.gem else C8[6], 0.5)
+					LIB.glint(p, it.x - 1.0, y - 1.5, 2.6 * M.sin((u / 0.16) * PI), it.G[5] if it.gem else C8[6], 0.5)
 		for r in rings:
 			var k: float = (t - r.t0) / 0.3
 			var e: float = M.ease("outCubic", k)

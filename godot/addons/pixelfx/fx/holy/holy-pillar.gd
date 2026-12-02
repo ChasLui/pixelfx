@@ -125,7 +125,7 @@ class Inst extends RefCounted:
 		if tt < HIT or tt > SHUT:
 			return 1.0
 		var D := DMAX * (1.0 - M.fract((tt - HIT) / 0.6 + s.ph))
-		return 1.0 + 0.9 * exp(-pow((d - D) / 12.0, 2.0))
+		return 1.0 + 0.9 * M.exp(-M.pow((d - D) / 12.0, 2.0))
 
 	func _light_at(x: float, y: float) -> float:
 		var dy := PY - y
@@ -134,9 +134,9 @@ class Inst extends RefCounted:
 		var I := 0.0
 		for s in shafts:
 			var a := _angle(s, t)
-			var d := dy / cos(a)
-			var xc := tan(a) * dy
-			var hw: float = _width(s, d, t) / 2.0 / cos(a)
+			var d := dy / M.cos(a)
+			var xc := M.tan(a) * dy
+			var hw: float = _width(s, d, t) / 2.0 / M.cos(a)
 			if d < _lift_d(t) or d < _front_d(s, t):
 				continue
 			var v := (x - xc) / hw
@@ -157,12 +157,12 @@ class Inst extends RefCounted:
 			var any := false
 			for s in shafts:
 				var a := _angle(s, t)
-				var ca := cos(a)
+				var ca := M.cos(a)
 				var d := dy / ca
 				var front := _front_d(s, t)
 				if d < lift or d < front - 6.0:
 					continue
-				var xc := tan(a) * dy
+				var xc := M.tan(a) * dy
 				var hw: float = _width(s, d, t) / 2.0 / ca
 				var soft := M.smooth(front - 6.0, front + 4.0, d) * M.smooth(lift, lift + 6.0, d)
 				var I0: float = s.b * _pulse(s, d, t) * soft * k
@@ -173,7 +173,7 @@ class Inst extends RefCounted:
 					if i < 0 or i >= 192 or absf(v) >= 1.0:
 						x += 1
 						continue
-					row[i] += I0 * pow(1.0 - v * v, 1.3)
+					row[i] += I0 * M.pow(1.0 - v * v, 1.3)
 					any = true
 					x += 1
 				var ci := int(M.jround(xc - 0.5)) + 96
@@ -203,11 +203,11 @@ class Inst extends RefCounted:
 			p.glow(0.0, SUN, r * 1.4, C.WHITE, 0.35)
 			p.circle(0.0, SUN, r * 0.45, C.WHITE)
 			LIB.oval(p, 0.0, SUN, r * 0.62, r * 0.62, PAL[6], 1.0)
-			LIB.oval(p, 0.0, SUN, r, r, func(g: float) -> int: return C.WHITE if sin(g * 6.0 + spin * 4.0) > 0.5 else PAL[5], 1.0)
+			LIB.oval(p, 0.0, SUN, r, r, func(g: float) -> int: return C.WHITE if M.sin(g * 6.0 + spin * 4.0) > 0.5 else PAL[5], 1.0)
 			for j in 16:
 				var g := spin + (j * M.TAU) / 16.0
 				var l := 3.0 if j % 2 else 6.0
-				p.line(cos(g) * (r + 2.0), SUN + sin(g) * (r + 2.0), cos(g) * (r + 2.0 + l), SUN + sin(g) * (r + 2.0 + l), func(u: float, _v: float) -> int: return PAL[6] if u < 0.4 else PAL[4], func(u: float, _v: float) -> float: return 1.1 - u)
+				p.line(M.cos(g) * (r + 2.0), SUN + M.sin(g) * (r + 2.0), M.cos(g) * (r + 2.0 + l), SUN + M.sin(g) * (r + 2.0 + l), func(u: float, _v: float) -> int: return PAL[6] if u < 0.4 else PAL[4], func(u: float, _v: float) -> float: return 1.1 - u)
 		if t > LIFT and t < LIFT + 0.3:
 			SIM.sparkle(p, 0.0, SUN, 10.0 * (1.0 - (t - LIFT) / 0.3), C.WHITE, PAL[5], 0.6)
 
@@ -219,7 +219,7 @@ class Inst extends RefCounted:
 		var out := 1.0 - M.smooth(SHUT + 0.4, SHUT + 1.0, t)
 		if out <= 0.0:
 			return
-		var keep = (func(g: float) -> bool: return sin(g) < 0.0) if back else (func(g: float) -> bool: return sin(g) >= 0.0)
+		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
 		var burnt := func(g: float) -> bool: return absf(fposmod(g - PI / 2.0 + PI, M.TAU) - PI) <= u * PI + 0.01
 		var col := func(g: float, hot: bool) -> int:
 			if not burnt.call(g):
@@ -245,7 +245,7 @@ class Inst extends RefCounted:
 			var r0 := RX * 0.78
 			var r1 := RX * (0.95 if j % 3 == 0 else 0.88)
 			if c != 0:
-				p.line(cos(g) * r0, sin(g) * r0 * SY, cos(g) * r1, sin(g) * r1 * SY, c, out)
+				p.line(M.cos(g) * r0, M.sin(g) * r0 * SY, M.cos(g) * r1, M.sin(g) * r1 * SY, c, out)
 		if not back:
 			for i in range(-2, 3):
 				p.glow(i * RX * 0.45, -2.0, 16.0, PAL[4], (0.34 - absf(i) * 0.05) * out * (0.5 + 0.5 * heat))
@@ -256,10 +256,10 @@ class Inst extends RefCounted:
 		if t < OPEN + 0.1 and R.chance(0.5):
 			var a: float = R.range(0.0, M.TAU)
 			var D: float = R.range(22.0, 34.0)
-			var x := cos(a) * D
-			var y := SUN + sin(a) * D
+			var x := M.cos(a) * D
+			var y := SUN + M.sin(a) * D
 			var T2: float = R.range(0.18, 0.28)
-			var v := ((D - 10.0) * 3.0) / (exp(3.0 * T2) - 1.0)
+			var v := ((D - 10.0) * 3.0) / (M.exp(3.0 * T2) - 1.0)
 			ps.spawn(SIM.P.STREAK, x, y, (-x / D) * v, ((SUN - y) / D) * v, T2, PAL[6] if R.chance(0.5) else PAL[5])
 		if not hit and t >= HIT:
 			hit = true
@@ -268,11 +268,11 @@ class Inst extends RefCounted:
 			for i in 26:
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 				var sp: float = R.range(70.0, 190.0)
-				ps.spawn(SIM.P.SPARK, R.range(-3.0, 3.0), -2.0, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.6))
+				ps.spawn(SIM.P.SPARK, R.range(-3.0, 3.0), -2.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.6))
 		if t > HIT and t < SHUT + 0.1 and R.chance(0.35):
 			var g: float = R.range(0.0, M.TAU)
 			var r := RX * (1.0 if R.chance(0.5) else 0.72)
-			ps.spawn(SIM.P.EMBER, cos(g) * r, sin(g) * r * SY - 1.0, R.range(-6.0, 6.0), -R.range(12.0, 30.0), R.range(0.5, 0.8), PAL[5], 1.0, 0.0, 4 if sin(g) < 0.0 else 0)
+			ps.spawn(SIM.P.EMBER, M.cos(g) * r, M.sin(g) * r * SY - 1.0, R.range(-6.0, 6.0), -R.range(12.0, 30.0), R.range(0.5, 0.8), PAL[5], 1.0, 0.0, 4 if M.sin(g) < 0.0 else 0)
 		if t > HIT and t < FOLD and R.chance(0.05):
 			var x: float = R.range(-1.0, 1.0) * 40.0
 			var y: float = -R.range(20.0, 160.0)
@@ -309,7 +309,7 @@ class Inst extends RefCounted:
 		_sigil(p, false)
 		for m in motes:
 			var y := TOP + fposmod(m.y * DMAX + t * m.v, DMAX)
-			var x: float = m.x + sin(t * m.f + m.ph) * m.amp
+			var x: float = m.x + M.sin(t * m.f + m.ph) * m.amp
 			var I := _light_at(x, y)
 			if I < 0.2:
 				continue

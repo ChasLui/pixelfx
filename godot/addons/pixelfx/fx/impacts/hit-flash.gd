@@ -121,7 +121,7 @@ class Inst extends RefCounted:
 				var L: float = (4.0 if i % 2 else 9.0) * big
 				var col := func(u: float, _v: float) -> int:
 					return C.WHITE if u < 0.45 and k == 0 else (C_[6] if u < 0.75 else C_[4])
-				p.line(hx + cos(a) * L * 0.45 * k, hy + sin(a) * L * 0.45 * k, hx + cos(a) * L, hy + sin(a) * L, col)
+				p.line(hx + M.cos(a) * L * 0.45 * k, hy + M.sin(a) * L * 0.45 * k, hx + M.cos(a) * L, hy + M.sin(a) * L, col)
 			if k == 0:
 				for e in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]:
 					p.px(hx + e[0], hy + e[1], C.WHITE)
@@ -132,8 +132,8 @@ class Inst extends RefCounted:
 				continue
 			var d0: float = l.d - 6 * M.ease("outCubic", u)
 			var L: float = l.len * (1 - u)
-			var ca: float = cos(l.a)
-			var sa: float = sin(l.a) * 1.15
+			var ca: float = M.cos(l.a)
+			var sa: float = M.sin(l.a) * 1.15
 			if L < 1:
 				continue
 			var w: float = (2.8 - 1.6 * u) / 2
@@ -145,7 +145,7 @@ class Inst extends RefCounted:
 			var py0: float = cy + sa * d0
 			p.poly([[px0 - ca, py0 - sa], [ex + nx * 1.5 + ca, ey + ny * 1.5 + sa], [ex - nx * 1.5 + ca, ey - ny * 1.5 + sa]], C_[3])
 			p.poly([[px0, py0], [ex + nx, ey + ny], [ex - nx, ey - ny]], C.WHITE if u < 0.5 else C_[6])
-		var kk: float = exp(-t / 0.08)
+		var kk: float = M.exp(-t / 0.08)
 		if kk > 0.02:
 			p.glow(cx, cy, 26, C.WHITE if b == "white" or b == "white2" else C_[5], 0.35 * kk)
 		lights.draw(p)

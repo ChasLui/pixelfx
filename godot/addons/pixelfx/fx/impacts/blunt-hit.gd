@@ -25,7 +25,7 @@ const META := {
 }
 
 static func lump(r: float, a: float, ph: float) -> float:
-	return r * (1.0 + 0.15 * sin(5.0 * a + ph) + 0.08 * sin(9.0 * a + ph * 2.3))
+	return r * (1.0 + 0.15 * M.sin(5.0 * a + ph) + 0.08 * M.sin(9.0 * a + ph * 2.3))
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -80,13 +80,13 @@ class Inst extends RefCounted:
 			})
 		for i in 30:
 			var a: float = (float(i) / 30) * M.TAU + R.range(-0.12, 0.12)
-			var side: float = absf(cos(a))
+			var side: float = absf(M.cos(a))
 			var v: float = R.range(40, 140) * (0.6 + 0.5 * side)
 			puffs.append({
-				x = X + cos(a) * 9,
-				y = Y + sin(a) * 6,
-				vx = cos(a) * v,
-				vy = sin(a) * v * 0.5,
+				x = X + M.cos(a) * 9,
+				y = Y + M.sin(a) * 6,
+				vx = M.cos(a) * v,
+				vy = M.sin(a) * v * 0.5,
 				r = R.range(2.4, 6.2) * (0.75 + 0.35 * side),
 				life = R.range(0.35, 0.85),
 				max = 0.0,
@@ -115,8 +115,8 @@ class Inst extends RefCounted:
 				kind = SIM.B.CHUNK,
 				x = X + s * R.range(4, 8),
 				y = Y + R.range(-3, 3),
-				vx = cos(a) * v,
-				vy = sin(a) * v,
+				vx = M.cos(a) * v,
+				vy = M.sin(a) * v,
 				g = 1,
 				drag = 0.6,
 				bounce = 0.28,
@@ -165,7 +165,7 @@ class Inst extends RefCounted:
 			if t < q.t0 or k <= 0:
 				continue
 			var r: float = q.r * (0.7 + (1 - k) * 0.85)
-			var a: float = pow(k, 1.25) * minf(1.0, (t - q.t0) / 0.03)
+			var a: float = M.pow(k, 1.25) * minf(1.0, (t - q.t0) / 0.03)
 			var c: int = C.mix(DUST, WARM, M.clamp(1 - (t - 0.03) / 0.25) * 0.55)
 			var ca := func(d: float, _ang: float) -> float: return 0.58 * a * (1 - d * d * 0.75)
 			p.disc(q.x, q.y, r, c, ca)
@@ -181,7 +181,7 @@ class Inst extends RefCounted:
 				var dx: float = x - X
 				var dy: float = (y - Y) * (1.25 if f else 1.1)
 				var d: float = sqrt(dx * dx + dy * dy)
-				var ro: float = SELF.lump(R0, atan2(dy, dx), ph)
+				var ro: float = SELF.lump(R0, M.atan2(dy, dx), ph)
 				if d > ro:
 					return 0
 				var q: float = d / ro
@@ -196,8 +196,8 @@ class Inst extends RefCounted:
 			var L: float = w.len * s
 			if L < 1.5:
 				continue
-			var ca: float = cos(w.a)
-			var sa: float = sin(w.a)
+			var ca: float = M.cos(w.a)
+			var sa: float = M.sin(w.a)
 			var r0: float = w.r0 + 2 * s
 			var hw: float = (w.w * (0.6 + 0.4 * s)) / 2
 			var tipx: float = X + ca * r0
@@ -210,7 +210,7 @@ class Inst extends RefCounted:
 				return [[tipx - ca * g, tipy - sa * g], [endx + nx * (1 + g * 0.45) + ca * g, endy + ny * (1 + g * 0.45) + sa * g], [endx - nx * (1 + g * 0.45) + ca * g, endy - ny * (1 + g * 0.45) + sa * g]]
 			p.poly(wedge.call(1), C_[1])
 			p.poly(wedge.call(0), C.WHITE if u < w.out + 0.02 else C_[5])
-		var pop: float = exp(-t / 0.06)
+		var pop: float = M.exp(-t / 0.06)
 		if pop > 0.02:
 			p.glow(X, Y, 28, WARM, 0.5 * pop)
 		lights.draw(p)

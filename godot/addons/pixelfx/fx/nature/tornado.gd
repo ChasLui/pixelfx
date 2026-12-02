@@ -40,10 +40,10 @@ class Geo extends RefCounted:
 		ph = (MATH.TAU * t) / DUR
 
 	func ax(u: float) -> float:
-		return 8.5 * sin(ph - 2.6 * u) * (0.2 + 0.8 * u) + 3.0 * sin(2.0 * ph + 1.3 - 4.5 * u) * u
+		return 8.5 * MATH.sin(ph - 2.6 * u) * (0.2 + 0.8 * u) + 3.0 * MATH.sin(2.0 * ph + 1.3 - 4.5 * u) * u
 
 	func rad(u: float) -> float:
-		return 3.0 + 20.0 * pow(u, 1.5) + 17.0 * pow(MATH.smooth(0.78, 1, u), 2.0)
+		return 3.0 + 20.0 * MATH.pow(u, 1.5) + 17.0 * MATH.pow(MATH.smooth(0.78, 1, u), 2.0)
 
 static func geo(o: Dictionary, t: float) -> Geo:
 	return Geo.new(o.height, t)
@@ -61,7 +61,7 @@ static func body(p, C: Array, Dst: Array, g: Geo, t: float, seed) -> void:
 			var c := (x + 0.5 - cx) / r
 			if absf(c) > 1.0:
 				continue
-			var n := MATH.tile_noise(((acos(c) + rot) * 6.0) / MATH.TAU, y * 0.34, 6, 0, seed)
+			var n := MATH.tile_noise(((MATH.acos(c) + rot) * 6.0) / MATH.TAU, y * 0.34, 6, 0, seed)
 			var v := -c * 0.55 + 0.15 + n * 0.55
 			var col: int
 			if v > 0.6:
@@ -95,14 +95,14 @@ static func bands(p, C: Array, g: Geo, t: float, seed, back: bool) -> void:
 		var s := 0.0
 		while s <= span:
 			var th := head - s
-			var sn := sin(th)
+			var sn := MATH.sin(th)
 			if (sn > 0.0) == back:
 				s += 0.5 / maxf(2.0, r)
 				continue
 			var k := s / span
-			var x := cx + r * cos(th)
+			var x := cx + r * MATH.cos(th)
 			var y := y0 + r * SY * sn
-			var lit := cos(th) < 0.2
+			var lit := MATH.cos(th) < 0.2
 			var i: int
 			if lvl < 0.18:
 				i = 2
@@ -119,9 +119,9 @@ static func bands(p, C: Array, g: Geo, t: float, seed, back: bool) -> void:
 			else:
 				p.blend(x, y, C[i], 2.0 * (1.0 - k))
 			s += 0.5 / maxf(2.0, r)
-		if not back and lvl > 0.6 and sin(head) > 0.0:
-			var hx := cx + r * cos(head)
-			var hy := y0 + r * SY * sin(head)
+		if not back and lvl > 0.6 and MATH.sin(head) > 0.0:
+			var hx := cx + r * MATH.cos(head)
+			var hy := y0 + r * SY * MATH.sin(head)
 			p.dot(hx, hy, COLOR.WHITE)
 			p.glow(hx, hy, 5, C[6], 0.3)
 
@@ -153,17 +153,17 @@ static func crown(p, C: Array, g: Geo, t: float, seed, back: bool, flash: float)
 		var s2 := 0.0
 		while s2 <= span:
 			var th := head - s2
-			var sn := sin(th)
+			var sn := MATH.sin(th)
 			if (sn > 0.0) == back:
 				s2 += 0.6 / rr
 				continue
 			var k := s2 / span
-			var th2 := th0 * sin(PI * pow(1.0 - k, 0.7))
-			var x := cx + rr * cos(th)
+			var th2 := th0 * MATH.sin(PI * MATH.pow(1.0 - k, 0.7))
+			var x := cx + rr * MATH.cos(th)
 			var y := y0 + lift + rr * SY * sn
 			var T := maxi(1, int(MATH.jround(th2)))
 			var d := 1 if back else 0
-			var is_lit := cos(th) < 0.3
+			var is_lit := MATH.cos(th) < 0.3
 			for i in T:
 				var c: int
 				if i == 0:
@@ -181,16 +181,16 @@ static func debris(p, C: Array, L: Array, g: Geo, t: float, seed, back: bool, S:
 		var k := age / life
 		var sk: float = R.range(0.15, 0.3)
 		var q := MATH.clamp((k - sk) / (1.0 - sk))
-		var u := MATH.lerp(0.03, 0.98, pow(q, 0.85))
+		var u := MATH.lerp(0.03, 0.98, MATH.pow(q, 0.85))
 		var th: float = R.range(0, MATH.TAU) + R.range(2, 3.2) * MATH.TAU * k
-		var sn := sin(th)
+		var sn := MATH.sin(th)
 		if (sn > 0.0) == back:
 			return
 		var fling := MATH.smooth(0.78, 1, q)
 		var inward := 1.0 - MATH.smooth(0, sk, k)
 		var far: float = R.range(26, 44)
 		var rr := MATH.lerp(minf(68.0, g.rad(u) * (1.12 + fling * 1.1) + R.range(2, 7)), far, inward)
-		var x := g.ax(u) + rr * cos(th)
+		var x := g.ax(u) + rr * MATH.cos(th)
 		var y := minf(-1.0, -u * FH + rr * SY * sn - fling * 8.0)
 		var a := minf(1.0, k * 8.0) * (1.0 - MATH.smooth(0.85, 1, k))
 		var kind: float = R.next()
@@ -201,8 +201,8 @@ static func debris(p, C: Array, L: Array, g: Geo, t: float, seed, back: bool, S:
 			var pal := [L[o], L[o + 1], L[o + 2 - dk], L[o + 3 - dk]]
 			LIB.draw_leaf(p, x, y, R.range(6, 9), R.range(1.8, 2.6), spin, age * R.range(5, 10), pal, a)
 		elif kind < 0.8:
-			var ca := cos(spin) * 2.5
-			var sa := sin(spin) * 2.5
+			var ca := MATH.cos(spin) * 2.5
+			var sa := MATH.sin(spin) * 2.5
 			p.line(x - ca, y - sa, x + ca, y + sa, L[0] if back else L[1], a)
 			p.dot(x + ca, y + sa, L[2], a)
 		else:
@@ -213,11 +213,11 @@ static func skirt(p, D: Array, g: Geo, t: float, seed, back: bool) -> void:
 	FLY.cycle(t, META.duration, 40, seed, func(q: RNG.Rng) -> float: return q.range(0.7, 1.3), func(age: float, life: float, R: RNG.Rng, _i: int) -> void:
 		var k := age / life
 		var th: float = R.range(0, MATH.TAU) + R.range(5, 9) * age
-		var sn := sin(th)
+		var sn := MATH.sin(th)
 		if (sn > 0.0) == back:
 			return
 		var rr := 4.0 + k * R.range(14, 28)
-		var x := cx0 + rr * cos(th)
+		var x := cx0 + rr * MATH.cos(th)
 		var y := -1.5 - k * R.range(4, 16) + rr * 0.3 * sn
 		var s := R.range(3, 6) * (0.6 + 0.8 * k)
 		var a := minf(1.0, k * 6.0) * (1.0 - k) * 0.6
@@ -228,8 +228,8 @@ static func skirt(p, D: Array, g: Geo, t: float, seed, back: bool) -> void:
 	FLY.cycle(t, META.duration, 16, seed + 7, func(q: RNG.Rng) -> float: return q.range(0.35, 0.6), func(age: float, life: float, R: RNG.Rng, _i: int) -> void:
 		var th: float = R.range(0, MATH.TAU)
 		var v: float = R.range(25, 55)
-		var x := cx0 + cos(th) * (4.0 + v * age)
-		var y := sin(th) * 2.0 - R.range(40, 80) * age + 260.0 * age * age
+		var x := cx0 + MATH.cos(th) * (4.0 + v * age)
+		var y := MATH.sin(th) * 2.0 - R.range(40, 80) * age + 260.0 * age * age
 		if y < 0.5:
 			p.dot(x, minf(0.0, y), D[3] if R.next() < 0.5 else D[4], 1.0 - age / life))
 	for j in 7:
@@ -240,7 +240,7 @@ static func skirt(p, D: Array, g: Geo, t: float, seed, back: bool) -> void:
 		var s := 0.0
 		while s < span:
 			var th := th0 - s
-			p.dot(cx0 + rr * cos(th), 0.5 + rr * 0.18 * sin(th), D[3] if s < span * 0.4 else D[2], 1.0 - s / span)
+			p.dot(cx0 + rr * MATH.cos(th), 0.5 + rr * 0.18 * MATH.sin(th), D[3] if s < span * 0.4 else D[2], 1.0 - s / span)
 			s += 0.6 / rr
 
 static func flash_at(t: float) -> float:

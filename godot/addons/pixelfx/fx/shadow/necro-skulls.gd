@@ -48,10 +48,10 @@ const SKULL := [
 
 static func skull_at(i: int, t: float) -> Dictionary:
 	var a: float = (M.TAU * t) / D + (i * M.TAU) / N
-	var ex: float = cos(a) * ORBIT_X
-	var ey: float = sin(a) * ORBIT_Y
-	var bob: float = sin((M.TAU * 2.0 * t) / D + i * 1.7) * 2.0
-	return { x = ex * cos(TILT) - ey * sin(TILT), y = CY + ex * sin(TILT) + ey * cos(TILT) + bob, z = sin(a), a = a }
+	var ex: float = M.cos(a) * ORBIT_X
+	var ey: float = M.sin(a) * ORBIT_Y
+	var bob: float = M.sin((M.TAU * 2.0 * t) / D + i * 1.7) * 2.0
+	return { x = ex * M.cos(TILT) - ey * M.sin(TILT), y = CY + ex * M.sin(TILT) + ey * M.cos(TILT) + bob, z = M.sin(a), a = a }
 
 static func tail(p, pal: Array, i: int, t: float) -> void:
 	for k in range(8, 0, -1):
@@ -73,7 +73,7 @@ static func draw_skull(p, pal: Array, K: Array, s: Dictionary, t: float, i: int)
 	var x0: int = int(M.jround(s.x)) - 5
 	var y0: int = int(M.jround(s.y)) - 6
 	p.sprite(SKULL, PAL, x0, y0)
-	var k: float = (0.5 + 0.5 * sin((M.TAU * 3.0 * t) / D + i * 2.1)) * 0.5 + 0.5
+	var k: float = (0.5 + 0.5 * M.sin((M.TAU * 3.0 * t) / D + i * 2.1)) * 0.5 + 0.5
 	for ex in [3, 7]:
 		p.px(x0 + ex + 0.5, y0 + 5.5, (C.WHITE if k > 0.75 else pal[7]) if front else pal[6])
 		if front:
@@ -90,13 +90,13 @@ static func flame(p, pal: Array, t: float) -> void:
 			return
 		var n1: float = M.tile_noise(x * 0.3, y * 0.2 + scroll * 8.0, 0, 8, 3)
 		var n2: float = M.tile_noise(x * 0.6, y * 0.45 + scroll * 16.0, 0, 16, 5)
-		var prof: float = (0.35 + 0.65 * sqrt(maxf(0.0, u) / 0.22)) if u < 0.22 else pow(1.0 - (u - 0.22) / 0.78, 0.85)
+		var prof: float = (0.35 + 0.65 * sqrt(maxf(0.0, u) / 0.22)) if u < 0.22 else M.pow(1.0 - (u - 0.22) / 0.78, 0.85)
 		var w: float = W * prof * (1.0 + 0.3 * n1) + n2 * 2.2 * u
 		var sway: float = n1 * 3.0 * u * u
 		var d: float = absf(x - sway) / maxf(0.6, w)
 		if d > 1.0:
 			return
-		var heat: float = pow(1.0 - d, 0.7) * pow(maxf(0.0, 1.0 - u), 0.55) + n2 * 0.12
+		var heat: float = M.pow(1.0 - d, 0.7) * M.pow(maxf(0.0, 1.0 - u), 0.55) + n2 * 0.12
 		if ((int(floor(x)) + int(floor(y))) & 1) == 0:
 			out.k = 0.16 * heat
 		out.c = C.WHITE if heat > 0.82 else (pal[7] if heat > 0.66 else (pal[6] if heat > 0.46 else (pal[5] if heat > 0.27 else (pal[4] if heat > 0.12 else pal[3])))))
@@ -125,7 +125,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 18, S, func(r) -> float: return r.range(0.8, 1.4), func(age: float, L: float, r, _i: int) -> void:
 		var x0: float = r.range(-6, 6)
 		var u: float = age / L
-		var x: float = x0 + sin(u * 5.0 + r.range(0, 6)) * 3.0 * u
+		var x: float = x0 + M.sin(u * 5.0 + r.range(0, 6)) * 3.0 * u
 		var y: float = FB - 6.0 - u * r.range(36, 56)
 		p.dot(x, y, C8[7] if u < 0.5 else C8[6], 1.0 if u < 0.7 else (1.0 - u) * 3.3)
 		p.glow(x, y, 3, C8[6], 0.3 * (1.0 - u)))

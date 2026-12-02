@@ -28,7 +28,7 @@ static func lnoise(t: float, D: float, F: float, off := 0.0, seed := 0.0) -> flo
 	return M.tile_noise((t / D) * F + off, 0.5, F, 0.0, seed)
 
 static func spring(age: float, hz: float, damp: float) -> float:
-	return 0.0 if age < 0.0 else exp(-age * damp) * cos(age * hz * M.TAU)
+	return 0.0 if age < 0.0 else M.exp(-age * damp) * M.cos(age * hz * M.TAU)
 
 static func toss(x: float, y: float, vx: float, vy: float, age: float, g: float, floor_y := 0.0) -> Dictionary:
 	var tl: float = (-vy + sqrt(maxf(0.0, vy * vy + 2.0 * g * (floor_y - y)))) / g if g > 0.0 else INF
@@ -312,7 +312,7 @@ static func tongue(p, x: float, y: float, h: float, w: float, sx: float, t: floa
 		var r := 0
 		while r <= H:
 			var u: float = r / maxf(1.0, H)
-			var half: float = w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, D, F1, r * 0.45, n) * 0.5
+			var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, D, F1, r * 0.45, n) * 0.5
 			var cx: float = x + sx * u * u * lh + lnoise(t, D, F2, r * 0.2, n + 7.0) * u * 1.1
 			if half >= 0.3:
 				var px := int(M.jround(cx - half))
@@ -325,7 +325,7 @@ static func tongue(p, x: float, y: float, h: float, w: float, sx: float, t: floa
 static func fire_puff(p, x: float, y: float, k: float, size: float, seed: float, heat: Array) -> void:
 	var age := 1.0 - k
 	var n := heat.size()
-	var hot: float = minf(0.999, pow(age, 0.62) + fposmod(seed, 1.0) * 0.1)
+	var hot: float = minf(0.999, M.pow(age, 0.62) + fposmod(seed, 1.0) * 0.1)
 	var idx := mini(n - 2, int(floor(hot * (n - 1))))
 	var r: float = size * (0.55 + 0.45 * minf(1.0, age * 7.0)) * (1.0 - age * 0.55)
 	var c: int = heat[idx]
@@ -398,6 +398,6 @@ static func shadow(p, cx: float, cy: float, rx: float, ry: float, col, a: float)
 			var dy: float = (yy + 0.5 - cy) / ry
 			var dd: float = dx * dx + dy * dy
 			if dd < 1.0:
-				p.blend(xx, yy, col, a * pow(1.0 - dd, 0.7))
+				p.blend(xx, yy, col, a * M.pow(1.0 - dd, 0.7))
 			xx += 1
 		yy += 1

@@ -28,13 +28,13 @@ const K := 2.4
 const EYE := 0.16
 
 static func foam(rho: float, th: float, ph: float) -> float:
-	var s := log(maxf(rho, 0.02))
+	var s := M.log(maxf(rho, 0.02))
 	var a := th + K * s + ph * M.TAU
 	var b := th + K * 1.35 * s + ph * M.TAU * 2.0
-	var one := pow(0.5 + 0.5 * cos(7.0 * a + 0.9 * sin(3.0 * a + s * 4.0)), 26.0)
-	var two := pow(0.5 + 0.5 * cos(11.0 * b + 1.3), 34.0) * 0.7
-	var three := pow(0.5 + 0.5 * cos(17.0 * (th + K * 0.8 * s + ph * M.TAU * 3.0)), 30.0) * 0.8 * maxf(0.0, 1.0 - (rho - EYE) * 2.2)
-	var dash := 0.55 + 0.45 * sin(s * 22.0 - ph * M.TAU * 4.0 + a * 2.0)
+	var one := M.pow(0.5 + 0.5 * M.cos(7.0 * a + 0.9 * M.sin(3.0 * a + s * 4.0)), 26.0)
+	var two := M.pow(0.5 + 0.5 * M.cos(11.0 * b + 1.3), 34.0) * 0.7
+	var three := M.pow(0.5 + 0.5 * M.cos(17.0 * (th + K * 0.8 * s + ph * M.TAU * 3.0)), 30.0) * 0.8 * maxf(0.0, 1.0 - (rho - EYE) * 2.2)
+	var dash := 0.55 + 0.45 * M.sin(s * 22.0 - ph * M.TAU * 4.0 + a * 2.0)
 	return (one + two + three) * dash
 
 static func draw(p, t: float, o) -> void:
@@ -47,7 +47,7 @@ static func draw(p, t: float, o) -> void:
 		var rho := sqrt(dx * dx + dy * dy)
 		if rho > 1.0:
 			return
-		var th := atan2(dy, dx)
+		var th := M.atan2(dy, dx)
 		if rho < EYE:
 			var far := -dy / rho
 			var wall := (rho / EYE - 0.35) / 0.65
@@ -60,12 +60,12 @@ static func draw(p, t: float, o) -> void:
 		var fade := 1.0 - M.smooth(0.62, 1.0, k)
 		p.blend(x, y, PAL[0] if k < 0.25 else PAL[1], (0.75 - 0.25 * k) * (1.0 - M.smooth(0.8, 1.0, k)))
 		if k > 0.3 and k < 0.8:
-			p.blend(x, y, PAL[2], 0.18 * sin((PI * (k - 0.3)) / 0.5))
+			p.blend(x, y, PAL[2], 0.18 * M.sin((PI * (k - 0.3)) / 0.5))
 		if k < 0.035:
-			var g := 0.5 + 0.5 * cos(th * 9.0 - ph * M.TAU * 6.0)
+			var g := 0.5 + 0.5 * M.cos(th * 9.0 - ph * M.TAU * 6.0)
 			out.c = C.WHITE if g > 0.7 else (PAL[6] if g > 0.3 else PAL[4])
 			return
-		var I := foam(rho, th, ph) * fade * minf(1.0, (k - 0.08) * 4.0) * (0.45 + 0.55 * sin(PI * minf(1.0, k * 1.25)))
+		var I := foam(rho, th, ph) * fade * minf(1.0, (k - 0.08) * 4.0) * (0.45 + 0.55 * M.sin(PI * minf(1.0, k * 1.25)))
 		if I > 0.12:
 			out.c = C.WHITE if I > 0.75 else (PAL[6] if I > 0.45 else (PAL[5] if I > 0.25 else PAL[4]))
 			if I > 0.25:
@@ -75,22 +75,22 @@ static func draw(p, t: float, o) -> void:
 		var u := age / life
 		var rho: float = 0.8 - 0.62 * u * u
 		var a0: float = r.range(0.0, M.TAU)
-		var th: float = a0 - K * log(rho)
+		var th: float = a0 - K * M.log(rho)
 		var ang: float = th - age * (1.5 + 2.2 / rho)
-		var x: float = cos(ang) * rho * R
-		var y: float = sin(ang) * rho * ry
+		var x: float = M.cos(ang) * rho * R
+		var y: float = M.sin(ang) * rho * ry
 		var ang2: float = ang + 0.12 / rho
-		var x2: float = cos(ang2) * rho * R
-		var y2: float = sin(ang2) * rho * ry
+		var x2: float = M.cos(ang2) * rho * R
+		var y2: float = M.sin(ang2) * rho * ry
 		if u > 0.85 and r.next() < (u - 0.85) * 6.0:
 			return
 		p.line(x2, y2, x, y, PAL[5] if u < 0.2 else (C.WHITE if u < 0.6 else PAL[6])))
 	FLY.cycle(t, D, 8, o.seed + 3, func(g) -> float: return g.range(0.25, 0.45), func(age: float, life: float, r, _i: int) -> void:
 		var rho: float = r.range(0.35, 0.8)
 		var th: float = r.range(0.0, M.TAU) - age * 2.5
-		var k := sin((PI * age) / life)
-		var x := cos(th) * rho * R
-		var y := sin(th) * rho * ry
+		var k := M.sin((PI * age) / life)
+		var x := M.cos(th) * rho * R
+		var y := M.sin(th) * rho * ry
 		if foam(rho, th, ph) < 0.35:
 			return
 		p.px(x, y, C.WHITE)

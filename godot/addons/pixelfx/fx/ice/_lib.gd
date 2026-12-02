@@ -48,8 +48,8 @@ static func centroid(pts: Array) -> Dictionary:
 	return { x = cx / (3.0 * a), y = cy / (3.0 * a), area = absf(a) / 2.0 }
 
 static func split_poly(pts: Array, x: float, y: float, a: float) -> Array:
-	var nx := -sin(a)
-	var ny := cos(a)
+	var nx := -MATH.sin(a)
+	var ny := MATH.cos(a)
 	var L := []
 	var R := []
 	var n := pts.size()
@@ -127,9 +127,9 @@ class Panes extends RefCounted:
 		return list.size()
 
 	func corners(q: Dictionary) -> Array:
-		var ca := cos(q.a)
-		var sa := sin(q.a)
-		var k := cos(q.f)
+		var ca := MATH.cos(q.a)
+		var sa := MATH.sin(q.a)
+		var k := MATH.cos(q.f)
 		var out := []
 		for pt in q.pts:
 			var yy: float = float(pt[1]) * k
@@ -205,7 +205,7 @@ class Panes extends RefCounted:
 		for q in list:
 			var a := minf(1.0, q.life / 0.35)
 			var pts := corners(q)
-			var k := cos(q.f)
+			var k := MATH.cos(q.f)
 			var face := absf(k)
 			var lv: float = q.lit * (0.35 + 0.65 * face)
 			var flash: bool = face > 0.97 and not q.rest
@@ -217,10 +217,10 @@ class Panes extends RefCounted:
 					p.poly(pts, ci, a)
 				elif solid:
 					var rr: float = q.get("ridge") if q.get("ridge") != null else -PI / 2.0
-					var cr := cos(rr)
-					var sr := sin(rr)
-					var ca := cos(q.a)
-					var sa := sin(q.a)
+					var cr := MATH.cos(rr)
+					var sr := MATH.sin(rr)
+					var ca := MATH.cos(q.a)
+					var sa := MATH.sin(q.a)
 					var rx := cr * ca - sr * k * sa
 					var ry := cr * sa + sr * k * ca
 					var nx := -ry
@@ -371,25 +371,25 @@ static func snowflake(p, x: float, y: float, r: float, rot: float, d: Dictionary
 	var branches: Array = [] if r < 4.0 else (d.branches.slice(0, 2) if big else [[0.58, 0.36]])
 	for k in 6:
 		var g: float = rot2 + (k * TAU) / 6.0
-		var ca := cos(g)
-		var sa := sin(g)
+		var ca := MATH.cos(g)
+		var sa := MATH.sin(g)
 		p.line(x, y, x + ca * r, y + sa * r, arm, a)
 		for bl in branches:
 			var bx: float = x + ca * r * bl[0]
 			var by: float = y + sa * r * bl[0]
 			var blen := maxf(1.0, r * bl[1])
 			for s in [-1, 1]:
-				p.line(bx, by, bx + cos(g + (s * PI) / 3.0) * blen, by + sin(g + (s * PI) / 3.0) * blen, br, a)
+				p.line(bx, by, bx + MATH.cos(g + (s * PI) / 3.0) * blen, by + MATH.sin(g + (s * PI) / 3.0) * blen, br, a)
 		if d.fork and big and not d.plate:
 			for s in [-1, 1]:
-				p.dot(x + ca * r + cos(g + s * 0.9) * 1.2, y + sa * r + sin(g + s * 0.9) * 1.2, br, a)
+				p.dot(x + ca * r + MATH.cos(g + s * 0.9) * 1.2, y + sa * r + MATH.sin(g + s * 0.9) * 1.2, br, a)
 		p.dot(x + ca * r, y + sa * r, WHITE, a)
 	if d.plate and big:
 		var q := r * 0.34
 		for k in 6:
 			var g0: float = rot2 + PI / 6.0 + (k * TAU) / 6.0
 			var g1: float = g0 + TAU / 6.0
-			p.line(x + cos(g0) * q, y + sin(g0) * q, x + cos(g1) * q, y + sin(g1) * q, C[n - 3], a)
+			p.line(x + MATH.cos(g0) * q, y + MATH.sin(g0) * q, x + MATH.cos(g1) * q, y + MATH.sin(g1) * q, C[n - 3], a)
 	p.px(x, y, WHITE)
 	p.glow(x, y, 3.0 + r * 1.2, C[n - 4], (0.14 + 0.35 * hot) * a)
 	if hot > 0.3:
@@ -419,8 +419,8 @@ static func _walk(R, inside: Callable, out: Array, x: float, y: float, d: float,
 	while s < length:
 		a += R.range(-0.55, 0.55)
 		var st: float = R.range(st0, st1)
-		var nx: float = x + cos(a) * st
-		var ny: float = y + sin(a) * st
+		var nx: float = x + MATH.cos(a) * st
+		var ny: float = y + MATH.sin(a) * st
 		if not bool(inside.call(nx, ny)):
 			break
 		x = nx

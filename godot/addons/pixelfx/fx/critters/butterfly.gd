@@ -41,7 +41,7 @@ static func fold(t0: float) -> float:
 		if t >= b[0] and t < b[1]:
 			var n := M.jround((b[1] - b[0]) * 6.3)
 			var ph: float = ((t - b[0]) / (b[1] - b[0])) * n
-			return 0.14 + 0.86 * (0.5 + 0.5 * cos(ph * M.TAU))
+			return 0.14 + 0.86 * (0.5 + 0.5 * M.cos(ph * M.TAU))
 	return 1.0
 
 static func at(t0: float) -> Dictionary:
@@ -49,8 +49,8 @@ static func at(t0: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
 	var lift := 0.0
 	for b in BURSTS:
-		lift += -3.0 * sin(PI * M.clamp((t - b[0]) / (b[1] - b[0])))
-	return { x = 30.0 * sin(a) + 6.0 * sin(3.0 * a), y = 12.0 * sin(2.0 * a + 0.4) + lift, vx = cos(a) }
+		lift += -3.0 * M.sin(PI * M.clamp((t - b[0]) / (b[1] - b[0])))
+	return { x = 30.0 * M.sin(a) + 6.0 * M.sin(3.0 * a), y = 12.0 * M.sin(2.0 * a + 0.4) + lift, vx = M.cos(a) }
 
 static func in_poly(pts: Array, x: float, y: float) -> bool:
 	var inside := false
@@ -89,7 +89,7 @@ static func wing_color(PAL: Array, Sp: Array, hind: bool, u: float, v: float) ->
 	var pts: Array = HIND if hind else FORE
 	var e: float = edge_dist(pts, u, v)
 	var r: float = sqrt(u * u + v * v)
-	var ang: float = atan2(v, u)
+	var ang: float = M.atan2(v, u)
 	if e < 1.0:
 		return PAL[0]
 	if not hind:
@@ -100,7 +100,7 @@ static func wing_color(PAL: Array, Sp: Array, hind: bool, u: float, v: float) ->
 			return PAL[0]
 	else:
 		if e < 2.0 and r > 8.0:
-			return PAL[5] if sin(ang * 10.0) > 0.5 else PAL[1]
+			return PAL[5] if M.sin(ang * 10.0) > 0.5 else PAL[1]
 		var dd: float = sqrt((u - 7.6) * (u - 7.6) + (v - 9.4) * (v - 9.4))
 		if dd < 0.7:
 			return PAL[6]
@@ -166,9 +166,9 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var k: float = age / L
 		if not flapping(born) and r.chance(0.45):
 			return
-		var x: float = B.x + r.range(-9.0, 9.0) + sin(age * 3.0 + i) * 1.5
+		var x: float = B.x + r.range(-9.0, 9.0) + M.sin(age * 3.0 + i) * 1.5
 		var y: float = B.y + r.range(-4.0, 8.0) + 7.0 * age + 3.0 * age * age
-		var tw: float = 0.5 + 0.5 * sin(age * 11.0 + i * 2.1)
+		var tw: float = 0.5 + 0.5 * M.sin(age * 11.0 + i * 2.1)
 		var a: float = minf(1.0, k * 8.0) * (1.0 - k)
 		var col: int = PAL[6] if tw > 0.7 else (Sp[2] if r.chance(0.3) else PAL[5])
 		p.dot(x, y, col, a * 1.2)

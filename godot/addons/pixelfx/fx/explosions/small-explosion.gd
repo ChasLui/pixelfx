@@ -50,7 +50,7 @@ static func scorch(p, F: Array, t: float, rx0: float, cool: float, fade: float) 
 			if d > 1:
 				continue
 			var k: float = RNG.rand(x * 31 + y, 3)
-			var T := pow(M.clamp(1.0 - t / cool), 1.4) * (1.25 - d) - k * 0.35
+			var T := M.pow(M.clamp(1.0 - t / cool), 1.4) * (1.25 - d) - k * 0.35
 			if T > 0.06:
 				var c: int = heat[mini(heat.size() - 1, int(floor((1.0 - minf(1.0, T)) * (heat.size() - 1))))]
 				p.dot(x, y, c, fade)
@@ -62,8 +62,8 @@ static func scorch(p, F: Array, t: float, rx0: float, cool: float, fade: float) 
 static func rock(p, b: Dictionary, st: Dictionary) -> void:
 	var r: float = 0.6 + b.s * 0.75
 	var fade := minf(1.0, b.life / 0.5)
-	var lx: float = cos(b.a) * r * 0.4
-	var ly: float = sin(b.a) * r * 0.4
+	var lx: float = M.cos(b.a) * r * 0.4
+	var ly: float = M.sin(b.a) * r * 0.4
 	p.shade(b.x - r - 1, b.y - r - 1, b.x + r + 1, b.y + r + 1, func(x: float, y: float, out) -> void:
 		var dx: float = x - b.x
 		var dy: float = y - b.y
@@ -104,7 +104,7 @@ class Inst extends RefCounted:
 		F = C.fit(o.palette, 8)
 		S = o.size
 		RAD = 18.0 * S
-		POWER = 0.9 * pow(S, 0.8)
+		POWER = 0.9 * M.pow(S, 0.8)
 		st = SELF.stone(o.stone)
 		R = RNG.Rng.new(o.seed)
 		ps = SIM.Particles.new({ rng = R, ground = func(_x) -> float: return 0.0, sparks = [F[6], F[5], F[3], F[2]], onLand = _on_land })
@@ -120,31 +120,31 @@ class Inst extends RefCounted:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(0, RAD * 0.55)
 			var sp: float = R.range(40, 210) * POWER
-			ps.spawn(SIM.P.FIRE, cos(a) * d, Y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.8 - 40, R.range(0.55, 1.15), 0, R.range(RAD * 0.22, RAD * 0.46), 0, SIM.PF.SMOKES | SIM.PF.BIG if R.chance(0.45) else 0)
+			ps.spawn(SIM.P.FIRE, M.cos(a) * d, Y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.8 - 40, R.range(0.55, 1.15), 0, R.range(RAD * 0.22, RAD * 0.46), 0, SIM.PF.SMOKES | SIM.PF.BIG if R.chance(0.45) else 0)
 		for i in 5:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(RAD * 0.1, RAD * 0.5)
-			ps.spawn(SIM.P.SMOKE, cos(a) * d, Y + sin(a) * d, cos(a) * 30, sin(a) * 20 - 30, R.range(0.9, 1.5), C.rgb(34, 29, 38), R.range(RAD * 0.15, RAD * 0.26), R.range(0.06, 0.2), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, M.cos(a) * d, Y + M.sin(a) * d, M.cos(a) * 30, M.sin(a) * 20 - 30, R.range(0.9, 1.5), C.rgb(34, 29, 38), R.range(RAD * 0.15, RAD * 0.26), R.range(0.06, 0.2), SIM.PF.BIG)
 		for i in 5:
 			ps.spawn(SIM.P.FIRE, R.range(-RAD * 0.25, RAD * 0.25), Y, R.range(-12, 12), R.range(-180, -100), R.range(0.8, 1.3), 0, R.range(RAD * 0.24, RAD * 0.36), R.range(0, 0.1), SIM.PF.SMOKES | SIM.PF.BIG if R.chance(0.6) else 0)
 		for i in int(round(10 * POWER)):
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(0, RAD * 0.7)
 			var sp: float = R.range(15, 100)
-			ps.spawn(SIM.P.SMOKE, cos(a) * d, Y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.6 - 35, R.range(1.8, 2.8), 0, R.range(RAD * 0.26, RAD * 0.44), R.range(0.12, 0.45), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, M.cos(a) * d, Y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.6 - 35, R.range(1.8, 2.8), 0, R.range(RAD * 0.26, RAD * 0.44), R.range(0.12, 0.45), SIM.PF.BIG)
 		for i in int(round(80 * POWER)):
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(140, 380) * POWER
-			ps.spawn(SIM.P.SPARK, 0, Y, cos(a) * sp, sin(a) * sp - 70, R.range(0.18, 0.6))
+			ps.spawn(SIM.P.SPARK, 0, Y, M.cos(a) * sp, M.sin(a) * sp - 70, R.range(0.18, 0.6))
 		for i in int(round(40 * POWER)):
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(30, 150)
-			ps.spawn(SIM.P.EMBER, cos(a) * RAD * 0.4, Y + sin(a) * RAD * 0.4, cos(a) * sp, sin(a) * sp - 75, R.range(1.2, 2.6), F[3])
+			ps.spawn(SIM.P.EMBER, M.cos(a) * RAD * 0.4, Y + M.sin(a) * RAD * 0.4, M.cos(a) * sp, M.sin(a) * sp - 75, R.range(1.2, 2.6), F[3])
 		var bi := 0
 		while bi < int(round(R.range(9, 14) * maxf(0.0, POWER - 0.55))):
 			var a: float = -PI / 2 + R.range(-1.35, 1.35)
 			var sp: float = R.range(170, 330)
-			ps.spawn(SIM.P.BRAND, 0, Y, cos(a) * sp, sin(a) * sp, R.range(0.7, 1.3))
+			ps.spawn(SIM.P.BRAND, 0, Y, M.cos(a) * sp, M.sin(a) * sp, R.range(0.7, 1.3))
 			bi += 1
 		for i in int(round(RAD * 0.5)):
 			var s: int = R.sign_r()
@@ -155,7 +155,7 @@ class Inst extends RefCounted:
 			var u: float = R.range(-1, 1)
 			var a := -PI / 2 + u * 0.5
 			var sp: float = R.range(5, 15) * RAD * (1.0 - 0.45 * abs(u))
-			ps.spawn(SIM.P.GRIT, u * 0.25 * RAD, -1, cos(a) * sp, sin(a) * sp, R.range(1.2, 2.2), R.pick([st.light, st.body, st.body, st.shade]), 2 if R.chance(0.45) else 1)
+			ps.spawn(SIM.P.GRIT, u * 0.25 * RAD, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1.2, 2.2), R.pick([st.light, st.body, st.body, st.shade]), 2 if R.chance(0.45) else 1)
 		for i in int(round(EARTH * 12)):
 			ps.spawn(SIM.P.SMOKE, R.range(-0.3, 0.3) * RAD, -R.range(2, RAD * 0.6), R.range(-15, 15), -R.range(60, 190) * EARTH * 0.6, R.range(1.6, 2.6), st.dust, R.range(5, 9) * sqrt(S) + RAD / 7, R.range(0, 0.15), SIM.PF.BIG)
 		flashes.append({ r = RAD * 1.05, life = 0.06, max = 0.06 })
@@ -188,12 +188,12 @@ class Inst extends RefCounted:
 		blazes.drawBack(p)
 		var k := self.t / 0.5
 		if k < 1:
-			SIM.band(p, 0, 0.5, 80 * S * M.ease("outCubic", k), 0.16, maxf(1.0, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g) -> bool: return sin(g) < 0)
+			SIM.band(p, 0, 0.5, 80 * S * M.ease("outCubic", k), 0.16, maxf(1.0, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g) -> bool: return M.sin(g) < 0)
 
 	func draw(p, t: float, o: Dictionary) -> void:
 		var k := self.t / 0.5
 		if k < 1:
-			SIM.band(p, 0, 0.5, 80 * S * M.ease("outCubic", k), 0.16, maxf(1.0, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g) -> bool: return sin(g) >= 0)
+			SIM.band(p, 0, 0.5, 80 * S * M.ease("outCubic", k), 0.16, maxf(1.0, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g) -> bool: return M.sin(g) >= 0)
 		for b in rocks.list:
 			SELF.rock(p, b, st)
 		ps.draw(p, "front")
@@ -205,6 +205,6 @@ class Inst extends RefCounted:
 			p.circle(0, Y, r * 0.6, C.WHITE if k2 > 0.45 else F[6])
 		for r in rings:
 			var k2: float = r.life / r.max
-			var e := 1.0 - pow(k2, 3.0)
+			var e := 1.0 - M.pow(k2, 3.0)
 			p.ring(0, Y, r.r0 + (r.r1 - r.r0) * e, maxf(1.0, r.thick * k2 + 0.4), r.c, minf(1.0, k2 * 1.6))
 		lights.draw(p)

@@ -76,15 +76,15 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph: float = t / D
 	var f := int(floor(t * FR)) % int(M.jround(D * FR))
 	var S = o.seed
-	var dy: float = M.jround(sin(M.TAU * 12.0 * ph) * 0.6)
+	var dy: float = M.jround(M.sin(M.TAU * 12.0 * ph) * 0.6)
 	var gh = ghosts(o, F).at(t)
 	gh.draw(p, "back")
 	for s in [-1, 1]:
 		var cx: float = s * GAP + (s * 0.5 if RNG.rand(S, f, s) < 0.15 else 0.0)
-		var L: float = o.length * (0.92 + 0.08 * sin(M.TAU * 7.0 * ph + s) + 0.06 * (RNG.rand(S, f, s, 1) - 0.5))
+		var L: float = o.length * (0.92 + 0.08 * M.sin(M.TAU * 7.0 * ph + s) + 0.06 * (RNG.rand(S, f, s, 1) - 0.5))
 		p.shade(cx - 7, dy, cx + 7, dy + L + 4, func(x: float, y: float, out) -> void:
 			var v: float = (y - dy) / L
-			var w: float = M.lerp(3.4, 0.6, v) + 1.4 * sin(v * PI) * (1.0 if v < 1.0 else 0.0)
+			var w: float = M.lerp(3.4, 0.6, v) + 1.4 * M.sin(v * PI) * (1.0 if v < 1.0 else 0.0)
 			var n: float = M.tile_fbm((x - cx) / 3.0 + s * 5.0, (y - dy) / 4.0 - ph * 20.0, 0.0, 10.0, S + (9 if s > 0 else 0), 2)
 			var q: float = absf(x - cx) / w + n * 0.45
 			if v > 1.15 or q > 1.2:
@@ -98,8 +98,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			out.c = C.WHITE if heat > 0.82 else (F[6] if heat > 0.62 else (F[5] if heat > 0.42 else (F[4] if heat > 0.22 else (F[3] if heat > 0.02 else F[2]))))
 		)
 		for i in 3:
-			var y := int(M.jround(dy + 5.0 + i * 6.5 + sin(M.TAU * 4.0 * ph + i) * 0.5))
-			var r := int(M.jround(2.2 - i * 0.45 + 0.4 * sin(M.TAU * 8.0 * ph + i * 2.0)))
+			var y := int(M.jround(dy + 5.0 + i * 6.5 + M.sin(M.TAU * 4.0 * ph + i) * 0.5))
+			var r := int(M.jround(2.2 - i * 0.45 + 0.4 * M.sin(M.TAU * 8.0 * ph + i * 2.0)))
 			if y > dy + L * 0.75 or r < 1:
 				break
 			for yy in range(-r, r + 1):

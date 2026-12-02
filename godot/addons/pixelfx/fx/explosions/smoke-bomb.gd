@@ -109,17 +109,17 @@ class Inst extends RefCounted:
 				ang = -PI / 2.0 + R.range(-0.6, 0.6)
 			var sp: float = [R.range(70.0, 170.0), R.range(0.0, 25.0), R.range(45.0, 95.0), R.range(20.0, 60.0)][kind]
 			var r1: float = [R.range(12.0, 17.0), R.range(16.0, 22.0), R.range(13.0, 18.0), R.range(14.0, 19.0)][kind]
-			var t0: float = POP + R.range(0.45, 1.5) if kind == 3 else POP + 0.6 * pow(float(i) / float(n - 1), 1.6) + R.range(0.0, 0.03)
-			lobes.append({ kind = kind, t0 = t0, vx = cos(ang) * sp, vh = -sin(ang) * sp, d = R.range(-1.0, 1.0), r0 = R.range(5.0, 8.0), r1 = r1, f = R.range(-0.45, 0.4), wob = R.range(0.0, M.TAU), on = false, x = 0.0, h = 0.0, age = 0.0 })
+			var t0: float = POP + R.range(0.45, 1.5) if kind == 3 else POP + 0.6 * M.pow(float(i) / float(n - 1), 1.6) + R.range(0.0, 0.03)
+			lobes.append({ kind = kind, t0 = t0, vx = M.cos(ang) * sp, vh = -M.sin(ang) * sp, d = R.range(-1.0, 1.0), r0 = R.range(5.0, 8.0), r1 = r1, f = R.range(-0.45, 0.4), wob = R.range(0.0, M.TAU), on = false, x = 0.0, h = 0.0, age = 0.0 })
 
 	func fuse_tip() -> Array:
-		return [can.x + sin(can.a) * (R0 + 2.5), can.y - cos(can.a) * (R0 + 2.5)]
+		return [can.x + M.sin(can.a) * (R0 + 2.5), can.y - M.cos(can.a) * (R0 + 2.5)]
 
 	func thin(b: Dictionary) -> float:
 		return M.smooth(2.5 + b.f, 3.9 + b.f * 0.6, t)
 
 	func radius(b: Dictionary) -> float:
-		return (b.r0 + (b.r1 - b.r0) * (1.0 - exp(-b.age / 0.28))) * (1.0 + 0.05 * sin(t * 3.0 + b.wob)) * (1.0 + 0.35 * thin(b))
+		return (b.r0 + (b.r1 - b.r0) * (1.0 - M.exp(-b.age / 0.28))) * (1.0 + 0.05 * M.sin(t * 3.0 + b.wob)) * (1.0 + 0.35 * thin(b))
 
 	func _clink(x: float, _sp: float) -> void:
 		for i in 3:
@@ -146,12 +146,12 @@ class Inst extends RefCounted:
 			for i in 30:
 				var a: float = R.range(-PI - 0.35, 0.35)
 				var sp: float = R.range(120.0, 300.0)
-				ps.spawn(SIM.P.SPARK, can.x, -5, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.15, 0.4))
+				ps.spawn(SIM.P.SPARK, can.x, -5, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.15, 0.4))
 			for i in 26:
 				var u: float = R.range(-1.0, 1.0)
 				var a: float = -PI / 2.0 + u * 0.9
 				var sp: float = R.range(80.0, 220.0) * (1.0 - 0.35 * absf(u))
-				ps.spawn(SIM.P.GRIT, can.x + u * 4.0, -1, cos(a) * sp, sin(a) * sp, R.range(0.9, 1.6), R.pick(SELF.GRIT), 2.0 if R.chance(0.35) else 1.0)
+				ps.spawn(SIM.P.GRIT, can.x + u * 4.0, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.9, 1.6), R.pick(SELF.GRIT), 2.0 if R.chance(0.35) else 1.0)
 			can.vy = -95.0
 			can.vx = R.range(-25.0, 25.0)
 			can.va = R.sign_r() * 9.0
@@ -193,8 +193,8 @@ class Inst extends RefCounted:
 			draw_canister(p, K, can, t < POP, fade)
 		if t < POP:
 			var ft := fuse_tip()
-			p.px(ft[0], ft[1], CL.WHITE if sin(t * 50.0) > 0.0 else CL.hex(sparks[1]))
-			p.glow(ft[0], ft[1], 6, CL.hex(sparks[2]), 0.45 + 0.2 * sin(t * 37.0))
+			p.px(ft[0], ft[1], CL.WHITE if M.sin(t * 50.0) > 0.0 else CL.hex(sparks[1]))
+			p.glow(ft[0], ft[1], 6, CL.hex(sparks[2]), 0.45 + 0.2 * M.sin(t * 37.0))
 		clouds(p, false)
 		ps.draw(p, "front")
 		var u: float = t - POP
@@ -226,15 +226,15 @@ class Inst extends RefCounted:
 			var r: float = radius(b)
 			var y: float = -(b.h + r * 0.92) + b.d * 2.5
 			var kk: float = thin(b)
-			var a: float = minf(1.0, b.age / 0.05) * pow(1.0 - kk, 1.4) * 0.97 * (1.0 - M.smooth(-SELF.META.origin[1] + 34, -SELF.META.origin[1] + 6, y - r))
+			var a: float = minf(1.0, b.age / 0.05) * M.pow(1.0 - kk, 1.4) * 0.97 * (1.0 - M.smooth(-SELF.META.origin[1] + 34, -SELF.META.origin[1] + 6, y - r))
 			if a <= 0.01:
 				continue
 			var shade: int = 1 if (y - top) / maxf(20.0, -top) > 0.55 else 0
 			LIB.lobe(p, b.x, y, r, SM, SM, 0.0, 0.0, a, b.d, mini(2, shade + (1 if kk > 0.6 else 0)), 1)
 
 	func draw_canister(p, KK: Array, c: Dictionary, live: bool, a: float) -> void:
-		var ca: float = cos(c.a)
-		var sa: float = sin(c.a)
+		var ca: float = M.cos(c.a)
+		var sa: float = M.sin(c.a)
 		p.shade(c.x - R0 - 2.0, c.y - R0 - 2.0, c.x + R0 + 2.0, c.y + R0 + 2.0, func(px: float, py: float, out) -> void:
 			var dx: float = px - c.x
 			var dy: float = py - c.y

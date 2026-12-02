@@ -32,14 +32,14 @@ const IMPACT := FREE + FALL_T
 
 static func icicle(p, col: Array, x: float, top: float, length: float, w: float, opts := {}) -> void:
 	var hw := func(u: float) -> float:
-		return (w / 2.0) * pow(1.0 - u, 0.75) * (1.0 + 0.14 * sin(u * 13.0 + 0.5)) * (1.15 if u < 0.08 else 1.0) + 0.3
+		return (w / 2.0) * M.pow(1.0 - u, 0.75) * (1.0 + 0.14 * M.sin(u * 13.0 + 0.5)) * (1.15 if u < 0.08 else 1.0) + 0.3
 	var tilt: float = opts.get("tilt") if opts.get("tilt") != null else 0.0
 	var cut: float = opts.get("cut") if opts.get("cut") != null else 0.0
 	var white := bool(opts.get("white", false))
 	var glint: float = opts.get("glint") if opts.get("glint") != null else -1.0
 	p.shade(x - w / 2.0 - 4.0, top - 1.0, x + w / 2.0 + 4.0 + absf(tilt) * length, top + length + 1.0, func(px: float, py: float, out) -> void:
 		var u := (py - top) / length
-		var cx := x + tilt * length * u + 0.7 * sin(u * 6.0 + 1.0)
+		var cx := x + tilt * length * u + 0.7 * M.sin(u * 6.0 + 1.0)
 		var s := px - cx
 		if u < cut or u > 1.0:
 			return
@@ -53,7 +53,7 @@ static func icicle(p, col: Array, x: float, top: float, length: float, w: float,
 			out.c = C.WHITE
 			return
 		var q := s / h
-		var ring := sin(u * 13.0 + 0.5) > 0.7
+		var ring := M.sin(u * 13.0 + 0.5) > 0.7
 		var c: int
 		if u > 0.88:
 			c = C.WHITE
@@ -137,7 +137,7 @@ class Inst extends RefCounted:
 			bits.add({ kind = SIM.B.SHARD, x = x + R.range(-2.0, 2.0), y = y - 1.0, vx = vx * 0.5 + R.range(-45.0, 45.0), vy = -R.range(30.0, 100.0), g = 0.8, drag = 0.6, bounce = 0.35, life = R.range(0.4, 0.75), a = R.range(0.0, MATH.TAU), va = R.range(-18.0, 18.0), s = R.range(1.2, 2.4), c = col[R.int_r(4, 7)] })
 
 	func top() -> float:
-		return ROOT + (0.0 if t < FREE else 0.5 * SIM.GRAVITY * pow(t - FREE, 2.0))
+		return ROOT + (0.0 if t < FREE else 0.5 * SIM.GRAVITY * M.pow(t - FREE, 2.0))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -153,7 +153,7 @@ class Inst extends RefCounted:
 			for i in 7:
 				var a: float = R.range(0.0, MATH.TAU)
 				var sp: float = R.range(30.0, 110.0)
-				bits.add({ kind = SIM.B.SHARD, x = R.range(-4.0, 4.0), y = ROOT + 2.0, vx = cos(a) * sp, vy = sin(a) * sp - 20.0, g = 0.8, drag = 0.8, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0.0, MATH.TAU), va = R.range(-20.0, 20.0), s = R.range(1.0, 2.0), c = col[R.int_r(5, 7)] })
+				bits.add({ kind = SIM.B.SHARD, x = R.range(-4.0, 4.0), y = ROOT + 2.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 20.0, g = 0.8, drag = 0.8, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0.0, MATH.TAU), va = R.range(-20.0, 20.0), s = R.range(1.0, 2.0), c = col[R.int_r(5, 7)] })
 			for i in 3:
 				ps.spawn(SIM.P.VAPOUR, R.range(-5.0, 5.0), ROOT + 2.0, R.range(-25.0, 25.0), R.range(-5.0, 5.0), R.range(0.4, 0.7), col[6], R.range(1.6, 2.6))
 			for i in 5:
@@ -197,7 +197,7 @@ class Inst extends RefCounted:
 			for i in 52:
 				var a: float = -PI / 2.0 + R.range(-1.25, 1.25)
 				var sp: float = R.range(60.0, 230.0)
-				bits.add({ kind = SIM.B.CHUNK if R.chance(0.15) else SIM.B.SHARD, x = R.range(-3.0, 3.0), y = -R.range(1.0, 10.0), vx = cos(a) * sp, vy = sin(a) * sp, g = 0.85, drag = 0.6, bounce = 0.32, life = R.range(0.6, 1.2), a = R.range(0.0, MATH.TAU), va = R.range(-22.0, 22.0), s = R.range(1.2, 3.0), c = col[R.int_r(4, 7)], ramp = [col[1], col[3], col[4], col[6], col[7]] })
+				bits.add({ kind = SIM.B.CHUNK if R.chance(0.15) else SIM.B.SHARD, x = R.range(-3.0, 3.0), y = -R.range(1.0, 10.0), vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.85, drag = 0.6, bounce = 0.32, life = R.range(0.6, 1.2), a = R.range(0.0, MATH.TAU), va = R.range(-22.0, 22.0), s = R.range(1.2, 3.0), c = col[R.int_r(4, 7)], ramp = [col[1], col[3], col[4], col[6], col[7]] })
 			for i in 10:
 				var s: int = R.sign_r()
 				ps.spawn(SIM.P.VAPOUR, s * R.range(0.0, 8.0), -R.range(1.0, 6.0), s * R.range(25.0, 90.0), -R.range(2.0, 14.0), R.range(0.6, 1.1), col[6], R.range(2.2, 3.8))
@@ -219,7 +219,7 @@ class Inst extends RefCounted:
 			var k: float = MATH.seg(t, TREMBLE, FREE) * 0.35 if t < FREE else 0.35 + 0.65 * MATH.seg(t, FREE, IMPACT)
 			var rx := 3.0 + 7.0 * k
 			for x in range(int(floor(-rx)), int(rx) + 1):
-				var f := 1.0 - pow(x / rx, 2.0)
+				var f := 1.0 - M.pow(x / rx, 2.0)
 				p.blend(x + 0.5, 0.0, col[0], 0.7 * k * f)
 				if absf(x) < rx * 0.7:
 					p.blend(x + 0.5, 1.0, col[0], 0.45 * k * f)
@@ -242,7 +242,7 @@ class Inst extends RefCounted:
 					p.dot(x, j, col[5] if j < 2 else col[4], a * (1.1 - j / 6.0))
 			var k2 := MATH.seg(t, IMPACT, IMPACT + 0.35)
 			if k2 < 1.0:
-				SIM.band(p, 0.0, 0.5, 6.0 + 34.0 * MATH.ease("outCubic", k2), 0.18, maxf(1.0, 4.0 * (1.0 - k2)), 1.1 - k2, [col[3], col[4], col[5], col[6]], func(a: float) -> bool: return sin(a) < 0.0)
+				SIM.band(p, 0.0, 0.5, 6.0 + 34.0 * MATH.ease("outCubic", k2), 0.18, maxf(1.0, 4.0 * (1.0 - k2)), 1.1 - k2, [col[3], col[4], col[5], col[6]], func(a: float) -> bool: return M.sin(a) < 0.0)
 		ps.draw(p, "back")
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
@@ -263,7 +263,7 @@ class Inst extends RefCounted:
 		if t >= IMPACT:
 			var k := MATH.seg(t, IMPACT, IMPACT + 0.35)
 			if k < 1.0:
-				SIM.band(p, 0.0, 0.5, 6.0 + 34.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 4.0 * (1.0 - k)), 1.1 - k, [col[3], col[4], col[5], col[6]], func(a: float) -> bool: return sin(a) >= 0.0, k < 0.15)
+				SIM.band(p, 0.0, 0.5, 6.0 + 34.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 4.0 * (1.0 - k)), 1.1 - k, [col[3], col[4], col[5], col[6]], func(a: float) -> bool: return M.sin(a) >= 0.0, k < 0.15)
 			if t < IMPACT + 0.22:
 				SIM.sparkle(p, 0.5, -3.0, 10.0 * MATH.ease("outBack", minf(1.0, (t - IMPACT) / 0.05)) * (1.0 - (t - IMPACT) / 0.22), col[6], col[4], 0.7)
 		if t < IMPACT:

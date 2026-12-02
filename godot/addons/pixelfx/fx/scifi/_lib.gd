@@ -47,7 +47,7 @@ class Ghosts extends RefCounted:
 		match q.k:
 			SIM.P.FIRE:
 				q.vy -= 95.0 * dt
-				q.vx += sin(age * 17.0 + q.seed) * 30.0 * dt
+				q.vx += M.sin(age * 17.0 + q.seed) * 30.0 * dt
 				q.vx -= q.vx * 5.0 * dt
 				q.vy -= q.vy * 3.2 * dt
 			SIM.P.GRIT:
@@ -90,16 +90,16 @@ class Ghosts extends RefCounted:
 			SIM.P.FLAKE:
 				q.vx -= q.vx * 2.2 * dt
 				q.vy -= q.vy * 2.2 * dt - 35.0 * dt
-				q.x += sin(age * 2.5 + q.seed) * 7.0 * dt
+				q.x += M.sin(age * 2.5 + q.seed) * 7.0 * dt
 			SIM.P.EMBER:
-				q.vy += (-30.0 + sin(age * 3.0 + q.seed) * 20.0) * dt
-				q.vx += cos(age * 2.3 + q.seed) * 45.0 * dt
+				q.vy += (-30.0 + M.sin(age * 3.0 + q.seed) * 20.0) * dt
+				q.vx += M.cos(age * 2.3 + q.seed) * 45.0 * dt
 				q.vx -= q.vx * 1.6 * dt
 				q.vy -= q.vy * 1.6 * dt
 			SIM.P.SMOKE:
 				var big: bool = (q.flag & SIM.PF.BIG) != 0
 				q.vy -= (23.0 if big else 16.0) * dt
-				q.vx += sin(age * 1.3 + q.seed) * 8.0 * dt
+				q.vx += M.sin(age * 1.3 + q.seed) * 8.0 * dt
 				q.vx -= q.vx * 1.6 * dt
 				q.vy -= q.vy * 1.2 * dt
 			SIM.P.MOTE:

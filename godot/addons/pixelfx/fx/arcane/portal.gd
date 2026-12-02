@@ -37,14 +37,14 @@ static func setup(t: float, o: Dictionary) -> Dictionary:
 	var S: int = o.seed
 	var CY := -(ry + 5.0)
 	var rim = func(th: float) -> float:
-		return 1.0 + 0.05 * M.tile_noise((th / M.TAU) * 10.0 + ph * 10.0, ph * 4.0, 10.0, 4.0, S) + 0.018 * sin(th * 3.0 - ph * M.TAU * 2.0)
+		return 1.0 + 0.05 * M.tile_noise((th / M.TAU) * 10.0 + ph * 10.0, ph * 4.0, 10.0, 4.0, S) + 0.018 * M.sin(th * 3.0 - ph * M.TAU * 2.0)
 	var at = func(th: float, rho: float) -> Array:
 		var out := maxf(0.0, rho - 1.0)
 		var k := minf(1.0, rho)
-		return [cos(th) * (k * rx + out * 21.0), minf(-1.0, CY + sin(th) * (k * ry + out * 16.0))]
+		return [M.cos(th) * (k * rx + out * 21.0), minf(-1.0, CY + M.sin(th) * (k * ry + out * 16.0))]
 	var spots := [ph * M.TAU * 2.0 - 0.6, ph * M.TAU * 2.0 + PI - 0.6]
 	var hot = func(th: float) -> float:
-		return maxf(exp(-pow(_wrap_pi(th - spots[0]), 2.0) / 0.12), 0.85 * exp(-pow(_wrap_pi(th - spots[1]), 2.0) / 0.08)) + 0.35 * maxf(0.0, cos(th + 2.3))
+		return maxf(M.exp(-M.pow(_wrap_pi(th - spots[0]), 2.0) / 0.12), 0.85 * M.exp(-M.pow(_wrap_pi(th - spots[1]), 2.0) / 0.08)) + 0.35 * maxf(0.0, M.cos(th + 2.3))
 	return { C = F, rx = rx, ry = ry, ph = ph, S = S, CY = CY, rim = rim, at = at, hot = hot, spots = spots }
 
 static func rift(p, s: Dictionary) -> void:
@@ -61,7 +61,7 @@ static func rift(p, s: Dictionary) -> void:
 		var r := sqrt(u * u + v * v)
 		if r == 0.0:
 			r = 1e-6
-		var th := atan2(v, u)
+		var th := M.atan2(v, u)
 		var R0: float = rim.call(th)
 		var qu := u / rx
 		var qv := v / ry
@@ -83,20 +83,20 @@ static func rift(p, s: Dictionary) -> void:
 			out.k = 0.25 + 0.4 * h
 			return
 		var d := r / R0
-		var z := -log(maxf(0.02, d))
+		var z := -M.log(maxf(0.02, d))
 		var phi := 3.0 * th + 6.5 * z - M.TAU * 3.0 * ph
-		var c1 := 0.5 + 0.5 * cos(phi)
-		var c2 := 0.5 + 0.5 * cos(phi + PI + 0.6 * z)
-		var lit := pow(d, 1.5)
+		var c1 := 0.5 + 0.5 * M.cos(phi)
+		var c2 := 0.5 + 0.5 * M.cos(phi + PI + 0.6 * z)
+		var lit := M.pow(d, 1.5)
 		var sink := M.smooth(0.2, 0.62, d)
-		var knot := pow(maxf(0.0, cos(4.0 * z - phi / 3.0 + M.TAU * 5.0 * ph)), 6.0)
+		var knot := M.pow(maxf(0.0, M.cos(4.0 * z - phi / 3.0 + M.TAU * 5.0 * ph)), 6.0)
 		var st := M.smooth(0.4, 0.7, d) + 0.6 * M.smooth(0.8, 0.95, d)
-		var crest := pow(c1, 16.0) * (0.6 + 5.6 * lit) * (1.0 + 0.5 * knot) * sink
-		st += crest + pow(c1, 5.0) * 1.1 * lit
-		st += pow(c2, 18.0) * (0.3 + 1.8 * lit) * sink
-		st += pow(0.5 + 0.5 * cos(M.TAU * (z * 1.5 - ph * 2.0)), 20.0) * 1.3 * sink * (1.0 - 0.5 * c1)
-		st += pow(0.5 + 0.5 * cos(3.0 * phi + 2.0 * z + 1.3), 10.0) * 1.1 * lit * sink
-		st += 2.2 * pow(M.smooth(0.8, 1.0, d), 2.0) * (0.75 + 0.45 * h)
+		var crest := M.pow(c1, 16.0) * (0.6 + 5.6 * lit) * (1.0 + 0.5 * knot) * sink
+		st += crest + M.pow(c1, 5.0) * 1.1 * lit
+		st += M.pow(c2, 18.0) * (0.3 + 1.8 * lit) * sink
+		st += M.pow(0.5 + 0.5 * M.cos(M.TAU * (z * 1.5 - ph * 2.0)), 20.0) * 1.3 * sink * (1.0 - 0.5 * c1)
+		st += M.pow(0.5 + 0.5 * M.cos(3.0 * phi + 2.0 * z + 1.3), 10.0) * 1.1 * lit * sink
+		st += 2.2 * M.pow(M.smooth(0.8, 1.0, d), 2.0) * (0.75 + 0.45 * h)
 		out.c = LIB.tone(F, st / 7.0, x, y, 0.0, 0.65)
 		if crest > 2.2:
 			out.k = 0.12 + 0.05 * crest)
@@ -115,10 +115,10 @@ static func well(p, s: Dictionary) -> void:
 		var th := r.range(0, M.TAU) + q * 2.6
 		var rho := 0.92 * (1.0 - M.ease("inQuad", q) * 0.9)
 		var R0: float = rim.call(th)
-		var x := cos(th) * rho * R0 * rx
-		var y := CY + sin(th) * rho * R0 * ry
+		var x := M.cos(th) * rho * R0 * rx
+		var y := CY + M.sin(th) * rho * R0 * ry
 		var idx := r.int_r(14, 22)
-		var tw := sin(ph * M.TAU * idx + r.range(0, M.TAU))
+		var tw := M.sin(ph * M.TAU * idx + r.range(0, M.TAU))
 		var a := minf(1.0, q * 6.0) * (1.0 if rho > 0.25 else rho / 0.25)
 		if tw > -0.3:
 			p.dot(x, y, C.WHITE if rho > 0.6 and tw > 0.6 else (F[6] if rho > 0.45 else F[5]), a))
@@ -134,10 +134,10 @@ static func orbit(p, s: Dictionary) -> void:
 		var k := fmod(ph * 2.0 + i / 7.0, 1.0)
 		var th := fmod(i * 2.39 + S, M.TAU) + ph * M.TAU * 2.0 + k * 2.5
 		var rho := 1.2 + 0.35 * fmod(i * 0.618, 1.0) - 0.3 * M.ease("inQuad", k)
-		var x := cos(th) * rho * rx
-		var y := CY + sin(th) * rho * ry
-		var a := minf(1.0, sin(k * PI) * 2.2)
-		LIB.mote(p, x, y, -sin(th) * rx * 10.0, cos(th) * ry * 10.0, F[6] if i % 3 else C.WHITE, 0.6, a, 0.3)
+		var x := M.cos(th) * rho * rx
+		var y := CY + M.sin(th) * rho * ry
+		var a := minf(1.0, M.sin(k * PI) * 2.2)
+		LIB.mote(p, x, y, -M.sin(th) * rx * 10.0, M.cos(th) * ry * 10.0, F[6] if i % 3 else C.WHITE, 0.6, a, 0.3)
 
 static func infall(p, s: Dictionary) -> void:
 	var F: Array = s.C
@@ -153,10 +153,10 @@ static func infall(p, s: Dictionary) -> void:
 		var size := r.range(0.8, 1.5)
 		var hue := r.next()
 		var q := age / life
-		var rho := d0 * (1.0 - pow(q, 1.4))
+		var rho := d0 * (1.0 - M.pow(q, 1.4))
 		var pa: Array = at.call(a0 + spin * q * q, rho)
 		var q2 := minf(1.0, q + 0.015)
-		var pb: Array = at.call(a0 + spin * q2 * q2, d0 * (1.0 - pow(q2, 1.4)))
+		var pb: Array = at.call(a0 + spin * q2 * q2, d0 * (1.0 - M.pow(q2, 1.4)))
 		var vx: float = (pb[0] - pa[0]) / (0.015 * life)
 		var vy: float = (pb[1] - pa[1]) / (0.015 * life)
 		var R0: float = rim.call(a0 + spin * q * q)
@@ -208,7 +208,7 @@ static func skaters(p, s: Dictionary) -> void:
 static func _floor_glow(p, s: Dictionary) -> void:
 	var F: Array = s.C
 	var ph: float = s.ph
-	var pulse := 0.85 + 0.15 * sin(ph * M.TAU * 2.0)
+	var pulse := 0.85 + 0.15 * M.sin(ph * M.TAU * 2.0)
 	for x in range(-36, 37):
 		var u := absf(x + 0.5) / 36.0
 		var a := (1.0 if u < 0.55 else 1.0 - (u - 0.55) / 0.45) * (0.8 + 0.2 * pulse)
@@ -228,7 +228,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph: float = s.ph
 	var rim: Callable = s.rim
 	var spots: Array = s.spots
-	var pulse := 0.85 + 0.15 * sin(ph * M.TAU * 2.0)
+	var pulse := 0.85 + 0.15 * M.sin(ph * M.TAU * 2.0)
 	rift(p, s)
 	well(p, s)
 	orbit(p, s)
@@ -239,8 +239,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for i in 16:
 		var th := (float(i) / 16.0) * M.TAU
 		var R0: float = rim.call(th) * 1.08
-		p.glow(cos(th) * R0 * rx, CY + sin(th) * R0 * ry, 15.0, F[4], 0.15 * pulse)
+		p.glow(M.cos(th) * R0 * rx, CY + M.sin(th) * R0 * ry, 15.0, F[4], 0.15 * pulse)
 	for th in spots:
-		p.glow(cos(th) * rim.call(th) * rx, CY + sin(th) * rim.call(th) * ry, 16.0, F[6], 0.42)
+		p.glow(M.cos(th) * rim.call(th) * rx, CY + M.sin(th) * rim.call(th) * ry, 16.0, F[6], 0.42)
 	for i in range(-3, 4):
 		p.glow(i * 7, -1, 16.0, F[5], 0.12 * pulse)

@@ -42,8 +42,8 @@ static func thorn(p, s: Dictionary, h: float, C: Array, opts := {}) -> void:
 	var alpha: float = 1.0
 	if opts.get("a") != null:
 		alpha = opts.get("a")
-	var cx := func(u: float) -> float: return x + lean * u + hook * pow(u, 2.4)
-	var hw := func(u: float) -> float: return (w / 2.0) * pow(1.0 - u, 0.9) + 0.25
+	var cx := func(u: float) -> float: return x + lean * u + hook * MATH.pow(u, 2.4)
+	var hw := func(u: float) -> float: return (w / 2.0) * MATH.pow(1.0 - u, 0.9) + 0.25
 	var inside := func(px: float, py: float) -> bool:
 		var u := (base - (py + 0.5)) / h
 		if u < 0.0 or u > 1.0 or py + 0.5 > 0.0:
@@ -138,7 +138,7 @@ class Inst extends RefCounted:
 		for i in nn:
 			var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 			var v: float = R.range(60, 210) * sp
-			chips.append({ x = x + R.range(-3, 3), y = -1, vx = cos(a) * v, vy = sin(a) * v, a = R.range(0, MATH.TAU), va = R.range(-15, 15), s = R.range(1.3, 2.6) * sqrt(sp), pts = LIB.stone_shape(R), life = minf(R.range(0.7, 1.1), SELF.META.duration - 0.05 - t) })
+			chips.append({ x = x + R.range(-3, 3), y = -1, vx = MATH.cos(a) * v, vy = MATH.sin(a) * v, a = R.range(0, MATH.TAU), va = R.range(-15, 15), s = R.range(1.3, 2.6) * sqrt(sp), pts = LIB.stone_shape(R), life = minf(R.range(0.7, 1.1), SELF.META.duration - 0.05 - t) })
 
 	func grown(s: Dictionary) -> float:
 		var at: float = s.at
@@ -170,7 +170,7 @@ class Inst extends RefCounted:
 				while i < 10.0 + 18.0 * k:
 					var a: float = -PI / 2.0 + R.range(-1, 1)
 					var v: float = R.range(60, 230) * (0.6 + 0.6 * k)
-					ps.spawn(SIM.P.GRIT, sx + R.range(-sw / 3.0, sw / 3.0), -1, cos(a) * v, sin(a) * v, R.range(0.6, 1.1), R.pick([S[5], S[4], S[3]]), 2 if R.chance(0.3) else 1)
+					ps.spawn(SIM.P.GRIT, sx + R.range(-sw / 3.0, sw / 3.0), -1, MATH.cos(a) * v, MATH.sin(a) * v, R.range(0.6, 1.1), R.pick([S[5], S[4], S[3]]), 2 if R.chance(0.3) else 1)
 					i += 1.0
 				i = 0.0
 				while i < 3.0 + 5.0 * k:
@@ -252,9 +252,9 @@ class Inst extends RefCounted:
 					var sd: float = spec[0]
 					var a0: float = spec[1]
 					var sz: float = spec[2]
-					var la := a0 + sd * 0.25 * (1.0 - lk) + sin(t * 4.0 + sx) * 0.06
+					var la := a0 + sd * 0.25 * (1.0 - lk) + MATH.sin(t * 4.0 + sx) * 0.06
 					var L := (5.0 + sw * 0.45) * sz * lk
-					LIB.draw_leaf(p, sx + sd * lw + cos(la) * L * 0.5, -1.0 + sin(la) * L * 0.5, L, 1.4 + sw * 0.1 * sz, la, 0.35, [G[0], G[1], G[2], G[3]])
+					LIB.draw_leaf(p, sx + sd * lw + MATH.cos(la) * L * 0.5, -1.0 + MATH.sin(la) * L * 0.5, L, 1.4 + sw * 0.1 * sz, la, 0.35, [G[0], G[1], G[2], G[3]])
 			p.glow(sx, -2, sw + 6.0, G[2], 0.18 * lk)
 		for c in chips:
 			LIB.draw_rock(p, c.x, c.y, c.s, c.a, c.pts, S, minf(1.0, c.life / 0.25))

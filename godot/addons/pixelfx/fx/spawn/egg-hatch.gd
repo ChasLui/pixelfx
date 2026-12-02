@@ -77,7 +77,7 @@ class Inst extends RefCounted:
 			for x in range(-EW / 2, EW / 2):
 				var v: float = (y + 0.5) / EH
 				var u: float = (x + 0.5) / (EW / 2.0)
-				var half: float = sqrt(maxf(0.0, 1.0 - pow(2.0 * v - 1.0, 2.0))) * (1.08 - 0.22 * v)
+				var half: float = sqrt(maxf(0.0, 1.0 - M.pow(2.0 * v - 1.0, 2.0))) * (1.08 - 0.22 * v)
 				if abs(u) <= half:
 					egg.append({ x = x, y = y, u = u, v = v, half = half })
 		for e in egg:
@@ -120,7 +120,7 @@ class Inst extends RefCounted:
 			for e in egg:
 				var best := 9.0
 				for pt in pts:
-					best = minf(best, sqrt(pow(pt[0] - e.x, 2.0) + pow(pt[1] - e.y, 2.0)))
+					best = minf(best, sqrt(M.pow(pt[0] - e.x, 2.0) + M.pow(pt[1] - e.y, 2.0)))
 				m2["%d,%d" % [e.x, e.y]] = best
 			near.append(m2)
 		ps = SIM.Particles.new({ rng = R, ground = func(_x: float) -> float: return 0.0, sparks = [C.WHITE, G[2], G[1], G[0]] })
@@ -136,8 +136,8 @@ class Inst extends RefCounted:
 		for i in ln:
 			var side: float = (1.0 if i % 2 else -1.0) * R.range(0.6, 1.3)
 			a += R.range(-0.25, 0.25)
-			x += cos(a) * 1.8 - sin(a) * side * 0.6
-			y += sin(a) * 1.8 + cos(a) * side * 0.6
+			x += M.cos(a) * 1.8 - M.sin(a) * side * 0.6
+			y += M.sin(a) * 1.8 + M.cos(a) * side * 0.6
 			var nx := int(M.jround(x))
 			var ny := int(M.jround(y))
 			var n := maxi(absi(nx - px), absi(ny - py))
@@ -161,15 +161,15 @@ class Inst extends RefCounted:
 		for w in WOBBLES:
 			var u: float = tt - w[0]
 			if u > 0 and u < 0.55:
-				a += w[1] * sin(u * 22.0) * exp(-u * 5.0)
+				a += w[1] * M.sin(u * 22.0) * M.exp(-u * 5.0)
 		if tt > POP - 0.14 and tt < POP:
-			a += 0.05 * sin(tt * 120.0)
+			a += 0.05 * M.sin(tt * 120.0)
 		return a
 
 	func _inner(tt: float) -> float:
 		if tt < POP:
-			return _stage(tt) / 3.0 + 0.25 * maxf(0.0, sin(tt * 9.0)) * (_stage(tt) / 3.0)
-		return 1.6 * exp(-(tt - POP) * 2.6)
+			return _stage(tt) / 3.0 + 0.25 * maxf(0.0, M.sin(tt * 9.0)) * (_stage(tt) / 3.0)
+		return 1.6 * M.exp(-(tt - POP) * 2.6)
 
 	func _break_up(keep: Callable, n: int, v: Callable, life: Callable) -> void:
 		var seeds := []
@@ -184,7 +184,7 @@ class Inst extends RefCounted:
 			var bd := 1e9
 			for i in seeds.size():
 				var sd: Array = seeds[i]
-				var d: float = sqrt(pow(e.x - sd[0], 2.0) + pow(e.y - sd[1], 2.0))
+				var d: float = sqrt(M.pow(e.x - sd[0], 2.0) + M.pow(e.y - sd[1], 2.0))
 				if d < bd:
 					bd = d
 					best = i
@@ -214,7 +214,7 @@ class Inst extends RefCounted:
 				map["%d,%d" % [int(M.jround(e.x + 0.5 - cx)), int(M.jround(-(e.y + 0.5 - cy)))]] = [col, is_edge]
 			var rr := 0.0
 			for e in px:
-				rr = maxf(rr, sqrt(pow(e.x + 0.5 - cx, 2.0) + pow(e.y + 0.5 - cy, 2.0)))
+				rr = maxf(rr, sqrt(M.pow(e.x + 0.5 - cx, 2.0) + M.pow(e.y + 0.5 - cy, 2.0)))
 			rr += 1.0
 			var vxy: Array = v.call(cx, cy)
 			var l: float = life.call()
@@ -226,15 +226,15 @@ class Inst extends RefCounted:
 		for i in 14:
 			var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 			var sp: float = R.range(70, 170)
-			bits.add({ kind = SIM.B.SHARD, x = R.range(-5, 5), y = -ZY - R.range(0, 4), vx = cos(a) * sp, vy = sin(a) * sp, g = 0.9, drag = 0.6, bounce = 0.3, life = R.range(0.55, 0.85), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.2, 2.4), c = R.pick([F[5], F[5], F[4], G[2]]) })
+			bits.add({ kind = SIM.B.SHARD, x = R.range(-5, 5), y = -ZY - R.range(0, 4), vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.9, drag = 0.6, bounce = 0.3, life = R.range(0.55, 0.85), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.2, 2.4), c = R.pick([F[5], F[5], F[4], G[2]]) })
 		for i in 12:
 			var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 			var sp: float = R.range(50, 110)
-			ps.spawn(SIM.P.STAR, R.range(-3, 3), -ZY - 2, cos(a) * sp, sin(a) * sp, R.range(0.4, 0.9), R.pick([C.WHITE, G[2], G[1]]), R.range(1, 2.2))
+			ps.spawn(SIM.P.STAR, R.range(-3, 3), -ZY - 2, M.cos(a) * sp, M.sin(a) * sp, R.range(0.4, 0.9), R.pick([C.WHITE, G[2], G[1]]), R.range(1, 2.2))
 		for i in 10:
 			var a: float = -PI / 2.0 + R.range(-1, 1)
 			var sp: float = R.range(100, 200)
-			ps.spawn(SIM.P.SPARK, R.range(-3, 3), -ZY - 1, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.45))
+			ps.spawn(SIM.P.SPARK, R.range(-3, 3), -ZY - 1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.45))
 		for i in 4:
 			var s: int = R.sign_r()
 			ps.spawn(SIM.P.DUST, s * R.range(5, 8), -1, s * R.range(25, 50), -R.range(2, 6), R.range(0.15, 0.25), F[5], R.range(1, 1.8))
@@ -299,7 +299,7 @@ class Inst extends RefCounted:
 			var k: float = (1.0 - M.smooth(POP, CRUMBLE, t) * 0.4) if popped else 1.0
 			for y in range(-1, 2):
 				for x in range(-10, 11):
-					var d: float = pow((x + 0.5 - sx) / 9.5, 2.0) + pow((y + 0.5) / 1.8, 2.0)
+					var d: float = M.pow((x + 0.5 - sx) / 9.5, 2.0) + M.pow((y + 0.5) / 1.8, 2.0)
 					if d < 1:
 						p.blend(x, y, F[0], 0.5 * k * (1.0 - d))
 		var g: float = _inner(t)
@@ -310,8 +310,8 @@ class Inst extends RefCounted:
 	func draw(p, t2: float, o: Dictionary) -> void:
 		var st: int = _stage(t)
 		var a: float = cup_a * 0.03 if popped else _angle(t)
-		var ca: float = cos(a)
-		var sa: float = sin(a)
+		var ca: float = M.cos(a)
+		var sa: float = M.sin(a)
 		var g: float = _inner(t)
 		if not crumbled:
 			p.shade(-12, -EH - 4, 12, 1, func(x: float, y: float, out) -> void:
@@ -357,7 +357,7 @@ class Inst extends RefCounted:
 			var rx := 7.0
 			for y in range(-2, 3):
 				for x in range(-7, 8):
-					var d: float = sqrt(pow((x + 0.5) / rx, 2.0) + pow((y + 0.5) / 2.2, 2.0))
+					var d: float = sqrt(M.pow((x + 0.5) / rx, 2.0) + M.pow((y + 0.5) / 2.2, 2.0))
 					if d > 1:
 						continue
 					if g < 0.6 and d > 0.75:
@@ -368,11 +368,11 @@ class Inst extends RefCounted:
 				var rk: float = q / 0.65
 				var L: float = 36.0 * M.ease("outCubic", M.clamp(q / 0.1)) * (1.0 - rk * 0.6)
 				for i in 7:
-					var an: float = -PI / 2.0 + (i - 3) * 0.24 + 0.05 * sin(t * 6.0 + i)
+					var an: float = -PI / 2.0 + (i - 3) * 0.24 + 0.05 * M.sin(t * 6.0 + i)
 					var ln: float = L * (0.65 if i % 2 else 1.0)
 					var w := 1 if i % 2 else 2
-					var x1: float = cos(an) * ln
-					var y1: float = oy + sin(an) * ln
+					var x1: float = M.cos(an) * ln
+					var y1: float = oy + M.sin(an) * ln
 					for j in w:
 						p.line(j * 0.8 - 0.4, oy - 1, x1 + j * 0.8 - 0.4, y1, func(u: float, _v: float) -> int: return C.WHITE if u < 0.3 else (G[2] if u < 0.65 else G[1]), func(u: float, _v: float) -> float: return (1.0 - u * u) * (1.1 - rk))
 					p.glow_line(0, oy, x1, y1, 5, G[1], 0.35 * (1.0 - rk))
@@ -382,8 +382,8 @@ class Inst extends RefCounted:
 		if not popped and g > 0:
 			p.glow(0, -EH * 0.55, 7 + 2 * st, G[1], 0.05 * g)
 		for s in pieces:
-			var c2: float = cos(s.a)
-			var s2: float = sin(s.a)
+			var c2: float = M.cos(s.a)
+			var s2: float = M.sin(s.a)
 			var f: float = minf(1.0, s.life / 0.4)
 			var r := int(ceil(s.r))
 			var hot: bool = t - s.born < 0.35

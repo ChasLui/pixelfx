@@ -58,22 +58,22 @@ class Inst extends RefCounted:
 			var a: float = (float(i) / 10.0) * M.TAU + R.range(-0.25, 0.25)
 			var sp: float = R.range(60, 100)
 			var life: float = R.range(0.55, 0.85)
-			balls.append({ x = cos(a) * 2.0, y = CY + sin(a) * 2.0, vx = cos(a) * sp, vy = sin(a) * sp * 0.7 - 10.0, r = R.range(4, 6), life = life, max = life })
+			balls.append({ x = M.cos(a) * 2.0, y = CY + M.sin(a) * 2.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp * 0.7 - 10.0, r = R.range(4, 6), life = life, max = life })
 		var n: int = o.coins
 		for i in n:
 			var u: float = (float(i) / float(n - 1) - 0.5) if n > 1 else 0.0
 			var a: float = -PI / 2.0 + u * 1.6 + R.range(-0.1, 0.1)
 			var sp: float = R.range(230, 300)
-			coins.append({ x = R.range(-3, 3), y = CY, vx = cos(a) * sp * 0.4, vy = sin(a) * sp, ph = R.range(0, M.TAU), w = R.range(9, 15) * R.sign_r(), rest = false, hits = 0, out = 2.15 + i * 0.07 + R.range(0, 0.1), glint = R.range(1.2, 1.9), born = R.range(0.04, 0.12) })
+			coins.append({ x = R.range(-3, 3), y = CY, vx = M.cos(a) * sp * 0.4, vy = M.sin(a) * sp, ph = R.range(0, M.TAU), w = R.range(9, 15) * R.sign_r(), rest = false, hits = 0, out = 2.15 + i * 0.07 + R.range(0, 0.1), glint = R.range(1.2, 1.9), born = R.range(0.04, 0.12) })
 		for i in 8:
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(50, 120)
-			ps.spawn(SIM.P.STAR, 0, CY, cos(a) * sp, sin(a) * sp - 20.0, R.range(0.3, 0.6), R.pick([C.WHITE, F[6], F[5]]), R.range(0.8, 1.8))
+			ps.spawn(SIM.P.STAR, 0, CY, M.cos(a) * sp, M.sin(a) * sp - 20.0, R.range(0.3, 0.6), R.pick([C.WHITE, F[6], F[5]]), R.range(0.8, 1.8))
 		lights.add(0, CY, 44, F[4], 0.7, 0.4)
 		lights.add(0, CY, 20, C.WHITE, 0.7, 0.1)
 
 	func _draw_coin(p, x: float, y: float, ph: float) -> void:
-		var c: float = cos(ph)
+		var c: float = M.cos(ph)
 		var sx: float = abs(c)
 		if sx < 0.28:
 			for dy in range(-3, 4):
@@ -115,7 +115,7 @@ class Inst extends RefCounted:
 				for j in 5:
 					var a: float = R.range(-PI, 0)
 					var sp: float = R.range(25, 60)
-					ps.spawn(SIM.P.STAR, c.x, -3, cos(a) * sp, sin(a) * sp, R.range(0.3, 0.55), R.pick([C.WHITE, F[6], F[5]]), R.range(0.7, 1.4))
+					ps.spawn(SIM.P.STAR, c.x, -3, M.cos(a) * sp, M.sin(a) * sp, R.range(0.3, 0.55), R.pick([C.WHITE, F[6], F[5]]), R.range(0.7, 1.4))
 				lights.add(c.x, -3, 14, F[5], 0.6, 0.2)
 			if t < c.born or t > c.out or c.rest:
 				continue
@@ -181,11 +181,11 @@ class Inst extends RefCounted:
 				p.glow(c.x, -2, 6, F[5], 0.25)
 				var g: float = fmod(t - c.restAt + c.glint, 0.95) / 0.95
 				if g < 0.2:
-					SIM.sparkle(p, c.x - 1, -3, int(M.jround(3 * sin((g / 0.2) * PI))), C.WHITE, F[5], 0.4)
+					SIM.sparkle(p, c.x - 1, -3, int(M.jround(3 * M.sin((g / 0.2) * PI))), C.WHITE, F[5], 0.4)
 			else:
 				_draw_coin(p, c.x, c.y, c.ph)
 				p.glow(c.x, c.y, 8, F[4], 0.3)
-				if abs(cos(c.ph)) > 0.96:
+				if abs(M.cos(c.ph)) > 0.96:
 					p.px(c.x - 1, c.y - 2, C.WHITE)
 		ps.draw(p, "front")
 		lights.draw(p)

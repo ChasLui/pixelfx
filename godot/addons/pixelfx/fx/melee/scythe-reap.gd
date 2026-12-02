@@ -97,7 +97,7 @@ class Inst extends RefCounted:
 			ps.spawn(SIM.P.VAPOUR, xy[0] + Rg.range(-14.0, 14.0), xy[1] + Rg.range(-8.0, 8.0), Rg.range(-10.0, 10.0), Rg.range(-6.0, 6.0), Rg.range(0.3, 0.5), PAL[5], Rg.range(1.5, 2.5))
 		if t > SELF.T0 and t < SELF.T1 and Rg.chance(0.5):
 			var tr: Dictionary = LIB.travel(A, A.span * _head(t) * Rg.range(0.75, 1.0))
-			ps.spawn(SIM.P.VAPOUR, tr.x, tr.y, tr.dx * 20.0, -Rg.range(4.0, 14.0), Rg.range(0.5, 0.9), PAL[6], Rg.range(2.0, 3.5), 0.0, SIM.PF.BACK if sin(tr.a) < 0.0 else 0)
+			ps.spawn(SIM.P.VAPOUR, tr.x, tr.y, tr.dx * 20.0, -Rg.range(4.0, 14.0), Rg.range(0.5, 0.9), PAL[6], Rg.range(2.0, 3.5), 0.0, SIM.PF.BACK if M.sin(tr.a) < 0.0 else 0)
 		var k: float = _tear()
 		var u := last_tear
 		while u < k * 1.15:
@@ -105,7 +105,7 @@ class Inst extends RefCounted:
 			var sq: Dictionary = A.duplicate()
 			sq.R = A.R - Rg.range(0.0, 8.0)
 			var tr2: Dictionary = LIB.travel(sq, uu)
-			var far: bool = sin(tr2.a) < 0.0
+			var far: bool = M.sin(tr2.a) < 0.0
 			_add_wisp(tr2.x, tr2.y, far)
 			if Rg.chance(0.5):
 				ps.spawn(SIM.P.VAPOUR, tr2.x, tr2.y, Rg.range(-10.0, 10.0), -Rg.range(6.0, 18.0), Rg.range(0.55, 0.85), PAL[5] if Rg.chance(0.5) else PAL[4], Rg.range(2.5, 4.5), 0.0, SIM.PF.BACK if far else 0)
@@ -122,7 +122,7 @@ class Inst extends RefCounted:
 				i -= 1
 				continue
 			w.vy -= 30.0 * dt
-			w.vx += sin(w.max * 9.0 + w.seed) * 120.0 * dt
+			w.vx += M.sin(w.max * 9.0 + w.seed) * 120.0 * dt
 			w.vx -= w.vx * 2.0 * dt
 			w.vy -= w.vy * 1.2 * dt
 			w.x += w.vx * dt
@@ -142,7 +142,7 @@ class Inst extends RefCounted:
 		var ramp: Array = [PAL[0], PAL[0], PAL[1], PAL[2], PAL[3], PAL[4], PAL[5], PAL[6]] if half < 0 else PAL
 		LIB.smear(p, A, 0.0, U, W, func(u: float, r: float, out, _a: float) -> void:
 			var v: float = u / U
-			var w: float = W * pow(sin(PI * pow(v, 1.7)), 0.55)
+			var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.7)), 0.55)
 			if w < 0.5:
 				return
 			var q: float = (A.R - r) / w

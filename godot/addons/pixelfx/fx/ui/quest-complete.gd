@@ -88,8 +88,8 @@ static func seal(p, G: Array, x: float, y: float, r: float, sx: float, sy: float
 		var dx := (px - x) / sx
 		var dy := (py - y) / sy
 		var d := sqrt(dx * dx + dy * dy)
-		var an := atan2(dy, dx)
-		var edge: float = r * (1 + 0.09 * cos(an * 14))
+		var an := M.atan2(dy, dx)
+		var edge: float = r * (1 + 0.09 * M.cos(an * 14))
 		if d > edge:
 			return
 		if white:
@@ -109,8 +109,8 @@ static func seal(p, G: Array, x: float, y: float, r: float, sx: float, sy: float
 	if white or k <= 0:
 		return
 	var pts := [[x - 5 * sx, y], [x - 1.5 * sx, y + 3.5 * sy], [x + 5.5 * sx, y - 4.5 * sy]]
-	var len1: float = sqrt(pow(pts[1][0] - pts[0][0], 2.0) + pow(pts[1][1] - pts[0][1], 2.0))
-	var len2: float = sqrt(pow(pts[2][0] - pts[1][0], 2.0) + pow(pts[2][1] - pts[1][1], 2.0))
+	var len1: float = sqrt(M.pow(pts[1][0] - pts[0][0], 2.0) + M.pow(pts[1][1] - pts[0][1], 2.0))
+	var len2: float = sqrt(M.pow(pts[2][0] - pts[1][0], 2.0) + M.pow(pts[2][1] - pts[1][1], 2.0))
 	var done := k * (len1 + len2)
 	var segs := [[pts[0], pts[1], minf(1.0, done / len1)], [pts[1], pts[2], M.clamp((done - len1) / len2)]]
 	for wc in [[4.2, G[0]], [2.4, C.WHITE]]:
@@ -188,8 +188,8 @@ class Inst extends RefCounted:
 			lights.add(SX, SY, 18, C.WHITE, 0.7, 0.1)
 			for i in 12:
 				var an: float = (i / 12.0) * M.TAU + R.range(-0.2, 0.2)
-				var sp: float = R.range(40, 80) * (0.6 if cos(an) > 0 else 1.0)
-				ps.spawn(SIM.P.STAR, SX + cos(an) * 11, SY + sin(an) * 11, cos(an) * sp, sin(an) * sp * 0.7, R.range(0.25, 0.45), R.pick([G[7], G[6], G[5]]), 0.6 if i % 3 else R.range(1.2, 1.8))
+				var sp: float = R.range(40, 80) * (0.6 if M.cos(an) > 0 else 1.0)
+				ps.spawn(SIM.P.STAR, SX + M.cos(an) * 11, SY + M.sin(an) * 11, M.cos(an) * sp, M.sin(an) * sp * 0.7, R.range(0.25, 0.45), R.pick([G[7], G[6], G[5]]), 0.6 if i % 3 else R.range(1.2, 1.8))
 		if t > STAMP and t < POPSEAL and R.chance(0.08):
 			ps.spawn(SIM.P.STAR, R.range(-LEN, LEN), R.range(-BH, BH), R.range(-5, 5), -R.range(8, 20), minf(R.range(0.4, 0.8), end - t), R.pick([G[6], G[5]]), 0.6)
 		if not popped and t >= POPSEAL + 0.05:
@@ -198,7 +198,7 @@ class Inst extends RefCounted:
 			for i in 8:
 				var an: float = R.range(0, M.TAU)
 				var sp: float = R.range(40, 90)
-				ps.spawn(SIM.P.STAR, SX + cos(an) * 6, SY + sin(an) * 6, cos(an) * sp, sin(an) * sp, minf(R.range(0.25, 0.4), end - t), R.pick([G[7], G[6]]), 0.6 if i % 2 else 1.5)
+				ps.spawn(SIM.P.STAR, SX + M.cos(an) * 6, SY + M.sin(an) * 6, M.cos(an) * sp, M.sin(an) * sp, minf(R.range(0.25, 0.4), end - t), R.pick([G[7], G[6]]), 0.6 if i % 2 else 1.5)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -231,7 +231,7 @@ class Inst extends RefCounted:
 		var pk := t - POPSEAL
 		if dk > 0 and pk < 0.08:
 			var fall: float = 1 - M.ease("inQuad", dk)
-			var sq: float = exp(-(t - STAMP) * 30) * (1.0 if t >= STAMP else 0.0)
+			var sq: float = M.exp(-(t - STAMP) * 30) * (1.0 if t >= STAMP else 0.0)
 			var s: float = 1 + 0.8 * fall
 			var ssx: float = s * (1 + 0.2 * sq)
 			var ssy: float = s * (1 - 0.2 * sq)
@@ -250,7 +250,7 @@ class Inst extends RefCounted:
 		for s2 in sats:
 			var u2: float = (t - s2.t0) / s2.dur
 			if u2 > 0 and u2 < 1:
-				SIM.sparkle(p, s2.x, s2.y, s2.L * pow(sin(u2 * PI), 0.7), G[6], G[5], 0.5)
+				SIM.sparkle(p, s2.x, s2.y, s2.L * M.pow(M.sin(u2 * PI), 0.7), G[6], G[5], 0.5)
 		ps.draw(p)
 		p.glow(0, 0, 76, G[4], 0.2 * M.seg(t, 0.2, 0.5) * (1 - M.seg(t, ROLL, ROLL + 0.2)))
 		lights.draw(p)

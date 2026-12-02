@@ -35,8 +35,8 @@ static func flare_rays(p, x: float, y: float, L: float, ang: float, PAL: Array, 
 		var diag: bool = i % 2 == 1
 		var an: float = ang + (i * M.TAU) / 8.0
 		var ln: float = L * 0.42 if diag else L
-		var ca: float = cos(an)
-		var sa: float = sin(an)
+		var ca: float = M.cos(an)
+		var sa: float = M.sin(an)
 		var d := 0.0
 		while d <= ln:
 			var u: float = d / ln
@@ -85,7 +85,7 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, M.TAU)
 			var s: float = sqrt(1.0 - z * z)
 			var v: float = speed * R.range(0.93, 1.05)
-			stars.append({ x = 0.0, y = 0.0, vx = cos(a) * s * v, vy = sin(a) * s * v, life = R.range(life[0], life[1]), age = 0.0, ramp = ramp, first = first, big = R.chance(0.2), pts = [], acc = R.next(), seed = R.range(0.0, 100.0) })
+			stars.append({ x = 0.0, y = 0.0, vx = M.cos(a) * s * v, vy = M.sin(a) * s * v, life = R.range(life[0], life[1]), age = 0.0, ramp = ramp, first = first, big = R.chance(0.2), pts = [], acc = R.next(), seed = R.range(0.0, 100.0) })
 
 	func update(dt: float) -> void:
 		t += dt
@@ -104,11 +104,11 @@ class Inst extends RefCounted:
 			for i in 7:
 				var a: float = R.range(0.0, M.TAU)
 				var d: float = R.range(0.0, 8.0)
-				ps.spawn(SIM.P.VAPOUR, cos(a) * d, sin(a) * d, cos(a) * R.range(10.0, 30.0), sin(a) * R.range(10.0, 30.0), R.range(2.2, 3.0), CL.hex("#4a4458"), R.range(6.0, 11.0))
+				ps.spawn(SIM.P.VAPOUR, M.cos(a) * d, M.sin(a) * d, M.cos(a) * R.range(10.0, 30.0), M.sin(a) * R.range(10.0, 30.0), R.range(2.2, 3.0), CL.hex("#4a4458"), R.range(6.0, 11.0))
 			for i in 24:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(40.0, 140.0)
-				ps.spawn(SIM.P.SPARK, 0, 0, cos(a) * sp, sin(a) * sp, R.range(0.15, 0.35))
+				ps.spawn(SIM.P.SPARK, 0, 0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.15, 0.35))
 		for i in range(stars.size() - 1, -1, -1):
 			var s: Dictionary = stars[i]
 			s.age += dt
@@ -159,8 +159,8 @@ class Inst extends RefCounted:
 					break
 				var ramp: Array = s.first if s.age - (t - P2[j * 3 + 2]) < TURN else s.ramp
 				var c: int = ramp[5] if u < 0.3 else (ramp[4] if u < 0.6 else ramp[3])
-				p.line(P2[j * 3], P2[j * 3 + 1], P2[j * 3 - 3], P2[j * 3 - 2], c, pow(1.0 - u, 0.8) * (1.3 - k * 0.6))
-			if k > 0.72 and sin(t * 60.0 + s.seed) < -0.2:
+				p.line(P2[j * 3], P2[j * 3 + 1], P2[j * 3 - 3], P2[j * 3 - 2], c, M.pow(1.0 - u, 0.8) * (1.3 - k * 0.6))
+			if k > 0.72 and M.sin(t * 60.0 + s.seed) < -0.2:
 				continue
 			var ramp2: Array = s.first if s.age < TURN else s.ramp
 			var head: int = CL.WHITE if s.age < 0.04 else (ramp2[5 if s.age < TURN else 6] if k < 0.55 else ramp2[5])
@@ -173,11 +173,11 @@ class Inst extends RefCounted:
 			var u: float = (t - q.t0) / q.life
 			if u < 0.0 or u > 1.0:
 				continue
-			SIM.sparkle(p, q.x, q.y, 2.6 * sin(PI * u), q.c, CL.mix(q.c, PAL[3], 0.5), 0.5)
+			SIM.sparkle(p, q.x, q.y, 2.6 * M.sin(PI * u), q.c, CL.mix(q.c, PAL[3], 0.5), 0.5)
 		var b: float = t - RISE
 		if b >= 0.0 and b < 0.28:
 			var u: float = b / 0.28
-			var L: float = 32.0 * pow(1.0 - u, 1.3)
+			var L: float = 32.0 * M.pow(1.0 - u, 1.3)
 			SELF.flare_rays(p, 0, 0, L, u * 0.6, PAL, K)
 			if b < 0.07:
 				p.circle(0, 0, 2.6 - b * 20.0, CL.WHITE)

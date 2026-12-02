@@ -92,7 +92,7 @@ static func tnoise(t: float, D: float, f: float, seed := 0, off := 0.0) -> float
 
 static func travel(v: float, g: float, d: float, a: float) -> float:
 	if d > 0.0:
-		return (g / d) * a + ((v - g / d) * (1.0 - exp(-d * a))) / d
+		return (g / d) * a + ((v - g / d) * (1.0 - M.exp(-d * a))) / d
 	return v * a + 0.5 * g * a * a
 
 static func tongue(p, x: float, y: float, h: float, w: float, sx: float, F: Array, t: float, D: float, n: int, layers: Array = LAYERS) -> void:
@@ -108,7 +108,7 @@ static func tongue(p, x: float, y: float, h: float, w: float, sx: float, F: Arra
 		var col: int = F[ri]
 		for r in range(0, int(floor(H)) + 1):
 			var u := r / maxf(1.0, H)
-			var half := w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + tnoise(t, D, 9.0, n, r * 0.45) * 0.5
+			var half := w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + tnoise(t, D, 9.0, n, r * 0.45) * 0.5
 			if half < 0.3:
 				continue
 			var cx := x + sx * u * u * lh + tnoise(t, D, 4.0, n + 7, r * 0.2) * u * 1.1
@@ -118,7 +118,7 @@ static func tongue(p, x: float, y: float, h: float, w: float, sx: float, F: Arra
 static func flame(p, x: float, y: float, size: float, u: float, F: Array, heat_seed := 0.0) -> void:
 	var n := F.size()
 	var k := 1.0 - u
-	var heat := minf(0.999, pow(u, 0.62) + heat_seed * 0.1)
+	var heat := minf(0.999, M.pow(u, 0.62) + heat_seed * 0.1)
 	var idx := mini(n - 2, int(floor(heat * (n - 1))))
 	var r := size * (0.55 + 0.45 * minf(1.0, u * 7.0)) * (1.0 - u * 0.55)
 	var c: int = F[idx]
@@ -152,11 +152,11 @@ static func smoke(p, x: float, y: float, size: float, u: float, col, k := 1.0, w
 
 static func ember(p, x: float, y: float, u: float, E: Array, ph: float, k := 1.0) -> void:
 	var left := 1.0 - u
-	if left < 0.22 and sin(ph * 40.0) < 0.0:
+	if left < 0.22 and M.sin(ph * 40.0) < 0.0:
 		return
 	var c: int
 	if left > 0.5:
-		c = E[0] if sin(ph * 22.0) > -0.2 else E[1]
+		c = E[0] if M.sin(ph * 22.0) > -0.2 else E[1]
 	elif left > 0.22:
 		c = E[1]
 	else:
@@ -213,8 +213,8 @@ static func icon(p, x: float, y: float, ext: int, inside: Callable, R: Array, a 
 			p.dot(X + dx, Y + dy, c, a)
 
 static func shaped(f: Callable, s: float, ang := 0.0) -> Callable:
-	var c := cos(ang)
-	var n := sin(ang)
+	var c := M.cos(ang)
+	var n := M.sin(ang)
 	return func(dx: float, dy: float) -> String:
 		var x := dx + 0.5
 		var y := dy + 0.5
@@ -222,17 +222,17 @@ static func shaped(f: Callable, s: float, ang := 0.0) -> Callable:
 
 static func star_shape(r0 := 0.45) -> Callable:
 	return func(u: float, v: float) -> bool:
-		var a := atan2(v, u) + PI / 2.0
+		var a := M.atan2(v, u) + PI / 2.0
 		var d := sqrt(u * u + v * v)
 		var seg := (2.0 * PI) / 5.0
 		var k := 1.0 - absf(wpos(a, seg) - seg / 2.0) / (seg / 2.0)
-		return d <= 1.0 - (1.0 - r0) * pow(k, 0.8)
+		return d <= 1.0 - (1.0 - r0) * M.pow(k, 0.8)
 
 static func heart_fn() -> Callable:
 	return func(u: float, v: float) -> bool:
 		var l1 := (u + 0.5) * (u + 0.5) + (v + 0.32) * (v + 0.32)
 		var l2 := (u - 0.5) * (u - 0.5) + (v + 0.32) * (v + 0.32)
-		return l1 <= 0.55 * 0.55 or l2 <= 0.55 * 0.55 or (v >= -0.32 and v <= 1.0 and absf(u) <= 1.04 * pow(1.0 - (v + 0.32) / 1.32, 0.75))
+		return l1 <= 0.55 * 0.55 or l2 <= 0.55 * 0.55 or (v >= -0.32 and v <= 1.0 and absf(u) <= 1.04 * M.pow(1.0 - (v + 0.32) / 1.32, 0.75))
 
 static func eyes(a: Dictionary) -> Array:
 	if a.get("eyes") != null:

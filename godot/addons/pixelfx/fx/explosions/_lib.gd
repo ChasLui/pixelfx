@@ -30,7 +30,7 @@ static func fire_ball(p, q: Dictionary, FR: Array) -> void:
 	var n := FR.size()
 	var x: float = q.x
 	var y: float = q.y
-	var heat: float = minf(0.999, pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
+	var heat: float = minf(0.999, MATH.pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
 	var idx := mini(n - 2, int(floor(heat * (n - 1))))
 	var r: float = q.size * (0.55 + 0.45 * minf(1.0, age * 7.0)) * (1.0 - age * 0.55)
 	var c: int = FR[idx]
@@ -160,8 +160,8 @@ static func scorch(p, HR: Array, t: float, rx0: float, cool: float, fade: float,
 			if d > 1.0:
 				continue
 			var k: float = RNG.rand(x * 31 + y, 3)
-			var T: float = pow(MATH.clamp(1.0 - t / cool), 1.4) * (1.25 - d) - k * 0.35
-			var crack: float = pow(MATH.clamp(1.0 - t / (cool * 2.0)), 1.2) * (1.15 - d) * 0.8 if (k > 0.88 and d < 0.85) else 0.0
+			var T: float = MATH.pow(MATH.clamp(1.0 - t / cool), 1.4) * (1.25 - d) - k * 0.35
+			var crack: float = MATH.pow(MATH.clamp(1.0 - t / (cool * 2.0)), 1.2) * (1.15 - d) * 0.8 if (k > 0.88 and d < 0.85) else 0.0
 			var H: float = maxf(T, crack)
 			if H > 0.06:
 				var c: int = HR[mini(n - 1, int(floor((1.0 - minf(1.0, H)) * (n - 1))))]
@@ -174,8 +174,8 @@ static func scorch(p, HR: Array, t: float, rx0: float, cool: float, fade: float,
 static func rock(p, b: Dictionary, st: Dictionary, FR: Array) -> void:
 	var r: float = 0.6 + b.s * 0.75
 	var fade: float = minf(1.0, b.life / 0.5)
-	var lx: float = cos(b.a) * r * 0.4
-	var ly: float = sin(b.a) * r * 0.4
+	var lx: float = MATH.cos(b.a) * r * 0.4
+	var ly: float = MATH.sin(b.a) * r * 0.4
 	var heat: float = b.get("heat") if b.get("heat") != null else 0.0
 	p.shade(b.x - r - 1.0, b.y - r - 1.0, b.x + r + 1.0, b.y + r + 1.0, func(x: float, y: float, out) -> void:
 		var dx: float = x - b.x
@@ -287,7 +287,7 @@ static func crater(p, E: Array, x: float, r: float, k: float, a := 1.0) -> void:
 	for s in [-1, 1]:
 		for i in 9:
 			var u: float = float(i) / 8.0
-			var h: int = int(MATH.jround(sin(PI * u) * 2.2 * k + (1 if RNG.rand(i, 3 if s > 0 else 4) < 0.4 else 0) * k))
+			var h: int = int(MATH.jround(MATH.sin(PI * u) * 2.2 * k + (1 if RNG.rand(i, 3 if s > 0 else 4) < 0.4 else 0) * k))
 			var hx: float = x + s * (rx * 0.82 + u * r * 0.55)
 			for j in range(0, h + 1):
 				p.dot(hx, -j, E[n - 2] if j == h else (E[3] if j == h - 1 else E[2]), a)
@@ -435,10 +435,10 @@ class Plume extends RefCounted:
 
 	func shape(tt := NAN) -> Dictionary:
 		var u: float = maxf(0.0, t if is_nan(tt) else tt)
-		var g: float = 1.0 - exp(-u / o.grow)
+		var g: float = 1.0 - MATH.exp(-u / o.grow)
 		return {
 			x = o.x,
-			y = o.y - o.rise * (1.0 - exp(-u / o.tau)) - o.drift * u,
+			y = o.y - o.rise * (1.0 - MATH.exp(-u / o.tau)) - o.drift * u,
 			tube = o.tube[0] + (o.tube[1] - o.tube[0]) * g,
 			ring = o.ring[0] + (o.ring[1] - o.ring[0]) * g,
 			g = g,
@@ -460,21 +460,21 @@ class Plume extends RefCounted:
 		var idx := 0
 		for q in lobes:
 			var fade: float = 1.0 - MATH.smooth(o.fade[0] + q.f, o.fade[1] + q.f * 0.5, tt)
-			var loose: float = pow(MATH.smooth(o.fade[0] - 1.8 + q.f, o.fade[1], tt), 1.5) * o.spread
+			var loose: float = MATH.pow(MATH.smooth(o.fade[0] - 1.8 + q.f, o.fade[1], tt), 1.5) * o.spread
 			if fade <= 0.0:
 				idx += 1
 				continue
 			var th: float = q.th - roll
 			var rt: float = S.tube * (1.0 + q.j)
-			var rho: float = S.ring + rt * cos(th)
-			var up: float = sin(th)
-			var X: float = rho * cos(q.ph)
-			var Z: float = rho * sin(q.ph)
-			var heat: float = base + q.h - 0.18 * maxf(0.0, cos(th)) * MATH.clamp(tt * 2.0) + o.under * maxf(0.0, -up) * MATH.clamp(base + 0.6)
+			var rho: float = S.ring + rt * MATH.cos(th)
+			var up: float = MATH.sin(th)
+			var X: float = rho * MATH.cos(q.ph)
+			var Z: float = rho * MATH.sin(q.ph)
+			var heat: float = base + q.h - 0.18 * maxf(0.0, MATH.cos(th)) * MATH.clamp(tt * 2.0) + o.under * maxf(0.0, -up) * MATH.clamp(base + 0.6)
 			var r: float = q.s * (0.5 + 0.5 * S.g) * (1.0 + o.swell * MATH.clamp(1.0 - heat)) * (1.0 + 0.35 * (1.0 - fade))
 			list.append({
 				x = S.x + X + q.dx * loose, y = S.y - rt * up * o.squash + Z * o.tilt + q.dy * loose,
-				z = Z / span, up = up, out = cos(th), heat = heat, q = q, fade = fade, r = r,
+				z = Z / span, up = up, out = MATH.cos(th), heat = heat, q = q, fade = fade, r = r,
 				d = sqrt(X * X + Z * Z) / span, c = 1.0 - minf(1.0, absf(X) / span), _i = idx,
 			})
 			idx += 1
@@ -483,7 +483,7 @@ class Plume extends RefCounted:
 
 	func update(dt: float) -> void:
 		t += dt
-		roll += o.spin * (0.12 + 0.88 * exp(-t / o.spinTau)) * dt
+		roll += o.spin * (0.12 + 0.88 * MATH.exp(-t / o.spinTau)) * dt
 		if o.fray != null and onFray != null and t > o.fray[0] and t < (o.fray[2] if o.fray.size() > 2 else INF):
 			var S := shape()
 			var kk: float = o.fray[1] * dt * MATH.smooth(o.fray[0], o.fray[0] + 1.0, t)
@@ -586,9 +586,9 @@ class Column extends RefCounted:
 		for e in list:
 			var b: Dictionary = e[0]
 			var u: float = MATH.clamp(-b.y / L)
-			var foot: float = pow(1.0 - u, 4.0)
+			var foot: float = MATH.pow(1.0 - u, 4.0)
 			var w: float = o.w + o.foot * foot
-			var x: float = b.x * w * 0.45 + sin(t * 1.7 + b.ph + u * 3.0) * o.sway * u
+			var x: float = b.x * w * 0.45 + MATH.sin(t * 1.7 + b.ph + u * 3.0) * o.sway * u
 			var r: float = b.s * (0.75 + 0.5 * foot + 0.35 * u) * minf(1.0, b.a * 1.5)
 			var end: float = 1.0 - MATH.smooth(0.85, 1.0, u)
 			SELF.lobe(p, x, b.y - r * 0.3 * foot, r, FR, SM, MATH.clamp(fire * (1.1 - u * 0.9)), glow * MATH.smooth(0.55, 1.0, u), minf(1.0, b.a) * end * 0.9, 0.0, 0 if u > 0.5 else 1, o.style)

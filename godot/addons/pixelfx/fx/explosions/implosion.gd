@@ -73,13 +73,13 @@ class Inst extends RefCounted:
 					var a: float = R.range(0.0, M.TAU)
 					var D: float = R.range(34.0, 82.0) * (1.0 - 0.3 * k)
 					var T: float = R.range(0.14, 0.24)
-					var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
-					ps.spawn(SIM.P.STREAK, cos(a) * D, sin(a) * D, -cos(a) * v, -sin(a) * v, T, C[5] if R.chance(0.5) else C[4])
+					var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+					ps.spawn(SIM.P.STREAK, M.cos(a) * D, M.sin(a) * D, -M.cos(a) * v, -M.sin(a) * v, T, C[5] if R.chance(0.5) else C[4])
 				n += 1
 			if R.chance(14.0 * dt):
 				var a2: float = R.range(0.0, M.TAU)
 				var D2: float = R.range(50.0, 80.0)
-				ps.spawn(SIM.P.VAPOUR, cos(a2) * D2, sin(a2) * D2, -cos(a2) * 90.0, -sin(a2) * 90.0, R.range(0.4, 0.6), C[3], R.range(3.0, 5.0))
+				ps.spawn(SIM.P.VAPOUR, M.cos(a2) * D2, M.sin(a2) * D2, -M.cos(a2) * 90.0, -M.sin(a2) * 90.0, R.range(0.4, 0.6), C[3], R.range(3.0, 5.0))
 		if not popped and t >= STILL:
 			popped = true
 			lights.add(0, 0, 90, C[4], 1.0, 0.4)
@@ -87,7 +87,7 @@ class Inst extends RefCounted:
 			for i in 34:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(120.0, 330.0)
-				ps.spawn(SIM.P.MOTE if R.chance(0.6) else SIM.P.STAR, 0, 0, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.45), R.pick([C[6], C[5], C[4]]), R.range(0.8, 1.8))
+				ps.spawn(SIM.P.MOTE if R.chance(0.6) else SIM.P.STAR, 0, 0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.45), R.pick([C[6], C[5], C[4]]), R.range(0.8, 1.8))
 		ps.update(dt)
 		LIB.cull(ps, -SELF.META.origin[0] + 3, -SELF.META.origin[1] + 3, SELF.META.size[0] - SELF.META.origin[0] - 3, SELF.META.size[1] - SELF.META.origin[1] - 3)
 		lights.update(dt)
@@ -112,10 +112,10 @@ class Inst extends RefCounted:
 					continue
 				var d: float = q.d * (1.0 - M.ease("inCubic", u2))
 				var a: float = q.a + q.spin * M.ease("inQuad", u2) * 2.0
-				var x: float = cos(a) * d
-				var y: float = sin(a) * d
-				var x2: float = cos(a - q.spin * 0.1) * (d + 4.0 * u2 * u2 + 0.5)
-				var y2: float = sin(a - q.spin * 0.1) * (d + 4.0 * u2 * u2 + 0.5)
+				var x: float = M.cos(a) * d
+				var y: float = M.sin(a) * d
+				var x2: float = M.cos(a - q.spin * 0.1) * (d + 4.0 * u2 * u2 + 0.5)
+				var y2: float = M.sin(a - q.spin * 0.1) * (d + 4.0 * u2 * u2 + 0.5)
 				p.line(x2, y2, x, y, func(v: float, _w: float) -> int: return CL.mix(q.c, SELF.VOID, 0.4) if v < 0.5 else q.c)
 			var still: bool = t > SUCK
 			var jit: float = (0.5 if int(floor(t * 40.0)) % 2 != 0 else -0.5) if still else 0.0
@@ -125,7 +125,7 @@ class Inst extends RefCounted:
 			p.circle(jit, 0, cr, CL.WHITE)
 			p.glow(0, 0, 10.0 + 26.0 * k, C[4], 0.3 + 0.5 * k)
 			if still:
-				p.glow(0, 0, 8, CL.WHITE, 0.4 + 0.2 * sin(t * 60.0))
+				p.glow(0, 0, 8, CL.WHITE, 0.4 + 0.2 * M.sin(t * 60.0))
 		else:
 			var q: float = (t - STILL) / 0.5
 			var e: float = M.ease("outCubic", M.clamp(q))
@@ -136,12 +136,12 @@ class Inst extends RefCounted:
 				for a in rays:
 					var d := 0.0
 					while d <= L:
-						p.dot(cos(a) * d, sin(a) * d, CL.WHITE if d < L * 0.4 else C[5], 1.0 if d < L * 0.7 else 1.0 - (d / L - 0.7) / 0.3)
+						p.dot(M.cos(a) * d, M.sin(a) * d, CL.WHITE if d < L * 0.4 else C[5], 1.0 if d < L * 0.7 else 1.0 - (d / L - 0.7) / 0.3)
 						d += 0.5
 				for a in rays:
 					var d := 0.0
 					while d <= L * 0.45:
-						p.dot(cos(a + PI / 4.0) * d, sin(a + PI / 4.0) * d, C[5], 1.0 - d / (L * 0.45))
+						p.dot(M.cos(a + PI / 4.0) * d, M.sin(a + PI / 4.0) * d, C[5], 1.0 - d / (L * 0.45))
 						d += 0.5
 			if q < 1.0:
 				p.ring(0, 0, 4.0 + 74.0 * e, maxf(1.0, 2.5 * (1.0 - q)), CL.WHITE if q < 0.2 else C[5], 1.15 - q)

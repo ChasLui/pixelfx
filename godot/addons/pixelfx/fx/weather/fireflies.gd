@@ -40,8 +40,8 @@ static func fly(S, i: int, t: float) -> Dictionary:
 	var ph2: float = RNG.rand(S, i, 8) * M.TAU
 	var pos := func(tt: float) -> Array:
 		return [
-			cx + ax * sin(cyc(tt, n1, ph1)) + 10.0 * k * M.loop_noise(tt / D, 1.5, i * 3),
-			cy + ay * sin(cyc(tt, n2, ph2)) + 6.0 * k * M.loop_noise(tt / D, 1.5, i * 3 + 1),
+			cx + ax * M.sin(cyc(tt, n1, ph1)) + 10.0 * k * M.loop_noise(tt / D, 1.5, i * 3),
+			cy + ay * M.sin(cyc(tt, n2, ph2)) + 6.0 * k * M.loop_noise(tt / D, 1.5, i * 3 + 1),
 		]
 	var per: float = D / (3.0 + floor(RNG.rand(S, i, 9) * 4.0))
 	var u: float = M.wrap(t / per + RNG.rand(S, i, 10), 1.0)
@@ -137,7 +137,7 @@ static func grass(q, t: float, S, G: Array, Cc: Array, flies: Array, front: bool
 		var x: float = -162.0 + (i + RNG.rand(sd, i, 1)) * (324.0 / n)
 		var h: float = (4.0 if front else 5.0) + RNG.rand(sd, i, 2) * (8.0 if front else 11.0) + (6.0 if RNG.rand(sd, i, 3) < 0.1 else 0.0)
 		var base: float = (9.0 if front else 2.0) - RNG.rand(sd, i, 4) * 3.0
-		var sway: float = (1.2 + RNG.rand(sd, i, 5)) * sin(cyc(t, 2.0, -x * 0.03) + RNG.rand(sd, i, 6)) + 0.6 * sin(cyc(t, 5.0, x * 0.07))
+		var sway: float = (1.2 + RNG.rand(sd, i, 5)) * M.sin(cyc(t, 2.0, -x * 0.03) + RNG.rand(sd, i, 6)) + 0.6 * M.sin(cyc(t, 5.0, x * 0.07))
 		var tone := 1 + int(floor(RNG.rand(sd, i, 7) * (3.0 if front else 2.0)))
 		var tip_light := 0.0
 		for l in lit:

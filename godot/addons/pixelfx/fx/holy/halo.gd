@@ -42,7 +42,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var ph := (t / T) * M.TAU
 	var A = o.get("actor")
-	var y0 := HY + (-1.0 if sin(ph) > 0.55 else 0.0)
+	var y0 := HY + (-1.0 if M.sin(ph) > 0.55 else 0.0)
 	var gl := PI / 2.0 + ph
 	if A != null:
 		var m: Dictionary = A.mask
@@ -64,10 +64,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var n := 92
 	for j in n:
 		var g := (float(j) / n) * M.TAU
-		var x := cos(g) * RX
-		var y := y0 + sin(g) * RY
-		var near := sin(g) >= 0.0
-		var shimmer := sin(g * 3.0 - ph * 2.0) > 0.7
+		var x := M.cos(g) * RX
+		var y := y0 + M.sin(g) * RY
+		var near := M.sin(g) >= 0.0
+		var shimmer := M.sin(g * 3.0 - ph * 2.0) > 0.7
 		var hot := apart(g, gl) < 0.3
 		if near:
 			p.px(x, y, C.WHITE if hot else (C.WHITE if shimmer else PAL[6]))
@@ -76,24 +76,24 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			p.dot(x, y, C.WHITE if hot else (PAL[6] if shimmer else PAL[5]), 0.9)
 	p.glow(0.0, y0, 20.0, PAL[4], 0.4)
 	p.glow(0.0, y0 + 1.0, 9.0, C.WHITE, 0.16)
-	var gx := cos(gl) * RX
-	var gy := y0 + sin(gl) * RY
-	if sin(gl) > -0.2:
-		SIM.sparkle(p, gx, gy + 0.5, 1.5 + 2.5 * maxf(0.0, sin(gl)), C.WHITE, PAL[6], 0.45)
+	var gx := M.cos(gl) * RX
+	var gy := y0 + M.sin(gl) * RY
+	if M.sin(gl) > -0.2:
+		SIM.sparkle(p, gx, gy + 0.5, 1.5 + 2.5 * maxf(0.0, M.sin(gl)), C.WHITE, PAL[6], 0.45)
 	else:
 		p.glow(gx, gy, 5.0, PAL[6], 0.3)
 	p.glow_line(0.0, y0 + 2.0, 0.0, y0 + 9.0, 9.0, PAL[4], 0.16)
 	FLY.cycle(t, T, 6, o.seed + 3, func(g) -> float: return g.range(0.3, 0.5), func(age: float, life: float, R, _i: int) -> void:
 		var g: float = R.range(0.0, M.TAU)
 		var d: float = R.range(1.1, 1.5)
-		var k := sin((age / life) * PI)
-		SIM.sparkle(p, cos(g) * RX * d, y0 + sin(g) * RY * d - R.range(1.0, 4.0), 1.0 + 2.0 * k, C.WHITE, PAL[6], 0.4 * k))
+		var k := M.sin((age / life) * PI)
+		SIM.sparkle(p, M.cos(g) * RX * d, y0 + M.sin(g) * RY * d - R.range(1.0, 4.0), 1.0 + 2.0 * k, C.WHITE, PAL[6], 0.4 * k))
 	FLY.cycle(t, T, 16, o.seed, func(g) -> float: return g.range(0.8, 1.5), func(age: float, life: float, R, _i: int) -> void:
 		var g: float = R.range(0.0, M.TAU)
 		var u := age / life
-		var x: float = cos(g) * RX * R.range(0.8, 1.0) + sin(u * 5.0 + g) * 1.2
-		var y: float = y0 + sin(g) * RY + 1.0 + u * R.range(7.0, 14.0)
-		var tw := 0.6 + 0.4 * sin(age * 18.0 + g * 7.0)
-		var k := sin(u * PI) * tw
+		var x: float = M.cos(g) * RX * R.range(0.8, 1.0) + M.sin(u * 5.0 + g) * 1.2
+		var y: float = y0 + M.sin(g) * RY + 1.0 + u * R.range(7.0, 14.0)
+		var tw := 0.6 + 0.4 * M.sin(age * 18.0 + g * 7.0)
+		var k := M.sin(u * PI) * tw
 		p.dot(x, y, C.WHITE if tw > 0.85 else PAL[6], minf(1.0, k * 1.5))
 		p.light(x, y, PAL[5], 0.5 * k))

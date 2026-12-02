@@ -24,7 +24,7 @@ const RX := 15.0
 const RY := 3.8
 
 static func roll(p: Array) -> Array:
-	return [p[0] * cos(LEAN) - p[1] * sin(LEAN), p[0] * sin(LEAN) + p[1] * cos(LEAN), p[2]]
+	return [p[0] * M.cos(LEAN) - p[1] * M.sin(LEAN), p[0] * M.sin(LEAN) + p[1] * M.cos(LEAN), p[2]]
 
 static func unit(x: float, y: float, z: float) -> Array:
 	var l: float = sqrt(x * x + y * y + z * z)
@@ -50,11 +50,11 @@ static func _build_solid() -> Dictionary:
 	while k < 6:
 		var a: float = (k * 60.0 + jit[k]) * deg
 		var r: float = 4.8 * rr[k]
-		var ct: float = atan2(13.0, r)
-		var cb: float = atan2(low[k], r)
-		planes.append({ n = [cos(a), 0.0, sin(a)], d = r, kind = 6 })
-		planes.append({ n = [sin(ct) * cos(a), cos(ct), sin(ct) * sin(a)], d = sin(ct) * r + cos(ct) * HALF, kind = 7 })
-		planes.append({ n = [sin(cb) * cos(a), -cos(cb), sin(cb) * sin(a)], d = sin(cb) * r + cos(cb) * HALF, kind = 8 })
+		var ct: float = M.atan2(13.0, r)
+		var cb: float = M.atan2(low[k], r)
+		planes.append({ n = [M.cos(a), 0.0, M.sin(a)], d = r, kind = 6 })
+		planes.append({ n = [M.sin(ct) * M.cos(a), M.cos(ct), M.sin(ct) * M.sin(a)], d = M.sin(ct) * r + M.cos(ct) * HALF, kind = 7 })
+		planes.append({ n = [M.sin(cb) * M.cos(a), -M.cos(cb), M.sin(cb) * M.sin(a)], d = M.sin(cb) * r + M.cos(cb) * HALF, kind = 8 })
 		k += 1
 	var shear := unit(0.7, 0.62, 0.34)
 	planes.append({ n = shear, d = shear[1] * 7.2 + shear[0] * -0.6, kind = 9 })
@@ -65,16 +65,16 @@ static func _build_solid() -> Dictionary:
 	return { planes = planes, r = 8.0, top = HALF + 13.0, bottom = HALF + 8.0 }
 
 static func pose(ph: float) -> Dictionary:
-	return { y = -HOVER - 1.8 * sin(ph * M.TAU), spin = 0.3 + 0.62 * sin(ph * M.TAU) }
+	return { y = -HOVER - 1.8 * M.sin(ph * M.TAU), spin = 0.3 + 0.62 * M.sin(ph * M.TAU) }
 
 static func climb(ph: float) -> float:
 	return fmod(ph * 2.0, 1.0) * 1.7 - 0.3
 
 static func project(pt: Array, spin: float, cy: float) -> Array:
 	var rp: Array = roll(pt)
-	var xr: float = rp[0] * cos(spin) - rp[2] * sin(spin)
-	var zr: float = rp[0] * sin(spin) + rp[2] * cos(spin)
-	return [xr, cy - (rp[1] * cos(TILT) - zr * sin(TILT))]
+	var xr: float = rp[0] * M.cos(spin) - rp[2] * M.sin(spin)
+	var zr: float = rp[0] * M.sin(spin) + rp[2] * M.cos(spin)
+	return [xr, cy - (rp[1] * M.cos(TILT) - zr * M.sin(TILT))]
 
 static func cracks(p, C8: Array, spin: float, cy: float, ph: float) -> void:
 	var s0: float = climb(ph)
@@ -93,7 +93,7 @@ static func cracks(p, C8: Array, spin: float, cy: float, ph: float) -> void:
 				var h: float = crack[i - 1][1] + (crack[i][1] - crack[i - 1][1]) * u
 				var c: int = L.get_px(x, y)
 				if c != 0 and c != rim:
-					var b: float = 0.3 + exp(-pow(((h + 9.0) / 22.0 - s0) / 0.14, 2.0))
+					var b: float = 0.3 + M.exp(-M.pow(((h + 9.0) / 22.0 - s0) / 0.14, 2.0))
 					p.px(x, y, C.WHITE if b > 0.9 else (C8[6] if b > 0.55 else C8[5]))
 					if j % 4 == 0 and b > 0.5:
 						p.glow(x + 0.5, y + 0.5, 2.0 + 3.0 * b, C8[5], 0.16 * b)
@@ -101,8 +101,8 @@ static func cracks(p, C8: Array, spin: float, cy: float, ph: float) -> void:
 			i += 1
 
 static func splinter(p, C8: Array, x: float, y: float, ln: float, a: float, far: bool) -> void:
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	var X := int(M.jround(x))
 	var Y := int(M.jround(y))
 	SL.begin(X - 7.0, Y - 7.0)
@@ -126,12 +126,12 @@ static func splinters(p, C8: Array, ph: float, cy: float, back: bool) -> void:
 	var i := 0
 	while i < 3:
 		var a: float = ph * M.TAU + (i * M.TAU) / 3.0
-		var s: float = sin(a)
+		var s: float = M.sin(a)
 		if (s < 0.0) != back:
 			i += 1
 			continue
-		var x: float = cos(a) * RX
-		var y: float = cy + 1.0 + s * RY - cos(a) * 1.5
+		var x: float = M.cos(a) * RX
+		var y: float = cy + 1.0 + s * RY - M.cos(a) * 1.5
 		var near: float = (s + 1.0) / 2.0
 		splinter(p, C8, x, y, 3.0 + 1.6 * near, a * 2.0 + i * 1.7, back)
 		p.glow(x, y, 6.0 + 3.0 * near, C8[5], (0.18 if back else 0.32) * (0.6 + 0.4 * near))
@@ -157,7 +157,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var s0: float = climb(ph)
 	LIB.drawGem(L, p, SOLID, 0.0, y, spin, C8, TILT, false, 1.0, true, 0.6)
 	cracks(p, C8, spin, y, ph)
-	var inside: float = exp(-pow((s0 - 0.45) / 0.45, 2.0))
+	var inside: float = M.exp(-M.pow((s0 - 0.45) / 0.45, 2.0))
 	p.glow(0.0, y, 10.0, C8[5], 0.2 * inside)
 	splinters(p, C8, ph, y, false)
 	var fp: Array = project([1.8, 8.4, 0.9], spin, y)
@@ -174,7 +174,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var life: float = 0.6 + RNG.rand(i, o.seed, 2) * 0.45
 		if at <= life:
 			var k: float = 1.0 - at / life
-			var x: float = fp[0] + (RNG.rand(i, o.seed, 3) - 0.5) * 4.0 + sin(at * 5.0 + i) * 2.0 * (at / life)
+			var x: float = fp[0] + (RNG.rand(i, o.seed, 3) - 0.5) * 4.0 + M.sin(at * 5.0 + i) * 2.0 * (at / life)
 			var yy: float = fp[1] - at * (14.0 + RNG.rand(i, o.seed, 4) * 14.0)
 			p.px(x, yy, C.WHITE if k > 0.6 else (C8[6] if k > 0.3 else C8[5]))
 			p.glow(x + 0.5, yy + 0.5, 3.0, C8[5], 0.35 * k)

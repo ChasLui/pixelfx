@@ -47,10 +47,10 @@ const HIT_LAT := 0.5
 const GONE := 0.5
 
 static func onDome(lon: float, lat: float) -> Array:
-	return [CX + RX * cos(lat) * sin(lon), -RY * sin(lat)]
+	return [CX + RX * M.cos(lat) * M.sin(lon), -RY * M.sin(lat)]
 
 static func dome_theta(lon: float, lat: float) -> float:
-	return acos(M.clamp(cos(lat) * cos(HIT_LAT) * cos(lon - HIT_LON) + sin(lat) * sin(HIT_LAT), -1.0, 1.0))
+	return M.acos(M.clamp(M.cos(lat) * M.cos(HIT_LAT) * M.cos(lon - HIT_LON) + M.sin(lat) * M.sin(HIT_LAT), -1.0, 1.0))
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -86,11 +86,11 @@ class Inst extends RefCounted:
 		sp = LIB.spikes(R, 8, 0.2, { len = [5.0, 8.0], w = [1.4, 1.9], fwd = 1.2, back = 0.3 })
 		lights.add(hx, hy, 40, S_[1], 0.7, 0.2)
 		lights.add(hx, hy, 12, C.WHITE, 0.7, 0.06)
-		var nA: float = atan2(-sin(SELF.HIT_LAT) / SELF.RY, (cos(SELF.HIT_LAT) * sin(SELF.HIT_LON)) / SELF.RX)
+		var nA: float = M.atan2(-M.sin(SELF.HIT_LAT) / SELF.RY, (M.cos(SELF.HIT_LAT) * M.sin(SELF.HIT_LON)) / SELF.RX)
 		for i in 14:
 			var a: float = nA + R.range(-1.2, 0.9)
 			var v: float = R.range(130, 300)
-			ps.spawn(SIM.P.SPARK, hx + 1, hy, cos(a) * v, sin(a) * v - 30, R.range(0.15, 0.42), C.WHITE, 1, R.range(0.01, 0.04) if i > 10 else 0)
+			ps.spawn(SIM.P.SPARK, hx + 1, hy, M.cos(a) * v, M.sin(a) * v - 30, R.range(0.15, 0.42), C.WHITE, 1, R.range(0.01, 0.04) if i > 10 else 0)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -114,8 +114,8 @@ class Inst extends RefCounted:
 				if q > 1 or u < 0 or v < 0:
 					continue
 				var z: float = sqrt(1 - q) * (-1.0 if back else 1.0)
-				var lon: float = atan2(u, z)
-				var lat: float = asin(M.clamp(v))
+				var lon: float = M.atan2(u, z)
+				var lat: float = M.asin(M.clamp(v))
 				var a: float = (lon + lat) * SELF.GRID
 				var b: float = (lon - lat) * SELF.GRID
 				var fa: float = a - floor(a)
@@ -167,5 +167,5 @@ class Inst extends RefCounted:
 		elif t < 0.06:
 			LIB.star(p, hx, hy, sp, 1.25, 0.55, [S_[3], S_[1], S_[2], S_[0]], 1, 2)
 		ps.draw(p)
-		p.glow(SELF.CX + SELF.RX * 0.5, -SELF.RY * 0.45, SELF.RY * 0.9, C_[4], 0.2 * (1 - M.smooth(SELF.GONE, SELF.GONE + 0.55, t)) + 0.35 * exp(-t / 0.08))
+		p.glow(SELF.CX + SELF.RX * 0.5, -SELF.RY * 0.45, SELF.RY * 0.9, C_[4], 0.2 * (1 - M.smooth(SELF.GONE, SELF.GONE + 0.55, t)) + 0.35 * M.exp(-t / 0.08))
 		lights.draw(p)

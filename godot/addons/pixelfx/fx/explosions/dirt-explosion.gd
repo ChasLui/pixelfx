@@ -68,24 +68,24 @@ class Inst extends RefCounted:
 		for i in 14:
 			var a: float = -PI / 2.0 + R.range(-0.7, 0.7)
 			var sp: float = R.range(160.0, 320.0)
-			ps.spawn(SIM.P.SPARK, 0, -2, cos(a) * sp, sin(a) * sp, R.range(0.15, 0.35))
+			ps.spawn(SIM.P.SPARK, 0, -2, M.cos(a) * sp, M.sin(a) * sp, R.range(0.15, 0.35))
 		for i in 300:
 			var side: int = R.sign_r()
 			var a: float = -PI / 2.0 + side * R.range(0.05, 0.62)
 			var sp: float = R.range(150.0, 470.0) * (1.0 - 0.3 * absf(a + PI / 2.0))
-			ps.spawn(SIM.P.GRIT, R.range(-4.0, 4.0), -1, cos(a) * sp, sin(a) * sp, R.range(1.2, 2.2), R.pick([E[1], E[2], E[2], E[3], E[3], E[4], E[5]]), 2.0 if R.chance(0.45) else 1.0, R.range(0.0, 0.06))
+			ps.spawn(SIM.P.GRIT, R.range(-4.0, 4.0), -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1.2, 2.2), R.pick([E[1], E[2], E[2], E[3], E[3], E[4], E[5]]), 2.0 if R.chance(0.45) else 1.0, R.range(0.0, 0.06))
 		for i in 30:
 			var side: int = R.sign_r()
 			var a: float = -PI / 2.0 + side * R.range(0.1, 0.6)
 			var sp: float = R.range(200.0, 430.0)
-			clods.add({ kind = SIM.B.CHUNK, x = R.range(-5.0, 5.0), y = -2.0, vx = cos(a) * sp, vy = sin(a) * sp, g = 1, drag = 0.35, bounce = 0.25, life = R.range(2.2, 3.0), a = R.range(0.0, M.TAU), va = R.range(-12.0, 12.0), s = R.range(2.6, 3.8) if i < 12 else R.range(1.4, 2.4) })
+			clods.add({ kind = SIM.B.CHUNK, x = R.range(-5.0, 5.0), y = -2.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 1, drag = 0.35, bounce = 0.25, life = R.range(2.2, 3.0), a = R.range(0.0, M.TAU), va = R.range(-12.0, 12.0), s = R.range(2.6, 3.8) if i < 12 else R.range(1.4, 2.4) })
 		for i in 22:
 			ps.spawn(SIM.P.SMOKE, R.range(-7.0, 7.0), -R.range(2.0, 12.0), R.range(-25.0, 25.0), -R.range(70.0, 180.0), R.range(1.8, 2.6), SOIL if R.chance(0.6) else DUST, R.range(9.0, 14.0), R.range(0.0, 0.14), SIM.PF.BIG)
 		for i in 14:
 			var side: int = R.sign_r()
 			var a: float = -PI / 2.0 + side * R.range(0.35, 0.6)
 			var sp: float = R.range(110.0, 210.0)
-			ps.spawn(SIM.P.SMOKE, side * R.range(2.0, 8.0), -R.range(2.0, 8.0), cos(a) * sp, sin(a) * sp, R.range(1.6, 2.4), SOIL if R.chance(0.5) else DUST, R.range(8.0, 12.0), R.range(0.02, 0.1), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, side * R.range(2.0, 8.0), -R.range(2.0, 8.0), M.cos(a) * sp, M.sin(a) * sp, R.range(1.6, 2.4), SOIL if R.chance(0.5) else DUST, R.range(8.0, 12.0), R.range(0.02, 0.1), SIM.PF.BIG)
 		for i in 16:
 			var s: int = R.sign_r()
 			ps.spawn(SIM.P.SMOKE, s * R.range(4.0, 16.0), -R.range(1.0, 5.0), s * R.range(70.0, 200.0), -R.range(2.0, 12.0), R.range(1.4, 2.2), DUST, R.range(6.0, 9.0), R.range(0.02, 0.1), SIM.PF.BIG)
@@ -123,13 +123,13 @@ class Inst extends RefCounted:
 		LIB.crater(p, E, 0, 28.0, M.ease("outCubic", minf(1.0, t / 0.12)), 1.0 - M.smooth(SELF.META.duration - 0.7, SELF.META.duration - 0.1, t))
 		var k: float = t / 0.45
 		if k < 1.0:
-			SIM.band(p, 0, 0.5, 90.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [E[2], E[4], E[5], E[6]], func(g: float) -> bool: return sin(g) < 0.0)
+			SIM.band(p, 0, 0.5, 90.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [E[2], E[4], E[5], E[6]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		LIB.draw_dirt(p, ps, "back")
 
 	func draw(p, t2: float, o: Dictionary) -> void:
 		var k: float = t / 0.45
 		if k < 1.0:
-			SIM.band(p, 0, 0.5, 90.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [E[2], E[4], E[5], E[6]], func(g: float) -> bool: return sin(g) >= 0.0)
+			SIM.band(p, 0, 0.5, 90.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [E[2], E[4], E[5], E[6]], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		if t < 0.09:
 			LIB.dome(p, F, 0, 15.0 * (1.0 - t * 3.0), 1.0 - t / 0.09)
 		for b in clods.list:

@@ -49,13 +49,13 @@ static func scan_y(t: float, y0: float) -> float:
 	return M.lerp(y0 - 2.0, 1.0, M.ease("inOutSine", M.clamp((t - SCAN0) / (SCAN1 - SCAN0))))
 
 static func scan_t(y: float, y0: float) -> float:
-	return SCAN0 + ((SCAN1 - SCAN0) * acos(1.0 - 2.0 * M.clamp((y + 0.5 - (y0 - 2.0)) / (3.0 - y0)))) / PI
+	return SCAN0 + ((SCAN1 - SCAN0) * M.acos(1.0 - 2.0 * M.clamp((y + 0.5 - (y0 - 2.0)) / (3.0 - y0)))) / PI
 
 static func width_at(t: float, W: float) -> float:
 	if t < SLAM:
 		return 0.0
 	if t < CLOSE:
-		return W * (1.0 + 0.45 * exp(-(t - SLAM) * 14.0) + 0.03 * sin(t * 31.0))
+		return W * (1.0 + 0.45 * M.exp(-(t - SLAM) * 14.0) + 0.03 * M.sin(t * 31.0))
 	return M.lerp(W, 0.7, M.ease("outCubic", M.clamp((t - CLOSE) / (SNAP - CLOSE))))
 
 static func on_mask(A: Dictionary, x: int, y: int) -> bool:
@@ -144,7 +144,7 @@ class Inst extends RefCounted:
 					continue
 				var strand := false
 				for s in 5:
-					if absf((x + 0.5) / w - (RNG.rand(SEED, s) - 0.5) * 1.3 - 0.06 * sin(t * (1.5 + s) + s * 2)) < 0.05:
+					if absf((x + 0.5) / w - (RNG.rand(SEED, s) - 0.5) * 1.3 - 0.06 * M.sin(t * (1.5 + s) + s * 2)) < 0.05:
 						strand = true
 				if q < hollow:
 					p.blend(x + 0.5, y + 0.5, PAL[6] if strand or pulse else PAL[5], M.clamp(0.12 + 0.3 * q * q + 0.3 * (1.0 if strand else 0.0) + 0.25 * (1.0 if pulse else 0.0) + 0.7 * thin))
@@ -174,24 +174,24 @@ class Inst extends RefCounted:
 			var y: float = M.lerp(SELF.TOP + 6.0, -1.0, M.ease("inQuad", k))
 			var rx: float = w * 1.18 + 1.0
 			var c: int = C.WHITE if k < 0.25 else PAL[6]
-			SIM.band(p, 0, y, rx, 2.6 / rx, 1.5, 1.0, [PAL[3], PAL[5], c, C.WHITE], func(g: float) -> bool: return (sin(g) >= 0.0) == near)
+			SIM.band(p, 0, y, rx, 2.6 / rx, 1.5, 1.0, [PAL[3], PAL[5], c, C.WHITE], func(g: float) -> bool: return (M.sin(g) >= 0.0) == near)
 			if near:
 				p.glow(0, y, rx + 6.0, PAL[5], 0.25)
 
 	func _floor(p, near: bool) -> void:
 		var on: float = (M.smooth(0.0, SELF.SLAM, t) * 0.5) if t < SELF.SLAM else (1.0 - M.smooth(SELF.SNAP, SELF.SNAP + 0.5, t))
 		if not near and on > 0.01:
-			var rx: float = W * 1.9 + (0.0 if t < SELF.SLAM else 2.0 * sin(t * 6.0))
+			var rx: float = W * 1.9 + (0.0 if t < SELF.SLAM else 2.0 * M.sin(t * 6.0))
 			var ry := 4.0
 			for y in range(-4, 5):
 				for x in range(int(floor(-rx)), int(ceil(rx)) + 1):
-					var d: float = sqrt(pow((x + 0.5) / rx, 2.0) + pow((y + 0.5) / ry, 2.0))
+					var d: float = sqrt(M.pow((x + 0.5) / rx, 2.0) + M.pow((y + 0.5) / ry, 2.0))
 					if d > 1.0:
 						continue
 					p.dot(x, y, PAL[7] if d < 0.35 else (PAL[6] if d < 0.6 else (PAL[5] if d < 0.85 else PAL[4])), on * M.clamp((1.05 - d) * 2.4))
 			for x in [-rx * 0.6, 0.0, rx * 0.6]:
 				p.glow(x, -1, rx * 1.3, PAL[4], 0.3 * on)
-		var keep := func(g: float) -> bool: return (sin(g) >= 0.0) == near
+		var keep := func(g: float) -> bool: return (M.sin(g) >= 0.0) == near
 		for r in rings:
 			var k: float = (t - r.t0 - 0.5) / 0.35
 			if k >= 0.0 and k < 1.0:
@@ -243,9 +243,9 @@ class Inst extends RefCounted:
 				var a: float = R.range(-PI * 0.95, -PI * 0.05)
 				var dist: float = R.range(30, 64)
 				var T: float = R.range(0.18, 0.28)
-				var v: float = (dist * 3.0) / (exp(3.0 * T) - 1.0)
-				var x: float = cos(a) * dist
-				var y: float = sin(a) * dist * 0.8 - 2.0
+				var v: float = (dist * 3.0) / (M.exp(3.0 * T) - 1.0)
+				var x: float = M.cos(a) * dist
+				var y: float = M.sin(a) * dist * 0.8 - 2.0
 				var l: float = sqrt(x * x + (y + 2.0) * (y + 2.0))
 				if l == 0.0:
 					l = 1.0
@@ -260,7 +260,7 @@ class Inst extends RefCounted:
 			for i in 34:
 				var a: float = -PI / 2.0 + R.sign_r() * R.range(0.35, 1.45)
 				var sp: float = R.range(110, 270)
-				ps.spawn(SIM.P.SPARK, R.range(-W, W) * 0.6, -1, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.75))
+				ps.spawn(SIM.P.SPARK, R.range(-W, W) * 0.6, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.75))
 			for i in 18:
 				var s: int = R.sign_r()
 				ps.spawn(SIM.P.VAPOUR, s * R.range(4, 18), -R.range(0, 4), s * R.range(40, 150), -R.range(2, 18), R.range(0.5, 0.95), PAL[6] if R.chance(0.6) else PAL[5], R.range(3, 6))
@@ -298,7 +298,7 @@ class Inst extends RefCounted:
 			for i in 22:
 				var a: float = -PI / 2.0 + R.range(-1.4, 1.4)
 				var sp: float = R.range(90, 260)
-				ps.spawn(SIM.P.SPARK, R.range(-2, 2), -1, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.6))
+				ps.spawn(SIM.P.SPARK, R.range(-2, 2), -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.6))
 			for i in 12:
 				ps.spawn(SIM.P.STAR, R.range(-16, 16), -R.range(0, 46), R.range(-10, 10), -R.range(8, 26), R.range(0.5, 0.9), C.WHITE if R.chance(0.5) else PAL[6], R.range(0.6, 1.8))
 			for i in 18:
@@ -324,7 +324,7 @@ class Inst extends RefCounted:
 				var g := (i / 48.0) * M.TAU + t * 3.0
 				if int(floor(i / 4.0)) % 2 != 0:
 					continue
-				p.dot(cos(g) * rx, sin(g) * rx * 0.16, C.WHITE if i % 4 == 0 else PAL[5], k)
+				p.dot(M.cos(g) * rx, M.sin(g) * rx * 0.16, C.WHITE if i % 4 == 0 else PAL[5], k)
 		ps.draw(p, "back")
 
 	func draw(p, _t: float, _o: Dictionary) -> void:

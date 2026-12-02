@@ -78,23 +78,23 @@ class Inst extends RefCounted:
 			rays.append({ a = (i / 18.0) * M.TAU + Rg.range(-0.06, 0.06), L = Rg.range(10, 16) if i % 2 else Rg.range(22, 30) })
 
 	func size_at(u: float, base: float, big: float) -> float:
-		return base + big * exp(-u * 26) * cos(u * 38)
+		return base + big * M.exp(-u * 26) * M.cos(u * 38)
 
 	func reach(v: float, d: float) -> float:
-		return 9.0 if v <= d * 2.2 else -log(1 - (d * 2.2) / v) / 2.2
+		return 9.0 if v <= d * 2.2 else -M.log(1 - (d * 2.2) / v) / 2.2
 
 	func timer(p, x: float, y: float, f: float, flash: bool) -> float:
 		p.ring(x, y, RAD + 4, 8, func(v: float, _ang: float) -> int: return PAL[0] if (v < 0.13 or v > 0.87) else PAL[1])
 		for j in 40:
 			var an: float = (j / 40.0) * M.TAU + t * 0.6
-			p.dot(x + cos(an) * (RAD - 6), y + sin(an) * (RAD - 6), PAL[2] if j % 5 else PAL[4], 1)
+			p.dot(x + M.cos(an) * (RAD - 6), y + M.sin(an) * (RAD - 6), PAL[2] if j % 5 else PAL[4], 1)
 		var head: float = TOP + M.TAU * (1 - f)
 		for i in 12:
 			var an: float = TOP + (i * M.TAU) / 12.0
 			var lit: bool = an >= head - 1e-6 or f >= 0.999
 			var near: bool = absf(an - head) < 0.2 and f < 0.999
-			var ca := cos(an)
-			var sa := sin(an)
+			var ca := M.cos(an)
+			var sa := M.sin(an)
 			p.line(x + ca * (RAD + 6), y + sa * (RAD + 6), x + ca * (RAD + 8), y + sa * (RAD + 8), C.WHITE if (flash or near) else (PAL[5] if lit else PAL[2]))
 		if f <= 0.002:
 			return head
@@ -107,13 +107,13 @@ class Inst extends RefCounted:
 			return PAL[6] if v > 0.75 else (PAL[5] if v > 0.4 else (PAL[4] if v > 0.15 else PAL[3])))
 		var an2 := head + 0.25
 		while an2 < TOP + M.TAU:
-			p.glow(x + cos(an2) * (RAD - 0.5), y + sin(an2) * (RAD - 0.5), 9, PAL[4], 0.12)
+			p.glow(x + M.cos(an2) * (RAD - 0.5), y + M.sin(an2) * (RAD - 0.5), 9, PAL[4], 0.12)
 			an2 += 0.55
-		var hx: float = x + cos(head) * (RAD - 0.5)
-		var hy: float = y + sin(head) * (RAD - 0.5)
+		var hx: float = x + M.cos(head) * (RAD - 0.5)
+		var hy: float = y + M.sin(head) * (RAD - 0.5)
 		p.glow(hx, hy, 14, PAL[5], 0.5)
 		if not flash:
-			SIM.sparkle(p, hx, hy, 2 + 1.5 * (0.5 + 0.5 * sin(t * 40)), PAL[6], PAL[5], 0.4)
+			SIM.sparkle(p, hx, hy, 2 + 1.5 * (0.5 + 0.5 * M.sin(t * 40)), PAL[6], PAL[5], 0.4)
 		return head
 
 	func update(dt: float) -> void:
@@ -125,21 +125,21 @@ class Inst extends RefCounted:
 			for j in 14:
 				var an: float = (j / 14.0) * M.TAU + Rg.range(-0.1, 0.1)
 				var sp: float = Rg.range(90, 200)
-				ps.spawn(SIM.P.SPARK, cos(an) * (RAD + 2), sin(an) * (RAD + 2), cos(an) * sp, sin(an) * sp, minf(Rg.range(0.12, 0.3), reach(sp, 26)))
+				ps.spawn(SIM.P.SPARK, M.cos(an) * (RAD + 2), M.sin(an) * (RAD + 2), M.cos(an) * sp, M.sin(an) * sp, minf(Rg.range(0.12, 0.3), reach(sp, 26)))
 		if t < go_at:
 			var k := fmod(t, STEP) / STEP
 			var f: float = 1 - M.seg(k, 0.06, 0.97)
 			var head: float = TOP + M.TAU * (1 - f)
 			if f > 0.01 and f < 0.99 and Rg.chance(0.7):
-				var hx: float = cos(head) * RAD
-				var hy: float = sin(head) * RAD
-				var tx := -sin(head)
-				var ty := cos(head)
+				var hx: float = M.cos(head) * RAD
+				var hy: float = M.sin(head) * RAD
+				var tx := -M.sin(head)
+				var ty := M.cos(head)
 				var po: float = Rg.range(-0.4, 1)
 				var sp: float = Rg.range(60, 150)
-				ps.spawn(SIM.P.SPARK, hx, hy, (-tx * 0.8 + cos(head) * po) * sp, (-ty * 0.8 + sin(head) * po) * sp - 20, Rg.range(0.12, 0.28))
+				ps.spawn(SIM.P.SPARK, hx, hy, (-tx * 0.8 + M.cos(head) * po) * sp, (-ty * 0.8 + M.sin(head) * po) * sp - 20, Rg.range(0.12, 0.28))
 				if Rg.chance(0.15):
-					ps.spawn(SIM.P.EMBER, hx, hy, cos(head) * Rg.range(5, 20), sin(head) * Rg.range(5, 20), Rg.range(0.4, 0.8), PAL[5], 1)
+					ps.spawn(SIM.P.EMBER, hx, hy, M.cos(head) * Rg.range(5, 20), M.sin(head) * Rg.range(5, 20), Rg.range(0.4, 0.8), PAL[5], 1)
 		if not went and t >= go_at:
 			went = true
 			lights.add(0, 0, 70, C.WHITE, 0.9, 0.18)
@@ -147,23 +147,23 @@ class Inst extends RefCounted:
 			for j in 36:
 				var an: float = Rg.range(0, M.TAU)
 				var sp: float = Rg.range(120, 300)
-				gs.spawn(SIM.P.SPARK, cos(an) * RAD, sin(an) * RAD, cos(an) * sp, sin(an) * sp - 40, minf(Rg.range(0.18, 0.36), reach(sp, 24)))
+				gs.spawn(SIM.P.SPARK, M.cos(an) * RAD, M.sin(an) * RAD, M.cos(an) * sp, M.sin(an) * sp - 40, minf(Rg.range(0.18, 0.36), reach(sp, 24)))
 			for j in 18:
 				var an: float = Rg.range(0, M.TAU)
 				var sp: float = Rg.range(30, 80)
 				var r: float = Rg.range(10, 28)
-				gs.spawn(SIM.P.STAR, cos(an) * r, sin(an) * r, cos(an) * sp, sin(an) * sp - 10, Rg.range(0.5, 1), Rg.pick([GO_PAL[7], GO_PAL[6], GO_PAL[5]]), Rg.range(1.5, 2.5) if Rg.chance(0.4) else 0.6)
+				gs.spawn(SIM.P.STAR, M.cos(an) * r, M.sin(an) * r, M.cos(an) * sp, M.sin(an) * sp - 10, Rg.range(0.5, 1), Rg.pick([GO_PAL[7], GO_PAL[6], GO_PAL[5]]), Rg.range(1.5, 2.5) if Rg.chance(0.4) else 0.6)
 		if t > go_at + 0.2 and t < out_at - 0.1 and Rg.chance(0.12):
 			var an: float = Rg.range(0, M.TAU)
 			var r: float = Rg.range(30, 46)
-			gs.spawn(SIM.P.STAR, cos(an) * r, sin(an) * r * 0.8, 0, -Rg.range(4, 12), Rg.range(0.3, 0.6), Rg.pick([GO_PAL[7], GO_PAL[6]]), 1.6 if Rg.chance(0.3) else 0.6)
+			gs.spawn(SIM.P.STAR, M.cos(an) * r, M.sin(an) * r * 0.8, 0, -Rg.range(4, 12), Rg.range(0.3, 0.6), Rg.pick([GO_PAL[7], GO_PAL[6]]), 1.6 if Rg.chance(0.3) else 0.6)
 		if not popped and t >= out_at + 0.05:
 			popped = true
 			lights.add(0, 0, 40, GO_PAL[6], 0.6, 0.25)
 			for j in 14:
 				var an: float = (j / 14.0) * M.TAU + Rg.range(-0.15, 0.15)
 				var sp: float = Rg.range(60, 130)
-				gs.spawn(SIM.P.STAR, cos(an) * 12, sin(an) * 8, cos(an) * sp, sin(an) * sp * 0.8 - 10, minf(Rg.range(0.3, 0.45), end - t), Rg.pick([GO_PAL[7], GO_PAL[6], GO_PAL[5]]), 0.6 if j % 3 else Rg.range(1.3, 2))
+				gs.spawn(SIM.P.STAR, M.cos(an) * 12, M.sin(an) * 8, M.cos(an) * sp, M.sin(an) * sp * 0.8 - 10, minf(Rg.range(0.3, 0.45), end - t), Rg.pick([GO_PAL[7], GO_PAL[6], GO_PAL[5]]), 0.6 if j % 3 else Rg.range(1.3, 2))
 		ps.update(dt)
 		gs.update(dt)
 		lights.update(dt)
@@ -220,16 +220,16 @@ class Inst extends RefCounted:
 				if rk <= 0.02:
 					break
 				var an: float = ry.a + u * 0.35
-				var ca := cos(an)
-				var sa := sin(an)
-				var r0: float = 1 / sqrt(pow(ca / 40.0, 2) + pow(sa / 23.0, 2)) + 3 * rk
+				var ca := M.cos(an)
+				var sa := M.sin(an)
+				var r0: float = 1 / sqrt(M.pow(ca / 40.0, 2) + M.pow(sa / 23.0, 2)) + 3 * rk
 				var r1: float = r0 + ry.L * 0.7 * rk
 				p.line(ca * r0, sa * r0, ca * r1, sa * r1, func(q: float, _v: float) -> int: return C.WHITE if q < 0.3 else (GO_PAL[6] if q < 0.65 else GO_PAL[5]), func(q: float, _v: float) -> float: return 1.3 if q < 0.6 else (1.3 * (1 - q)) / 0.4)
 			var pu := (t - out_at) / 0.06
 			if pu < 1:
 				var s: float = size_at(u, 5, 3.5)
 				var fl: float = 1.0 if u < 0.035 else (0.4 if u < 0.07 else 0.0)
-				var throb: float = maxf(0.0, sin((u - 0.25) * 9)) * M.smooth(0.25, 0.35, u)
+				var throb: float = maxf(0.0, M.sin((u - 0.25) * 9)) * M.smooth(0.25, 0.35, u)
 				if pu > 0:
 					s = 5 * (1 + 0.25 * pu)
 					fl = 1

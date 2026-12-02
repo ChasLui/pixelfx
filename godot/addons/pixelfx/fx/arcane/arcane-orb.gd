@@ -33,23 +33,23 @@ const RINGS := [
 
 static func setup(t: float) -> Dictionary:
 	var ph := t / D
-	return { ph = ph, cx = 0.0, cy = Y0 + sin(ph * M.TAU) * 2.0 }
+	return { ph = ph, cx = 0.0, cy = Y0 + M.sin(ph * M.TAU) * 2.0 }
 
 static func ring(p, F: Array, s: Dictionary, R: Dictionary, near: bool) -> void:
 	var ph: float = s.ph
 	var cx: float = s.cx
 	var cy: float = s.cy
-	var rot: float = R.rot + 0.12 * sin(ph * M.TAU + R.c)
-	var cr := cos(rot)
-	var sr := sin(rot)
+	var rot: float = R.rot + 0.12 * M.sin(ph * M.TAU + R.c)
+	var cr := M.cos(rot)
+	var sr := M.sin(rot)
 	var n := int(ceil(R.r * M.TAU * 1.5))
 	var pos := func(g: float) -> Array:
-		var lx: float = cos(g) * R.r
-		var ly: float = sin(g) * R.r * R.sy
+		var lx: float = M.cos(g) * R.r
+		var ly: float = M.sin(g) * R.r * R.sy
 		return [cx + lx * cr - ly * sr, cy + lx * sr + ly * cr]
 	for j in n:
 		var g := (float(j) / n) * M.TAU
-		var z := sin(g)
+		var z := M.sin(g)
 		if (z > 0.0) != near:
 			continue
 		var xy: Array = pos.call(g)
@@ -58,7 +58,7 @@ static func ring(p, F: Array, s: Dictionary, R: Dictionary, near: bool) -> void:
 		var g: float = ph * M.TAU * R.turn + (b * M.TAU) / R.beads
 		for k in 7:
 			var gg := g - signf(R.turn) * k * 0.07
-			var z := sin(gg)
+			var z := M.sin(gg)
 			if (z > 0.0) != near:
 				continue
 			var xy: Array = pos.call(gg)
@@ -78,18 +78,18 @@ static func orb(p, F: Array, s: Dictionary) -> void:
 		while u <= 0.85:
 			var a := ph * M.TAU * 2.0 + s0 + u * 3.4
 			var r := u * RAD * 0.92
-			var x := cx + cos(a) * r
-			var y := cy + sin(a) * r
+			var x := cx + M.cos(a) * r
+			var y := cy + M.sin(a) * r
 			var fade := 1.0 if u < 0.6 else 1.0 - (u - 0.6) / 0.25
 			if main == 0:
 				p.dot(x, y, F[4], fade * 0.8)
 				u += 0.012
 				continue
 			var b := a - 0.16
-			p.dot(cx + cos(b) * r, cy + sin(b) * r, F[6] if u < 0.4 else F[5], fade)
+			p.dot(cx + M.cos(b) * r, cy + M.sin(b) * r, F[6] if u < 0.4 else F[5], fade)
 			p.dot(x, y, C.WHITE if u < 0.3 else (F[6] if u < 0.55 else F[5]), fade)
 			u += 0.012
-	var pulse := 0.85 + 0.15 * sin(ph * M.TAU * 3.0)
+	var pulse := 0.85 + 0.15 * M.sin(ph * M.TAU * 3.0)
 	p.circle(cx, cy, 3.6 * pulse + 1.0, F[5])
 	p.circle(cx, cy, 2.8 * pulse, F[6])
 	p.circle(cx, cy, 1.7 * pulse, C.WHITE)
@@ -97,7 +97,7 @@ static func orb(p, F: Array, s: Dictionary) -> void:
 	p.ring(cx, cy, RAD + 1.3, 1.0, F[2], 0.8)
 	var a := 3.5
 	while a < 4.7:
-		p.dot(cx + cos(a) * (RAD - 2.4), cy + sin(a) * (RAD - 2.4), C.WHITE if a > 3.85 and a < 4.35 else F[6])
+		p.dot(cx + M.cos(a) * (RAD - 2.4), cy + M.sin(a) * (RAD - 2.4), C.WHITE if a > 3.85 and a < 4.35 else F[6])
 		a += 0.03
 	p.circle(cx - RAD * 0.42, cy - RAD * 0.5, 1.3, C.WHITE)
 	p.dot(cx + RAD * 0.52, cy + RAD * 0.55, F[6])
@@ -112,12 +112,12 @@ static func motes(p, F: Array, s: Dictionary, S: int, near: bool) -> void:
 		var a := fposmod(i * 2.4 + S, M.TAU) + ph * M.TAU * (1.0 if i % 2 else -1.0) * (1 + (i % 3))
 		var rr := RAD + 5.0 + fmod(i * 0.37, 1.0) * 12.0
 		var tilt := (fmod(i * 0.71, 1.0) - 0.5) * 1.4
-		var x0 := cos(a) * rr
-		var z := sin(a)
+		var x0 := M.cos(a) * rr
+		var z := M.sin(a)
 		if (z > 0.0) != near:
 			continue
-		var x := cx + x0 * cos(tilt)
-		var y := cy + x0 * sin(tilt) + z * rr * 0.28
+		var x := cx + x0 * M.cos(tilt)
+		var y := cy + x0 * M.sin(tilt) + z * rr * 0.28
 		var dir := 1.0 if i % 2 else -1.0
 		p.dot(x, y, C.WHITE if near else F[5])
 		p.dot(x - dir, y, F[6] if near else F[4], 1.0 if near else 0.6)
@@ -130,9 +130,9 @@ static func motes(p, F: Array, s: Dictionary, S: int, near: bool) -> void:
 		var a := r.range(0, M.TAU)
 		var q := age / life
 		var dd := RAD + 1.0 + q * r.range(8, 18)
-		var x := cx + cos(a) * dd
-		var y := cy + sin(a) * dd - q * 10.0
-		LIB.mote(p, x, y, cos(a) * 25.0, sin(a) * 25.0 - 12.0, F[6] if r.chance(0.5) else F[5], 0.6, 1.0 - q, 0.3))
+		var x := cx + M.cos(a) * dd
+		var y := cy + M.sin(a) * dd - q * 10.0
+		LIB.mote(p, x, y, M.cos(a) * 25.0, M.sin(a) * 25.0 - 12.0, F[6] if r.chance(0.5) else F[5], 0.6, 1.0 - q, 0.3))
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var F: Array = C.fit(o.palette, 8)
@@ -154,4 +154,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for R in RINGS:
 		ring(p, F, s, R, true)
 	motes(p, F, s, o.seed, true)
-	SIM.sparkle(p, s.cx - RAD * 0.42, s.cy - RAD * 0.5, 1.5 + maxf(0.0, sin(s.ph * M.TAU * 2.0)) * 2.0, F[6], F[5], 0.3)
+	SIM.sparkle(p, s.cx - RAD * 0.42, s.cy - RAD * 0.5, 1.5 + maxf(0.0, M.sin(s.ph * M.TAU * 2.0)) * 2.0, F[6], F[5], 0.3)

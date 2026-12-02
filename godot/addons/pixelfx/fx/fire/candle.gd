@@ -33,7 +33,7 @@ static func dish(p, B: Array, H: Array, fl: float) -> void:
 	p.ellipse(0, 1, 10, 2.6, func(d: float, a: float) -> int:
 		if d > 0.82:
 			return B[0]
-		if sin(a) < -0.2:
+		if M.sin(a) < -0.2:
 			return C.mix(B[3], H[3], 0.3 * fl) if d > 0.6 else B[2]
 		return B[1] if d > 0.55 else B[2])
 	p.rect(-8, 2, 17, 1, B[1])
@@ -136,7 +136,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var ph0: float = r.range(0.0, 6.3)
 		return { x = x0, y = y0, vx = vx0, vy = vy0, life = life0, ph = ph0 }
 	var draw_mote := func(q: Dictionary, age: float, _i) -> void:
-		var x: float = q.x + q.vx * age + sin(age * 1.3 + q.ph) * 2.0
+		var x: float = q.x + q.vx * age + M.sin(age * 1.3 + q.ph) * 2.0
 		var y: float = q.y + q.vy * age
 		var d := sqrt(x * x + (y - cy) * (y - cy))
 		var k: float = minf(1.0, minf(age * 2.0, (q.life - age) * 2.0)) * M.clamp(1.2 - d / 26.0)

@@ -97,7 +97,7 @@ class Inst extends RefCounted:
 			var s: int = R.sign_r()
 			var a: float = (s * -1.0 * R.range(0.04, 0.6) if s > 0 else PI + R.range(0.04, 0.6)) if low else -PI / 2 + R.range(-1.15, 1.15)
 			var sp: float = R.range(150, 380) if low else R.range(200, 500)
-			ps.spawn(SIM.P.SPARK, R.range(-4, 4), -1, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.5) if low else R.range(0.25, 0.65), C.WHITE, 1, 0 if low else R.range(0, 0.05))
+			ps.spawn(SIM.P.SPARK, R.range(-4, 4), -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.5) if low else R.range(0.25, 0.65), C.WHITE, 1, 0 if low else R.range(0, 0.05))
 		for i in 20:
 			var s2: int = 4 if i < 3 else R.int_r(1, 3)
 			var a: float = -PI / 2 + R.range(-0.5, 0.5)
@@ -106,8 +106,8 @@ class Inst extends RefCounted:
 				kind = SIM.B.CHUNK,
 				x = R.range(-7, 7),
 				y = -2,
-				vx = cos(a) * sp,
-				vy = sin(a) * sp,
+				vx = M.cos(a) * sp,
+				vy = M.sin(a) * sp,
 				g = 1,
 				drag = 0.4,
 				bounce = 0.38,
@@ -122,7 +122,7 @@ class Inst extends RefCounted:
 			var u: float = R.range(-1, 1)
 			var a: float = -PI / 2 + u * 0.65
 			var sp: float = R.range(110, 380) * (1 - 0.35 * absf(u))
-			ps.spawn(SIM.P.GRIT, u * 6, -1, cos(a) * sp, sin(a) * sp, R.range(1, 2.2), R.pick([st.light, st.body, st.body, st.shade, st.shade, st.lip]), 2 if R.chance(0.35) else 1)
+			ps.spawn(SIM.P.GRIT, u * 6, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1, 2.2), R.pick([st.light, st.body, st.body, st.shade, st.shade, st.lip]), 2 if R.chance(0.35) else 1)
 		for i in 28:
 			var core: bool = i < 14
 			var s: int = R.sign_r()
@@ -139,18 +139,18 @@ class Inst extends RefCounted:
 		return 7 + (REACH - 7) * M.ease("outCubic", M.clamp((tt - 0.015) / SELF.WAVE))
 
 	func heat(tt: float) -> float:
-		return pow(M.clamp(1 - tt / 0.8), 1.4)
+		return M.pow(M.clamp(1 - tt / 0.8), 1.4)
 
 	func crest(u: float) -> Array:
-		return [6 + 28 * pow(1 - u, 0.75), 1.5 + 5 * pow(1 - u, 0.9)]
+		return [6 + 28 * M.pow(1 - u, 0.75), 1.5 + 5 * M.pow(1 - u, 0.9)]
 
 	func ring_band(p, back: bool) -> void:
 		var u: float = M.clamp((t - 0.015) / (SELF.WAVE + 0.1))
 		if t < 0.015 or u >= 0.9:
 			return
 		var ramp: Array = [C_[3], C_[4], C_[5], C_[6]] if u < 0.35 else [st.body, st.light, C_[4], C_[5]]
-		var keep := func(g: float) -> bool: return (sin(g) < 0) == back
-		SIM.band(p, 0, 0.5, front(t) + 1, 0.16, maxf(1.0, 4 * pow(1 - u, 0.8)), 1.1 if u < 0.55 else (0.9 - u) / 0.35, ramp, keep, t < 0.09)
+		var keep := func(g: float) -> bool: return (M.sin(g) < 0) == back
+		SIM.band(p, 0, 0.5, front(t) + 1, 0.16, maxf(1.0, 4 * M.pow(1 - u, 0.8)), 1.1 if u < 0.55 else (0.9 - u) / 0.35, ramp, keep, t < 0.09)
 
 	func fronts(p) -> void:
 		var u: float = M.clamp((t - 0.03) / (SELF.WAVE + 0.16))
@@ -216,7 +216,7 @@ class Inst extends RefCounted:
 			var k: float = 1 - (t - 0.1) / e.life
 			if t < 0.1 or k <= 0:
 				continue
-			var f: float = 0.6 + 0.4 * sin(t * 23 + e.ph)
+			var f: float = 0.6 + 0.4 * M.sin(t * 23 + e.ph)
 			var col: int = C_[5] if k * f > 0.55 else (C_[4] if k * f > 0.25 else C_[3])
 			p.px(e.x, e.y, col)
 			p.glow(e.x, e.y, 4, C_[4], 0.35 * k * f)

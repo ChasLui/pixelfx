@@ -87,7 +87,7 @@ class Inst extends RefCounted:
 		return -M.ease("inOutSine", M.clamp((tt - WRITE0) / WRITE)) * (H + 2)
 
 	func _row_t(my: int) -> float:
-		return WRITE0 + (WRITE * acos(1.0 - 2.0 * M.clamp(float(H - my) / (H + 2)))) / PI
+		return WRITE0 + (WRITE * M.acos(1.0 - 2.0 * M.clamp(float(H - my) / (H + 2)))) / PI
 
 	func _width(tt: float) -> float:
 		if tt < SLAM - DROP:
@@ -95,7 +95,7 @@ class Inst extends RefCounted:
 		if tt < SLAM:
 			return BW * 0.6
 		if tt < LIFT:
-			return BW * (1.0 + 0.4 * exp(-(tt - SLAM) * 10.0)) * (0.92 + 0.08 * sin(tt * 40.0))
+			return BW * (1.0 + 0.4 * M.exp(-(tt - SLAM) * 10.0)) * (0.92 + 0.08 * M.sin(tt * 40.0))
 		return BW * (1.0 - M.ease("outCubic", M.clamp((tt - LIFT) / 0.3)))
 
 	func _bottom(tt: float) -> float:
@@ -107,7 +107,7 @@ class Inst extends RefCounted:
 			var s: int = R.sign_r()
 			var D: float = R.range(18, 40)
 			var T: float = R.range(0.15, 0.25)
-			var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
+			var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
 			ps.spawn(SIM.P.STREAK, s * D, -R.range(0, 3), -s * v, 0, T, F[5] if R.chance(0.5) else F[4])
 		if not slammed and t >= SLAM:
 			slammed = true
@@ -147,7 +147,7 @@ class Inst extends RefCounted:
 			while y < -1:
 				p.dot(0, y + int(t * 60) % 2, F[5], k * (0.35 + 0.65 * ((y - TOPY) / -TOPY)))
 				y += 2
-			SIM.band(p, 0, 0, 10 - 4 * k, 0.2, 1, k, F, func(g: float) -> bool: return sin(g) < 0)
+			SIM.band(p, 0, 0, 10 - 4 * k, 0.2, 1, k, F, func(g: float) -> bool: return M.sin(g) < 0)
 			p.glow(0, -2, 16, F[4], 0.4 * k)
 		if w <= 0.2:
 			return
@@ -167,14 +167,14 @@ class Inst extends RefCounted:
 				if q < 0.7 * core:
 					var hot: bool = q < 0.35 * core
 					for st in strands:
-						if abs((x + 0.5) / w - st.o * 0.6 - 0.05 * sin(t * st.f * 3.0 + y * 0.05)) < 0.04:
+						if abs((x + 0.5) / w - st.o * 0.6 - 0.05 * M.sin(t * st.f * 3.0 + y * 0.05)) < 0.04:
 							hot = false
 					p.px(x, y, C.WHITE if hot else (F[6] if q < 0.5 * core else F[5]))
 					continue
 				var a: float = fill * (1.2 - q)
 				var col: int = F[4]
 				for st in strands:
-					if abs((x + 0.5) / w - st.o - 0.06 * sin(t * st.f + st.o * 7.0)) < 0.045 + 0.03 * st.w:
+					if abs((x + 0.5) / w - st.o - 0.06 * M.sin(t * st.f + st.o * 7.0)) < 0.045 + 0.03 * st.w:
 						a = 0.55 - 0.25 * writing
 						col = F[5]
 				p.blend(x, y, col, a)

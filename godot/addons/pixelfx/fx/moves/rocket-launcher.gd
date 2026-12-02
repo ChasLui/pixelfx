@@ -2,6 +2,7 @@ const CH = preload("res://addons/pixelfx/core/chain.gd")
 const MUZZLE = preload("res://addons/pixelfx/fx/projectiles/muzzle-shotgun.gd")
 const ROCKET = preload("res://addons/pixelfx/fx/projectiles/rocket.gd")
 const BLAST = preload("res://addons/pixelfx/fx/explosions/small-explosion.gd")
+const M = preload("res://addons/pixelfx/core/math.gd")
 
 const META := {
 	name = "Rocket launcher",
@@ -48,6 +49,6 @@ const ACT := {
 static func create(o: Dictionary) -> RefCounted:
 	return CH.chain([
 		{ fx = MUZZLE, t = FIRE, x = MX, height = -MY },
-		{ fx = ROCKET, t = FIRE, until = HIT, x = func(tt: float) -> float: return MX + 10.0 + pow(tt - FIRE, 1.5) * ((TX - MX - 16.0) / pow(FLY, 1.5)), y = MY },
+		{ fx = ROCKET, t = FIRE, until = HIT, x = func(tt: float) -> float: return MX + 10.0 + M.pow(tt - FIRE, 1.5) * ((TX - MX - 16.0) / M.pow(FLY, 1.5)), y = MY },
 		{ fx = BLAST, t = HIT, x = TX },
 	], o)

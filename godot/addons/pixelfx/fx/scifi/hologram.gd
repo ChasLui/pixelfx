@@ -35,7 +35,7 @@ static var EDGES: Array = []
 static func _static_init() -> void:
 	var vs := [[0.0, 1.45, 0.0], [0.0, -1.45, 0.0]]
 	for i in 6:
-		vs.append([cos((i / 6.0) * M.TAU) * 0.9, 0.12, sin((i / 6.0) * M.TAU) * 0.9])
+		vs.append([M.cos((i / 6.0) * M.TAU) * 0.9, 0.12, M.sin((i / 6.0) * M.TAU) * 0.9])
 	VERTS = vs
 	for i in 6:
 		FACES.append([0, 2 + i, 2 + (i + 1) % 6])
@@ -59,7 +59,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var cx := 0.0
 	if gl > 0.0:
 		cx = (-2.0 if RNG.rand(S, frame, 2) < 0.5 else 2.0) * gl
-	var cy: float = OY + 1.5 * sin(M.TAU * ph * 2.0)
+	var cy: float = OY + 1.5 * M.sin(M.TAU * ph * 2.0)
 	var tears := []
 	if gl > 0.0:
 		for i in 2:
@@ -80,7 +80,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			return
 		p.dot(x, y, c, a)
 	p.shade(-16, -8, 16, 2, func(x: float, y: float, out) -> void:
-		var u := pow(x / 15.0, 2.0) + pow((y + 5.0) / 3.0, 2.0)
+		var u := M.pow(x / 15.0, 2.0) + M.pow((y + 5.0) / 3.0, 2.0)
 		var top: bool = u <= 1.0
 		var side: bool = absf(x) <= 15.0 and y > -5.0 and y <= 0.0
 		if not top and not side:
@@ -93,7 +93,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.ellipse(0, LENS + 0.5, 5.5, 1.6, func(d: float, _ang: float) -> int:
 		return C.WHITE if d < 0.4 else (PAL[6] if d < 0.8 else PAL[4]))
 	for i in 4:
-		var kk := 0.5 + 0.5 * cos(M.TAU * (2.0 * ph - i / 4.0))
+		var kk := 0.5 + 0.5 * M.cos(M.TAU * (2.0 * ph - i / 4.0))
 		p.px(-9 + i * 6, -2, PAL[6] if kk > 0.7 else PAL[3])
 	var top_y: float = cy + RAD * 1.3
 	for y in range(int(ceil(top_y)), int(LENS)):
@@ -111,10 +111,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.glow(0, LENS, 12, PAL[5], 0.6)
 	for i in 56:
 		var a := (i / 56.0) * M.TAU - ph * M.TAU
-		var x: float = cos(a) * (RAD + 4.0)
-		var y: float = top_y + sin(a) * 3.0
+		var x: float = M.cos(a) * (RAD + 4.0)
+		var y: float = top_y + M.sin(a) * 3.0
 		if i % 7 < 5:
-			put.call(x, y, PAL[6] if sin(a) > 0.0 else PAL[4], 1.0 if sin(a) > 0.0 else 0.7)
+			put.call(x, y, PAL[6] if M.sin(a) > 0.0 else PAL[4], 1.0 if M.sin(a) > 0.0 else 0.7)
 	p.glow_line(-RAD - 4.0, top_y, RAD + 4.0, top_y, 4.0, PAL[4], 0.2)
 	FLY.cycle(t, D, 18, S + 1, func(r) -> float: return r.range(0.8, 1.4), func(age: float, life: float, r, _i) -> void:
 		var kk: float = age / life
@@ -125,10 +125,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var spin: float = M.TAU * ph
 	var tilt := 0.32
 	for v in VERTS:
-		var x1: float = v[0] * cos(spin) + v[2] * sin(spin)
-		var z1: float = -v[0] * sin(spin) + v[2] * cos(spin)
-		var y2: float = v[1] * cos(tilt) - z1 * sin(tilt)
-		var z2: float = v[1] * sin(tilt) + z1 * cos(tilt)
+		var x1: float = v[0] * M.cos(spin) + v[2] * M.sin(spin)
+		var z1: float = -v[0] * M.sin(spin) + v[2] * M.cos(spin)
+		var y2: float = v[1] * M.cos(tilt) - z1 * M.sin(tilt)
+		var z2: float = v[1] * M.sin(tilt) + z1 * M.cos(tilt)
 		P3.append([cx + x1 * RAD, cy - y2 * RAD, z2])
 	var scan_y: float = M.lerp(cy + RAD * 1.5, cy - RAD * 1.5, fmod(ph * 2.0, 1.0) / 0.8)
 	for fidx in FACES:
@@ -153,7 +153,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var a3: Array = e[0]
 		var b3: Array = e[1]
 		var z: float = e[2]
-		var L: float = sqrt(pow(b3[0] - a3[0], 2.0) + pow(b3[1] - a3[1], 2.0))
+		var L: float = sqrt(M.pow(b3[0] - a3[0], 2.0) + M.pow(b3[1] - a3[1], 2.0))
 		var d := 0.0
 		while d <= L:
 			var x: float = M.lerp(a3[0], b3[0], d / L)
@@ -171,11 +171,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.glow(v[0], v[1], 4.0, PAL[5], 0.3)
 	for i in 64:
 		var a := (i / 64.0) * M.TAU + ph * M.TAU * 2.0
-		var x: float = cx + cos(a) * (RAD + 9.0)
-		var y: float = cy + 3.0 + sin(a) * 4.0
+		var x: float = cx + M.cos(a) * (RAD + 9.0)
+		var y: float = cy + 3.0 + M.sin(a) * 4.0
 		if int(floor(i / 3.0)) % 3 == 2:
 			continue
-		put.call(x, y, (C.WHITE if i % 9 == 0 else PAL[5]) if sin(a) > 0.0 else PAL[3], 1.0 if sin(a) > 0.0 else 0.6)
+		put.call(x, y, (C.WHITE if i % 9 == 0 else PAL[5]) if M.sin(a) > 0.0 else PAL[3], 1.0 if M.sin(a) > 0.0 else 0.6)
 	var lk := 0.5 if flick else 1.0
 	p.glow(cx, cy, RAD * 2.2, PAL[4], 0.36 * lk)
 	p.glow(cx, cy - RAD * 0.6, RAD, PAL[5], 0.15 * lk)

@@ -50,7 +50,7 @@ static func ring_fast(p, x: float, y: float, r: float, w: float, c, a = 1.0) -> 
 	var fa: bool = a is Callable
 	annulus(x, y, r0, r, func(cx: float, cy: float, d: float) -> void:
 		var v: float = (d - r0) / ((r - r0) if r != r0 else 1.0)
-		var ang: float = atan2(cy - y, cx - x) if (fc or fa) else 0.0
+		var ang: float = M.atan2(cy - y, cx - x) if (fc or fa) else 0.0
 		var cc = c.call(v, ang) if fc else c
 		var aa = a.call(v, ang) if fa else a
 		p.dot(cx, cy, cc, aa))
@@ -77,13 +77,13 @@ static func halo(p, x: float, y: float, r0: float, r1: float, c, k: float) -> vo
 static func in_star(x: float, y: float, cx: float, cy: float, L: float, rot: float, q := 0.42) -> bool:
 	if L <= 0.0:
 		return false
-	var c := cos(rot)
-	var s := sin(rot)
+	var c := M.cos(rot)
+	var s := M.sin(rot)
 	var dx: float = x - cx
 	var dy: float = y - cy
 	var u: float = absf(dx * c + dy * s) / L
 	var v: float = absf(-dx * s + dy * c) / L
-	return u < 1.0 and v < 1.0 and minf(u, v) <= pow(0.5, 1.0 / q) and pow(u, q) + pow(v, q) <= 1.0
+	return u < 1.0 and v < 1.0 and minf(u, v) <= M.pow(0.5, 1.0 / q) and M.pow(u, q) + M.pow(v, q) <= 1.0
 
 static func black_star(cy: float, L: float, rot: float, short := 0.46, q := 0.32):
 	return BlackStar.new(cy, L, rot, short, q)
@@ -108,8 +108,8 @@ class BlackStar extends RefCounted:
 				if SELF.in_star(x, y, 0.0, cy, p_L, rot, q) or SELF.in_star(x, y, 0.0, cy, p_L * short, rot + PI / 4.0, q):
 					data[j * n + i] = 1
 		for a in 4:
-			var ca: float = cos(rot + (a * PI) / 2.0)
-			var sa: float = sin(rot + (a * PI) / 2.0)
+			var ca: float = M.cos(rot + (a * PI) / 2.0)
+			var sa: float = M.sin(rot + (a * PI) / 2.0)
 			var d := 0.0
 			while d < p_L - 1.0:
 				var i: int = int(floor(ca * d)) + R0
@@ -230,12 +230,12 @@ class Puffs extends RefCounted:
 				continue
 			if q.k == SELF.PK.FLAME:
 				q.vy -= 95.0 * dt
-				q.vx += sin(tt * 17.0 + q.seed) * 30.0 * dt
+				q.vx += M.sin(tt * 17.0 + q.seed) * 30.0 * dt
 				q.vx -= q.vx * 5.0 * dt
 				q.vy -= q.vy * 3.2 * dt
 			else:
 				q.vy -= 18.0 * dt
-				q.vx += sin(tt * 1.3 + q.seed) * 8.0 * dt
+				q.vx += M.sin(tt * 1.3 + q.seed) * 8.0 * dt
 				q.vx -= q.vx * 1.6 * dt
 				q.vy -= q.vy * 1.3 * dt
 			q.x += q.vx * dt
@@ -258,7 +258,7 @@ class Puffs extends RefCounted:
 			var x: float = q.x
 			var y: float = q.y
 			if q.k == SELF.PK.FLAME:
-				var heat: float = minf(0.999, pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
+				var heat: float = minf(0.999, M.pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
 				var idx: int = mini(n - 2, int(floor(heat * (n - 1))))
 				var r: float = q.size * (0.55 + 0.45 * minf(1.0, age * 7.0)) * (1.0 - age * 0.55)
 				var c: int = F2[idx]
@@ -306,8 +306,8 @@ class Puffs extends RefCounted:
 
 static func shard(p, b: Dictionary, pal: Array, lx: float, ly: float, lk: float) -> void:
 	var fa: float = minf(1.0, b.life / 0.4)
-	var ca: float = cos(b.a)
-	var sa: float = sin(b.a)
+	var ca: float = M.cos(b.a)
+	var sa: float = M.sin(b.a)
 	var L: float = maxf(2.0, b.s)
 	var W: float = maxf(2.0, L * 0.55)
 	var side: float = 1.0 if -sa * (lx - b.x) + ca * (ly - b.y) > 0.0 else -1.0
@@ -400,7 +400,7 @@ static func floor_pool(p, pal: Array, rx: float, t: float, ripples: Array) -> vo
 			var e: float = sqrt(ex * ex + ey * ey)
 			if e == 0.0:
 				e = 1.0
-			var g: float = sqrt(ex * ex + pow(ey / 0.17, 2.0)) / e
+			var g: float = sqrt(ex * ex + M.pow(ey / 0.17, 2.0)) / e
 			if absf(e - rr) < 0.55 * g and age < r.life:
 				out.c = pal[4] if age < r.life * 0.5 else pal[3]
 				return

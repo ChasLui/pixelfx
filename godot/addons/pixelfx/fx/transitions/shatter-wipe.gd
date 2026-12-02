@@ -103,7 +103,7 @@ class Inst extends RefCounted:
 				else:
 					var rr: float = SELF.RING[j] * R.range(0.84, 1.16)
 					var aa: float = ang[i] + R.range(-0.07, 0.07)
-					row.append([ix + cos(aa) * rr, iy + sin(aa) * rr])
+					row.append([ix + M.cos(aa) * rr, iy + M.sin(aa) * rr])
 			verts.append(row)
 		rad = []
 		for i in SELF.NR:
@@ -256,11 +256,11 @@ class Inst extends RefCounted:
 
 	func _splinters(x: float, y: float, count: int, vx: float, vy: float, spread: float, sp0: float, sp1: float) -> void:
 		for i in count:
-			var a: float = atan2(vy, vx) + R.range(-spread, spread)
+			var a: float = M.atan2(vy, vx) + R.range(-spread, spread)
 			var sp: float = R.range(sp0, sp1)
 			var life: float = minf(R.range(0.6, 1.2), end - t)
 			if life > 0.2:
-				bits.add({ kind = SIM.B.SHARD, x = x, y = y, vx = cos(a) * sp, vy = sin(a) * sp, g = 0.8, drag = 0.6, life = life, a = R.range(0.0, M.TAU), va = R.range(-20.0, 20.0), s = R.range(1.5, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
+				bits.add({ kind = SIM.B.SHARD, x = x, y = y, vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.8, drag = 0.6, life = life, a = R.range(0.0, M.TAU), va = R.range(-20.0, 20.0), s = R.range(1.5, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
 
 	func _glint_star(x: float, y: float, s: float) -> void:
 		var vx: float = R.range(-8.0, 8.0)
@@ -309,7 +309,7 @@ class Inst extends RefCounted:
 			for i in 14:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(30.0, 110.0)
-				ps.spawn(SIM.P.VAPOUR, ix + cos(a) * 4.0, iy + sin(a) * 4.0, cos(a) * sp, sin(a) * sp, R.range(0.45, 0.8), PAL[6] if R.chance(0.6) else PAL[5], R.range(3.0, 6.0))
+				ps.spawn(SIM.P.VAPOUR, ix + M.cos(a) * 4.0, iy + M.sin(a) * 4.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.45, 0.8), PAL[6] if R.chance(0.6) else PAL[5], R.range(3.0, 6.0))
 		for s in cells:
 			if not s.get("broke", false) and t >= s.tb:
 				s.broke = true
@@ -344,7 +344,7 @@ class Inst extends RefCounted:
 			s.a += s.va * dt
 			s.phi += s.vphi * dt
 			s.z += s.vz * dt
-			var on: bool = absf(cos(s.phi)) < 0.2
+			var on: bool = absf(M.cos(s.phi)) < 0.2
 			if on and not s.edgeOn and t < end - 0.3:
 				_glint_star(s.cx, s.cy, R.range(1.4, 2.6))
 			s.edgeOn = on
@@ -384,7 +384,7 @@ class Inst extends RefCounted:
 							p0.light(x, r1 - 1, PAL[6], 0.5 * kk)
 						for d in 14:
 							if r1 + d < LIB.H:
-								p0.light(x, r1 + d, PAL[5], 0.3 * shine * pow(1.0 - d / 14.0, 2.0) * (0.6 + 0.8 * kk))
+								p0.light(x, r1 + d, PAL[5], 0.3 * shine * M.pow(1.0 - d / 14.0, 2.0) * (0.6 + 0.8 * kk))
 					if t < SELF.LAND + 0.25 and gx > 0.0 and gx < LIB.W and r1 - 1 < LIB.H:
 						SIM.sparkle(p, gx, r1 - 1, 6, PAL[6], PAL[4], 0.5)
 			if t >= SELF.CRACK:
@@ -399,7 +399,7 @@ class Inst extends RefCounted:
 						p0.light(c.x, c.y, PAL[5], 0.55 * (1.0 - age / 0.3))
 				var u: float = (t - SELF.CRACK) / 0.22
 				if u < 1.0:
-					SIM.flare(p, ix, iy, 30.0 * pow(1.0 - u, 1.5), 1.0 - u, PAL)
+					SIM.flare(p, ix, iy, 30.0 * M.pow(1.0 - u, 1.5), 1.0 - u, PAL)
 					p.glow(ix, iy, 50, C.WHITE, 0.7 * (1.0 - u))
 				var w: float = (t - (SELF.BREAK - 0.07)) / 0.07
 				if w > 0.0:
@@ -429,12 +429,12 @@ class Inst extends RefCounted:
 		if still:
 			pts = s.pts
 		else:
-			var cp := cos(s.phi)
-			var sp := sin(s.phi)
-			var ci := cos(s.psi)
-			var si := sin(s.psi)
-			var ca := cos(s.a)
-			var sa := sin(s.a)
+			var cp := M.cos(s.phi)
+			var sp := M.sin(s.phi)
+			var ci := M.cos(s.psi)
+			var si := M.sin(s.psi)
+			var ca := M.cos(s.a)
+			var sa := M.sin(s.a)
 			var k: float = 1.0 / (1.0 + s.z)
 			pts = []
 			for q in s.lp:
@@ -451,8 +451,8 @@ class Inst extends RefCounted:
 			var nx: float = nx0 * ca - ny0 * sa
 			var ny: float = nx0 * sa + ny0 * ca
 			var d: float = absf(nx * SELF.L3[0] + ny * SELF.L3[1] + nz * SELF.L3[2])
-			gl = pow(d, 6.0)
-			var graze: float = pow(M.clamp(1.0 - absf(cp) / 0.3), 2.0)
+			gl = M.pow(d, 6.0)
+			var graze: float = M.pow(M.clamp(1.0 - absf(cp) / 0.3), 2.0)
 			face = C.mix(C.mix(inkk, pal[2], 0.12 + 0.4 * gl), pal[3], 0.55 * graze)
 			sliver = absf(cp) < 0.2
 			if absf(cp) * s.r < 1.5:

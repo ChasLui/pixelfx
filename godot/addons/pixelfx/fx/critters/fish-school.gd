@@ -35,8 +35,8 @@ static func fish(g, PAL: Array, Sp: Array, s: float, t: float, ph: float, dart: 
 	var beats: float = 12.0 + (6.0 if dart > 0.0 else 0.0)
 	var w: float = (t / D) * M.TAU * beats + ph * M.TAU
 	var amp: float = (1.3 + 1.2 * dart) * s
-	var bend := func(u: float) -> float: return amp * pow(u, 1.8) * sin(w - 4.0 * u)
-	var prof := func(u: float) -> float: return sqrt(u / 0.3) if u < 0.3 else 1.0 - pow((u - 0.3) / 0.7, 1.5) * 0.72
+	var bend := func(u: float) -> float: return amp * M.pow(u, 1.8) * M.sin(w - 4.0 * u)
+	var prof := func(u: float) -> float: return sqrt(u / 0.3) if u < 0.3 else 1.0 - M.pow((u - 0.3) / 0.7, 1.5) * 0.72
 	var hh := func(u: float) -> float: return (H / 2.0) * prof.call(u)
 	g.shade(-L, -H, 0.0, H, func(x: float, y: float, _out):
 		var u: float = -x / L
@@ -55,16 +55,16 @@ static func fish(g, PAL: Array, Sp: Array, s: float, t: float, ph: float, dart: 
 			return PAL[4]
 		return PAL[4] if v > 0.86 else PAL[5])
 	var tb: float = bend.call(1.0)
-	var ta: float = atan(amp * 1.8 * 0.9 * cos(w - 4.0)) * 0.8
+	var ta: float = M.atan(amp * 1.8 * 0.9 * M.cos(w - 4.0)) * 0.8
 	var TL: float = 6.0 * s
 	var hb: float = hh.call(1.0)
 	var rot := func(dx: float, dy: float) -> Array:
-		return [-(L + dx * cos(ta) - dy * sin(ta)), tb + dx * sin(ta) + dy * cos(ta)]
+		return [-(L + dx * M.cos(ta) - dy * M.sin(ta)), tb + dx * M.sin(ta) + dy * M.cos(ta)]
 	g.poly([rot.call(-0.5, -hb), rot.call(TL, -hb - 3.4 * s), rot.call(TL * 0.62, 0.0), rot.call(TL, hb + 3.4 * s), rot.call(-0.5, hb)], func(_x: float, y: float) -> int: return PAL[4] if y < tb - 1.0 else PAL[3], 0.88)
 	var d0: float = 0.34
 	var d1: float = 0.66
 	g.poly([[-d0 * L, bend.call(d0) - hh.call(d0) + 0.5], [-(d0 + 0.08) * L, bend.call(d0) - hh.call(d0) - 3.6 * s], [-d1 * L, bend.call(d1) - hh.call(d1) + 0.5]], func(x: float, _y: float) -> int: return PAL[3] if int(M.jround(x)) % 2 != 0 else PAL[4], 0.85)
-	var pf: float = sin(w * 0.5) * 1.2
+	var pf: float = M.sin(w * 0.5) * 1.2
 	g.set_px(-0.34 * L, bend.call(0.34) + 1.5 * s + pf * 0.3, PAL[4], 0.85)
 	g.set_px(-0.34 * L - 1.0, bend.call(0.34) + 2.0 * s + pf * 0.6, PAL[4], 0.85)
 	var y := -2
@@ -92,7 +92,7 @@ static func place(f: Array, i: int, t: float) -> Dictionary:
 			dart = M.ease("outCubic", dt / 0.25)
 		elif dt < 1.6:
 			dart = 1.0 - M.ease("inOutSine", (dt - 0.25) / 1.35)
-	return { x = bx + 3.0 * sin(a + ph * M.TAU) + 8.0 * dart, y = by + 1.8 * sin(2.0 * a + ph * 5.0), dart = (1.0 - dt / 0.6) if i == 4 and dt < 0.6 else 0.0 }
+	return { x = bx + 3.0 * M.sin(a + ph * M.TAU) + 8.0 * dart, y = by + 1.8 * M.sin(2.0 * a + ph * 5.0), dart = (1.0 - dt / 0.6) if i == 4 and dt < 0.6 else 0.0 }
 
 static func caustics(p, PAL: Array, t: float) -> void:
 	var a: float = (t / D) * M.TAU
@@ -100,12 +100,12 @@ static func caustics(p, PAL: Array, t: float) -> void:
 	while y < 38:
 		var x := -66
 		while x < 66:
-			var fall: float = M.clamp(1.0 - (pow(x / 64.0, 2.0) + pow(y / 40.0, 2.0))) * (0.6 + 0.4 * M.clamp(-y / 40.0 + 0.6))
+			var fall: float = M.clamp(1.0 - (M.pow(x / 64.0, 2.0) + M.pow(y / 40.0, 2.0))) * (0.6 + 0.4 * M.clamp(-y / 40.0 + 0.6))
 			if fall > 0.0:
-				var u: float = x * 0.16 + 1.9 * sin(y * 0.12 + a)
-				var v: float = y * 0.19 + 1.9 * sin(x * 0.1 - a)
-				var n1: float = sin(u) + sin(v)
-				var sh: float = 0.75 + 0.25 * sin(x * 0.05 - y * 0.04 + 2.0 * a)
+				var u: float = x * 0.16 + 1.9 * M.sin(y * 0.12 + a)
+				var v: float = y * 0.19 + 1.9 * M.sin(x * 0.1 - a)
+				var n1: float = M.sin(u) + M.sin(v)
+				var sh: float = 0.75 + 0.25 * M.sin(x * 0.05 - y * 0.04 + 2.0 * a)
 				var f: float = maxf(0.0, 1.0 - absf(n1) * 5.0) * fall * sh
 				if f > 0.55:
 					p.light(x, y, PAL[4], 0.3)
@@ -122,7 +122,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var Sp: Array = C.fit(o.stripe, 3)
 	var g = GRID
 	for shaft in [[-30.0, 10.0, 0.0], [14.0, 7.0, 2.1], [44.0, 12.0, 4.0]]:
-		var sw: float = sin((t / D) * M.TAU + shaft[2]) * 4.0
+		var sw: float = M.sin((t / D) * M.TAU + shaft[2]) * 4.0
 		p.glow_line(shaft[0] + sw - 12.0, -40.0, shaft[0] + sw + 8.0, 40.0, shaft[1], PAL[4], 0.05)
 	for back in [true, false]:
 		for i in SCHOOL.size():
@@ -139,7 +139,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var P := place(f, i % SCHOOL.size(), LIB.js_wrap(t - age, D))
 		var rad: float = r.range(0.6, 1.6) * f[2]
 		var ph: float = r.next() * M.TAU
-		var x: float = P.x + 1.0 + sin(age * (4.0 + 2.0 / rad) + ph) * (0.5 + rad * 0.7)
+		var x: float = P.x + 1.0 + M.sin(age * (4.0 + 2.0 / rad) + ph) * (0.5 + rad * 0.7)
 		var y: float = P.y - 1.0 - (16.0 + 12.0 * rad) * age
 		if y < -38.0:
 			return

@@ -30,7 +30,7 @@ static func surf(x: float, W: float, t: float) -> float:
 	var d := minf(1.0, absf(x) / W)
 	var ph := (MATH.TAU * t) / D
 	var lens := sqrt(1.0 - d * d) * 6.6 + (1.6 * MATH.smooth(0.8, 0.9, d) if d > 0.8 else 0.0)
-	var swell := pow(maxf(0.0, sin(x * 0.09 - ph)), 6.0) * 1.2 + pow(maxf(0.0, sin(x * 0.06 + ph * 2.0 + 1.0)), 8.0) * 0.9
+	var swell := MATH.pow(maxf(0.0, MATH.sin(x * 0.09 - ph)), 6.0) * 1.2 + MATH.pow(maxf(0.0, MATH.sin(x * 0.06 + ph * 2.0 + 1.0)), 8.0) * 0.9
 	return -float(int(MATH.jround(lens + swell * (1.0 - d))))
 
 static func pool(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
@@ -69,8 +69,8 @@ static func pool(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
 			elif y >= 1:
 				c = C[0]
 			else:
-				var pulse := 0.5 + 0.5 * sin((MATH.TAU * t) / D + x * 0.03)
-				var v := absf(MATH.tile_noise(x * 0.09, y * 0.75 + ph * 4, 0, 4, seed + 7) + 0.2 * sin((MATH.TAU * t * 2.0) / D + x * 0.15))
+				var pulse := 0.5 + 0.5 * MATH.sin((MATH.TAU * t) / D + x * 0.03)
+				var v := absf(MATH.tile_noise(x * 0.09, y * 0.75 + ph * 4, 0, 4, seed + 7) + 0.2 * MATH.sin((MATH.TAU * t * 2.0) / D + x * 0.15))
 				var w := 0.6 + 0.6 * pulse
 				if v < 0.035 * w:
 					c = C[7]
@@ -108,15 +108,15 @@ static func ribbon(p, C: Array, x0: float, y0: float, age: float, life: float, R
 	var h := tail
 	while h <= head:
 		var s := (h - tail) / maxf(1.0, head - tail)
-		var cx := x0 + amp * sin(h * w + ph + age * 1.6) * (0.3 + s)
+		var cx := x0 + amp * MATH.sin(h * w + ph + age * 1.6) * (0.3 + s)
 		var y := y0 - h
-		var a := fade * sin(PI * s) * 0.45
+		var a := fade * MATH.sin(PI * s) * 0.45
 		var lit := maxf(0.0, 1.0 - h / 22.0) * (1.0 - 0.6 * fray)
 		var vap := COLOR.mix(GREY, C[6], 0.75 * lit)
 		for q in n:
 			var off: float = 0.0
 			if n != 1:
-				off = fray * s * (q - 1) * 3.0 + fray * 2.5 * sin(h * (0.35 + q * 0.17) + ph * (q + 1) + age * 2.0)
+				off = fray * s * (q - 1) * 3.0 + fray * 2.5 * MATH.sin(h * (0.35 + q * 0.17) + ph * (q + 1) + age * 2.0)
 			p.blend(cx + off, y, vap, a * (1.0 if n == 1 else 0.65 - 0.25 * fray) * (0.8 + 0.4 * lit))
 		h += 0.5
 
@@ -137,7 +137,7 @@ static func bubbles(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
 			var inner := 0.35 + 0.65 * k
 			for j in range(-int(ceil(ry)) - 1, 1):
 				for i in range(-int(ceil(rx)) - 1, int(ceil(rx)) + 2):
-					var dd := sqrt(pow(i / maxf(0.6, rx), 2) + pow(j / maxf(0.6, ry), 2))
+					var dd := sqrt(MATH.pow(i / maxf(0.6, rx), 2) + MATH.pow(j / maxf(0.6, ry), 2))
 					if dd > 1.1:
 						continue
 					var c: int
@@ -153,7 +153,7 @@ static func bubbles(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
 			if rx > 1.8:
 				var a := 3.5
 				while a < 4.7:
-					p.px(X + cos(a) * rx * 0.68, Y + sin(a) * ry * 0.68, Sh[3] if a < 3.9 else (C[7] if a < 4.3 else Sh[1]))
+					p.px(X + MATH.cos(a) * rx * 0.68, Y + MATH.sin(a) * ry * 0.68, Sh[3] if a < 3.9 else (C[7] if a < 4.3 else Sh[1]))
 					a += 0.16
 			if rx > 1.2:
 				p.px(X - int(MATH.jround(rx * 0.35)), Y - int(MATH.jround(ry * 0.62)), COLOR.WHITE)
@@ -166,8 +166,8 @@ static func bubbles(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
 			var rr := 2.0 + 14.0 * MATH.ease("outCubic", k)
 			var a := 0.0
 			while a < MATH.TAU:
-				var rx2 := x + cos(a) * rr
-				var ry2 := sy + sin(a) * rr * 0.22
+				var rx2 := x + MATH.cos(a) * rr
+				var ry2 := sy + MATH.sin(a) * rr * 0.22
 				if absf(rx2) < W * 0.95:
 					p.dot(rx2, ry2, COLOR.WHITE if k < 0.4 else (C[7] if k < 0.7 else C[6]), (1.0 - k) * 1.4)
 				a += 0.5 / rr
@@ -187,7 +187,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C = COLOR.fit(o.palette, 8)
 	var Sh = COLOR.fit(o.sheen, 4)
 	var W: float = o.width
-	var pulse := 0.85 + 0.15 * sin((MATH.TAU * t * 2.0) / D)
+	var pulse := 0.85 + 0.15 * MATH.sin((MATH.TAU * t * 2.0) / D)
 	p.glow(0, -3, W * 1.25, C[5], 0.22 * pulse)
 	p.glow(0, -10, W * 1.1, C[6], 0.1 * pulse)
 	for s in [-1, 1]:

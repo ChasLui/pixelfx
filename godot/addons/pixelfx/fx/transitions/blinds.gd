@@ -83,7 +83,7 @@ class Inst extends RefCounted:
 		open.resize(LIB.H)
 		open.fill(1)
 		for i in SELF.N:
-			var h: float = maxf(1.0, (SELF.SH + 1.0) * absf(sin(SELF.slat_angle(i, t))))
+			var h: float = maxf(1.0, (SELF.SH + 1.0) * absf(M.sin(SELF.slat_angle(i, t))))
 			var yc: float = (i + 0.5) * SELF.SH
 			for y in range(maxi(0, int(ceil(yc - h / 2.0 - 0.5))), mini(LIB.H - 1, int(floor(yc + h / 2.0 - 0.5))) + 1):
 				open[y] = 0
@@ -92,7 +92,7 @@ class Inst extends RefCounted:
 			var k: float = q.life / q.max
 			if q.delay > 0.0 or y < 0 or y >= LIB.H or open[y] == 0 or q.x < 0.0 or q.x >= LIB.W:
 				continue
-			var tw: bool = fmod(q.seed, 1.0) < 0.3 and sin(t * 14.0 + q.seed) > 0.0
+			var tw: bool = fmod(q.seed, 1.0) < 0.3 and M.sin(t * 14.0 + q.seed) > 0.0
 			p0.px(q.x, y, C.WHITE if (tw or k > 0.5) else PAL[5])
 			if tw:
 				for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
@@ -104,8 +104,8 @@ class Inst extends RefCounted:
 		var appear: float = M.clamp(t / SELF.SHUT0)
 		for i in SELF.N:
 			var th: float = SELF.slat_angle(i, t)
-			var s := sin(th)
-			var c := cos(th)
+			var s := M.sin(th)
+			var c := M.cos(th)
 			var yc: float = (i + 0.5) * SELF.SH
 			var h: float = maxf(1.0, (SELF.SH + 1.0) * absf(s))
 			var y0: int = maxi(0, int(ceil(yc - h / 2.0 - 0.5)))
@@ -146,7 +146,7 @@ class Inst extends RefCounted:
 						x += 2
 			var gap: float = SELF.SH - h
 			if gap > 0.5 and th > 0.12 and not under:
-				var k3: float = (0.2 + 0.45 * pow(1.0 - gap / SELF.SH, 1.5)) * minf(1.0, th / 0.4)
+				var k3: float = (0.2 + 0.45 * M.pow(1.0 - gap / SELF.SH, 1.5)) * minf(1.0, th / 0.4)
 				var gy: int = y1 + 1
 				for y in range(gy, mini(LIB.H, gy + int(ceil(gap)))):
 					var v: float = (y - gy + 0.5) / gap
@@ -157,4 +157,4 @@ class Inst extends RefCounted:
 							p0.light(x, y, PAL[4], kk * 0.5)
 			var u: float = M.clamp((t - SELF.SHUT0 - i * SELF.STEP) / SELF.TURN) if t < SELF.OPEN0 else M.clamp((t - SELF.OPEN0 - i * SELF.OSTEP) / SELF.OTURN)
 			if lit > 0.3 and u > 0.05 and u < 0.95:
-				LIB.glint(p, LIB.W * (u if t < SELF.OPEN0 else 1.0 - u), y0, 6.0 * sin(PI * u), u * 3.0, PAL[6], PAL[5])
+				LIB.glint(p, LIB.W * (u if t < SELF.OPEN0 else 1.0 - u), y0, 6.0 * M.sin(PI * u), u * 3.0, PAL[6], PAL[5])

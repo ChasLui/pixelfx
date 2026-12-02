@@ -33,10 +33,10 @@ const AXIS := [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const DIAG := [[1, 1], [-1, -1], [1, -1], [-1, 1]]
 
 static func bank(x: float) -> float:
-	return -3.0 + 1.6 * sin(x * 0.045 + 1.3) + 1.1 * sin(x * 0.12 + 0.4) + 0.6 * sin(x * 0.31 + 2.0)
+	return -3.0 + 1.6 * M.sin(x * 0.045 + 1.3) + 1.1 * M.sin(x * 0.12 + 0.4) + 0.6 * M.sin(x * 0.31 + 2.0)
 
 static func gust(t: float) -> float:
-	return 10.0 * sin((M.TAU * t) / D + 0.6) + 4.0 * sin((M.TAU * 2.0 * t) / D + 2.1)
+	return 10.0 * M.sin((M.TAU * t) / D + 0.6) + 4.0 * M.sin((M.TAU * 2.0 * t) / D + 2.1)
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var q = L.clip(p, META)
@@ -73,8 +73,8 @@ static func layer(q, t: float, S, Cc: Array, li: int) -> void:
 		var f := 0.25 + RNG.rand(sd, i, j, 4) * 0.35
 		var ph := RNG.rand(sd, i, j, 5) * M.TAU
 		var born: float = t - u * dur
-		var x: float = -175.0 + RNG.rand(sd, i, j, 2) * 350.0 + Ly.wind * age + (gust(born + age) - gust(born)) * Ly.gust + sw * sin(M.TAU * f * age + ph)
-		var xl: float = -175.0 + RNG.rand(sd, i, j, 2) * 350.0 + Ly.wind * tf + (gust(born + tf) - gust(born)) * Ly.gust + sw * sin(M.TAU * f * tf + ph)
+		var x: float = -175.0 + RNG.rand(sd, i, j, 2) * 350.0 + Ly.wind * age + (gust(born + age) - gust(born)) * Ly.gust + sw * M.sin(M.TAU * f * age + ph)
+		var xl: float = -175.0 + RNG.rand(sd, i, j, 2) * 350.0 + Ly.wind * tf + (gust(born + tf) - gust(born)) * Ly.gust + sw * M.sin(M.TAU * f * tf + ph)
 		var y0 := -176.0
 		var y1: float = bank(xl) - 0.5 if li != 0 else -110.0 + RNG.rand(sd, i, j, 1) * 106.0
 		var y: float = y0 + (y1 - y0) * (age / tf)
@@ -149,7 +149,7 @@ static func drift(q, t: float, S, Cc: Array) -> void:
 	for i in 18:
 		var x: float = -156.0 + RNG.rand(S, i, 81) * 312.0
 		var c := 1 + int(floor(RNG.rand(S, i, 82) * 3.0))
-		var tw: float = sin((M.TAU * c * t) / D + RNG.rand(S, i, 83) * M.TAU)
+		var tw: float = M.sin((M.TAU * c * t) / D + RNG.rand(S, i, 83) * M.TAU)
 		if tw < 0.55:
 			continue
 		var y: float = ceil(bank(x)) + int(floor(RNG.rand(S, i, 84) * 3.0))

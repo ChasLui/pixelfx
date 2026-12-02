@@ -13,7 +13,7 @@ static func beat(t: float, period: float, n: int, seed, life, fn: Callable) -> v
 			age += period
 
 static func wake(x: float, y: float, vx: float, vy: float, age: float, V: float, k: float, g := 0.0) -> Array:
-	var e := exp(-k * age)
+	var e := M.exp(-k * age)
 	var f := (1.0 - e) / k
 	var vt := g / k
 	return [x + vx * f - V * age, y + vt * age + (vy - vt) * f, vx * e - V, vt + (vy - vt) * e]
@@ -26,7 +26,7 @@ static func puff(p, x: float, y: float, r: float, a: float, c, cap := 1.0, warm 
 	if cap > 0.02:
 		p.disc(x - r * 0.22, y - r * 0.3, r * 0.5, C.mix(c, C.WHITE, 0.14), a * 0.42 * cap)
 	if warm > 0.02:
-		p.disc(x + cos(wa) * r * 0.32, y + sin(wa) * r * 0.32, r * 0.55, wc, a * 0.7 * warm)
+		p.disc(x + M.cos(wa) * r * 0.32, y + M.sin(wa) * r * 0.32, r * 0.55, wc, a * 0.7 * warm)
 
 static func cloud(p, list: Array, R: Array, WR: Array, opts := {}) -> void:
 	if list.is_empty():
@@ -82,12 +82,12 @@ static func cloud(p, list: Array, R: Array, WR: Array, opts := {}) -> void:
 		var d := D[i]
 		if d < 0.05 or (clip != null and not bool(clip.call(lx, ly))):
 			return
-		var a := minf(maxa, ceil((1.0 - exp(-d * dens)) * 6.0) / 6.0)
+		var a := minf(maxa, ceil((1.0 - M.exp(-d * dens)) * 6.0) / 6.0)
 		if a < 0.15:
 			return
 		var gy := B[i + W] - B[i - W]
 		var gx := B[i + 1] - B[i - 1]
-		var up := M.clamp(0.5 + atan((gy * 0.9 + gx * 0.35) / (B[i] * 0.16 + 0.03)) * 0.42 * lit)
+		var up := M.clamp(0.5 + M.atan((gy * 0.9 + gx * 0.35) / (B[i] * 0.16 + 0.03)) * 0.42 * lit)
 		var w := F[i] / d
 		var j := int(M.clamp(M.jround((L[i] / d) * (0.3 + 0.7 * up) * (n - 1) + 0.25 + w * 1.5), 0.0, n - 1.0))
 		var col: int = R[j] if w <= 0.03 else C.mix(R[j], WR[j], minf(0.9, ceil(w * 10.0) / 10.0))
@@ -158,11 +158,11 @@ static func flash_shape(r, f: int, opts := {}) -> Array:
 
 static func _profile(l: Dictionary, u: float) -> float:
 	var k: float = u / float(l.len)
-	return float(l.wid) * pow(maxf(0.0, 1.0 - k), 0.8) * minf(1.0, 0.45 + k * 3.0)
+	return float(l.wid) * M.pow(maxf(0.0, 1.0 - k), 0.8) * minf(1.0, 0.45 + k * 3.0)
 
 static func flash(p, x: float, y: float, a: float, L: Array, Cc: Array, seed) -> float:
-	var c := cos(a)
-	var s := sin(a)
+	var c := M.cos(a)
+	var s := M.sin(a)
 	var ext := 2.0
 	for l in L:
 		ext = maxf(ext, float(l.off) + float(l.len) + 2.0)
@@ -175,8 +175,8 @@ static func flash(p, x: float, y: float, a: float, L: Array, Cc: Array, seed) ->
 		var hot := false
 		var warm := false
 		for l in L:
-			var ca: float = cos(l.a)
-			var sa: float = sin(l.a)
+			var ca: float = M.cos(l.a)
+			var sa: float = M.sin(l.a)
 			var lu: float = (along - float(l.off)) * ca + across * sa
 			var lv: float = -(along - float(l.off)) * sa + across * ca
 			if lu < -1.5 or lu > float(l.len) + 1.0:
@@ -219,7 +219,7 @@ static func casing(x: float, y: float, vx: float, vy: float, va: float, age: flo
 		if vin * bounce < 45.0:
 			var u2 := age - t0
 			var k := 7.0
-			var s := (1.0 - exp(-k * u2)) / k
+			var s := (1.0 - M.exp(-k * u2)) / k
 			return { x = x + vx * 0.6 * s, y = floor_y, a = M.jround(a / PI) * PI, rest = true, hit = hit }
 		vy = -vin * bounce
 		vx *= 0.55
@@ -227,8 +227,8 @@ static func casing(x: float, y: float, vx: float, vy: float, va: float, age: flo
 	return { x = x, y = floor_y, a = M.jround(a / PI) * PI, rest = true, hit = hit }
 
 static func draw_casing(p, k: Dictionary, B: Array, fade := 1.0) -> void:
-	var ca := cos(k.a)
-	var sa := sin(k.a)
+	var ca := M.cos(k.a)
+	var sa := M.sin(k.a)
 	var x: float = k.x
 	var y: float = k.y - 0.5
 	p.dot(x - ca, y - sa, B[1], fade)
@@ -241,8 +241,8 @@ static func draw_casing(p, k: Dictionary, B: Array, fade := 1.0) -> void:
 static func turn_sprite(p, rows: Array, pal: Dictionary, x: float, y: float, ang: float, px: float, py: float, a := 1.0) -> void:
 	var H := rows.size()
 	var W: int = (rows[0] as String).length()
-	var cs := cos(ang)
-	var sn := sin(ang)
+	var cs := M.cos(ang)
+	var sn := M.sin(ang)
 	var R := sqrt(maxf(px, W - px) * maxf(px, W - px) + maxf(py, H - py) * maxf(py, H - py)) + 1.0
 	p.shade(x - R, y - R, x + R, y + R, func(lx: float, ly: float, out) -> void:
 		var dx := lx - x
@@ -311,13 +311,13 @@ class Smoke extends RefCounted:
 				list.remove_at(i)
 				continue
 			if q.curl != 0.0:
-				var c := cos(q.curl * dt)
-				var s := sin(q.curl * dt)
+				var c := M.cos(q.curl * dt)
+				var s := M.sin(q.curl * dt)
 				var vx: float = q.vx
 				q.vx = vx * c - q.vy * s
 				q.vy = vx * s + q.vy * c
 			q.vy -= q.rise * dt
-			q.vx += sin(t * 1.3 + q.seed) * 8.0 * dt
+			q.vx += M.sin(t * 1.3 + q.seed) * 8.0 * dt
 			q.vx -= q.vx * q.drag * dt
 			q.vy -= q.vy * q.drag * dt
 			q.x += q.vx * dt
@@ -329,5 +329,5 @@ class Smoke extends RefCounted:
 			if q.delay > 0.0:
 				continue
 			var k: float = q.age / q.life
-			out.append({ x = q.x, y = q.y, r = q.r0 + (q.r1 - q.r0) * (1.0 - exp(-q.grow * q.age)), a = q.a * minf(1.0, q.age * 30.0) * pow(1.0 - k, 1.3), b = q.b * (1.0 - k * 0.5), w = q.warm * exp(-q.age * 5.0) })
+			out.append({ x = q.x, y = q.y, r = q.r0 + (q.r1 - q.r0) * (1.0 - M.exp(-q.grow * q.age)), a = q.a * minf(1.0, q.age * 30.0) * M.pow(1.0 - k, 1.3), b = q.b * (1.0 - k * 0.5), w = q.warm * M.exp(-q.age * 5.0) })
 		return out

@@ -34,7 +34,7 @@ const POOL := [56.0, 11.0]
 static var ROCKS: Dictionary = {}
 
 static func half_w(W: float, d: float, H: float) -> float:
-	return W + 3.2 * pow(M.clamp(d / H), 1.6)
+	return W + 3.2 * M.pow(M.clamp(d / H), 1.6)
 
 static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> void:
 	for y in range(int(-H) + 2, 0):
@@ -138,7 +138,7 @@ static func outcrop(p, PAL: Array, ph: float, H: float, W: float, S: float) -> v
 	var id: PackedInt32Array = map.id
 	var lit: PackedFloat64Array = map.lit
 	p.each(-W - 26.0, -H, W + 18.0, -H + 20.0, func(x: float, y: float, sx: int, sy: int) -> void:
-		var k := 1.0 - sqrt(pow((x + 4.0) / (W + 22.0), 2.0) + pow((y + H) / 20.0, 2.0))
+		var k := 1.0 - sqrt(M.pow((x + 4.0) / (W + 22.0), 2.0) + M.pow((y + H) / 20.0, 2.0))
 		if k > 0.0:
 			p.blend_px(sx, sy, ST[0], 0.4 * minf(1.0, k * 3.0)))
 	for j in hgt:
@@ -213,7 +213,7 @@ static func curl(p, PAL: Array, ph: float, H: float, W: float, S: float) -> void
 	p.glow_line(-W, -H, W, -H, 6, PAL[6], 0.18)
 	p.glow(0, -H, 34, PAL[5], 0.2)
 	FLY.cycle(ph * D, D, 4, S + 5, 0.36, func(age: float, life: float, r, _i: int) -> void:
-		var k := sin((PI * age) / life)
+		var k := M.sin((PI * age) / life)
 		var x: float = r.range(-W, W)
 		if k > 0.5:
 			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
@@ -228,11 +228,11 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 	var cols := []
 	for X in range(-int(RX), int(RX)):
 		var x := X + 0.5
-		cols.append([sin(x * 0.11 - T * 2.0), sin(T + x * 0.05) * 1.4 + x * 0.13])
+		cols.append([M.sin(x * 0.11 - T * 2.0), M.sin(T + x * 0.05) * 1.4 + x * 0.13])
 	for Y in range(int(floor(cy - RY)), int(ceil(cy + RY))):
 		var y := Y + 0.5
 		var dy := (y - cy) / RY
-		var sy := sin(y * 0.5 + T)
+		var sy := M.sin(y * 0.5 + T)
 		for X in range(-int(RX), int(RX)):
 			var x := X + 0.5
 			var dx := x / RX
@@ -245,14 +245,14 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 			var cx2: float = cc[1]
 			var u := x * 0.2 + 1.8 * sy
 			var w := y * 0.55 + 1.8 * cx1
-			var f := (maxf(0.0, 1.0 - absf(sin(u) + sin(w)) * 2.6) + 0.6 * maxf(0.0, 1.0 - absf(sin(cx2 + y * 0.3)) * 3.0)) * (1.0 - d)
+			var f := (maxf(0.0, 1.0 - absf(M.sin(u) + M.sin(w)) * 2.6) + 0.6 * maxf(0.0, 1.0 - absf(M.sin(cx2 + y * 0.3)) * 3.0)) * (1.0 - d)
 			if f > 0.5:
 				p.light(x, y, PAL[5], 0.18 * f)
 	for i in 7:
 		var a := PI * (1.12 + 0.76 * ((i + 0.5) / 7.0))
-		var x := cos(a) * RX * 0.96
-		var y := cy + sin(a) * RY * 0.96
-		var g := sin(ph * M.TAU * 2.0 + i * 2.4)
+		var x := M.cos(a) * RX * 0.96
+		var y := cy + M.sin(a) * RY * 0.96
+		var g := M.sin(ph * M.TAU * 2.0 + i * 2.4)
 		if g > 0.2:
 			p.px(x, y, PAL[6] if g > 0.8 else PAL[4])
 	p.shade(-W - 3.0, 3, W + 3.0, 10, func(x: float, y: float, out) -> void:
@@ -267,7 +267,7 @@ static func foam(p, PAL: Array, t: float, ph: float, W: float, S: float) -> void
 	p.shade(-R, -13, R, 3, func(x: float, y: float, out) -> void:
 		var ax := absf(x)
 		var lump := M.tile_noise(x * 0.22, ph * 6.0, 0, 6, S + 7) * 3.0 + M.tile_noise(x * 0.55 + 9.0, ph * 12.0, 0, 12, S + 8) * 1.5
-		var top := -8.0 + lump + pow(ax / R, 2.0) * 7.0
+		var top := -8.0 + lump + M.pow(ax / R, 2.0) * 7.0
 		if ax > R - maxf(0.0, -y - 1.0) * 0.6 or y < top:
 			return
 		var n := M.tile_noise(x * 0.5, (y - top) * 0.5 - ph * 10.0, 0, 10, S + 9)
@@ -291,7 +291,7 @@ static func foam(p, PAL: Array, t: float, ph: float, W: float, S: float) -> void
 		var up: float = r.range(2.0, 8.0)
 		var x: float = x0 + side * M.ease("outCubic", k) * sp
 		var y: float = -r.range(2.0, 5.0) - M.ease("outCubic", k) * up
-		var rad: float = r.range(1.4, 3.0) * pow(sin(PI * k), 0.7)
+		var rad: float = r.range(1.4, 3.0) * M.pow(M.sin(PI * k), 0.7)
 		if rad > 0.6:
 			L.billow(p, x, y, rad, PAL))
 	FLY.cycle(t, D, 18, S + 11, 1.0, func(age: float, _life: float, r, _i: int) -> void:
@@ -316,7 +316,7 @@ static func mist(p, PAL: Array, t: float, S: float, n: int, seed: float) -> void
 		var x: float = side * (r.range(3.0, 12.0) + drift * r.range(24.0, 48.0))
 		var y: float = -r.range(2.0, 7.0) - k * r.range(3.0, 12.0)
 		var rad: float = r.range(4.0, 6.0) + k * r.range(5.0, 9.0)
-		var a: float = r.range(0.2, 0.3) * minf(1.0, k / 0.12) * pow(1.0 - k, 1.7)
+		var a: float = r.range(0.2, 0.3) * minf(1.0, k / 0.12) * M.pow(1.0 - k, 1.7)
 		p.disc(x, y, rad, PAL[6], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
 		if a > 0.05:
 			p.glow(x, y, rad * 1.2, PAL[4], 0.35 * a))
@@ -328,7 +328,7 @@ static func draw_back(p, t: float, o) -> void:
 	pool(p, PAL, ph, W, o.seed)
 	for i in 3:
 		var f := fmod(ph + i / 3.0, 1.0)
-		L.ring(p, 0, 1, W + 6.0 + f * 38.0, SY, 0.95 * pow(1.0 - f, 1.5), PAL, { n = 1, half = -1, seed = i + 1 })
+		L.ring(p, 0, 1, W + 6.0 + f * 38.0, SY, 0.95 * M.pow(1.0 - f, 1.5), PAL, { n = 1, half = -1, seed = i + 1 })
 	mist(p, PAL, t, o.seed, 7, 20.0)
 
 static func draw(p, t: float, o) -> void:
@@ -340,7 +340,7 @@ static func draw(p, t: float, o) -> void:
 	var T := ph * M.TAU
 	for i in 3:
 		var f := fmod(ph + i / 3.0, 1.0)
-		L.ring(p, 0, 1, W + 6.0 + f * 38.0, SY, 0.95 * pow(1.0 - f, 1.5), PAL, { n = 1, half = 1, seed = i + 1, glint = (1.0 - f * 2.5 if f < 0.4 else 0.0) })
+		L.ring(p, 0, 1, W + 6.0 + f * 38.0, SY, 0.95 * M.pow(1.0 - f, 1.5), PAL, { n = 1, half = 1, seed = i + 1, glint = (1.0 - f * 2.5 if f < 0.4 else 0.0) })
 	river(p, PAL, ph, H, W, S)
 	if o.ledge:
 		outcrop(p, PAL, ph, H, W, S)
@@ -349,7 +349,7 @@ static func draw(p, t: float, o) -> void:
 	foam(p, PAL, t, ph, W, S)
 	mist(p, PAL, t, S, 5, 21.0)
 	FLY.cycle(t, D, 12, S + 50, func(g) -> float: return g.range(0.2, 0.4), func(age: float, life: float, r, _i: int) -> void:
-		var k := sin((PI * age) / life)
+		var k := M.sin((PI * age) / life)
 		var low: bool = r.next() < 0.45
 		var d: float = (H - r.range(4.0, 16.0)) if low else r.range(12.0, H - 16.0)
 		var x: float = r.range(-W - 10.0, W + 10.0) if low else r.range(-0.8, 0.8) * half_w(W, d, H)
@@ -365,11 +365,11 @@ static func draw(p, t: float, o) -> void:
 	FLY.cycle(t, D, 34, S + 51, func(g) -> float: return g.range(0.9, 1.6), func(age: float, life: float, r, _i: int) -> void:
 		var k := age / life
 		var side: int = r.sign_r()
-		var x: float = side * (r.range(0.0, W + 6.0) + k * r.range(6.0, 22.0)) + sin(age * 5.0 + r.range(0.0, M.TAU)) * 1.2
+		var x: float = side * (r.range(0.0, W + 6.0) + k * r.range(6.0, 22.0)) + M.sin(age * 5.0 + r.range(0.0, M.TAU)) * 1.2
 		var y: float = -r.range(3.0, 10.0) - k * r.range(10.0, 34.0)
 		if k > 0.7 and r.next() < (k - 0.7) * 3.3:
 			return
 		p.px(x, y, C.WHITE if k < 0.4 and r.next() < 0.5 else PAL[6]))
 	p.glow_line(0, -H + 6.0, 0, -8, 26, PAL[4], 0.12)
-	p.glow(0, -5, 40, PAL[5], 0.32 + 0.05 * sin(T * 2.0))
+	p.glow(0, -5, 40, PAL[5], 0.32 + 0.05 * M.sin(T * 2.0))
 	p.glow(0, 4, 50, PAL[3], 0.14)

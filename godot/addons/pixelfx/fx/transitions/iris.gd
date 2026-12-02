@@ -77,7 +77,7 @@ class Inst extends RefCounted:
 		if tt < SELF.CLOSE:
 			return SELF.RS + (r0 - SELF.RS) * (1.0 - M.ease("inOutCubic", tt / SELF.CLOSE))
 		if tt < SELF.SNAP:
-			return SELF.RS + sin((tt - SELF.CLOSE) * 22.0) * 0.8 * (1.0 - (tt - SELF.CLOSE) / (SELF.SNAP - SELF.CLOSE))
+			return SELF.RS + M.sin((tt - SELF.CLOSE) * 22.0) * 0.8 * (1.0 - (tt - SELF.CLOSE) / (SELF.SNAP - SELF.CLOSE))
 		if tt < SELF.SHUT:
 			return SELF.RS * (1.0 - M.ease("inCubic", (tt - SELF.SNAP) / (SELF.SHUT - SELF.SNAP)))
 		if tt < SELF.POP:
@@ -90,13 +90,13 @@ class Inst extends RefCounted:
 		if t > SELF.CLOSE - 0.25 and t < SELF.SNAP and R.chance(0.25):
 			var a: float = R.range(0.0, M.TAU)
 			var d: float = sqrt(R.next()) * r * 0.9
-			ps.spawn(SIM.P.EMBER, fx + cos(a) * d, fy + sin(a) * d, R.range(-6.0, 6.0), -R.range(4.0, 14.0), R.range(0.4, 0.8), 0, 1.0)
+			ps.spawn(SIM.P.EMBER, fx + M.cos(a) * d, fy + M.sin(a) * d, R.range(-6.0, 6.0), -R.range(4.0, 14.0), R.range(0.4, 0.8), 0, 1.0)
 		if t > SELF.CLOSE - 0.1 and t < SELF.SNAP and R.chance(0.3):
 			var a: float = R.range(0.0, M.TAU)
 			var life: float = R.range(0.2, 0.4)
 			var col: int = C.WHITE if R.chance(0.5) else PAL[6]
 			var sz: float = R.range(1.0, 2.4)
-			ps.spawn(SIM.P.STAR, fx + cos(a) * (r + 1.0), fy + sin(a) * (r + 1.0), 0, 0, life, col, sz)
+			ps.spawn(SIM.P.STAR, fx + M.cos(a) * (r + 1.0), fy + M.sin(a) * (r + 1.0), 0, 0, life, col, sz)
 		if not shut and t >= SELF.SHUT:
 			shut = true
 			lights.add(fx, fy, 50, PAL[5], 0.7, 0.3)
@@ -107,19 +107,19 @@ class Inst extends RefCounted:
 			for i in 40:
 				var a: float = R.range(0.0, M.TAU)
 				var v: float = R.range(150.0, 420.0)
-				ps.spawn(SIM.P.SPARK, fx + cos(a) * 3.0, fy + sin(a) * 3.0, cos(a) * v, sin(a) * v, R.range(0.2, 0.5))
+				ps.spawn(SIM.P.SPARK, fx + M.cos(a) * 3.0, fy + M.sin(a) * 3.0, M.cos(a) * v, M.sin(a) * v, R.range(0.2, 0.5))
 		if t > SELF.POP and t < SELF.OPEN - 0.1:
 			var vr: float = (r - prev_r) / dt
 			for k in 2:
 				if not R.chance(0.6):
 					continue
 				var a: float = R.range(0.0, M.TAU)
-				var x: float = fx + cos(a) * r
-				var y: float = fy + sin(a) * r
+				var x: float = fx + M.cos(a) * r
+				var y: float = fy + M.sin(a) * r
 				if x < 0.0 or y < 0.0 or x >= LIB.W or y >= LIB.H:
 					continue
-				var vx: float = cos(a) * vr * 0.35
-				var vy: float = sin(a) * vr * 0.35
+				var vx: float = M.cos(a) * vr * 0.35
+				var vy: float = M.sin(a) * vr * 0.35
 				var life: float = minf(R.range(0.2, 0.45), end - t)
 				var col: int = PAL[6] if R.chance(0.5) else PAL[5]
 				ps.spawn(SIM.P.MOTE, x, y, vx, vy, life, col, 0.7)
@@ -178,7 +178,7 @@ class Inst extends RefCounted:
 						if q < 0.5:
 							p0.light(x, y, PAL[5], 0.45 * h * (1.0 - q * 2.0))
 					elif d > -SELF.GLO:
-						p0.light(x, y, PAL[5], (0.18 + 0.3 * hot) * pow(1.0 + d / SELF.GLO, 2.0))
+						p0.light(x, y, PAL[5], (0.18 + 0.3 * hot) * M.pow(1.0 + d / SELF.GLO, 2.0))
 		elif t >= SELF.SHUT and t < SELF.POP:
 			LIB.rect(p0, 0, 0, LIB.W, LIB.H, ink)
 		if r > 0.0 and r < 80.0 and t < SELF.SHUT:
@@ -187,10 +187,10 @@ class Inst extends RefCounted:
 			p.glow(fx, fy, r * 0.6 + 3.0, PAL[6], 0.25 * k)
 		if t > 0.08 and t < SELF.SNAP:
 			var a: float = -2.4 + ((t - 0.08) / (SELF.SNAP - 0.08)) * M.TAU
-			var gx: float = fx + cos(a) * (r + 1.0)
-			var gy: float = fy + sin(a) * (r + 1.0)
+			var gx: float = fx + M.cos(a) * (r + 1.0)
+			var gy: float = fy + M.sin(a) * (r + 1.0)
 			if gx > 2.0 and gy > 2.0 and gx < LIB.W - 2 and gy < LIB.H - 2:
-				LIB.glint(p, gx, gy, 7.0 + 3.0 * sin(t * 9.0), t * 3.0, PAL[6], PAL[5], 0.9)
+				LIB.glint(p, gx, gy, 7.0 + 3.0 * M.sin(t * 9.0), t * 3.0, PAL[6], PAL[5], 0.9)
 		var s: float = t - SELF.SHUT
 		if s > -0.06 and s < 0.22:
 			LIB.glint(p, fx, fy, 14.0 * (1.0 - absf(s + 0.01) / 0.23), s * 4.0, PAL[6], PAL[5])

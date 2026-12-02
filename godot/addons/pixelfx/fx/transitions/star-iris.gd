@@ -33,18 +33,18 @@ const META := {
 
 static func star_at(t: float) -> Dictionary:
 	if t < CLOSE:
-		return { r = RMAX * pow(1.0 - M.ease("inOutQuad", t / CLOSE), 1.3), a = -PI / 2.0 + M.ease("inOutCubic", t / CLOSE) * 1.6 * M.TAU }
+		return { r = RMAX * M.pow(1.0 - M.ease("inOutQuad", t / CLOSE), 1.3), a = -PI / 2.0 + M.ease("inOutCubic", t / CLOSE) * 1.6 * M.TAU }
 	if t < OPEN0:
 		return { r = 0.0, a = 0.0 }
 	var u: float = M.clamp((t - OPEN0) / (OPEN1 - OPEN0))
-	return { r = RMAX * pow(M.ease("inOutCubic", u), 1.15), a = -PI / 2.0 - M.ease("inOutCubic", u) * 1.6 * M.TAU }
+	return { r = RMAX * M.pow(M.ease("inOutCubic", u), 1.15), a = -PI / 2.0 - M.ease("inOutCubic", u) * 1.6 * M.TAU }
 
 static func points(fx: float, fy: float, r: float, a: float) -> Array:
 	var out := []
 	for i in 10:
 		var rr: float = r * INNER if i % 2 else r
 		var an: float = a + (i * PI) / 5.0
-		out.append([fx + cos(an) * rr, fy + sin(an) * rr])
+		out.append([fx + M.cos(an) * rr, fy + M.sin(an) * rr])
 	return out
 
 static func create(o: Dictionary) -> Inst:
@@ -99,7 +99,7 @@ class Inst extends RefCounted:
 				var life: float = minf(R.range(0.25, 0.55), end - t)
 				var col: int = PAL[6] if R.chance(0.5) else PAL[5]
 				var sz: float = R.range(0.6, 1.8)
-				ps.spawn(kind, x, y, -sin(an) * v + cos(an) * 20.0, cos(an) * v + sin(an) * 20.0, life, col, sz)
+				ps.spawn(kind, x, y, -M.sin(an) * v + M.cos(an) * 20.0, M.cos(an) * v + M.sin(an) * 20.0, life, col, sz)
 		if not shut and t >= SELF.CLOSE:
 			shut = true
 			lights.add(fx, fy, 60, PAL[5], 0.7, 0.3)
@@ -110,7 +110,7 @@ class Inst extends RefCounted:
 			for i in 24:
 				var a: float = R.range(0.0, M.TAU)
 				var v: float = R.range(60.0, 200.0)
-				ps.spawn(SIM.P.STAR, fx, fy, cos(a) * v, sin(a) * v, R.range(0.3, 0.6), C.WHITE if R.chance(0.5) else PAL[6], R.range(0.6, 2.0))
+				ps.spawn(SIM.P.STAR, fx, fy, M.cos(a) * v, M.sin(a) * v, R.range(0.3, 0.6), C.WHITE if R.chance(0.5) else PAL[6], R.range(0.6, 2.0))
 		prev_a = s.a
 		ps.update(dt)
 		lights.update(dt)
@@ -188,7 +188,7 @@ class Inst extends RefCounted:
 				var y: float = pts[i][1]
 				if x < 2.0 or y < 2.0 or x > LIB.W - 2 or y > LIB.H - 2:
 					continue
-				LIB.glint(p, x, y, 5.0 + 3.0 * sin(t * 13.0 + i), t * 2.0 + i, PAL[6], PAL[5])
+				LIB.glint(p, x, y, 5.0 + 3.0 * M.sin(t * 13.0 + i), t * 2.0 + i, PAL[6], PAL[5])
 			if s.r < 140.0:
 				p.glow(fx, fy, s.r * 0.7 + 8.0, PAL[5], 0.35 * (1.0 - s.r / 140.0))
 		var u: float = t - SELF.CLOSE

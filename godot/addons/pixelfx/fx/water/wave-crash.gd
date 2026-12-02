@@ -83,13 +83,13 @@ class Inst extends RefCounted:
 		var xc := crest_x(tt)
 		var A := crest_h(tt)
 		var dx := x - xc
-		return A * exp(-pow(dx / (30.0 if dx < 0.0 else face_w(tt)), 2.0))
+		return A * M.exp(-M.pow(dx / (30.0 if dx < 0.0 else face_w(tt)), 2.0))
 
 	func lip(s: float, tt: float) -> Array:
 		var k := lip_k(tt)
 		var xc := crest_x(tt)
 		var A := crest_h(tt)
-		return [xc + 1.0 + s * 30.0 * pow(k, 0.8), -A - 4.0 * s * (1.0 - s) * (1.0 + 4.0 * k) + s * s * A * M.ease("inQuad", k) * 0.98, (11.0 - 8.5 * s) * (0.5 + 0.5 * k)]
+		return [xc + 1.0 + s * 30.0 * M.pow(k, 0.8), -A - 4.0 * s * (1.0 - s) * (1.0 + 4.0 * k) + s * s * A * M.ease("inQuad", k) * 0.98, (11.0 - 8.5 * s) * (0.5 + 0.5 * k)]
 
 	func puff(x: float, y: float, vx: float, vy: float, r0: float, r1: float, life: float, delay := 0.0) -> void:
 		puffs.append({ x = x, y = y, vx = vx, vy = vy, r0 = r0, r1 = r1, life = life, max = life, delay = delay })
@@ -104,7 +104,7 @@ class Inst extends RefCounted:
 			if h < 0.6 or edge <= 0.0:
 				continue
 			var face: bool = x > xc
-			var near := exp(-pow((x - xc) / 9.0, 2.0))
+			var near := M.exp(-M.pow((x - xc) / 9.0, 2.0))
 			var a := fade * edge * 1.4
 			for Y in range(int(floor(-h)), 0):
 				var y := Y + 0.5
@@ -160,7 +160,7 @@ class Inst extends RefCounted:
 			p.glow(l3[0], l3[1], 6.0 + l3[2], C[5], 0.24 * k)
 			s2 += 0.125
 		var tip := lip(1.0, t)
-		var g := sin(PI * M.clamp((k - 0.55) / 0.45))
+		var g := M.sin(PI * M.clamp((k - 0.55) / 0.45))
 		if g > 0.05:
 			SIM.sparkle(p, tip[0], tip[1], 6.0 * g, C[6], C[5], 0.5 * g)
 		var bp := lip(0.6, t)
@@ -196,7 +196,7 @@ class Inst extends RefCounted:
 			for i in 46:
 				var a: float = R.range(-0.9, 0.6) * PI
 				var v: float = R.range(30, 120)
-				drops.add({ x = X0 + R.range(-6, 6), z = R.range(-4, 4), h = R.range(2, 8), vx = cos(a) * v * 0.85 + 18.0, vz = sin(a) * v * 0.5, vh = R.range(120, 320), s = (3 if R.chance(0.15) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.1) })
+				drops.add({ x = X0 + R.range(-6, 6), z = R.range(-4, 4), h = R.range(2, 8), vx = M.cos(a) * v * 0.85 + 18.0, vz = M.sin(a) * v * 0.5, vh = R.range(120, 320), s = (3 if R.chance(0.15) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.1) })
 			for i in 14:
 				drops.add({ x = X0 + R.range(-3, 3), z = R.range(-2, 2), h = R.range(2, 6), vx = R.range(-15, 25), vz = R.range(-8, 8), vh = R.range(220, 300), s = (2 if R.chance(0.3) else 1), delay = R.range(0.04, 0.16) })
 			for i in 34:
@@ -204,7 +204,7 @@ class Inst extends RefCounted:
 			for i in 34:
 				var a: float = R.range(-PI * 0.95, -PI * 0.05)
 				var v: float = R.range(40, 160)
-				ps.spawn(SIM.P.FLAKE, X0 + R.range(-8, 8), -R.range(4, 14), cos(a) * v + 25.0, sin(a) * v, R.range(0.6, 1.3), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.4), R.range(0, 0.1))
+				ps.spawn(SIM.P.FLAKE, X0 + R.range(-8, 8), -R.range(4, 14), M.cos(a) * v + 25.0, M.sin(a) * v, R.range(0.6, 1.3), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.4), R.range(0, 0.1))
 			for i in 12:
 				mist.add(X0 + R.range(-10, 14), -R.range(3, 16), R.range(-20, 70), -R.range(6, 24), 3, R.range(9, 15), R.range(1.1, 1.7), C[6] if R.chance(0.5) else CL.WHITE, 0.26, R.range(0, 0.2))
 			for i in 10:

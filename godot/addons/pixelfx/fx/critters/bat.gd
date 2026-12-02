@@ -34,7 +34,7 @@ static func rad(d: float) -> float:
 
 static func at(t: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
-	return { x = 22.0 * sin(a), y = 7.0 * sin(2.0 * a), vx = cos(a) }
+	return { x = 22.0 * M.sin(a), y = 7.0 * M.sin(2.0 * a), vx = M.cos(a) }
 
 static func frame_at(t: float) -> int:
 	return int(floor(LIB.js_wrap((t / D) * FLAPS, 1.0) * 4.0)) % 4
@@ -42,11 +42,11 @@ static func frame_at(t: float) -> int:
 static func wing_pts(F: Dictionary, s: float) -> Dictionary:
 	var sh := [s * 2.5, -2.0]
 	var ar: float = rad(F.arm)
-	var wr := [sh[0] + s * cos(ar) * F.al, sh[1] + sin(ar) * F.al]
+	var wr := [sh[0] + s * M.cos(ar) * F.al, sh[1] + M.sin(ar) * F.al]
 	var tips := []
 	for i in 3:
 		var rr: float = rad(F.f[i])
-		tips.append([wr[0] + s * cos(rr) * F.fl[i], wr[1] + sin(rr) * F.fl[i]])
+		tips.append([wr[0] + s * M.cos(rr) * F.fl[i], wr[1] + M.sin(rr) * F.fl[i]])
 	var pull := func(a: Array, b: Array, k: float) -> Array:
 		return [M.lerp((a[0] + b[0]) / 2.0, wr[0], k), M.lerp((a[1] + b[1]) / 2.0, wr[1], k)]
 	var hip := [s * 2.0, 3.5]
@@ -115,9 +115,9 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		for ex in [-1.5, 1.5]:
 			p.glow_line(A.x + ex, A.y - 0.5, B2.x + ex, B2.y - 0.5, 2.6, E[1], 0.16 * u)
 	FLY.cycle(t, D, 9, o.seed * 11 + 1, D, func(age: float, L: float, r, i: int) -> void:
-		var x: float = r.range(-50.0, 50.0) + sin(age * 1.1 + r.next() * 6.0) * 3.0
+		var x: float = r.range(-50.0, 50.0) + M.sin(age * 1.1 + r.next() * 6.0) * 3.0
 		var y: float = r.range(-34.0, 34.0) + age * r.range(-2.0, 3.0)
-		var tw: float = sin(age * 2.6 + r.next() * 6.0)
+		var tw: float = M.sin(age * 2.6 + r.next() * 6.0)
 		var a: float = minf(1.0, minf(age * 2.0, (L - age) * 2.0)) * (0.4 + 0.5 * tw)
 		p.dot(x, y, PAL[6] if tw > 0.7 else PAL[5], a)
 		if tw > 0.5:
@@ -138,4 +138,4 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	for g0 in [0.3, 1.5]:
 		var k: float = LIB.js_wrap(t - g0, D) / 0.24
 		if k < 1.0:
-			SIM.sparkle(p, X - 2.0, Y - 1.0, 1.0 + 2.5 * sin(PI * k), E[3], E[2], 0.4 * sin(PI * k))
+			SIM.sparkle(p, X - 2.0, Y - 1.0, 1.0 + 2.5 * M.sin(PI * k), E[3], E[2], 0.4 * M.sin(PI * k))

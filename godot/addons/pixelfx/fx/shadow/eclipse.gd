@@ -26,7 +26,7 @@ const BEAD := -0.72
 static var STREAMS: Array = []
 
 static func breathe(t: float, k: float, ph: float) -> float:
-	return sin((M.TAU * k * t) / D + ph)
+	return M.sin((M.TAU * k * t) / D + ph)
 
 static func streams() -> Array:
 	var out := []
@@ -34,7 +34,7 @@ static func streams() -> Array:
 		var side: float = 0.0 if i % 2 else PI
 		var spread: float = (RNG.rand(i, 1) - 0.5) * (1.3 if RNG.rand(i, 2) < 0.7 else 3.1)
 		var a: float = side + spread
-		var eq: float = absf(cos(a))
+		var eq: float = absf(M.cos(a))
 		out.append({
 			a = a,
 			len = (10.0 + RNG.rand(i, 3) * 28.0) * (0.45 + 0.75 * eq),
@@ -54,7 +54,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		var y: float = r.range(-70, 70)
 		if sqrt(x * x + y * y) < MOON_R + 22.0:
 			return
-		var k: float = sin((PI * age) / L)
+		var k: float = M.sin((PI * age) / L)
 		p.dot(x, y, C.WHITE if k > 0.7 else Q[1], k * 1.2)
 		if k > 0.85 and r.next() < 0.4:
 			p.dot(x - 1, y, Q[0], 0.8)
@@ -71,11 +71,11 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 			var u: float = d / Ls
 			var a: float = s.a + s.curl * d * d
 			var r: float = MOON_R + 1.0 + d
-			var x: float = cos(a) * r
-			var y: float = sin(a) * r
+			var x: float = M.cos(a) * r
+			var y: float = M.sin(a) * r
 			p.dot(x, y, Q[2] if u < 0.3 else (Q[1] if u < 0.65 else C8[5]), 1.0 if u < 0.75 else (1.0 - u) * 4)
 			d += 0.5
-		p.glow_line(cos(s.a) * (MOON_R + 4.0), sin(s.a) * (MOON_R + 4.0), cos(s.a) * (MOON_R + Ls * 0.6), sin(s.a) * (MOON_R + Ls * 0.6), 3, Q[1], 0.12)
+		p.glow_line(M.cos(s.a) * (MOON_R + 4.0), M.sin(s.a) * (MOON_R + 4.0), M.cos(s.a) * (MOON_R + Ls * 0.6), M.sin(s.a) * (MOON_R + Ls * 0.6), 3, Q[1], 0.12)
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var C8 := C.fit(o.palette, 8)
@@ -86,10 +86,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var r: float = sqrt(x * x + y * y)
 		if r < MOON_R - 0.5 or r > MOON_R + 9.0 * b:
 			return
-		var a: float = atan2(y, x)
+		var a: float = M.atan2(y, x)
 		var e: float = (r - MOON_R) / (9.0 * b)
-		var streak: float = 0.55 + 0.3 * cos(a * 23.0 + sin(a * 5.0) * 2.0) + 0.15 * cos(a * 41.0 - (M.TAU * t) / D)
-		var I: float = pow(1.0 - e, 2.2) * streak * (0.75 + 0.4 * absf(cos(a)))
+		var streak: float = 0.55 + 0.3 * M.cos(a * 23.0 + M.sin(a * 5.0) * 2.0) + 0.15 * M.cos(a * 41.0 - (M.TAU * t) / D)
+		var I: float = M.pow(1.0 - e, 2.2) * streak * (0.75 + 0.4 * absf(M.cos(a)))
 		if r < MOON_R + 0.9:
 			out.c = Q[3]
 			return
@@ -103,8 +103,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if r >= MOON_R - 0.5:
 			return
 		out.c = C8[1] if (r > MOON_R - 2.2 and x < -MOON_R * 0.45) else C8[0])
-	var bx: float = cos(BEAD) * (MOON_R + 0.4)
-	var by: float = sin(BEAD) * (MOON_R + 0.4)
+	var bx: float = M.cos(BEAD) * (MOON_R + 0.4)
+	var by: float = M.sin(BEAD) * (MOON_R + 0.4)
 	var k: float = 0.75 + 0.25 * breathe(t, 2.0, 1.0)
 	for i in 8:
 		var a: float = (i * PI) / 4.0 + 0.12
@@ -112,9 +112,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var d := 1.0
 		while d <= ln:
 			var u: float = d / ln
-			var x: float = bx + cos(a) * d
-			var y: float = by + sin(a) * d
-			if x * x + y * y < pow(MOON_R - 0.5, 2.0):
+			var x: float = bx + M.cos(a) * d
+			var y: float = by + M.sin(a) * d
+			if x * x + y * y < M.pow(MOON_R - 0.5, 2.0):
 				break
 			p.dot(x, y, C.WHITE if u < 0.35 else (Q[2] if u < 0.7 else Q[1]), 1.0 if u < 0.5 else (1.0 - u) * 2.2)
 			d += 0.5
@@ -124,4 +124,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.glow(bx, by, 46.0 * k, Q[2], 0.8 * k)
 	p.glow(bx, by, 14, C.WHITE, 0.8)
 	LIB.halo(p, 0, 0, MOON_R - 0.5, MOON_R + 16.0, Q[2], 0.35 * b)
-	LIB.unlight(p, -MOON_R, -MOON_R, MOON_R, MOON_R, func(x: float, y: float) -> bool: return x * x + y * y < pow(MOON_R - 0.6, 2.0))
+	LIB.unlight(p, -MOON_R, -MOON_R, MOON_R, MOON_R, func(x: float, y: float) -> bool: return x * x + y * y < M.pow(MOON_R - 0.6, 2.0))

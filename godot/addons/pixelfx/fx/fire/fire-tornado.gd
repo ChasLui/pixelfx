@@ -36,9 +36,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var SMOKE := C.mix(SMOKE1, H[6], 0.25)
 	var EMB := [H[1], H[2], H[4], H[6]]
 	var cx := func(v: float, tt: float) -> float:
-		return 3.2 * sin(v * 4.2 - (tt / D) * M.TAU * 2.0) * v + 2.0 * sin((tt / D) * M.TAU) * v
+		return 3.2 * M.sin(v * 4.2 - (tt / D) * M.TAU * 2.0) * v + 2.0 * M.sin((tt / D) * M.TAU) * v
 	var rad := func(v: float) -> float:
-		return 3.5 + 15.0 * pow(v, 1.35)
+		return 3.5 + 15.0 * M.pow(v, 1.35)
 	var spin := func(v: float, tt: float) -> float:
 		return (tt / D) * M.TAU * SPIN + v * 5.5
 
@@ -58,10 +58,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var a: float = q.a + q.w * age
 		var k: float = 1.0 - age / q.life
 		var ov := minf(1.0, v)
-		var x: float = cx.call(ov, t) + cos(a) * R
-		var y: float = -v * HT + sin(a) * R * 0.28
-		var z := sin(a)
-		orbit.append([x, y, z, k, -sin(a) * R * q.w, cos(a) * R * q.w * 0.28, q.big])
+		var x: float = cx.call(ov, t) + M.cos(a) * R
+		var y: float = -v * HT + M.sin(a) * R * 0.28
+		var z := M.sin(a)
+		orbit.append([x, y, z, k, -M.sin(a) * R * q.w, M.cos(a) * R * q.w * 0.28, q.big])
 	LIB.looped(t, D, 30, S + 500, make_orbit, draw_orbit)
 
 	var embers := func(front: bool) -> void:
@@ -86,15 +86,15 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ring := func(front: bool) -> void:
 		for i in 12:
 			var a: float = (float(i) / 12.0) * M.TAU + (t / D) * M.TAU * 2.0
-			var z := sin(a)
+			var z := M.sin(a)
 			if (z >= 0) != front:
 				continue
 			var n: int = (S * 3 + i) * 19
 			var R: float = 12.0 + 2.0 * N.call(2, n)
-			var x: float = cos(a) * R
+			var x: float = M.cos(a) * R
 			var y: float = z * R * 0.25
 			var h: float = (5.0 + 5.0 * (0.5 + 0.5 * N.call(5, n + 1))) * (1.0 if front else 0.8)
-			LIB.flame_tongue(p, x, y, h, 1.6, -cos(a + PI / 2.0) * 3.0, N, n, H, LIB.LAYERS if front else LIB.BACK_LAYERS)
+			LIB.flame_tongue(p, x, y, h, 1.6, -M.cos(a + PI / 2.0) * 3.0, N, n, H, LIB.LAYERS if front else LIB.BACK_LAYERS)
 
 	var make_smoke := func(r, _j) -> Dictionary:
 		var a: float = r.range(0.0, M.TAU)
@@ -105,8 +105,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var draw_smoke := func(q: Dictionary, age: float, _i) -> void:
 		var R: float = rad.call(1.0) * (0.8 + age * 0.5)
 		var a: float = q.a + age * 3.0
-		var x: float = cx.call(1.0, t - age) + cos(a) * R
-		var y: float = -HT - 2.0 + q.vy * age + sin(a) * R * 0.25
+		var x: float = cx.call(1.0, t - age) + M.cos(a) * R
+		var y: float = -HT - 2.0 + q.vy * age + M.sin(a) * R * 0.25
 		LIB.smoke_puff(p, x, y, 1.0 - age / q.life, q.s, SMOKE)
 	LIB.looped(t, D, 20, S + 300, make_smoke, draw_smoke)
 
@@ -131,10 +131,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var dx: float = (x + 0.5 - c) / r
 			var edge: float = 1.0 + (lickL if dx < 0 else lickR)
 			if absf(dx) <= edge:
-				var th := asin(M.clamp(dx, -1.0, 1.0))
-				var depth := cos(th)
+				var th := M.asin(M.clamp(dx, -1.0, 1.0))
+				var depth := M.cos(th)
 				var tear: float = 0.18 * LIB.pnoise(y * 0.45 + dx * 2.0 - ph * 30.0, 30, S + 6)
-				var band: float = 0.5 + 0.5 * sin((th + sp + tear) * 3.0)
+				var band: float = 0.5 + 0.5 * M.sin((th + sp + tear) * 3.0)
 				var streak: float = band * band * band
 				if not (cut > 0 and band < 0.35 + cut * 0.6 + 0.1 * LIB.pnoise(x * 0.7 + ph * 20.0, 20, S + 5)):
 					var heat: float = 0.22 + 0.36 * depth + 0.5 * streak - 0.22 * vv + 0.1 * (1.0 - vv) - 0.25 * cut

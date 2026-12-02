@@ -77,7 +77,7 @@ static func streak(p, x: float, y: float, vx: float, vy: float, c, a := 1.0, max
 static func _arc_depth(L: float) -> int:
 	if L <= 4.24:
 		return 1
-	return mini(5, int(M.jround(log(L / 1.5) / log(2.0))))
+	return mini(5, int(M.jround(M.log2(L / 1.5))))
 
 static func arc(r: RNG.Rng, x0: float, y0: float, x1: float, y1: float, opts := {}) -> Array:
 	var jag: float = opts.get("jag", 0.3)
@@ -95,10 +95,10 @@ static func arc(r: RNG.Rng, x0: float, y0: float, x1: float, y1: float, opts := 
 		var i := 1 + int(floor(r.next() * (main.size() - 2)))
 		var pt: Array = main[i]
 		var prev: Array = main[i - 1]
-		var a: float = atan2(pt[1] - prev[1], pt[0] - prev[0]) + (-1.0 if r.next() < 0.5 else 1.0) * (0.4 + r.next() * 0.6)
+		var a: float = M.atan2(pt[1] - prev[1], pt[0] - prev[0]) + (-1.0 if r.next() < 0.5 else 1.0) * (0.4 + r.next() * 0.6)
 		var l: float = L * fork_len * (0.4 + 0.6 * r.next()) * (1.0 - float(i) / main.size())
 		if l > 1.5:
-			out.append({ pts = SH.bolt(r, pt[0], pt[1], pt[0] + cos(a) * l, pt[1] + sin(a) * l, { jag = jag * 1.1, depth = maxi(1, depth - 2) }), w = 0.55 })
+			out.append({ pts = SH.bolt(r, pt[0], pt[1], pt[0] + M.cos(a) * l, pt[1] + M.sin(a) * l, { jag = jag * 1.1, depth = maxi(1, depth - 2) }), w = 0.55 })
 		k += 1
 	return out
 
@@ -149,7 +149,7 @@ static func floor_ring(p, cx: float, cy: float, r: float, sy: float, c, a = 1.0,
 		var g := sqrt(qx * qx + qy * qy) / d
 		if absf(d - 1.0) / g > 0.5:
 			return
-		var ang := atan2(ny, nx)
+		var ang := M.atan2(ny, nx)
 		if keep != null and not bool(keep.call(ang)):
 			return
 		o.c = c.call(ang) if fc else c

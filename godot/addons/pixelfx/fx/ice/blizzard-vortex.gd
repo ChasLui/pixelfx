@@ -23,10 +23,10 @@ const META := {
 const TILT := 0.24
 
 static func radius_of(h: float, H: float) -> float:
-	return 4.0 + 28.0 * pow(M.clamp(h / H), 1.35)
+	return 4.0 + 28.0 * M.pow(M.clamp(h / H), 1.35)
 
 static func axis_of(h: float, H: float, ph: float) -> float:
-	return (5.0 * sin(M.TAU * ph + h * 0.05) + 1.5 * sin(M.TAU * ph * 2.0 - h * 0.11)) * (h / H) - 2.0 * (h / H)
+	return (5.0 * M.sin(M.TAU * ph + h * 0.05) + 1.5 * M.sin(M.TAU * ph * 2.0 - h * 0.11)) * (h / H) - 2.0 * (h / H)
 
 static func streaks(p, col: Array, t: float, o: Dictionary, front: bool) -> void:
 	var D: float = META.duration
@@ -42,13 +42,13 @@ static func streaks(p, col: Array, t: float, o: Dictionary, front: bool) -> void
 		var m := int(ceil(L / 0.07))
 		for j in range(m + 1):
 			var a: float = th - j * 0.07
-			var s := sin(a)
+			var s := M.sin(a)
 			if (s >= 0.0) != front:
 				continue
 			var h := minf(H + 4.0, h0 + age * 16.0 - j * 0.25)
 			var R := radius_of(minf(h, H), H) * (1.0 + minf(0.3, maxf(0.0, h - H * 0.84) * 0.03))
 			var u := float(j) / m
-			var x := axis_of(minf(h, H), H, ph) + cos(a) * R
+			var x := axis_of(minf(h, H), H, ph) + M.cos(a) * R
 			var y := -h + s * R * TILT
 			var c: int
 			if front:
@@ -68,8 +68,8 @@ static func body(p, col: Array, ph: float, H: float) -> void:
 		if u * u >= 1.0:
 			return
 		var k := h / H
-		var rim := pow(absf(u), 3.0)
-		var swirl := sin(asin(u) * 3.0 - M.TAU * ph * 2.0 + h * 0.2) * 0.5 + 0.5
+		var rim := M.pow(absf(u), 3.0)
+		var swirl := M.sin(M.asin(u) * 3.0 - M.TAU * ph * 2.0 + h * 0.2) * 0.5 + 0.5
 		var a := (0.07 + 0.24 * rim + 0.12 * swirl) * M.clamp((1.0 - absf(u)) / 0.18) * (maxf(0.0, (1.0 - k) / 0.3) if k > 0.7 else 1.0) * (h / 4.0 if h < 4.0 else 1.0)
 		if a < 0.03:
 			return
@@ -91,18 +91,18 @@ static func orbiters(p, col: Array, t: float, o: Dictionary, front: bool) -> voi
 		var th: float = r.range(0.0, M.TAU) + age * w
 		var out: float = 1.0 + r.range(0.05, 0.3) + minf(0.35, maxf(0.0, h - H * 0.82) * 0.04)
 		var R := radius_of(minf(h, H), H) * out
-		var s := sin(th)
+		var s := M.sin(th)
 		if (s >= 0.0) != front:
 			return
-		var x := axis_of(minf(h, H), H, ph) + cos(th) * R
+		var x := axis_of(minf(h, H), H, ph) + M.cos(th) * R
 		var y := -h + s * R * TILT
 		var big := i % 5 == 0
 		var fade: float = minf(1.0, age / 0.1) * ((1.0 - k) / 0.2 if k > 0.8 else 1.0)
 		if fade <= 0.0:
 			return
 		var th2: float = th - 0.25
-		var x2 := axis_of(minf(h, H), H, ph) + cos(th2) * R
-		var y2 := -h + 2.0 + sin(th2) * R * TILT
+		var x2 := axis_of(minf(h, H), H, ph) + M.cos(th2) * R
+		var y2 := -h + 2.0 + M.sin(th2) * R * TILT
 		if front:
 			p.line(x2, y2, x, y, func(u: float, _v: float) -> int: return col[6] if u > 0.6 else col[4], func(u: float, _v: float) -> float: return u * fade)
 			p.dot(x, y, (C.WHITE if (big or r.chance(0.5)) else col[6]), fade)
@@ -120,14 +120,14 @@ static func foot(p, col: Array, t: float, o: Dictionary, front: bool) -> void:
 	PTC.cycle(t, D, 12, o.seed + 5, func(g: RNG.Rng) -> float: return g.range(0.8, 1.2), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(0.0, M.TAU) + age * r.range(4.0, 6.0)
 		var R: float = 9.0 + age * r.range(8.0, 16.0)
-		var s := sin(th)
+		var s := M.sin(th)
 		var k := age / life
 		if (s >= 0.0) != front:
 			return
-		var x := axis_of(0.0, 1.0, ph) + cos(th) * R
+		var x := axis_of(0.0, 1.0, ph) + M.cos(th) * R
 		var y := -2.0 - age * r.range(4.0, 10.0) + s * R * 0.2
 		var rad := 2.0 + 4.0 * k
-		var a := 0.5 * pow(1.0 - k, 1.2) * minf(1.0, age / 0.1)
+		var a := 0.5 * M.pow(1.0 - k, 1.2) * minf(1.0, age / 0.1)
 		p.disc(x, y, rad, col[6] if front else col[5], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
 		p.disc(x - rad * 0.25, y - rad * 0.3, rad * 0.5, C.WHITE, func(d: float, _ang: float) -> float: return a * 0.5 * (1.0 - d * d) * (1.0 - k)))
 
@@ -153,7 +153,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph := t / META.duration
 	body(p, col, ph, H)
 	p.glow(axis_of(H * 0.45, H, ph), -H * 0.45, 40.0, col[4], 0.3)
-	p.glow(axis_of(H * 0.15, H, ph), -H * 0.15, 18.0, col[5], 0.4 + 0.1 * sin(M.TAU * ph * 4.0))
+	p.glow(axis_of(H * 0.15, H, ph), -H * 0.15, 18.0, col[5], 0.4 + 0.1 * M.sin(M.TAU * ph * 4.0))
 	p.glow(axis_of(H * 0.05, H, ph), -3.0, 10.0, C.WHITE, 0.3)
 	streaks(p, col, t, o, true)
 	orbiters(p, col, t, o, true)
@@ -164,8 +164,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := age / life
 		var rad := 3.0 + 6.0 * k
 		var Rc := minf(R, 36.0)
-		var x := axis_of(H, H, ph) + cos(th) * Rc
-		var y := -H - 2.0 - age * 4.0 + sin(th) * Rc * TILT
+		var x := axis_of(H, H, ph) + M.cos(th) * Rc
+		var y := -H - 2.0 - age * 4.0 + M.sin(th) * Rc * TILT
 		var a := 0.24 * (1.0 - k) * minf(1.0, age / 0.15)
 		p.disc(x, y, rad * 0.8, col[6], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
 		p.glow(x, y, rad * 1.5, col[4], 0.08 * (1.0 - k)))

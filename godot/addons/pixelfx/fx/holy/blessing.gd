@@ -46,7 +46,7 @@ static func ray(q: float, t: float) -> float:
 		var w: float = e[1]
 		var k: float = e[2]
 		var ph: float = e[3]
-		I += exp(-pow((q - o) / w, 2.0)) * (0.55 + 0.45 * sin((t / T) * M.TAU * k + ph)) * 0.6
+		I += M.exp(-M.pow((q - o) / w, 2.0)) * (0.55 + 0.45 * M.sin((t / T) * M.TAU * k + ph)) * 0.6
 	return I * M.smooth(1.25, 0.75, absf(q))
 
 static func landings(o: Dictionary, S: Dictionary) -> Array:
@@ -62,7 +62,7 @@ static func landings(o: Dictionary, S: Dictionary) -> Array:
 		var a := 0.0
 		while a < 6.0:
 			var y := TOP + 6.0 + v * a
-			var x := q * half_w(y) + sin(a * 2.2 + ph) * sway
+			var x := q * half_w(y) + M.sin(a * 2.2 + ph) * sway
 			if y >= -1.0 or bool(S.at.call(x, y)):
 				land = a
 				break
@@ -85,8 +85,8 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		var ph: float = e[3]
 		var y := TOP
 		while y < -1.0:
-			var pulse := 0.5 + 0.5 * sin(y * 0.11 - (t / T) * M.TAU * 3.0 + ph)
-			p.dot(o2 * half_w(y), y, C.WHITE if pulse > 0.85 else PAL[6], (0.1 + 0.45 * pulse) * (0.5 + 0.5 * sin((t / T) * M.TAU * k + ph)) * M.smooth(TOP, TOP + 20.0, y))
+			var pulse := 0.5 + 0.5 * M.sin(y * 0.11 - (t / T) * M.TAU * 3.0 + ph)
+			p.dot(o2 * half_w(y), y, C.WHITE if pulse > 0.85 else PAL[6], (0.1 + 0.45 * pulse) * (0.5 + 0.5 * M.sin((t / T) * M.TAU * k + ph)) * M.smooth(TOP, TOP + 20.0, y))
 			y += 1.0
 	p.glow(0.0, -4.0, 30.0, PAL[4], 0.22)
 
@@ -107,7 +107,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.glow(0.0, -30.0, 20.0, PAL[5], 0.22)
 	for y in 4:
 		for x in range(-24, 25):
-			var u := sqrt(pow(x / 24.0, 2.0) + pow(y / 4.0, 2.0))
+			var u := sqrt(M.pow(x / 24.0, 2.0) + M.pow(y / 4.0, 2.0))
 			if u >= 1.0:
 				continue
 			var col: int = (PAL[5] if y != 0 else C.WHITE) if u < 0.3 else (PAL[5] if u < 0.6 else (PAL[4] if u < 0.85 else PAL[3]))
@@ -117,16 +117,16 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		FLY.cycle(t, T, L.size(), o.seed, func(_g) -> float: return 3.0, func(age: float, _life: float, R, i: int) -> void:
 			var s: Dictionary = L[i]
 			var y: float = TOP + 6.0 + s.v * age
-			var x: float = s.q * half_w(y) + sin(age * 2.2 + s.ph) * s.sway
+			var x: float = s.q * half_w(y) + M.sin(age * 2.2 + s.ph) * s.sway
 			var fade := minf(1.0, age / 0.3)
 			if age > s.land:
 				var w: float = (age - s.land) / 0.14
 				if w < 1.0:
 					var ly: float = TOP + 6.0 + s.v * s.land
-					var lx: float = s.q * half_w(ly) + sin(s.land * 2.2 + s.ph) * s.sway
+					var lx: float = s.q * half_w(ly) + M.sin(s.land * 2.2 + s.ph) * s.sway
 					SIM.sparkle(p, lx, ly, 3.0 * (1.0 - w) + 1.0, C.WHITE, PAL[6], 0.5 * (1.0 - w))
 				return
-			var tw: float = 0.6 + 0.4 * sin(age * (7 + (i % 4)) + s.ph)
+			var tw: float = 0.6 + 0.4 * M.sin(age * (7 + (i % 4)) + s.ph)
 			if s.size > 1.2:
 				SIM.sparkle(p, x, y, s.size * tw * fade, C.WHITE if tw > 0.85 else PAL[6], PAL[5], 0.35 * fade)
 			else:
@@ -136,7 +136,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u := age / life
 		var y: float = TOP + 10.0 + R.range(0.0, 90.0) + u * R.range(6.0, 14.0)
 		var q: float = R.range(-1.0, 1.0)
-		var x: float = q * half_w(y) + sin(age * 1.7 + q * 5.0) * 1.5
-		var k: float = sin(u * PI) * ray(q, t)
+		var x: float = q * half_w(y) + M.sin(age * 1.7 + q * 5.0) * 1.5
+		var k: float = M.sin(u * PI) * ray(q, t)
 		if k > 0.12:
 			p.dot(x, y, C.WHITE if k > 0.45 else PAL[6], minf(1.0, k * 2.2)))

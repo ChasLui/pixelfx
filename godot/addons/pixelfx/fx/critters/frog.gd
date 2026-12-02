@@ -50,7 +50,7 @@ static func pose(t: float) -> Dictionary:
 	var age: float = LIB.js_wrap(t - T_LAND, D)
 	for r in [[0.05, 0.45], [0.5, 0.85], [1.75, 1.95]]:
 		if t > r[0] and t < r[1]:
-			throat = pow(sin(PI * ((t - r[0]) / (r[1] - r[0]))), 0.7) * (0.6 if r[0] > 1.0 else 1.0)
+			throat = M.pow(M.sin(PI * ((t - r[0]) / (r[1] - r[0]))), 0.7) * (0.6 if r[0] > 1.0 else 1.0)
 	if t > 0.88 and t < 0.95:
 		shut = 1.0
 	if t >= T_CROUCH and t < T_UP:
@@ -65,33 +65,33 @@ static func pose(t: float) -> Dictionary:
 		leg = 1.0 if q < 0.75 else 1.0 - (q - 0.75) / 0.25
 	else:
 		sq = -0.24 * LIB.spring(age, 2.4, 6.5)
-		rot = -0.08 * exp(-age * 6.0)
+		rot = -0.08 * M.exp(-age * 6.0)
 	return { by = by, rot = rot, sq = sq, leg = leg, throat = throat, shut = shut, air = t >= T_UP and t < T_LAND }
 
 static func fly(t: float):
 	if t > T_SNAP and t < T_BACK:
 		return null
 	var a: float = (t / D) * M.TAU * 3.0
-	var home := [16.0 + 6.0 * sin(a), -40.0 + 3.0 * sin(2.0 * a)]
+	var home := [16.0 + 6.0 * M.sin(a), -40.0 + 3.0 * M.sin(2.0 * a)]
 	var inn: float = LIB.js_wrap(t - T_BACK, D)
 	if inn < 0.45:
 		var u: float = M.ease("outCubic", inn / 0.45)
-		return [M.lerp(-52.0, home[0], u), M.lerp(-46.0, home[1], u) + sin(inn * 30.0) * 1.5]
+		return [M.lerp(-52.0, home[0], u), M.lerp(-46.0, home[1], u) + M.sin(inn * 30.0) * 1.5]
 	return home
 
 static func paint(g, PAL: Array, Bl: Array, Pz: Dictionary, _t: float) -> void:
 	g.clear()
-	var cs: float = cos(Pz.rot)
-	var sn: float = sin(Pz.rot)
+	var cs: float = M.cos(Pz.rot)
+	var sn: float = M.sin(Pz.rot)
 	var sx: float = 1.0 + Pz.sq * -0.6
 	var sy: float = 1.0 + Pz.sq
 	var local := func(x: float, y: float) -> Array:
 		var dy := y + 7.0
 		return [(x * cs + dy * sn) / sx, (-x * sn + dy * cs) / sy - 7.0]
 	var in_body := func(x: float, y: float) -> bool:
-		return pow((x + 1.0) / 10.5, 2.0) + pow((y + 7.0) / 6.0, 2.0) <= 1.0 or pow((x - 6.0) / 6.2, 2.0) + pow((y + 8.6) / 4.8, 2.0) <= 1.0
+		return M.pow((x + 1.0) / 10.5, 2.0) + M.pow((y + 7.0) / 6.0, 2.0) <= 1.0 or M.pow((x - 6.0) / 6.2, 2.0) + M.pow((y + 8.6) / 4.8, 2.0) <= 1.0
 	var in_eye := func(x: float, y: float) -> bool:
-		return pow(x - 5.5, 2.0) + pow(y + 13.2, 2.0) <= 3.2 * 3.2
+		return M.pow(x - 5.5, 2.0) + M.pow(y + 13.2, 2.0) <= 3.2 * 3.2
 	var lit := func(x: float, y: float, k: float) -> bool:
 		return in_body.call(-4.0 + (x + 4.0) / k, -13.0 + (y + 13.0) / k)
 	var sh = Pz.shut
@@ -102,7 +102,7 @@ static func paint(g, PAL: Array, Bl: Array, Pz: Dictionary, _t: float) -> void:
 		if not in_body.call(u, v) and not in_eye.call(u, v):
 			return 0
 		if in_eye.call(u, v):
-			var d: float = sqrt(pow(u - 5.5, 2.0) + pow(v + 13.2, 2.0))
+			var d: float = sqrt(M.pow(u - 5.5, 2.0) + M.pow(v + 13.2, 2.0))
 			if sh != 0.0:
 				return PAL[4] if v < -13.2 else PAL[3]
 			if absf(v + 13.0) < 0.7 and absf(u - 6.0) < 1.8:
@@ -113,7 +113,7 @@ static func paint(g, PAL: Array, Bl: Array, Pz: Dictionary, _t: float) -> void:
 		if v > -5.0 and u > -6.0:
 			return Bl[1] if v > -3.0 else Bl[2]
 		for s in DRY:
-			if sqrt(pow(u - s[0], 2.0) + pow(v - s[1], 2.0)) < s[2]:
+			if sqrt(M.pow(u - s[0], 2.0) + M.pow(v - s[1], 2.0)) < s[2]:
 				return PAL[2]
 		if not in_body.call(u + 2.0, v + 2.4):
 			return PAL[2]
@@ -179,7 +179,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var ts: float = (t - T_SNAP + 0.06) / 0.14
 	if ts > 0.0 and ts < 1.0:
 		var f = fly(T_SNAP - 0.001)
-		var e: float = sin(PI * ts)
+		var e: float = M.sin(PI * ts)
 		var mx := 11.0
 		var my: float = Pz.by - 8.0
 		var x1: float = M.lerp(mx, f[0], e)
@@ -189,7 +189,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		p.circle(x1, y1, 1.4, TONGUE)
 	var f2 = fly(t)
 	if f2 != null:
-		var flap: bool = sin(t * 90.0) > 0.0
+		var flap: bool = M.sin(t * 90.0) > 0.0
 		p.px(f2[0], f2[1], FLYCOL)
 		p.px(f2[0] + 1.0, f2[1], FLYCOL)
 		p.dot(f2[0], f2[1] - (1.0 if flap else 0.0), WINGS, 0.8)
@@ -205,7 +205,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			if age <= L:
 				var s: int = r.sign_r()
 				var v: float = r.range(24.0, 70.0) * drip[2]
-				var x: float = s * (7.0 + (v / 3.5) * (1.0 - exp(-age * 3.5)))
+				var x: float = s * (7.0 + (v / 3.5) * (1.0 - M.exp(-age * 3.5)))
 				var y: float = -1.5 - r.range(1.0, 5.0) * age
 				sw.add(SIM.P.SMOKE, x, y, 0.0, 0.0, age, L, DUST, r.range(2.2, 4.2) * (0.65 + 0.35 * drip[2]), 2)
 			i += 1

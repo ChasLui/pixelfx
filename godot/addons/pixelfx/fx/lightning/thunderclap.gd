@@ -88,8 +88,8 @@ class Inst extends RefCounted:
 				a = R.range(0.35, 0.75) if side > 0 else PI - R.range(0.35, 0.75)
 			else:
 				a = -R.range(0.15, 1.2) if side > 0 else PI + R.range(0.15, 1.2)
-			var L: float = -SELF.CY / sin(a) if down else R.range(40.0, 62.0)
-			bolts.append({ down = down, x1 = cos(a) * L, y1 = 0.0 if down else SELF.CY + sin(a) * L, t0 = SELF.CLAP + R.range(0.0, 0.06) })
+			var L: float = -SELF.CY / M.sin(a) if down else R.range(40.0, 62.0)
+			bolts.append({ down = down, x1 = M.cos(a) * L, y1 = 0.0 if down else SELF.CY + M.sin(a) * L, t0 = SELF.CLAP + R.range(0.0, 0.06) })
 
 	func front(tt: float) -> float:
 		if tt < SELF.CLAP:
@@ -102,16 +102,16 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, M.TAU)
 			var d: float = R.range(16.0, 30.0)
 			var T: float = R.range(0.07, 0.1)
-			var v := (d * 3.0) / (exp(3.0 * T) - 1.0)
-			ps.spawn(SIM.P.STREAK, cos(a) * d, SELF.CY + sin(a) * d * 0.8, -cos(a) * v, -sin(a) * v * 0.8, T, PAL[6] if R.chance(0.5) else PAL[5])
+			var v := (d * 3.0) / (M.exp(3.0 * T) - 1.0)
+			ps.spawn(SIM.P.STREAK, M.cos(a) * d, SELF.CY + M.sin(a) * d * 0.8, -M.cos(a) * v, -M.sin(a) * v * 0.8, T, PAL[6] if R.chance(0.5) else PAL[5])
 		if t >= SELF.CLAP and not clapped:
 			clapped = true
 			lights.add(0.0, SELF.CY - 10.0, 100.0, PAL[4], 0.65, 0.45)
 			lights.add(0.0, SELF.CY, 26.0, C.WHITE, 0.5, 0.07)
 			for i in 64:
 				var a: float = R.range(0.0, M.TAU)
-				var sp: float = R.range(170.0, 380.0) * (0.5 if sin(a) > 0.4 else 1.0)
-				ps.spawn(SIM.P.SPARK, cos(a) * 6.0, SELF.CY + sin(a) * 6.0, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.2, 0.55))
+				var sp: float = R.range(170.0, 380.0) * (0.5 if M.sin(a) > 0.4 else 1.0)
+				ps.spawn(SIM.P.SPARK, M.cos(a) * 6.0, SELF.CY + M.sin(a) * 6.0, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.2, 0.55))
 			for i in 8:
 				ps.spawn(SIM.P.SMOKE, R.range(-8.0, 8.0), SELF.CY + R.range(-6.0, 6.0), R.range(-25.0, 25.0), -R.range(10.0, 30.0), R.range(0.8, 1.3), C.mix(SELF.ASH, PAL[4], 0.3), R.range(4.0, 7.0), R.range(0.05, 0.2))
 		for i in bolts.size():
@@ -122,7 +122,7 @@ class Inst extends RefCounted:
 				for j in 12:
 					var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 					var sp: float = R.range(70.0, 240.0)
-					ps.spawn(SIM.P.SPARK, b.x1, -1.0, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.5))
+					ps.spawn(SIM.P.SPARK, b.x1, -1.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.5))
 				for j in 5:
 					hot.spawn(SIM.P.SPARK, b.x1 + R.range(-2.0, 2.0), -1.0, R.range(-80.0, 80.0), -R.range(60.0, 180.0), R.range(0.4, 0.8))
 		var fr := front(t)
@@ -144,10 +144,10 @@ class Inst extends RefCounted:
 	func draw_back(p, t2: float, o: Dictionary) -> void:
 		for b in bolts:
 			if b.down and t >= b.t0:
-				LIB.scorch(p, b.x1, 0.0, 9.0, pow(M.clamp(1.0 - (t - b.t0) / 1.1), 1.3), 1.0 - M.smooth(1.4, 1.85, t))
+				LIB.scorch(p, b.x1, 0.0, 9.0, M.pow(M.clamp(1.0 - (t - b.t0) / 1.1), 1.3), 1.0 - M.smooth(1.4, 1.85, t))
 		var u := (t - SELF.CLAP) / 0.5
 		if u > 0.0 and u < 1.0:
-			SIM.band(p, 0.0, 0.5, front(t), 0.18, maxf(2.0, 16.0 * (1.0 - u)), 1.25 - u, [PAL[1], PAL[2], PAL[4], PAL[6]], func(g) -> bool: return sin(g) < 0.0, u < 0.15)
+			SIM.band(p, 0.0, 0.5, front(t), 0.18, maxf(2.0, 16.0 * (1.0 - u)), 1.25 - u, [PAL[1], PAL[2], PAL[4], PAL[6]], func(g) -> bool: return M.sin(g) < 0.0, u < 0.15)
 		ps.draw(p, "back")
 		hot.draw(p, "back")
 
@@ -160,7 +160,7 @@ class Inst extends RefCounted:
 			p.mask(A.mask, A.x, A.y, C.WHITE if a < 0.035 else PAL[6])
 		if a >= 0.0 and a < 0.2:
 			var q := a / 0.2
-			SIM.flare(p, 0.0, SELF.CY, 44.0 * pow(1.0 - q, 1.4), 1.0 - q, PAL)
+			SIM.flare(p, 0.0, SELF.CY, 44.0 * M.pow(1.0 - q, 1.4), 1.0 - q, PAL)
 			if q < 0.35:
 				p.circle(0.0, SELF.CY, 10.0 * (1.0 - q * 2.0) + 2.0, C.WHITE)
 			p.glow(0.0, SELF.CY, 44.0, PAL[5], 0.32 * (1.0 - q))
@@ -179,13 +179,13 @@ class Inst extends RefCounted:
 			elif ba < 2:
 				SIM.sparkle(p, b.x1, b.y1, 4.0, PAL[6], PAL[4], 0.4)
 		if u > 0.0 and u < 1.0:
-			SIM.band(p, 0.0, 0.5, front(t), 0.18, maxf(2.0, 16.0 * (1.0 - u)), 1.25 - u, [PAL[1], PAL[2], PAL[4], PAL[6]], func(g) -> bool: return sin(g) >= 0.0, u < 0.15)
+			SIM.band(p, 0.0, 0.5, front(t), 0.18, maxf(2.0, 16.0 * (1.0 - u)), 1.25 - u, [PAL[1], PAL[2], PAL[4], PAL[6]], func(g) -> bool: return M.sin(g) >= 0.0, u < 0.15)
 			for s in [-1.0, 1.0]:
 				p.glow(s * front(t), -3.0, 28.0, PAL[4], 0.45 * (1.0 - u))
 			var ua := (t - SELF.CLAP) / 0.26
 			var ra := 8.0 + 60.0 * M.ease("outCubic", ua)
 			if ua < 1.0:
-				var alpha := func(_v, g) -> float: return 0.0 if SELF.CY + sin(g) * ra > -1.0 else 0.85 - 0.85 * ua
+				var alpha := func(_v, g) -> float: return 0.0 if SELF.CY + M.sin(g) * ra > -1.0 else 0.85 - 0.85 * ua
 				p.ring(0.0, SELF.CY, ra, maxf(1.0, 2.0 * (1.0 - ua)), PAL[5] if ua < 0.25 else (PAL[4] if ua < 0.6 else PAL[3]), alpha)
 		if a > 0.2 and a < 0.9:
 			var r = RNG.rng(o.seed, 9, f)
@@ -195,7 +195,7 @@ class Inst extends RefCounted:
 				var y0: float = r.range(-34.0, -4.0)
 				var b2: float = r.range(0.0, M.TAU)
 				var l: float = r.range(6.0, 13.0)
-				var bolt := LIB.zigzag(r, x0, y0, x0 + cos(b2) * l, y0 + sin(b2) * l, 0.4, 0.3)
+				var bolt := LIB.zigzag(r, x0, y0, x0 + M.cos(b2) * l, y0 + M.sin(b2) * l, 0.4, 0.3)
 				LIB.crackle(p, bolt, 0.85 * k + 0.1, PAL, 0.35)
 		ps.draw(p, "front")
 		hot.draw(p, "front")

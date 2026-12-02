@@ -38,7 +38,7 @@ const LAYERS := [
 ]
 
 static func lnoise(t: float, v: float, seed: int, speed := 5.0) -> float:
-	return M.noise2(cos((M.TAU * t) / D) * speed + v, sin((M.TAU * t) / D) * speed, seed)
+	return M.noise2(M.cos((M.TAU * t) / D) * speed + v, M.sin((M.TAU * t) / D) * speed, seed)
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C8 := C.fit(o.palette, 8)
@@ -47,7 +47,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	p.glow(0, -2, 46, C8[4], 0.3)
 	FLY.cycle(t, D, 14, S + 1, func(r) -> float: return r.range(1.2, 1.9), func(age: float, L: float, r, _i: int) -> void:
 		var u: float = age / L
-		var x: float = r.range(-6, 6) + sin(u * 4.0 + r.range(0, 6)) * 5.0 * u
+		var x: float = r.range(-6, 6) + M.sin(u * 4.0 + r.range(0, 6)) * 5.0 * u
 		var y: float = -30.0 - u * r.range(36, 52)
 		var rad: float = 3.0 + u * 6.0
 		var a: float = minf(1.0, u * 6.0) * (1.0 - u) * 0.7
@@ -86,7 +86,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			while ri <= Hl:
 				var r := float(ri)
 				var u: float = r / maxf(1.0, Hl)
-				var half: float = w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, r * 0.45 + n, n + 20, 6.0) * 1.1 + lnoise(t, r * 1.3 + n * 5.0, n + 50, 9.0) * 0.6
+				var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, r * 0.45 + n, n + 20, 6.0) * 1.1 + lnoise(t, r * 1.3 + n * 5.0, n + 50, 9.0) * 0.6
 				var cx: float = dx + sway * u * u * lh + lnoise(t, r * 0.2 + n * 2.0, n + 30, 5.0) * u * 1.4
 				if half < 0.3:
 					ri += 1
@@ -126,9 +126,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			p.circle(x, y + 0.4, rad * 0.5, C8[2] if u < 0.3 else C8[4]))
 	FLY.cycle(t, D, 30, S + 2, func(r) -> float: return r.range(1, 1.8), func(age: float, L: float, r, _i: int) -> void:
 		var u: float = age / L
-		var x: float = r.range(-12, 12) + sin(u * 6.0 + r.range(0, 6)) * 5.0 * u
+		var x: float = r.range(-12, 12) + M.sin(u * 6.0 + r.range(0, 6)) * 5.0 * u
 		var y: float = -10.0 - u * r.range(40, 70)
-		if u > 0.7 and sin(age * 40.0 + x) < 0.0:
+		if u > 0.7 and M.sin(age * 40.0 + x) < 0.0:
 			return
 		p.px(x, y, C.WHITE if u < 0.3 else (C8[7] if u < 0.6 else C8[6]))
 		p.glow(x, y, 3, C8[6], 0.35 * (1.0 - u)))

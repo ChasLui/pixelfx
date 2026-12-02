@@ -65,8 +65,8 @@ class Inst extends RefCounted:
 				s.tr.pop_back()
 			s.a += s.turn * dt * maxf(0.0, 1.0 - s.age * 1.5)
 			s.sp -= s.sp * 4.3 * dt
-			s.x += cos(s.a) * s.sp * dt
-			s.y += sin(s.a) * s.sp * dt + 6.0 * s.age * dt
+			s.x += M.cos(s.a) * s.sp * dt
+			s.y += M.sin(s.a) * s.sp * dt + 6.0 * s.age * dt
 			if s.y > -2.0:
 				s.y = -2.0
 				s.a = -absf(s.a)
@@ -97,13 +97,13 @@ class Inst extends RefCounted:
 			if s.age > s.life:
 				continue
 			var k: float = 1.0 - s.age / s.life
-			var tw: float = 0.65 + 0.35 * sin(s.age * 26.0 + s.ph)
+			var tw: float = 0.65 + 0.35 * M.sin(s.age * 26.0 + s.ph)
 			var i := 0
 			while i < s.tr.size():
 				if i > 0:
 					p.dot(s.tr[i][0], s.tr[i][1], C8[5] if i < 2 else C8[4], (1.0 - i / 4.0) * k * 1.4)
 				i += 1
-			if k < 0.3 and sin(s.age * 40.0 + s.ph) < 0.0:
+			if k < 0.3 and M.sin(s.age * 40.0 + s.ph) < 0.0:
 				continue
 			LIB.glint(p, s.x, s.y, M.jround(s.size * tw * minf(1.0, k * 2.5)), s.c, 0.45 * k)
 		for m in motes:
@@ -111,7 +111,7 @@ class Inst extends RefCounted:
 			if a < 0.0 or a > m.life:
 				continue
 			var k: float = 1.0 - a / m.life
-			var x: float = m.x + sin(a * 6.0 + m.w) * 1.5
+			var x: float = m.x + M.sin(a * 6.0 + m.w) * 1.5
 			var y: float = m.y + m.vy * a
 			p.dot(x, y, C8[6] if k > 0.5 else C8[5], k * 1.5)
 			p.glow(x + 0.5, y + 0.5, 3.0, C8[5], 0.3 * k)

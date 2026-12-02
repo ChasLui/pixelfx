@@ -101,11 +101,11 @@ class Inst extends RefCounted:
 			for i in 16:
 				var a: float = -PI / 2.0 + Rg.range(-1.6, 1.6)
 				var sp: float = Rg.range(120.0, 320.0)
-				ps.spawn(SIM.P.SPARK, SX, SY, cos(a) * sp, sin(a) * sp, Rg.range(0.15, 0.45))
+				ps.spawn(SIM.P.SPARK, SX, SY, M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.15, 0.45))
 			for i in 6:
 				var a: float = Rg.range(0.0, M.TAU)
 				var d: float = Rg.range(14.0, 24.0)
-				ps.spawn(SIM.P.STAR, SX + cos(a) * d, SY + sin(a) * d, cos(a) * 20.0, sin(a) * 20.0 - 10.0, Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.4, 2.6), Rg.range(0.04, 0.18))
+				ps.spawn(SIM.P.STAR, SX + M.cos(a) * d, SY + M.sin(a) * d, M.cos(a) * 20.0, M.sin(a) * 20.0 - 10.0, Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.4, 2.6), Rg.range(0.04, 0.18))
 		ps.update(dt)
 		lights.update(dt)
 
@@ -145,15 +145,15 @@ class Inst extends RefCounted:
 			while a < M.TAU:
 				var o := 0.0
 				while o < th:
-					p.dot(SX + cos(a) * (r - o), SY + sin(a) * (r - o), col, 1.15 - k)
+					p.dot(SX + M.cos(a) * (r - o), SY + M.sin(a) * (r - o), col, 1.15 - k)
 					o += 0.5
 				a += 0.6 / r
 		if q >= 0.02 and q < 0.2:
 			var k: float = (q - 0.02) / 0.18
 			for b in bursts:
 				var r0: float = b.r0 + 10.0 * M.ease("outCubic", k)
-				var ca: float = cos(b.a)
-				var sa: float = sin(b.a)
+				var ca: float = M.cos(b.a)
+				var sa: float = M.sin(b.a)
 				p.line(SX + ca * r0, SY + sa * r0, SX + ca * (r0 + b.L * (1.0 - k)), SY + sa * (r0 + b.L * (1.0 - k)), C.WHITE if k < 0.4 else PAL[5], 1.1 - k)
 		ps.draw(p)
 		lights.draw(p)

@@ -63,7 +63,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if cx < left + 4:
 			return
 		for i in 4:
-			p.dot(cx + cos(a + i * 0.5) * rr, cy + sin(a + i * 0.5) * rr, wind, (1.0 - k) * (1.0 - i * 0.2))
+			p.dot(cx + M.cos(a + i * 0.5) * rr, cy + M.sin(a + i * 0.5) * rr, wind, (1.0 - k) * (1.0 - i * 0.2))
 	)
 	p.line(-LEN + 11, 0, -7, 0, W[2])
 	var x := -LEN + 14
@@ -75,4 +75,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.sprite(HEAD, { L = ST[3], s = ST[2], S = ST[2], d = ST[0], D = ST[1], b = W[0], W = C.WHITE }, -7, -2)
 	var g := fmod(ph * 2.0, 1.0)
 	if g < 0.25:
-		SIM.sparkle(p, -5 + g * 16, -1, 1 + M.jround(2.0 * sin((g / 0.25) * PI)), C.WHITE, ST[3], 0.25)
+		SIM.sparkle(p, -5 + g * 16, -1, 1 + M.jround(2.0 * M.sin((g / 0.25) * PI)), C.WHITE, ST[3], 0.25)

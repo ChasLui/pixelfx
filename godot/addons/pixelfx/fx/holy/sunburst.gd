@@ -24,8 +24,8 @@ const R0 := 9.0
 const T := 4.0
 
 static func ray(p, PAL: Array, a: float, L: float, w0: float, k: float) -> void:
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	var x1 := ca * (R0 + L)
 	var y1 := sa * (R0 + L)
 	var pad := w0 + 1.0
@@ -53,34 +53,34 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var N: int = int(o.rays) * 2
 	var rot := (t / T) * ((2.0 * M.TAU) / N)
-	p.glow(0.0, 0.0, 62.0, PAL[4], 0.3 + 0.06 * sin((t / T) * M.TAU * 2.0))
+	p.glow(0.0, 0.0, 62.0, PAL[4], 0.3 + 0.06 * M.sin((t / T) * M.TAU * 2.0))
 	for i in N:
 		var a := rot + ((i + 0.5) * M.TAU) / N
-		var L := 14.0 + 6.0 * sin(a * 3.0 + (t / T) * M.TAU)
-		p.line(cos(a) * (R0 + 1.0), sin(a) * (R0 + 1.0), cos(a) * (R0 + L), sin(a) * (R0 + L), func(u: float, _v: float) -> int: return PAL[6] if u < 0.3 else PAL[5], func(u: float, _v: float) -> float: return 0.7 - u * 0.8)
+		var L := 14.0 + 6.0 * M.sin(a * 3.0 + (t / T) * M.TAU)
+		p.line(M.cos(a) * (R0 + 1.0), M.sin(a) * (R0 + 1.0), M.cos(a) * (R0 + L), M.sin(a) * (R0 + L), func(u: float, _v: float) -> int: return PAL[6] if u < 0.3 else PAL[5], func(u: float, _v: float) -> float: return 0.7 - u * 0.8)
 	for i in N:
 		var a := rot + (i * M.TAU) / N
 		var long := i % 2 == 0
-		var breathe := 0.86 + 0.14 * sin(a * 3.0 - (t / T) * M.TAU * 2.0)
+		var breathe := 0.86 + 0.14 * M.sin(a * 3.0 - (t / T) * M.TAU * 2.0)
 		var L := (36.0 if long else 21.0) * breathe
 		ray(p, PAL, a, L, 4.0 if long else 2.6, 1.0)
 		if long:
 			var g := M.fract((t / T) * 2.0 + (a * 3.0) / M.TAU)
 			var r := R0 + g * L
 			if g < 0.9:
-				p.px(cos(a) * r, sin(a) * r, C.WHITE)
-				p.glow(cos(a) * r, sin(a) * r, 5.0, PAL[6], 0.45 * (1.0 - g))
+				p.px(M.cos(a) * r, M.sin(a) * r, C.WHITE)
+				p.glow(M.cos(a) * r, M.sin(a) * r, 5.0, PAL[6], 0.45 * (1.0 - g))
 			else:
-				SIM.sparkle(p, cos(a) * (R0 + L), sin(a) * (R0 + L), 1.0 + 3.0 * sin(((g - 0.9) / 0.1) * PI), C.WHITE, PAL[6], 0.5)
+				SIM.sparkle(p, M.cos(a) * (R0 + L), M.sin(a) * (R0 + L), 1.0 + 3.0 * M.sin(((g - 0.9) / 0.1) * PI), C.WHITE, PAL[6], 0.5)
 	p.shade(-RING - 2.0, -RING - 2.0, RING + 2.0, RING + 2.0, func(x: float, y: float, out) -> void:
 		var d := sqrt(x * x + y * y)
 		if d > RING:
 			return
-		var flick := 0.5 + 0.5 * sin(atan2(y, x) * 5.0 + (t / T) * M.TAU * 3.0)
+		var flick := 0.5 + 0.5 * M.sin(M.atan2(y, x) * 5.0 + (t / T) * M.TAU * 3.0)
 		out.c = C.WHITE if d < CORE else ((C.WHITE if flick > 0.6 else PAL[6]) if d < CORE + 1.5 else (PAL[5] if flick > 0.5 else PAL[4])))
 	p.glow(0.0, 0.0, 16.0, C.WHITE, 0.28)
 	FLY.cycle(t, T, 10, o.seed, func(g) -> float: return g.range(0.35, 0.7), func(age: float, life: float, R, _i: int) -> void:
 		var a: float = R.range(0.0, M.TAU)
 		var d: float = R.range(16.0, 44.0)
-		var k := sin((age / life) * PI)
-		SIM.sparkle(p, cos(a) * d, sin(a) * d, 1.0 + 2.4 * k * R.range(0.5, 1.0), C.WHITE, PAL[5], 0.4 * k))
+		var k := M.sin((age / life) * PI)
+		SIM.sparkle(p, M.cos(a) * d, M.sin(a) * d, 1.0 + 2.4 * k * R.range(0.5, 1.0), C.WHITE, PAL[5], 0.4 * k))

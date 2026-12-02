@@ -90,9 +90,9 @@ class Inst extends RefCounted:
 			var a := R.range(0, M.TAU)
 			var D := R.range(22, 44)
 			var T := R.range(0.12, 0.18)
-			var v := (D * 3.0) / (exp(3.0 * T) - 1.0)
-			var x := mx + cos(a) * D
-			var y := minf(-2.0, my + sin(a) * D)
+			var v := (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+			var x := mx + M.cos(a) * D
+			var y := minf(-2.0, my + M.sin(a) * D)
 			var l := sqrt((x - mx) * (x - mx) + (y - my) * (y - my))
 			if l == 0.0:
 				l = 1.0
@@ -118,7 +118,7 @@ class Inst extends RefCounted:
 			for _i in 18:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(80, 240)
-				ps.spawn(SIM.P.SPARK, mx, my, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.2, 0.5))
+				ps.spawn(SIM.P.SPARK, mx, my, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.2, 0.5))
 			for i in 14:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(20, 110)
@@ -126,7 +126,7 @@ class Inst extends RefCounted:
 				var life := R.range(0.4, 0.9)
 				var col = R.pick([C.WHITE, F[6], F[5]])
 				var sz := R.range(0.8, 1.8)
-				ps.spawn(kind, mx, my, cos(a) * sp, sin(a) * sp * 0.8 - 20.0, life, col, sz)
+				ps.spawn(kind, mx, my, M.cos(a) * sp, M.sin(a) * sp * 0.8 - 20.0, life, col, sz)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -139,7 +139,7 @@ class Inst extends RefCounted:
 						p.blend(A.x + x, A.y + y, F[3] if sh[y * A.w + x] == 1 else F[4], k)
 		var k := (t - POP) / 0.5
 		if k >= 0.0 and k < 1.0:
-			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return sin(g) < 0.0, k < 0.25)
+			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return M.sin(g) < 0.0, k < 0.25)
 		if t < POP + 0.3:
 			p.glow(0, -1, 26.0, F[5], 0.3 * (t / OUT if t < OUT else 1.0 - M.clamp((t - POP) / 0.3)))
 
@@ -178,12 +178,12 @@ class Inst extends RefCounted:
 			p.glow(mx, my, 8.0, C.WHITE, 0.5)
 		if t >= POP and t < POP + 0.22:
 			var q := (t - POP) / 0.22
-			SIM.flare(p, mx, my, 22.0 * pow(1.0 - q, 1.5) + 2.0, 1.0 - q, F)
+			SIM.flare(p, mx, my, 22.0 * M.pow(1.0 - q, 1.5) + 2.0, 1.0 - q, F)
 			if q < 0.3:
 				p.circle(mx, my, 4.0 * (1.0 - q / 0.3) + 1.0, C.WHITE)
 		var k := (t - POP) / 0.5
 		if k >= 0.0 and k < 1.0:
-			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return sin(g) >= 0.0, k < 0.25)
+			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return M.sin(g) >= 0.0, k < 0.25)
 		if t > POP and t < POP + 0.3:
 			SIM.sparkle(p, mx, my - 1.0, 3.0, F[6], F[5], 0.3 * (1.0 - (t - POP) / 0.3))
 		ps.draw(p)

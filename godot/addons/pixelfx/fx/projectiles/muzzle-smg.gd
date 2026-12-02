@@ -48,7 +48,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for s in SHOTS:
 		var age: float = M.wrap(t - (s * D) / SHOTS + 1e-7, D)
 		while age < 0.2:
-			pop = maxf(pop, exp(-(age + 0.008) / 0.035))
+			pop = maxf(pop, M.exp(-(age + 0.008) / 0.035))
 			age += D
 	var puffs := []
 	_shots(t, D, 2.2, func(s: int, age: float) -> void:
@@ -63,13 +63,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var port := j == 2
 			var vx: float = r.range(-12, 6) if port else r.range(45, 100) * (1 - j * 0.4)
 			var vy: float = -r.range(14, 26) if port else -r.range(4, 16)
-			var x: float = (-7.0 if port else MX + 3.0) + (vx * (1.0 - exp(-3.2 * a))) / 3.2 - r.range(3, 7) * a * a + sin(a * 2.1 + r.range(0, M.TAU)) * a * 2.5
-			var y: float = (MY - 2.0 if port else MY) + (vy * (1.0 - exp(-2.4 * a))) / 2.4 - 0.5 * r.range(9, 16) * a * a
-			var rad: float = (1.0 if port else 1.2) + r.range(2, 4.5) * (1.0 - exp(-1.4 * a))
+			var x: float = (-7.0 if port else MX + 3.0) + (vx * (1.0 - M.exp(-3.2 * a))) / 3.2 - r.range(3, 7) * a * a + M.sin(a * 2.1 + r.range(0, M.TAU)) * a * 2.5
+			var y: float = (MY - 2.0 if port else MY) + (vy * (1.0 - M.exp(-2.4 * a))) / 2.4 - 0.5 * r.range(9, 16) * a * a
+			var rad: float = (1.0 if port else 1.2) + r.range(2, 4.5) * (1.0 - M.exp(-1.4 * a))
 			if y - rad < top + 1:
 				continue
 			var edge: float = minf(1.0, (y - rad - top) / 12.0)
-			puffs.append({ x = x, y = y, r = rad, a = minf(1.0, a * 10.0) * pow(1.0 - k, 1.6) * (0.24 if port else 0.34) * edge, b = M.clamp(0.92 - k * 0.6), w = pop * exp(-sqrt((x - MX) * (x - MX) + (y - MY) * (y - MY)) / 9.0) })
+			puffs.append({ x = x, y = y, r = rad, a = minf(1.0, a * 10.0) * M.pow(1.0 - k, 1.6) * (0.24 if port else 0.34) * edge, b = M.clamp(0.92 - k * 0.6), w = pop * M.exp(-sqrt((x - MX) * (x - MX) + (y - MY) * (y - MY)) / 9.0) })
 	)
 	LIB.cloud(p, puffs, SM, [SM[0], C.mix(F[1], SM[1], 0.5), C.mix(F[2], SM[2], 0.4), F[3], F[4], F[5], F[7]], { dens = 1.4, max = 0.7, lit = 1.3 })
 	_shots(t, D, D, func(s: int, age: float) -> void:
@@ -94,15 +94,15 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				continue
 			var a: float = r.range(-0.3, 0.3)
 			var sp: float = r.range(170, 380) * (0.5 if j > 2 else 1.0)
-			var pos := FLY.fly(MX + 2, MY, cos(a) * sp, sin(a) * sp, age, 420, 2.2)
-			var vel := FLY.flyV(cos(a) * sp, sin(a) * sp, age, 420, 2.2)
+			var pos := FLY.fly(MX + 2, MY, M.cos(a) * sp, M.sin(a) * sp, age, 420, 2.2)
+			var vel := FLY.flyV(M.cos(a) * sp, M.sin(a) * sp, age, 420, 2.2)
 			if j > 2:
 				p.px(pos[0], pos[1], F[6] if age / life < 0.5 else F[4])
 			else:
 				LIB.spark(p, pos[0], pos[1], vel[0], vel[1], 1.0 - age / life, SP, 0.45, 0.011)
 	)
 	_shots(t, D, 0.15, func(_s: int, age: float) -> void:
-		var k := exp(-(age + 0.008) / 0.03)
+		var k := M.exp(-(age + 0.008) / 0.03)
 		p.glow(MX + 4, MY, 26, F[4], 0.8 * k)
 		p.glow(MX + 2, MY, 7, C.WHITE, 0.45 * k)
 		p.glow(MX + 2, 0, 12, F[4], 0.16 * k)

@@ -39,10 +39,10 @@ static func _buffers() -> void:
 	WV.resize(320)
 
 static func gust_at(x: float, t: float) -> float:
-	return 0.5 + 0.5 * sin(M.TAU * ((x + 160.0) / 400.0 - (2.0 * t) / D) + 0.8)
+	return 0.5 + 0.5 * M.sin(M.TAU * ((x + 160.0) / 400.0 - (2.0 * t) / D) + 0.8)
 
 static func bank(x: float) -> float:
-	return -2.0 + 1.2 * sin(x * 0.05 + 2.0) + 0.8 * sin(x * 0.15 + 1.0)
+	return -2.0 + 1.2 * M.sin(x * 0.05 + 2.0) + 0.8 * M.sin(x * 0.15 + 1.0)
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	_buffers()
@@ -74,7 +74,7 @@ static func streaks(q, t: float, S, Cc: Array, li: int) -> void:
 		var j := int(M.wrap(k, m))
 		var drop: float = Ly.drop[0] + RNG.rand(sd, i, j, 3) * (Ly.drop[1] - Ly.drop[0])
 		var x: float = -190.0 + 380.0 * u
-		var y: float = -178.0 + RNG.rand(sd, i, j, 1) * 182.0 + drop * u + 3.0 * sin(u * M.TAU * (1.0 + RNG.rand(sd, i, j, 5)) + RNG.rand(sd, i, j, 6) * 6.0)
+		var y: float = -178.0 + RNG.rand(sd, i, j, 1) * 182.0 + drop * u + 3.0 * M.sin(u * M.TAU * (1.0 + RNG.rand(sd, i, j, 5)) + RNG.rand(sd, i, j, 6) * 6.0)
 		if y > bank(x) - 1.0:
 			return
 		var g := gust_at(x, t)
@@ -104,7 +104,7 @@ static func sheets(p, t: float, S, Cc: Array, near: int) -> void:
 	var c5: int = Cc[5]
 	for i in 320:
 		GX[i] = gust_at(i - 160 + 0.5, t)
-		WV[i] = 5.0 * sin((i - 160) * 0.021 - (M.TAU * t) / D + near * 2)
+		WV[i] = 5.0 * M.sin((i - 160) * 0.021 - (M.TAU * t) / D + near * 2)
 	L.row_pass(p, META, y0, 4.0, func(y: float, R) -> void:
 		var fade := M.smooth(-110.0, -40.0, y) if near != 0 else 1.0
 		for i in 320:
@@ -155,6 +155,6 @@ static func ground(p, q, t: float, S, Cc: Array) -> void:
 	L.trips(t, D, 40, S * 23, 8.0, 10.0, func(u: float, k: int, m: int, i: int) -> void:
 		var j := int(M.wrap(k, m))
 		var x: float = -175.0 + 350.0 * u
-		var y: float = bank(x) - 1.0 - RNG.rand(S, i, j, 1) * 6.0 * absf(sin(u * 9.0 + i))
+		var y: float = bank(x) - 1.0 - RNG.rand(S, i, j, 1) * 6.0 * absf(M.sin(u * 9.0 + i))
 		q.px(x, y, C.WHITE if RNG.rand(S, i, j, 2) < 0.5 else c6)
 		q.px(x - 1.0, y, c5))

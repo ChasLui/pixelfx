@@ -57,15 +57,15 @@ static func sheet_at(t: float) -> float:
 	var a := t - T_SHEET
 	if a < 0.0 or a > 0.9:
 		return 0.0
-	var p1 := exp(-pow((a - 0.08) / 0.05, 2.0))
-	var p2 := exp(-pow((a - 0.3) / 0.09, 2.0))
-	var tail := exp(-(a - 0.3) * 6.0) * 0.5 if a > 0.3 else 0.0
+	var p1 := M.exp(-M.pow((a - 0.08) / 0.05, 2.0))
+	var p2 := M.exp(-M.pow((a - 0.3) / 0.09, 2.0))
+	var tail := M.exp(-(a - 0.3) * 6.0) * 0.5 if a > 0.3 else 0.0
 	return minf(1.0, 0.7 * p1 + p2 + tail) * (0.75 if int(floor(a * 30.0)) % 3 == 1 else 1.0)
 
 static func blink(a: float, k: float) -> float:
 	if a < 0.0 or a > 0.3:
 		return 0.0
-	return k * (exp(-pow((a - 0.06) / 0.04, 2.0)) + 0.65 * exp(-pow((a - 0.18) / 0.05, 2.0)))
+	return k * (M.exp(-M.pow((a - 0.06) / 0.04, 2.0)) + 0.65 * M.exp(-M.pow((a - 0.18) / 0.05, 2.0)))
 
 static func far_at(t: float) -> float:
 	return blink(t - T_FAR, 0.45)
@@ -83,8 +83,8 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var f := flash_at(t)
 	var sh := sheet_at(t)
 	var far := far_at(t)
-	var lead := 0.25 + 0.2 * sin(t * 70.0) if t > T_LEAD and t < T1 else 0.0
-	var pre := 0.12 * maxf(0.0, sin((t - T_LEAD) * 41.0)) if t > T_LEAD - 0.5 and t < T_LEAD else 0.0
+	var lead := 0.25 + 0.2 * M.sin(t * 70.0) if t > T_LEAD and t < T1 else 0.0
+	var pre := 0.12 * maxf(0.0, M.sin((t - T_LEAD) * 41.0)) if t > T_LEAD - 0.5 and t < T_LEAD else 0.0
 	var srcs := []
 	if f + lead + pre > 0.0:
 		srcs.append([BX0, BY0 - 6.0, 150.0, f + lead * 0.5 + pre])
@@ -135,7 +135,7 @@ static func sky(p, t: float, f: float, V: Array) -> void:
 	L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
 		var d := absf(x - (BX0 + BX1) / 2.0) / 230.0
 		out.l = c
-		out.k = k * (0.2 + 0.8 * pow(maxf(0.0, 1.0 - d), 2.2)))
+		out.k = k * (0.2 + 0.8 * M.pow(maxf(0.0, 1.0 - d), 2.2)))
 
 static func veil(p, t: float, S, Cc: Array, V: Array, f: float) -> void:
 	var F := L.field(S + 11, 256, 128, [4, 8, 16])
@@ -208,16 +208,16 @@ static func channel(S) -> Array:
 		var ay: float = pts[k][1]
 		var bx: float = pts[mini(pts.size() - 1, k + 3)][0]
 		var by: float = pts[mini(pts.size() - 1, k + 3)][1]
-		var a: float = atan2(by - ay, bx - ax) + (-side if ii % 2 else side) * R.range(0.6, 1.0)
+		var a: float = M.atan2(by - ay, bx - ax) + (-side if ii % 2 else side) * R.range(0.6, 1.0)
 		var l: float = R.range(36.0, 56.0) * (1.0 - u * 0.45)
-		for e in L.tree(R, ax, ay, ax + cos(a) * l, ay + sin(a) * l, 0.3, 0.5, 0.6, 1):
+		for e in L.tree(R, ax, ay, ax + M.cos(a) * l, ay + M.sin(a) * l, 0.3, 0.5, 0.6, 1):
 			P.append(e)
 	return P
 
 static func bolt(q, t: float, S, V: Array) -> void:
 	var P1 := channel(S)
 	if t < T1:
-		var reach: float = BY0 + (BY1 - BY0) * pow(floor(((t - T_LEAD) / (T1 - T_LEAD)) * 9.0) / 9.0, 1.25)
+		var reach: float = BY0 + (BY1 - BY0) * M.pow(floor(((t - T_LEAD) / (T1 - T_LEAD)) * 9.0) / 9.0, 1.25)
 		for p in P1:
 			var pts: Array = p.pts
 			for i in range(pts.size() - 1):
@@ -333,7 +333,7 @@ static func strike(q, t: float, S, Cc: Array, V: Array) -> void:
 		for i in n:
 			var an: float = -PI / 2.0 + R.range(-1.35, 1.35)
 			var sp: float = R.range(110.0, 420.0) * pw
-			ps.spawn(SIM.P.SPARK, BX1, BY1 - 1.0, cos(an) * sp, sin(an) * sp, R.range(0.18, 0.6))
+			ps.spawn(SIM.P.SPARK, BX1, BY1 - 1.0, M.cos(an) * sp, M.sin(an) * sp, R.range(0.18, 0.6))
 		var i2 := 0.0
 		while i2 < 6.0 * pw:
 			var sd: int = R.sign_r()
@@ -351,7 +351,7 @@ static func strike(q, t: float, S, Cc: Array, V: Array) -> void:
 		tt += dt
 	ps.draw(q)
 	if a < 1.6:
-		q.glow(BX1, BY1, 16.0, V[2], 0.4 * pow(1.0 - a / 1.6, 2.0))
+		q.glow(BX1, BY1, 16.0, V[2], 0.4 * M.pow(1.0 - a / 1.6, 2.0))
 
 static func wet_floor(q, B: Dictionary, t: float, S, Cc: Array, V: Array, f: float) -> void:
 	var F := L.field(S + 3, 256, 128, [4, 8, 16, 32])
@@ -394,7 +394,7 @@ static func wet_floor(q, B: Dictionary, t: float, S, Cc: Array, V: Array, f: flo
 	if f > 0.2:
 		for y in range(1, 10):
 			if RNG.rand(y, int(floor(t * 30.0)), 3) < 0.8:
-				q.dot(BX1 + sin(y * 1.7 + t * 40.0) * 1.2, y, C.WHITE if y < 4 else V[4], f * (1.1 - y / 12.0))
+				q.dot(BX1 + M.sin(y * 1.7 + t * 40.0) * 1.2, y, C.WHITE if y < 4 else V[4], f * (1.1 - y / 12.0))
 
 static func rolls(S, t: float) -> Array:
 	var out := []
@@ -407,7 +407,7 @@ static func rolls(S, t: float) -> Array:
 			if age >= lf:
 				continue
 			var u := age / lf
-			var g := pow(sin(PI * u), 0.6)
+			var g := M.pow(M.sin(PI * u), 0.6)
 			var rx: float = Rw.rx[0] + RNG.rand(S, j, i, 3) * (Rw.rx[1] - Rw.rx[0])
 			var ry: float = rx * Rw.ry
 			var x: float = -200.0 + RNG.rand(S, j, i, 4) * 400.0 + Rw.drift * (age - lf / 2.0)
@@ -423,7 +423,7 @@ static func deck(q, B: Dictionary, t: float, S, Cc: Array, V: Array, lit_at: Cal
 	var fh: int = F.h
 	var drift: float = (256.0 * t) / D
 	var n := ROWS.size()
-	var mo := pow(cos((PI * t) / D), 2.0)
+	var mo := M.pow(M.cos((PI * t) / D), 2.0)
 	var ramp := [Cc[0], Cc[1], Cc[2], Cc[3], Cc[4], Cc[5], Cc[6], V[4], C.WHITE]
 	var top := [0.0, 0.0, 0.0]
 	var bot := [0.0, 0.0, 0.0]
@@ -434,7 +434,7 @@ static func deck(q, B: Dictionary, t: float, S, Cc: Array, V: Array, lit_at: Cal
 		for j in n:
 			var Rw: Dictionary = ROWS[j]
 			var und: float = (L.sample_d(fd, fw, fh, cx * 0.55 + j * 91.0, 3.0) * mo + L.sample_d(fd, fw, fh, cx * 0.55 + j * 91.0, 60.0) * (1.0 - mo) - 0.5) * 2.0
-			var cc: float = Rw.base + (9.0 * exp(-pow((cx - 40.0) / 95.0, 2.0)) - 3.0) * (0.4 + j * 0.3) + 7.0 * und + Rw.wob * 2.0 * (L.sample_d(fd, fw, fh, cx * 1.8 + j * 61.0 - drift * (0.5 - j * 0.1), 20.0 + j * 17.0) - 0.5)
+			var cc: float = Rw.base + (9.0 * M.exp(-M.pow((cx - 40.0) / 95.0, 2.0)) - 3.0) * (0.4 + j * 0.3) + 7.0 * und + Rw.wob * 2.0 * (L.sample_d(fd, fw, fh, cx * 1.8 + j * 61.0 - drift * (0.5 - j * 0.1), 20.0 + j * 17.0) - 0.5)
 			var bump := 0.0
 			for b in Rl[j]:
 				var dx: float = (cx - b.x) / b.rx

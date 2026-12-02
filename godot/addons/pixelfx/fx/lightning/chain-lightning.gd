@@ -66,7 +66,7 @@ static func level(i: int, t: float) -> float:
 		var idx := int(floor(a * 30.0))
 		hum = [1.0, 0.55, 1.0][idx] if idx >= 0 and idx < 3 else 1.0
 	else:
-		hum = 0.78 + 0.22 * sin(t * 61.0 + i) * sin(t * 23.0 + i * 2.0)
+		hum = 0.78 + 0.22 * M.sin(t * 61.0 + i) * M.sin(t * 23.0 + i * 2.0)
 	var b := t - off(i)
 	if b < 0.0:
 		return hum
@@ -124,8 +124,8 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, M.TAU)
 			var d: float = R.range(10.0, 24.0)
 			var T: float = R.range(0.06, 0.1)
-			var v := (d * 3.0) / (exp(3.0 * T) - 1.0)
-			ps.spawn(SIM.P.STREAK, SELF.HAND[0] + cos(a) * d, SELF.HAND[1] + sin(a) * d, -cos(a) * v, -sin(a) * v, T, PAL[6] if R.chance(0.5) else PAL[5])
+			var v := (d * 3.0) / (M.exp(3.0 * T) - 1.0)
+			ps.spawn(SIM.P.STREAK, SELF.HAND[0] + M.cos(a) * d, SELF.HAND[1] + M.sin(a) * d, -M.cos(a) * v, -M.sin(a) * v, T, PAL[6] if R.chance(0.5) else PAL[5])
 		for i in SELF.HOPS.size():
 			var hop: Array = SELF.HOPS[i]
 			var x: float = hop[0]
@@ -133,7 +133,7 @@ class Inst extends RefCounted:
 			if not hit[i] and t >= SELF.on(i):
 				hit[i] = true
 				var prev: Array = pts[i]
-				var dir := atan2(y - prev[1], x - prev[0])
+				var dir := M.atan2(y - prev[1], x - prev[0])
 				lights.add(x, y, 56.0, PAL[4], 0.85, 0.22)
 				lights.add(x, y, 16.0, C.WHITE, 0.7, 0.08)
 				if i == 0:
@@ -141,7 +141,7 @@ class Inst extends RefCounted:
 				for j in 18:
 					var a: float = (dir + R.range(-1.1, 1.1)) if R.chance(0.6) else R.range(0.0, M.TAU)
 					var sp: float = R.range(70.0, 230.0)
-					ps.spawn(SIM.P.SPARK, x, y, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.15, 0.4))
+					ps.spawn(SIM.P.SPARK, x, y, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.15, 0.4))
 				for j in 5:
 					hot.spawn(SIM.P.SPARK, x + R.range(-2.0, 2.0), y + 2.0, R.range(-50.0, 50.0), R.range(-60.0, 20.0), R.range(0.5, 0.9))
 				ps.spawn(SIM.P.STAR, x + R.range(-4.0, 4.0), y - R.range(3.0, 7.0), 0.0, -6.0, R.range(0.25, 0.4), PAL[6], R.range(1.5, 2.5))
@@ -161,7 +161,7 @@ class Inst extends RefCounted:
 				for j in 7:
 					var a: float = R.range(0.0, M.TAU)
 					var sp: float = R.range(40.0, 140.0)
-					ps.spawn(SIM.P.SPARK, x, y, cos(a) * sp, sin(a) * sp - 30.0, R.range(0.12, 0.3))
+					ps.spawn(SIM.P.SPARK, x, y, M.cos(a) * sp, M.sin(a) * sp - 30.0, R.range(0.12, 0.3))
 				ps.spawn(SIM.P.SMOKE, x, y, R.range(-4.0, 4.0), -R.range(10.0, 16.0), R.range(0.55, 0.7), C.mix(SELF.ASH, PAL[2], 0.35), R.range(2.5, 3.5))
 				lights.add(x, y, 30.0, PAL[4], 0.5, 0.12)
 		ps.update(dt)
@@ -173,7 +173,7 @@ class Inst extends RefCounted:
 			var a := t - SELF.on(i)
 			if a < 0.0:
 				continue
-			var T0: float = minf(1.0, a / 0.2) * pow(M.clamp(1.0 - (t - SELF.off(i)) / 0.7), 1.3) * 0.9
+			var T0: float = minf(1.0, a / 0.2) * M.pow(M.clamp(1.0 - (t - SELF.off(i)) / 0.7), 1.3) * 0.9
 			LIB.scorch(p, ground[i], 0.0, 7.0, T0, 1.0 - M.smooth(1.35, 1.75, t))
 		ps.draw(p, "back")
 		hot.draw(p, "back")
@@ -183,7 +183,7 @@ class Inst extends RefCounted:
 		var f2 := f >> 1
 		var kh: float = t / SELF.WIND if t < SELF.WIND else SELF.level(0, t)
 		if kh > 0.02:
-			var r := (1.2 + 1.6 * kh + sin(t * 53.0) * 0.4) * minf(1.0, kh * 1.5)
+			var r := (1.2 + 1.6 * kh + M.sin(t * 53.0) * 0.4) * minf(1.0, kh * 1.5)
 			p.circle(SELF.HAND[0], SELF.HAND[1], r + 1.2, PAL[4])
 			p.circle(SELF.HAND[0], SELF.HAND[1], r, PAL[6])
 			p.circle(SELF.HAND[0], SELF.HAND[1], r * 0.5, C.WHITE)
@@ -192,7 +192,7 @@ class Inst extends RefCounted:
 				var r2 = RNG.rng(o.seed, 5, f)
 				var a: float = r2.range(0.0, M.TAU)
 				var d: float = r2.range(4.0, 8.0)
-				var bolt := LIB.zigzag(r2, SELF.HAND[0], SELF.HAND[1], SELF.HAND[0] + cos(a) * d, SELF.HAND[1] + sin(a) * d, 0.4, 0.3)
+				var bolt := LIB.zigzag(r2, SELF.HAND[0], SELF.HAND[1], SELF.HAND[0] + M.cos(a) * d, SELF.HAND[1] + M.sin(a) * d, 0.4, 0.3)
 				LIB.crackle(p, bolt, 0.6 * kh, PAL, 0.3)
 		for i in SELF.HOPS.size():
 			var hop: Array = SELF.HOPS[i]
@@ -223,7 +223,7 @@ class Inst extends RefCounted:
 				p.circle(x, y, 5.0 * (1.0 - q), C.WHITE)
 				SIM.sparkle(p, x, y, M.jround(10.0 * (1.0 - q)), PAL[6], PAL[4], 0.6)
 			if k > 0.05:
-				var rr := (2.6 + sin(t * 47.0 + i) * 0.7) * k
+				var rr := (2.6 + M.sin(t * 47.0 + i) * 0.7) * k
 				p.circle(x, y, rr + 1.5, PAL[2])
 				p.circle(x, y, rr + 0.7, PAL[5])
 				p.circle(x, y, rr * 0.6, C.WHITE)
@@ -236,7 +236,7 @@ class Inst extends RefCounted:
 					var a1: float = a0 + r2.sign_r() * r2.range(0.5, 1.0)
 					var d0: float = r2.range(4.0, 6.0)
 					var d1: float = r2.range(5.0, 8.0)
-					var bolt := LIB.zigzag(r2, x + cos(a0) * d0, y + sin(a0) * d0, x + cos(a1) * d1, y + sin(a1) * d1, 0.35, 0.0)
+					var bolt := LIB.zigzag(r2, x + M.cos(a0) * d0, y + M.sin(a0) * d0, x + M.cos(a1) * d1, y + M.sin(a1) * d1, 0.35, 0.0)
 					var kk: float = r2.range(0.45, 0.7) * k
 					LIB.crackle(p, bolt, kk, PAL, 0.25)
 				if r2.next() < 0.3 * k:

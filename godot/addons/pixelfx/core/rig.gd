@@ -126,13 +126,13 @@ static func unit(a: Array) -> Array:
 	return mul(a, 1.0 / (l if l != 0.0 and not is_nan(l) else 1e-6))
 
 static func rot_y(t: float) -> Array:
-	var c := cos(t)
-	var s := sin(t)
+	var c := MATH.cos(t)
+	var s := MATH.sin(t)
 	return [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c]
 
 static func rot_z(t: float) -> Array:
-	var c := cos(t)
-	var s := sin(t)
+	var c := MATH.cos(t)
+	var s := MATH.sin(t)
 	return [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0]
 
 static func mm(A: Array, B: Array) -> Array:
@@ -221,7 +221,7 @@ static func _pole(s: float, T: Array, shoulder: Array, hold) -> Array:
 		var a: float = (float(i) / 16.0) * PI * 2.0
 		var x := unit(cross(u, [0.3, 1.0, 0.2]))
 		var y := cross(u, x)
-		var v := add(mul(x, cos(a)), mul(y, sin(a)))
+		var v := add(mul(x, MATH.cos(a)), mul(y, MATH.sin(a)))
 		var A := ik(shoulder, T, M.upper, M.fore, v)
 		var f := unit(sub(A.end, A.joint))
 		var cost: float = abs(dot(f, hold)) * 0.7 + (1.0 - dot(unit(base), v)) * 0.55
@@ -235,7 +235,7 @@ static func _knee_pole(Rp: Array, s: float) -> Array:
 
 static func _foot_dir(hip_turn: float, s: float) -> Array:
 	var t: float = hip_turn * 0.6 + s * 8.0 * DEG
-	return [cos(t), 0.0, sin(t)]
+	return [MATH.cos(t), 0.0, MATH.sin(t)]
 
 static func solve(pose: Dictionary) -> Dictionary:
 	var q := STAND.duplicate()
@@ -251,8 +251,8 @@ static func solve(pose: Dictionary) -> Dictionary:
 	var sa: float = _num(q, "sa", 0.0)
 	var wl: float = _num(q, "wl", 1.0)
 	var axis_z: float = sqrt(maxf(0.0, 1.0 - wl * wl)) * _num(q, "wz", 1.0)
-	var axis: Array = [cos(sa) * wl, -sin(sa) * wl, axis_z]
-	var side: Array = [-sin(sa), -cos(sa), 0.0]
+	var axis: Array = [MATH.cos(sa) * wl, -MATH.sin(sa) * wl, axis_z]
+	var side: Array = [-MATH.sin(sa), -MATH.cos(sa), 0.0]
 	var two: bool = _truthy(q.get("two")) and W != null
 	var near_z: float = _num(q, "fz", 3.0 if two else 4.5)
 	var fx: float = q.fx
@@ -264,7 +264,7 @@ static func solve(pose: Dictionary) -> Dictionary:
 	if q.get("turn") != null:
 		turn = float(q.get("turn"))
 	var hip_turn: float = M.turn + (turn - M.turn) * 0.45
-	var tilt: float = atan2(lean, 13.0)
+	var tilt: float = MATH.atan2(lean, 13.0)
 	var Rp := mm(rot_z(-tilt * 0.25), rot_y(-hip_turn))
 	var Rc := mm(rot_z(-tilt), rot_y(-turn))
 	var ankle_n: Array = [q.ffx, -q.ffy - 1.8, _num(q, "fzz", 2.4)]
@@ -282,8 +282,8 @@ static func solve(pose: Dictionary) -> Dictionary:
 			var top: float = ank[1] + sqrt(max_leg * max_leg - flat)
 			if h[1] > top:
 				pelvis = [pelvis[0], pelvis[1] - (h[1] - top), pelvis[2]]
-	var waist := add(pelvis, [sin(tilt * 0.45) * M.spine1, cos(tilt * 0.45) * M.spine1, 0.0])
-	var chest := add(waist, [sin(tilt) * M.spine2, cos(tilt) * M.spine2, 0.0])
+	var waist := add(pelvis, [MATH.sin(tilt * 0.45) * M.spine1, MATH.cos(tilt * 0.45) * M.spine1, 0.0])
+	var chest := add(waist, [MATH.sin(tilt) * M.spine2, MATH.cos(tilt) * M.spine2, 0.0])
 	var neck := add(chest, mv(Rc, [0.0, M.neckUp, 0.0]))
 	var head_turn: float = M.turn * 0.9 + (turn - M.turn) * 0.35
 	var nod: float = tilt * 0.35 + _num(q, "hy", 0.0) * 7.0 * DEG
@@ -307,7 +307,7 @@ static func solve(pose: Dictionary) -> Dictionary:
 		hold_f = side if _truthy(W.get("across")) else axis
 	elif OW != null:
 		var sb: float = _num(q, "sb", PI)
-		hold_f = [cos(sb), -sin(sb), 0.0]
+		hold_f = [MATH.cos(sb), -MATH.sin(sb), 0.0]
 	var arm_n := ik(s_n, near_t, M.upper, M.fore, _pole(1.0, near_t, s_n, hold_n))
 	var arm_f := ik(s_f, far_t, M.upper, M.fore, _pole(-1.0, far_t, s_f, hold_f))
 	var hip_n := _hip_at(pelvis, Rp, 1.0)
@@ -330,9 +330,9 @@ static func solve(pose: Dictionary) -> Dictionary:
 		shinF = bone_frame(leg_f.joint, leg_f.end, leg_f.v),
 	}
 	var fd_n := _foot_dir(hip_turn, 1.0)
-	B.footN = frame(leg_n.end, mm(rot_y(-atan2(fd_n[2], fd_n[0])), rot_z(-55.0 * DEG if _truthy(q.get("toeF")) else 0.0)))
+	B.footN = frame(leg_n.end, mm(rot_y(-MATH.atan2(fd_n[2], fd_n[0])), rot_z(-55.0 * DEG if _truthy(q.get("toeF")) else 0.0)))
 	var fd_f := _foot_dir(hip_turn, -1.0)
-	B.footF = frame(leg_f.end, mm(rot_y(-atan2(fd_f[2], fd_f[0])), rot_z(-55.0 * DEG if _truthy(q.get("toeB")) else 0.0)))
+	B.footF = frame(leg_f.end, mm(rot_y(-MATH.atan2(fd_f[2], fd_f[0])), rot_z(-55.0 * DEG if _truthy(q.get("toeB")) else 0.0)))
 	return { B = B, W = W, OW = OW, q = q, axis = axis, side = side, armN = arm_n, armF = arm_f, legN = leg_n, legF = leg_f, sN = s_n, sF = s_f, hipN = hip_n, hipF = hip_f, turn = turn }
 
 static func plot(i: int, z: float, tone: float, part: int, mat: int, wx: int, wy: int, color: int) -> void:
@@ -377,7 +377,7 @@ static func sweep(a: Array, b: Array, ra: float, rb: float, part: int, mat: int,
 	var n: int = maxi(2, int(ceil(_vlen(sub(b, a)) / 0.4)))
 	for k in n + 1:
 		var u: float = float(k) / float(n)
-		sphere(add(a, mul(sub(b, a), u)), ra + (rb - ra) * u + bulge * sin(u * PI), part, mat)
+		sphere(add(a, mul(sub(b, a), u)), ra + (rb - ra) * u + bulge * MATH.sin(u * PI), part, mat)
 
 static func ellipsoid(c: Array, R: Array, r: Array, part: int, mat: int) -> void:
 	var big: float = maxf(r[0], maxf(r[1], r[2]))
@@ -853,8 +853,8 @@ static func render(pose: Dictionary) -> Dictionary:
 		S.W.draw.call(along(S.armN.end, S.axis, S.side, PART.weapon), q, S.armF.end)
 	if S.OW != null:
 		var sb: float = _num(q, "sb", PI)
-		var ax: Array = [cos(sb), -sin(sb), 0.0]
-		var sd: Array = [-sin(sb), -cos(sb), 0.0]
+		var ax: Array = [MATH.cos(sb), -MATH.sin(sb), 0.0]
+		var sd: Array = [-MATH.sin(sb), -MATH.cos(sb), 0.0]
 		if _truthy(whole):
 			var R := rot_y(-whole)
 			ax = mv(R, ax)

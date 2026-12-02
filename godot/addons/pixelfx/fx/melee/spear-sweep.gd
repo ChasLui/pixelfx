@@ -82,7 +82,7 @@ class Inst extends RefCounted:
 		var u := last_u
 		while u < U:
 			var tr := LIB.travel(A, u)
-			var near: bool = sin(tr.a) >= 0.0
+			var near: bool = M.sin(tr.a) >= 0.0
 			var fy: float = -1.0 if near else -3.0
 			var sp: float = Rg.range(30.0, 90.0)
 			ps.spawn(SIM.P.SMOKE, tr.x, fy - Rg.range(0.0, 2.0), tr.dx * sp, -Rg.range(4.0, 16.0), Rg.range(0.7, 1.15), st.dust, Rg.range(3.0, 5.5), Rg.range(0.0, 0.05))
@@ -96,9 +96,9 @@ class Inst extends RefCounted:
 			done = true
 			lights.add(end.x, end.y - 4.0, 50.0, PAL[3], 0.5, 0.35)
 			for i in 8:
-				var a: float = atan2(end.dy, end.dx) + Rg.range(-0.5, 0.3)
+				var a: float = M.atan2(end.dy, end.dx) + Rg.range(-0.5, 0.3)
 				var sp2: float = Rg.range(120.0, 260.0)
-				ps.spawn(SIM.P.SPARK, end.x, end.y, cos(a) * sp2, sin(a) * sp2 - 40.0, Rg.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, end.x, end.y, M.cos(a) * sp2, M.sin(a) * sp2 - 40.0, Rg.range(0.12, 0.3))
 			for i in 6:
 				ps.spawn(SIM.P.SMOKE, end.x + Rg.range(-6.0, 4.0), -Rg.range(1.0, 4.0), Rg.range(30.0, 90.0), -Rg.range(4.0, 14.0), Rg.range(0.9, 1.25), st.dust, Rg.range(4.5, 7.0), Rg.range(0.0, 0.08), SIM.PF.BIG)
 		ps.update(dt)

@@ -14,17 +14,17 @@ static func swing(o: Dictionary = {}) -> Dictionary:
 
 static func through(x: float, y: float, th: float, dir: float, R: float, span: float, at := 0.55, extra: Dictionary = {}) -> Dictionary:
 	var a := th - (dir * PI) / 2.0
-	var o := { cx = x - cos(a) * R, cy = y - sin(a) * R, R = R, sy = 1.0, rot = 0.0, a0 = a - dir * span * at, dir = dir, span = span }
+	var o := { cx = x - M.cos(a) * R, cy = y - M.sin(a) * R, R = R, sy = 1.0, rot = 0.0, a0 = a - dir * span * at, dir = dir, span = span }
 	for key in extra:
 		o[key] = extra[key]
 	return swing(o)
 
 static func on_swing(s: Dictionary, r: float, u: float) -> Array:
 	var a: float = s.a0 + s.dir * u
-	var lx := cos(a) * r
-	var ly: float = sin(a) * r * s.sy - s.k * (s.R - r)
-	var c := cos(s.rot)
-	var n := sin(s.rot)
+	var lx := M.cos(a) * r
+	var ly: float = M.sin(a) * r * s.sy - s.k * (s.R - r)
+	var c := M.cos(s.rot)
+	var n := M.sin(s.rot)
 	return [s.cx + lx * c - ly * n, s.cy + lx * n + ly * c]
 
 static func travel(s: Dictionary, u: float) -> Dictionary:
@@ -38,27 +38,27 @@ static func travel(s: Dictionary, u: float) -> Dictionary:
 	return { x = p0[0], y = p0[1], dx = dx / l, dy = dy / l, a = s.a0 + s.dir * u }
 
 static func plane(s: Dictionary, x: float, y: float) -> Array:
-	var c := cos(s.rot)
-	var n := sin(s.rot)
+	var c := M.cos(s.rot)
+	var n := M.sin(s.rot)
 	var dx: float = x - s.cx
 	var dy: float = y - s.cy
 	var lx: float = dx * c + dy * n
 	var ly: float = -dx * n + dy * c
 	if s.k == 0.0:
 		var q: float = ly / s.sy
-		return [sqrt(lx * lx + q * q), atan2(q, lx)]
+		return [sqrt(lx * lx + q * q), M.atan2(q, lx)]
 	var m: float = ly + s.k * s.R
 	var qa: float = s.sy * s.sy - s.k * s.k
 	var qb: float = 2.0 * m * s.k
 	var qc: float = lx * lx * s.sy * s.sy + m * m
 	var r: float = (-qb + sqrt(qb * qb + 4.0 * qa * qc)) / (2.0 * qa)
-	return [r, atan2((m - s.k * r) / s.sy, lx)]
+	return [r, M.atan2((m - s.k * r) / s.sy, lx)]
 
 static func smear(p, s: Dictionary, u0: float, u1: float, w_max: float, fn: Callable, half := 0, pad := 1.0) -> void:
 	if u1 - u0 < 0.005:
 		return
-	var c := cos(s.rot)
-	var n := sin(s.rot)
+	var c := M.cos(s.rot)
+	var n := M.sin(s.rot)
 	var A: float = s.R + pad + 1.0
 	var Bn: float = A * s.sy + s.k * (w_max + 2.0)
 	var hx := sqrt(A * c * (A * c) + Bn * n * (Bn * n)) + 1.0
@@ -77,17 +77,17 @@ static func smear(p, s: Dictionary, u0: float, u1: float, w_max: float, fn: Call
 		if s.k == 0.0:
 			var q: float = ly / s.sy
 			r = sqrt(lx * lx + q * q)
-			a = atan2(q, lx)
+			a = M.atan2(q, lx)
 		else:
 			var m: float = ly + s.k * s.R
 			var qa: float = s.sy * s.sy - s.k * s.k
 			var qb: float = 2.0 * m * s.k
 			var qc: float = lx * lx * s.sy * s.sy + m * m
 			r = (-qb + sqrt(qb * qb + 4.0 * qa * qc)) / (2.0 * qa)
-			a = atan2((m - s.k * r) / s.sy, lx)
+			a = M.atan2((m - s.k * r) / s.sy, lx)
 		if r > s.R + pad or r < r_in:
 			return
-		if half != 0 and (-1 if sin(a) < 0.0 else 1) != half:
+		if half != 0 and (-1 if M.sin(a) < 0.0 else 1) != half:
 			return
 		var u: float = fmod(s.dir * (a - s.a0), M.TAU)
 		if u < 0.0:
@@ -103,7 +103,7 @@ static func trace(p, s: Dictionary, r: float, u0: float, u1: float, c, a, half :
 	var u := u0
 	while u <= u1:
 		var g: float = s.a0 + s.dir * u
-		if half != 0 and (-1 if sin(g) < 0.0 else 1) != half:
+		if half != 0 and (-1 if M.sin(g) < 0.0 else 1) != half:
 			u += du
 			continue
 		var xy := on_swing(s, r, u)
@@ -116,7 +116,7 @@ static func glow_along(p, s: Dictionary, r: float, u0: float, u1: float, rad: fl
 	var u := u0
 	while u <= u1:
 		var g: float = s.a0 + s.dir * u
-		if half != 0 and (-1 if sin(g) < 0.0 else 1) != half:
+		if half != 0 and (-1 if M.sin(g) < 0.0 else 1) != half:
 			u += step
 			continue
 		var xy := on_swing(s, r, u)
@@ -143,7 +143,7 @@ static func slash(p, s: Dictionary, t: float, half := 0) -> void:
 		var lens: bool = s.get("lens", false) == true
 		smear(p, s, T, U, W, func(uu: float, r: float, out, _a: float) -> void:
 			var v: float = (uu - T) / (U - T)
-			var w: float = W * pow(sin(PI * pow(v, 1.0 if lens else 2.2)), 0.75 if lens else 0.6)
+			var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.0 if lens else 2.2)), 0.75 if lens else 0.6)
 			if w < 0.35:
 				return
 			var q: float = (s.R - r) / w
@@ -189,8 +189,8 @@ static func stone(col) -> Dictionary:
 static func rock(p, b: Dictionary, st: Dictionary) -> void:
 	var r: float = 0.6 + b.s * 0.75
 	var fade := minf(1.0, b.life / 0.5)
-	var lx: float = cos(b.a) * r * 0.4
-	var ly: float = sin(b.a) * r * 0.4
+	var lx: float = M.cos(b.a) * r * 0.4
+	var ly: float = M.sin(b.a) * r * 0.4
 	p.shade(b.x - r - 1.0, b.y - r - 1.0, b.x + r + 1.0, b.y + r + 1.0, func(x: float, y: float, out) -> void:
 		var dx: float = x - b.x
 		var dy: float = y - b.y
@@ -230,8 +230,8 @@ static func cracks(rng, x0: float, n: int, reach: float, depth := 7.0, bias := 0
 static func star(p, x: float, y: float, spikes: Array, sc: float, th: float, core, body, inner, rim) -> void:
 	for pass_i in 3:
 		for s in spikes:
-			var ca := cos(s.a)
-			var sa := sin(s.a)
+			var ca := M.cos(s.a)
+			var sa := M.sin(s.a)
 			var L: float = s.len * sc
 			var d := 0.0
 			while d <= L:
@@ -257,7 +257,7 @@ static func sliver(p, x: float, y: float, a: float, r: float, arc: float, c, k: 
 		var w: float = 1.4 * (1.0 - absf(u) * 2.0)
 		var o := -w * 0.5
 		while o <= w * 0.5 + 0.01:
-			p.dot(x + cos(th) * (r + o), y + sin(th) * (r + o), c, k)
+			p.dot(x + M.cos(th) * (r + o), y + M.sin(th) * (r + o), c, k)
 			o += 0.5
 		j += 1
 

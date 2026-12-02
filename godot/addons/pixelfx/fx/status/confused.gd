@@ -55,11 +55,11 @@ static func spiral(p, F: Array, cx: float, cy: float, t: float) -> void:
 	var rot := (t / D) * M.TAU * 2.0
 	var turns := 1.8
 	var n := 72
-	var breathe := 1.0 + 0.08 * sin((t / D) * M.TAU * 4.0)
+	var breathe := 1.0 + 0.08 * M.sin((t / D) * M.TAU * 4.0)
 	var at := func(u: float) -> Array:
 		var th := u * turns * M.TAU - rot
 		var r := (0.8 + 6.6 * u) * breathe
-		return [cx + cos(th) * r, cy + sin(th) * r * 0.9]
+		return [cx + M.cos(th) * r, cy + M.sin(th) * r * 0.9]
 	for i in range(1, n + 1):
 		var u := float(i) / n
 		var a0: Array = at.call(float(i - 1) / n)
@@ -104,8 +104,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var pop: float = M.ease("outBack", M.clamp(age / 0.16), 3.0)
 		var out := M.clamp((u - 0.82) / 0.18)
 		var size := maxi(0, int(M.jround(float(m.big) * pop * (1.0 - out) + (1.0 if pop > 1.1 else 0.0))))
-		var bob := sin(age * 5.0 + float(m.t0) * 3.0) * 1.6
-		var tilt := sin(age * 3.3 + float(m.t0)) * 0.8
+		var bob := M.sin(age * 5.0 + float(m.t0) * 3.0) * 1.6
+		var tilt := M.sin(age * 3.3 + float(m.t0)) * 0.8
 		if pop < 0.3 or (out > 0.0 and size == 0 and out > 0.6):
 			continue
 		var x: float = m.x + tilt
@@ -116,7 +116,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				var an := (j / 8.0) * M.TAU + 0.2
 				var d0 := 4.0 + 7.0 * k
 				var d1 := d0 + 3.0 * (1.0 - k)
-				p.line(x + cos(an) * d0, y + sin(an) * d0, x + cos(an) * d1, y + sin(an) * d1, MM[2] if j % 2 else MM[3], 1.0 - k)
+				p.line(x + M.cos(an) * d0, y + M.sin(an) * d0, x + M.cos(an) * d1, y + M.sin(an) * d1, MM[2] if j % 2 else MM[3], 1.0 - k)
 			p.glow(x, y, 16, MM[2], 0.45 * (1.0 - k))
 		L.icon(p, x, y, 7, qs[mini(2, size)], [MM[0], MM[1], MM[2], MM[3]])
 		p.glow(x, y, 10 + size * 2, MM[2], 0.28 * (1.0 - out))
@@ -124,9 +124,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var th: float = r.range(0, M.TAU)
 		var u := age / life
 		var d: float = 6.0 + age * r.range(12, 22)
-		var x: float = cos(th) * d
-		var y: float = a.y - 7 + sin(th) * d * 0.8
-		if sin(PI * u) > 0.6 and r.next() < 0.5:
+		var x: float = M.cos(th) * d
+		var y: float = a.y - 7 + M.sin(th) * d * 0.8
+		if M.sin(PI * u) > 0.6 and r.next() < 0.5:
 			SIM.sparkle(p, x, y, 1, F[4], F[3], 0.3)
 		else:
 			p.dot(x, y, F[5] if u < 0.5 else F[4], 1.2 - u))

@@ -67,7 +67,7 @@ static func scan_y(t: float, A: Dictionary) -> float:
 	return M.lerp(A.y - 3.0, 1.0, M.ease("inOutSine", M.clamp((t - SCAN0) / (SCAN1 - SCAN0))))
 
 static func scan_t(y: float, A: Dictionary) -> float:
-	return SCAN0 + ((SCAN1 - SCAN0) * acos(1.0 - 2.0 * M.clamp((y + 0.5 - (A.y - 3.0)) / (4.0 - A.y)))) / PI
+	return SCAN0 + ((SCAN1 - SCAN0) * M.acos(1.0 - 2.0 * M.clamp((y + 0.5 - (A.y - 3.0)) / (4.0 - A.y)))) / PI
 
 static func bracket(p, x: float, y: float, sx: int, sy: int, L: int, c, hot, a: float) -> void:
 	p.line(x, y, x + sx * L, y, c, a)

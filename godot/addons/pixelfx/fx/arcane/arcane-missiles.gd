@@ -88,7 +88,7 @@ class Inst extends RefCounted:
 		for i in fan.size():
 			var a: float = fan[i] + R.range(-0.12, 0.12)
 			var sp := R.range(130, 165)
-			bolts.append({ t0 = 0.05 + i * 0.1, x = HX, y = HY, vx = cos(a) * sp, vy = sin(a) * sp, trail = [], hit = -1.0, on = false, tx = TX + R.range(-3, 3), ty = TY + R.range(-6, 6), tw = R.range(0, M.TAU), acc = 0.0 })
+			bolts.append({ t0 = 0.05 + i * 0.1, x = HX, y = HY, vx = M.cos(a) * sp, vy = M.sin(a) * sp, trail = [], hit = -1.0, on = false, tx = TX + R.range(-3, 3), ty = TY + R.range(-6, 6), tw = R.range(0, M.TAU), acc = 0.0 })
 
 	func _ribbon(p, b: Dictionary) -> void:
 		var pts: Array = b.trail
@@ -112,7 +112,7 @@ class Inst extends RefCounted:
 				var x := x0 + ((x1 - x0) * d) / L
 				var y := y0 + ((y1 - y0) * d) / L
 				var a := (1.0 - u) * 1.7 * fade
-				var w := 2.6 * pow(1.0 - u, 0.8) + 0.3
+				var w := 2.6 * M.pow(1.0 - u, 0.8) + 0.3
 				var q := -w
 				while q <= w:
 					var v := absf(q) / w
@@ -127,9 +127,9 @@ class Inst extends RefCounted:
 					q += 0.5
 				for s in [0.0, PI]:
 					var ph: float = u * 10.0 - t * 26.0 + b.tw + s
-					var off := sin(ph) * (w + 1.4)
-					if cos(ph) > -0.2:
-						p.dot(x + nx * off, y + ny * off, (C.WHITE if u < 0.35 else F[6]) if cos(ph) > 0.4 else F[4], a)
+					var off := M.sin(ph) * (w + 1.4)
+					if M.cos(ph) > -0.2:
+						p.dot(x + nx * off, y + ny * off, (C.WHITE if u < 0.35 else F[6]) if M.cos(ph) > 0.4 else F[4], a)
 				d += 0.5
 			if i % 3 == 0:
 				p.glow(x0, y0, 9.0 * (1.0 - float(i) / n) + 3.0, F[5], 0.3 * (1.0 - float(i) / n) * fade)
@@ -139,8 +139,8 @@ class Inst extends RefCounted:
 		var y: float = b.y
 		for i in 4:
 			var a: float = t * 24.0 + (i * M.TAU) / 4.0 + b.tw
-			var l := 5.5 + 1.5 * sin(t * 50.0 + i)
-			p.line(x + cos(a) * 3.2, y + sin(a) * 3.2, x + cos(a) * l, y + sin(a) * l, F[6])
+			var l := 5.5 + 1.5 * M.sin(t * 50.0 + i)
+			p.line(x + M.cos(a) * 3.2, y + M.sin(a) * 3.2, x + M.cos(a) * l, y + M.sin(a) * l, F[6])
 		p.circle(x, y, 3.8, F[4])
 		p.circle(x, y, 3.0, F[5])
 		p.circle(x, y, 2.1, F[6])
@@ -171,7 +171,7 @@ class Inst extends RefCounted:
 			return
 		var kick := 0.0
 		for q in pops:
-			var e: float = exp(-pow((t - q.t) / 0.06, 2.0))
+			var e: float = M.exp(-M.pow((t - q.t) / 0.06, 2.0))
 			kick = maxf(kick, e)
 		var r := 9.0 + 10.0 * (1.0 - M.ease("outCubic", M.smooth(0, 0.22, t))) + 3.0 * kick
 		var spin := t * 1.5
@@ -179,7 +179,7 @@ class Inst extends RefCounted:
 			var a0 := spin + (i * M.TAU) / 4.0 - 0.38
 			var a := a0
 			while a <= a0 + 0.76:
-				p.dot(TX + cos(a) * r, TY + sin(a) * r, C.WHITE if kick > 0.4 else F[5], k)
+				p.dot(TX + M.cos(a) * r, TY + M.sin(a) * r, C.WHITE if kick > 0.4 else F[5], k)
 				a += 0.06
 		p.glow(TX, TY, 12.0, F[4], 0.2 * k)
 
@@ -191,14 +191,14 @@ class Inst extends RefCounted:
 			if not b.on:
 				b.on = true
 				lights.add(HX, HY, 28.0, F[5], 0.7, 0.14)
-				var base: float = atan2(b.vy, b.vx)
+				var base: float = M.atan2(b.vy, b.vx)
 				for i in 4:
 					var aa := base + R.range(-0.6, 0.6)
 					var va := R.range(60, 140)
 					var ab := base + R.range(-0.6, 0.6)
 					var vb := R.range(60, 140)
 					var life := R.range(0.12, 0.25)
-					ps.spawn(SIM.P.MOTE, HX, HY, cos(aa) * va, sin(ab) * vb, life, F[6], 0.6)
+					ps.spawn(SIM.P.MOTE, HX, HY, M.cos(aa) * va, M.sin(ab) * vb, life, F[6], 0.6)
 			var age: float = t - b.t0
 			var dx: float = b.tx - b.x
 			var dy: float = b.ty - b.y
@@ -231,14 +231,14 @@ class Inst extends RefCounted:
 				for i in 16:
 					var a := R.range(0, M.TAU)
 					var v := R.range(80, 230)
-					ps.spawn(SIM.P.SPARK, b.x, b.y, cos(a) * v, sin(a) * v - 40.0, R.range(0.15, 0.45))
+					ps.spawn(SIM.P.SPARK, b.x, b.y, M.cos(a) * v, M.sin(a) * v - 40.0, R.range(0.15, 0.45))
 				for i in 7:
 					var a := R.range(-PI, 0.3)
 					var v := R.range(40, 140)
 					var life := R.range(0.25, 0.48)
 					var col = R.pick([C.WHITE, F[6], F[5]])
 					var sz := R.range(0.8, 1.6)
-					ps.spawn(SIM.P.STAR if i % 2 else SIM.P.MOTE, b.x, b.y, cos(a) * v, sin(a) * v, life, col, sz)
+					ps.spawn(SIM.P.STAR if i % 2 else SIM.P.MOTE, b.x, b.y, M.cos(a) * v, M.sin(a) * v, life, col, sz)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -261,6 +261,6 @@ class Inst extends RefCounted:
 			if k < 1:
 				_pop(p, k, q.x, q.y)
 		if t < 0.55:
-			SIM.sparkle(p, HX, HY, 3.0 + 2.0 * sin(t * 40.0), F[6], F[5], 0.45 * (1.0 - t / 0.55))
+			SIM.sparkle(p, HX, HY, 3.0 + 2.0 * M.sin(t * 40.0), F[6], F[5], 0.45 * (1.0 - t / 0.55))
 		ps.draw(p)
 		lights.draw(p)

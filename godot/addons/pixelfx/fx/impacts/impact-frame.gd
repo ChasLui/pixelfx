@@ -37,7 +37,7 @@ static func burst(R, n: int) -> Array:
 	return out
 
 static func core_spikes(a: float, ph: float) -> float:
-	return 10 + 6 * absf(sin(a * 5 + ph)) + 4 * absf(sin(a * 11 + ph * 2.7)) + 2 * sin(a * 23 + ph)
+	return 10 + 6 * absf(M.sin(a * 5 + ph)) + 4 * absf(M.sin(a * 11 + ph * 2.7)) + 2 * M.sin(a * 23 + ph)
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -74,14 +74,14 @@ class Inst extends RefCounted:
 			var n: int = set.size()
 			var jx: int = jit[f % 2][0] if f < 4 else 0
 			var jy: int = jit[f % 2][1] if f < 4 else 0
-			var reach: float = 0.0 if f < 4 else pow((f - 3) / 4.5, 1.5)
+			var reach: float = 0.0 if f < 4 else M.pow((f - 3) / 4.5, 1.5)
 			var thin: float = 1.0 if f < 4 else 1.0 - (f - 3) / 5.5
 			for j in SELF.H:
 				for i in SELF.W:
 					var X: float = x0 + i + 0.5 - jx
 					var Y: float = y0 + j + 0.5 - jy
 					var rho: float = sqrt(X * X + (Y * 1.35) * (Y * 1.35))
-					var ang: float = atan2(Y * 1.35, X)
+					var ang: float = M.atan2(Y * 1.35, X)
 					var slot: int = int(floor(fposmod(ang, M.TAU) / (M.TAU / n)))
 					var line := false
 					var k := -1
@@ -96,7 +96,7 @@ class Inst extends RefCounted:
 						k += 1
 					if f < 4:
 						var r2: float = sqrt(X * X + (Y * 1.1) * (Y * 1.1))
-						var core: float = SELF.core_spikes(atan2(Y * 1.1, X), ph[f]) * (0.85 if f == 0 else 1.0 + f * 0.08)
+						var core: float = SELF.core_spikes(M.atan2(Y * 1.1, X), ph[f]) * (0.85 if f == 0 else 1.0 + f * 0.08)
 						m[j * SELF.W + i] = (2 if r2 < 4 + f else 1) if r2 < core else (1 if line else 2)
 					else:
 						m[j * SELF.W + i] = 2 if line else 0

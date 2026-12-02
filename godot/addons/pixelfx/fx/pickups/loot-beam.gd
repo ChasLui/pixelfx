@@ -77,7 +77,7 @@ static func sword(p, C8: Array, ph: float) -> void:
 	var g: float = (ph - 0.72) / 0.16
 	if g > 0.0 and g < 1.0:
 		var sx: float = -1.0 + 9.0 * M.ease("inOutSine", g)
-		LIB.glint(p, sx + OX, axis(M.jround(sx)) - 1.0, 2.6 * sin(g * PI), C.WHITE, 0.5)
+		LIB.glint(p, sx + OX, axis(M.jround(sx)) - 1.0, 2.6 * M.sin(g * PI), C.WHITE, 0.5)
 
 static func edge_lit(x: int, C8: Array) -> int:
 	return C8[6] if absf(x + OX - 0.5) < 6.0 else C.mix(STEEL[4], C8[6], 0.45)
@@ -94,7 +94,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		if d >= 1.0:
 			return
 		out.l = C8[5]
-		out.k = 0.4 * pow(1.0 - sqrt(d), 2.0))
+		out.k = 0.4 * M.pow(1.0 - sqrt(d), 2.0))
 	var x := -16
 	while x <= 16:
 		var q: float = absf(x) / 16.5
@@ -130,7 +130,7 @@ static func ring(p, C8: Array, a: float, back: bool) -> void:
 		return
 	var r: float = 3.0 + 24.0 * M.ease("outCubic", k)
 	var th: float = maxf(1.0, 3.2 * (1.0 - k))
-	SIM.band(p, 0.5, 0.0, r, 0.2, th, minf(1.0, 1.25 * (1.0 - k)), [C8[2], C8[4], C8[5], C8[6]], func(g: float) -> bool: return (sin(g) < 0.0) == back, k < 0.12)
+	SIM.band(p, 0.5, 0.0, r, 0.2, th, minf(1.0, 1.25 * (1.0 - k)), [C8[2], C8[4], C8[5], C8[6]], func(g: float) -> bool: return (M.sin(g) < 0.0) == back, k < 0.12)
 	if not back:
 		for s in [-1.0, 1.0]:
 			p.glow(0.5 + s * r, -1.0, 8.0, C8[5], 0.35 * (1.0 - k))
@@ -141,8 +141,8 @@ static func column(p, C8: Array, t: float, T: float) -> void:
 	var k := 0
 	while k < RINGS.size():
 		var s: float = since(ph, k) * T
-		beat[0] = maxf(beat[0], exp(-s * 7.0) * (1.0 if s < 0.5 else 0.0))
-		beat[0] = maxf(beat[0], exp(-(T - s) * 30.0))
+		beat[0] = maxf(beat[0], M.exp(-s * 7.0) * (1.0 if s < 0.5 else 0.0))
+		beat[0] = maxf(beat[0], M.exp(-(T - s) * 30.0))
 		k += 1
 	var gq: float = (ph - 0.22) / 0.42
 	var gh: float = 4.0 + (H - 4.0) * M.ease("inQuad", gq) if gq > 0.0 and gq < 1.0 else -100.0
@@ -152,7 +152,7 @@ static func column(p, C8: Array, t: float, T: float) -> void:
 		var h: float = -y - 0.5
 		var u: float = h / H
 		var fade: float = 1.0 - M.smooth(0.25, 1.0, u)
-		var w: float = (4.2 * (1.0 - 0.45 * u) + 3.2 * exp(-h / 7.0)) * (1.0 + 0.2 * beat[0])
+		var w: float = (4.2 * (1.0 - 0.45 * u) + 3.2 * M.exp(-h / 7.0)) * (1.0 + 0.2 * beat[0])
 		var seg: int = int(floor(h / 3.0 + RNG.rand(int(floor(h / 9.0)), 5) * 2.0))
 		var flick := int(floor(ph * 12.0))
 		if u > 0.66 and RNG.rand(seg, flick, 7) > 1.75 - u * 1.65:
@@ -169,7 +169,7 @@ static func column(p, C8: Array, t: float, T: float) -> void:
 			var lvl: int = 0 if q < cw else (1 if q < 0.47 else (2 if q < 0.72 else (3 if q < 1.0 else 4)))
 			var s := 0
 			while s < 3:
-				var sx: float = (s - 1) * w * 0.55 + sin(h * 0.09 + ph * M.TAU * (s + 1) + s * 2) * 0.9
+				var sx: float = (s - 1) * w * 0.55 + M.sin(h * 0.09 + ph * M.TAU * (s + 1) + s * 2) * 0.9
 				if absf(x - sx) < 0.5:
 					lvl = maxi(0, lvl - 1)
 				s += 1
@@ -197,7 +197,7 @@ static func column(p, C8: Array, t: float, T: float) -> void:
 	if gh > 0.0:
 		LIB.glint(p, 0.0, -gh, 3.5 * (1.0 - gq * 0.5), C8[6], 0.6)
 		p.glow(0.5, -gh, 14.0, C8[5], 0.45)
-	SIM.flare(p, 0.5, -5.0, 8.0 + 3.0 * beat[0] + sin(ph * M.TAU * 4.0) * 0.8, 0.6 + 0.4 * beat[0], o_ramp(C8))
+	SIM.flare(p, 0.5, -5.0, 8.0 + 3.0 * beat[0] + M.sin(ph * M.TAU * 4.0) * 0.8, 0.6 + 0.4 * beat[0], o_ramp(C8))
 	p.glow(0.5, -16.0, 16.0, C8[4], 0.12 + 0.25 * beat[0])
 
 static func o_ramp(C8: Array) -> Array:
@@ -210,13 +210,13 @@ static func motes(p, C8: Array, t: float, T: float, seed: int) -> void:
 		var side: int = r.sign_r()
 		var x0: float = r.range(-3, 3) if inner else side * r.range(4, 15)
 		var vy: float = r.range(22, 52) * (1.5 if inner else 1.0)
-		var x: float = x0 + sin(age * r.range(1.5, 3.5) + r.range(0, M.TAU)) * 1.6
+		var x: float = x0 + M.sin(age * r.range(1.5, 3.5) + r.range(0, M.TAU)) * 1.6
 		var y: float = -r.range(1, 10) - vy * age
 		var k: float = minf(1.0, minf(age / 0.25, (life - age) / 0.5))
 		if k <= 0.0 or y < -H:
 			return
 		if r.chance(0.22):
-			var tw: float = 0.5 + 0.5 * sin(age * r.range(9, 14) + r.range(0, M.TAU))
+			var tw: float = 0.5 + 0.5 * M.sin(age * r.range(9, 14) + r.range(0, M.TAU))
 			if tw * k > 0.3:
 				LIB.glint(p, x, y, 2.0 if tw > 0.75 else 1.0, C8[6], 0.4 * k)
 			return

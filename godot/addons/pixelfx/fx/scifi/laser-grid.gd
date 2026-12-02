@@ -30,10 +30,10 @@ const SLIDE := [[-14.0, 8.0, 1.0, 0.0], [-31.0, 12.0, 2.0, 1.3], [-48.0, 9.0, 1.
 static var _cache := {}
 
 static func sweep_x(t: float, s: int) -> float:
-	return s * (34.0 - 68.0 * (0.5 - 0.5 * cos(M.TAU * (t / D) + (0.0 if s > 0 else 1.9))))
+	return s * (34.0 - 68.0 * (0.5 - 0.5 * M.cos(M.TAU * (t / D) + (0.0 if s > 0 else 1.9))))
 
 static func slide_y(t: float, b: Array) -> float:
-	return b[0] + b[1] * sin(M.TAU * b[2] * (t / D) + b[3])
+	return b[0] + b[1] * M.sin(M.TAU * b[2] * (t / D) + b[3])
 
 static func beams(t: float) -> Array:
 	var out := []
@@ -55,7 +55,7 @@ static func laser(p, b: Array, PAL: Array, t: float, seed) -> void:
 	for s in [-1, 1]:
 		p.line(x0 + s * ox, y0 + s * oy, x1 + s * ox, y1 + s * oy, PAL[4] if s < 0 else PAL[3])
 	p.line(x0, y0, x1, y1, func(u: float, _v: float) -> int: return PAL[6] if LIB.jmod(u * 5.0 - t * 3.0, 1.0) < 0.12 else C.WHITE)
-	var L: float = sqrt(pow(x1 - x0, 2.0) + pow(y1 - y0, 2.0))
+	var L: float = sqrt(M.pow(x1 - x0, 2.0) + M.pow(y1 - y0, 2.0))
 	var d := 0.0
 	while d <= L:
 		var x: float = M.lerp(x0, x1, d / L)
@@ -98,7 +98,7 @@ static func post(p, s: int, H: Array, PAL: Array, t: float) -> void:
 	for y in range(int(TOP) + 4, 0):
 		var glint := 0.0
 		for by in B:
-			glint = maxf(glint, exp(-pow((y - by) / 2.5, 2.0)))
+			glint = maxf(glint, M.exp(-M.pow((y - by) / 2.5, 2.0)))
 		for i in 8:
 			var x := x0 + i
 			var inner: bool = i >= 6 if s < 0 else i <= 1
@@ -142,7 +142,7 @@ static func ghosts(o: Dictionary, PAL: Array):
 		var diff: float = sweep_x(tb + 0.02, s) - x
 		var dir: float = signf(diff) if diff != 0.0 else 1.0
 		var a: float = -PI / 2.0 - dir * rn.range(0.2, 1.1)
-		gh.add(tb, SIM.P.SPARK, x, -1, cos(a) * rn.range(50, 140), sin(a) * rn.range(50, 140), rn.range(0.2, 0.45))
+		gh.add(tb, SIM.P.SPARK, x, -1, M.cos(a) * rn.range(50, 140), M.sin(a) * rn.range(50, 140), rn.range(0.2, 0.45))
 		if i % 4 == 0:
 			gh.add(tb, SIM.P.SMOKE, x, -2, rn.range(-4, 4), -rn.range(6, 14), rn.range(0.8, 1.2), C.hex("#3a2a30"), rn.range(1.6, 2.4))
 	_cache[key] = gh
@@ -173,19 +173,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			if d > 11.0:
 				continue
 			var low: float = 0.35 + 0.65 * M.clamp((y + 60.0) / 50.0)
-			var n: float = 0.5 + 0.5 * M.tile_fbm((x + 0.5) / 18.0 + ph * 3.0, (y + 0.5) / 7.0 + 0.4 * sin(M.TAU * ph), 3.0, 0.0, S + 7, 2)
+			var n: float = 0.5 + 0.5 * M.tile_fbm((x + 0.5) / 18.0 + ph * 3.0, (y + 0.5) / 7.0 + 0.4 * M.sin(M.TAU * ph), 3.0, 0.0, S + 7, 2)
 			var dens: float = M.clamp((n - 0.42) * 2.2) * low
 			if dens <= 0.02:
 				continue
-			var lit: float = exp(-d / 4.5)
+			var lit: float = M.exp(-d / 4.5)
 			p.blend(x + 0.5, y + 0.5, PAL[4] if lit > 0.5 else (PAL[3] if lit > 0.15 else PAL[1]), dens * 0.8 * lit)
 	for s in [-1, 1]:
 		post(p, s, H, PAL, t)
 	for b in B:
 		laser(p, b, PAL, t, S)
 	for i in 90:
-		var x: float = (RNG.rand(S, i) * 2.0 - 1.0) * (IN - 3.0) + 4.0 * sin(M.TAU * (t / D) + i)
-		var y: float = -2.0 - RNG.rand(S, i, 1) * 62.0 + 3.0 * sin(M.TAU * 2.0 * (t / D) + i * 1.7)
+		var x: float = (RNG.rand(S, i) * 2.0 - 1.0) * (IN - 3.0) + 4.0 * M.sin(M.TAU * (t / D) + i)
+		var y: float = -2.0 - RNG.rand(S, i, 1) * 62.0 + 3.0 * M.sin(M.TAU * 2.0 * (t / D) + i * 1.7)
 		var d := 9.0
 		for b in B:
 			d = minf(d, near(b, x, y))

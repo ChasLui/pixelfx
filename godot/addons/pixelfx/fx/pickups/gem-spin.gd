@@ -21,7 +21,7 @@ static var L = LIB.Layer.new(32, 32)
 const HOVER := 19.0
 
 static func pose(t: float, T: float) -> Dictionary:
-	return { y = -HOVER - 1.8 * sin((t / T) * M.TAU), spin = (t / T) * PI }
+	return { y = -HOVER - 1.8 * M.sin((t / T) * M.TAU), spin = (t / T) * PI }
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C8: Array = LIB.fit(o.palette, 8)
@@ -34,8 +34,8 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var k := 0
 	while k < 3:
 		var a: float = spin * 4.0 + (k * M.TAU) / 3.0
-		var x: float = sin(a) * 9.0
-		var k2: float = 0.5 + 0.5 * cos(a)
+		var x: float = M.sin(a) * 9.0
+		var k2: float = 0.5 + 0.5 * M.cos(a)
 		if k2 >= 0.15:
 			p.dot(x, 0.0, C8[6] if k2 > 0.7 else C8[5], k2 * 1.2)
 			p.dot(x + 1.0, 0.0, C8[4], k2 * 0.8)
@@ -63,6 +63,6 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age <= life:
 			var a: float = RNG.rand(i, o.seed, 1) * M.TAU + i * 2.4
 			var d: float = 10.0 + RNG.rand(i, o.seed, 2) * 7.0
-			var k: float = sin((age / life) * PI)
-			LIB.glint(p, cos(a) * d, y + sin(a) * d * 0.8 - age * 6.0, int(M.jround(2.4 * k * (0.6 + 0.4 * RNG.rand(i, 9)))), C8[6] if i % 3 else C.WHITE, 0.4 * k)
+			var k: float = M.sin((age / life) * PI)
+			LIB.glint(p, M.cos(a) * d, y + M.sin(a) * d * 0.8 - age * 6.0, int(M.jround(2.4 * k * (0.6 + 0.4 * RNG.rand(i, 9)))), C8[6] if i % 3 else C.WHITE, 0.4 * k)
 		i += 1

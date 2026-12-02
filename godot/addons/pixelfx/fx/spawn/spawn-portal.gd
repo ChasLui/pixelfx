@@ -33,12 +33,12 @@ static func radius(t: float, RX: float) -> float:
 	if t < OPEN:
 		return RX * M.ease("outBack", M.clamp(t / OPEN), 2.2)
 	if t < SHUT:
-		return RX * (1.0 + 0.035 * sin(t * 9.0) + 0.1 * exp(-pow(t - BURST - 0.05, 2.0) / 0.006))
+		return RX * (1.0 + 0.035 * M.sin(t * 9.0) + 0.1 * M.exp(-M.pow(t - BURST - 0.05, 2.0) / 0.006))
 	var k: float = M.clamp((t - SHUT) / (POP - SHUT))
-	return RX * (1.0 + 0.1 * sin((k / 0.35) * PI * 0.5) if k < 0.35 else 1.1 * (1.0 - pow((k - 0.35) / 0.65, 1.6)))
+	return RX * (1.0 + 0.1 * M.sin((k / 0.35) * PI * 0.5) if k < 0.35 else 1.1 * (1.0 - M.pow((k - 0.35) / 0.65, 1.6)))
 
 static func spin_at(t: float) -> float:
-	return t * 2.4 + 1.5 * M.smooth(BURST - 0.1, BURST + 0.3, t) + 10.0 * pow(M.clamp((t - SHUT) / (POP - SHUT)), 2.2)
+	return t * 2.4 + 1.5 * M.smooth(BURST - 0.1, BURST + 0.3, t) + 10.0 * M.pow(M.clamp((t - SHUT) / (POP - SHUT)), 2.2)
 
 static func lip_at(th: float, spin: float) -> float:
 	return 1.0 + 0.05 * M.noise(th * 3.0 + spin * 0.6, 5) + 0.035 * M.noise(th * 8.0 - spin * 1.3, 9)
@@ -51,7 +51,7 @@ static func hole(p, pal: Array, rx: float, spin: float, heat: float, wind := 2.3
 		var u: float = x / rx
 		var v: float = y / ry
 		var q: float = sqrt(u * u + v * v)
-		var th: float = atan2(v, u)
+		var th: float = M.atan2(v, u)
 		var lp: float = lip_at(th, spin)
 		if q > lp:
 			return
@@ -61,16 +61,16 @@ static func hole(p, pal: Array, rx: float, spin: float, heat: float, wind := 2.3
 	for i in 3:
 		for j in n + 1:
 			var q: float = 0.14 + 0.82 * (float(j) / n)
-			var th: float = spin + (i * M.TAU) / 3.0 - wind * log(q)
+			var th: float = spin + (i * M.TAU) / 3.0 - wind * M.log(q)
 			var lp: float = lip_at(th, spin)
-			var x: float = cos(th) * q * lp * rx
-			var y: float = sin(th) * q * lp * ry
+			var x: float = M.cos(th) * q * lp * rx
+			var y: float = M.sin(th) * q * lp * ry
 			var col: int = (C.WHITE if heat > 1.1 else pal[6]) if q > 0.8 else (pal[5] if q > 0.55 else (pal[4] if q > 0.32 else pal[3]))
 			p.dot(x, y, col, 1.0 if q > 0.3 else q / 0.3)
 			if q > 0.4 and j % 2 == 0:
 				var t2: float = th - 0.32
-				var x2: float = cos(t2) * q * 0.94 * lp * rx
-				var y2: float = sin(t2) * q * 0.94 * lp * ry
+				var x2: float = M.cos(t2) * q * 0.94 * lp * rx
+				var y2: float = M.sin(t2) * q * 0.94 * lp * ry
 				p.dot(x2, y2, pal[4] if q > 0.7 else pal[3], 0.85)
 	p.glow(0, 0, rx * 0.45, pal[3], 0.35 * heat)
 
@@ -81,14 +81,14 @@ static func lip(p, pal: Array, rx: float, spin: float, heat: float, near: bool) 
 	var n: int = int(ceil(rx * 7.0))
 	for j in n:
 		var th: float = (float(j) / n) * M.TAU
-		var s: float = sin(th)
+		var s: float = M.sin(th)
 		if (s >= 0) != near:
 			continue
 		var l: float = lip_at(th, spin)
-		var x: float = cos(th) * rx * l
+		var x: float = M.cos(th) * rx * l
 		var y: float = s * ry * l
 		var f: float = M.noise(th * 9.0 + spin * 3.0, 13)
-		p.dot(cos(th) * (rx * l + 1.2), s * (ry * l + 1), pal[1])
+		p.dot(M.cos(th) * (rx * l + 1.2), s * (ry * l + 1), pal[1])
 		p.dot(x, y, (C.WHITE if f > -0.3 or heat > 1.1 else pal[6]) if near else (pal[6] if f > 0.2 else pal[5]))
 		if j % 6 == 0:
 			p.glow(x, y, 7, pal[5], (0.3 if near else 0.2) * minf(1.4, heat))
@@ -97,7 +97,7 @@ static func ring(p, pal: Array, r: Dictionary, t: float, near: bool) -> void:
 	var k: float = (t - r.t0) / r.life
 	if k < 0 or k >= 1:
 		return
-	SIM.band(p, 0, 0, r.r0 + (r.r1 - r.r0) * M.ease("outCubic", k), SY * 0.62, maxf(1.0, r.th * (1 - k)), 1.15 - k, pal, func(g: float) -> bool: return (sin(g) >= 0) == near, r.hot and k < 0.15)
+	SIM.band(p, 0, 0, r.r0 + (r.r1 - r.r0) * M.ease("outCubic", k), SY * 0.62, maxf(1.0, r.th * (1 - k)), 1.15 - k, pal, func(g: float) -> bool: return (M.sin(g) >= 0) == near, r.hot and k < 0.15)
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -147,23 +147,23 @@ class Inst extends RefCounted:
 		var a: float = R.range(PI * 1.03, PI * 1.97)
 		var D: float = R.range(40, 86)
 		var T: float = R.range(0.24, 0.42)
-		var x: float = cos(a) * D * 1.08
-		var y: float = sin(a) * D * 0.85
+		var x: float = M.cos(a) * D * 1.08
+		var y: float = M.sin(a) * D * 0.85
 		var l: float = sqrt(x * x + y * y)
-		var v: float = (0.6 * l) / (1.0 - exp(-0.6 * T))
+		var v: float = (0.6 * l) / (1.0 - M.exp(-0.6 * T))
 		ps.spawn(SIM.P.MOTE, x, y, (-x / l) * v, (-y / l) * v, T, R.pick([C.WHITE, F[6], F[5], F[5], F[4]]), R.range(1, 1.7))
 
 	func _puff(n: int, big: bool, sp: float) -> void:
 		for i in n:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(0, 0.55) * RX
-			ps.spawn(SIM.P.SMOKE, cos(a) * d, sin(a) * d * SY - 2.0, R.range(-1, 1) * sp * 0.6, -R.range(0.4, 1) * sp, R.range(1.2, 2.2) * (1.15 if big else 0.8), R.pick(SM), R.range(2.8, 4.6) * (1.15 if big else 0.9), R.range(0, 0.3) if big else R.range(0, 0.1), SIM.PF.BIG if big else 0)
+			ps.spawn(SIM.P.SMOKE, M.cos(a) * d, M.sin(a) * d * SY - 2.0, R.range(-1, 1) * sp * 0.6, -R.range(0.4, 1) * sp, R.range(1.2, 2.2) * (1.15 if big else 0.8), R.pick(SM), R.range(2.8, 4.6) * (1.15 if big else 0.9), R.range(0, 0.3) if big else R.range(0, 0.1), SIM.PF.BIG if big else 0)
 
 	func _sparks(n: int, up: float, spread: float) -> void:
 		for i in n:
 			var a: float = -PI / 2.0 + R.range(-spread, spread)
 			var sp: float = R.range(0.5, 1) * up
-			ps.spawn(SIM.P.SPARK, R.range(-0.5, 0.5) * RX, -1, cos(a) * sp, sin(a) * sp, R.range(0.35, 0.8))
+			ps.spawn(SIM.P.SPARK, R.range(-0.5, 0.5) * RX, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.35, 0.8))
 
 	func _once(k: String, at: float) -> bool:
 		if done.get(k, false) or t < at:
@@ -178,7 +178,7 @@ class Inst extends RefCounted:
 			var s: int = R.sign_r()
 			var D: float = R.range(RX * 1.3, RX * 2.4)
 			var T: float = R.range(0.18, 0.3)
-			var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
+			var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
 			ps.spawn(SIM.P.STREAK, s * D, -R.range(0, 3), -s * v, R.range(-2, 2), T, F[6] if R.chance(0.5) else F[5])
 		if t > 0.1 and t < POP - 0.1 and R.chance(0.85 if shutting else (0.55 if t < BURST else 0.1)):
 			_pull()
@@ -207,7 +207,7 @@ class Inst extends RefCounted:
 			for i in 5:
 				var a: float = -PI / 2.0 + (i - 2) * 0.27 + R.range(-0.08, 0.08)
 				var sp: float = R.range(185, 235)
-				wisps.append({ x = R.range(-4, 4), y = -2.0, vx = cos(a) * sp, vy = sin(a) * sp, life = R.range(0.75, 1.0), max = 1.0, tr = [], acc = 0.0, ph = R.range(0, M.TAU) })
+				wisps.append({ x = R.range(-4, 4), y = -2.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp, life = R.range(0.75, 1.0), max = 1.0, tr = [], acc = 0.0, ph = R.range(0, M.TAU) })
 			var stone := [C.hex("#1a1424"), C.hex("#2b2639"), C.hex("#4a4263"), C.hex("#6c6488"), C.hex("#9a91b4")]
 			for i in 12:
 				rocks.add({ kind = SIM.B.CHUNK, x = R.sign_r() * R.range(0.75, 1.05) * RX, y = -1, vx = R.range(-100, 100), vy = -R.range(150, 280), g = 1, drag = 0.4, bounce = 0.3, life = R.range(1.3, 1.9), a = R.range(0, M.TAU), va = R.range(-14, 14), s = R.range(1, 2.4), ramp = stone })
@@ -224,11 +224,11 @@ class Inst extends RefCounted:
 			for i in 18:
 				var a: float = R.range(-PI, 0)
 				var sp: float = R.range(90, 270)
-				ps.spawn(SIM.P.SPARK, 0, -1, cos(a) * sp, sin(a) * sp * 0.8, R.range(0.25, 0.6))
+				ps.spawn(SIM.P.SPARK, 0, -1, M.cos(a) * sp, M.sin(a) * sp * 0.8, R.range(0.25, 0.6))
 			for i in 9:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(30, 95)
-				ps.spawn(SIM.P.STAR, 0, -2, cos(a) * sp, sin(a) * sp * 0.5 - 20.0, R.range(0.4, 0.9), R.pick([C.WHITE, F[6]]), R.range(0.8, 1.8))
+				ps.spawn(SIM.P.STAR, 0, -2, M.cos(a) * sp, M.sin(a) * sp * 0.5 - 20.0, R.range(0.4, 0.9), R.pick([C.WHITE, F[6]]), R.range(0.8, 1.8))
 			for i in 6:
 				ps.spawn(SIM.P.SMOKE, R.range(-6, 6), -R.range(1, 4), R.range(-34, 34), -R.range(10, 30), R.range(0.8, 1.3), SM[2], R.range(2.5, 4.5))
 			for i in 14:
@@ -250,13 +250,13 @@ class Inst extends RefCounted:
 				for j in 8:
 					var a: float = R.range(0, M.TAU)
 					var sp: float = R.range(30, 120)
-					ps.spawn(SIM.P.SPARK, w.x, w.y, cos(a) * sp + w.vx * 0.2, sin(a) * sp + w.vy * 0.2, R.range(0.2, 0.5))
+					ps.spawn(SIM.P.SPARK, w.x, w.y, M.cos(a) * sp + w.vx * 0.2, M.sin(a) * sp + w.vy * 0.2, R.range(0.2, 0.5))
 				ps.spawn(SIM.P.STAR, w.x, w.y, 0, -6, 0.45, C.WHITE, 2.4)
 				lights.add(w.x, w.y, 24, F[5], 0.65, 0.25)
 				wisps.remove_at(i)
 				continue
 			w.vy += 360.0 * dt
-			w.vx += sin((w.max - w.life) * 16.0 + w.ph) * 160.0 * dt
+			w.vx += M.sin((w.max - w.life) * 16.0 + w.ph) * 160.0 * dt
 			w.vx -= w.vx * 1.1 * dt
 			w.vy -= w.vy * 1.1 * dt
 			w.x += w.vx * dt
@@ -284,9 +284,9 @@ class Inst extends RefCounted:
 		for s in swirl:
 			for j in 3:
 				var a: float = s.a - j * 0.08 * (1.4 / maxf(0.3, s.r))
-				var x: float = cos(a) * s.r * rx
-				var y: float = sin(a) * s.r * rx * SY
-				if (sin(a) >= 0) != near:
+				var x: float = M.cos(a) * s.r * rx
+				var y: float = M.sin(a) * s.r * rx * SY
+				if (M.sin(a) >= 0) != near:
 					continue
 				p.dot(x, y - 0.5, F[5] if j else s.c, 0.9 - j * 0.3 if j else 1.0)
 				if j == 0:
@@ -295,7 +295,7 @@ class Inst extends RefCounted:
 	func draw_back(p, t2: float, o: Dictionary) -> void:
 		var rx: float = SELF.radius(t, RX)
 		var spin: float = SELF.spin_at(t)
-		var heat: float = 0.85 + 0.15 * sin(t * 7.0) + 0.6 * exp(-pow(t - BURST, 2.0) / 0.01)
+		var heat: float = 0.85 + 0.15 * M.sin(t * 7.0) + 0.6 * M.exp(-M.pow(t - BURST, 2.0) / 0.01)
 		if t < POP:
 			p.glow(0, -4, rx * 1.8 + 10, F[4], 0.32 * M.clamp(rx / RX))
 			p.glow_line(0, -2, 0, -44, rx * 0.7 + 6, F[4], 0.16 * M.clamp(rx / RX))
@@ -315,7 +315,7 @@ class Inst extends RefCounted:
 	func draw(p, t2: float, o: Dictionary) -> void:
 		var rx: float = SELF.radius(t, RX)
 		var spin: float = SELF.spin_at(t)
-		var heat: float = 0.85 + 0.15 * sin(t * 7.0) + 0.6 * exp(-pow(t - BURST, 2.0) / 0.01)
+		var heat: float = 0.85 + 0.15 * M.sin(t * 7.0) + 0.6 * M.exp(-M.pow(t - BURST, 2.0) / 0.01)
 		if t > OPEN * 0.35 and t < POP:
 			SELF.lip(p, F, rx, spin, heat, true)
 		for r in rings:
@@ -329,7 +329,7 @@ class Inst extends RefCounted:
 			var w0: float = RX * 0.55 * (1.0 - k * 0.8)
 			p.shade(-w0 - 1, top, w0 + 1, bot, func(x: float, y: float, out) -> void:
 				var u: float = (y - bot) / (top - bot)
-				var half: float = w0 * pow(1.0 - u, 0.8) * (0.85 + 0.15 * sin(y * 0.7 + t * 40.0))
+				var half: float = w0 * M.pow(1.0 - u, 0.8) * (0.85 + 0.15 * M.sin(y * 0.7 + t * 40.0))
 				var d: float = abs(x) / maxf(0.5, half)
 				if d > 1:
 					return

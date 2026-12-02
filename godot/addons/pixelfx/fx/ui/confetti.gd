@@ -28,8 +28,8 @@ const SELF = preload("res://addons/pixelfx/fx/ui/confetti.gd")
 static var INK: int = C.hex("#141019")
 
 static func popper(p, x: float, y: float, a: float, k: float, Cp: Array, alpha: float) -> void:
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	var bx := x - ca * k
 	var by := y - sa * k
 	p.shade(bx - 12, by - 12, bx + 12, by + 12, func(px: float, py: float, o) -> void:
@@ -81,23 +81,23 @@ class Inst extends RefCounted:
 		end = SELF.META.duration - 0.05
 
 	func kick(tt: float, pp: Dictionary) -> float:
-		return 0.0 if tt < pp.t else 3 * exp(-(tt - pp.t) * 14)
+		return 0.0 if tt < pp.t else 3 * M.exp(-(tt - pp.t) * 14)
 
 	func fire(pp: Dictionary) -> void:
-		var mx: float = pp.x + cos(pp.a) * 11
-		var my: float = pp.y + sin(pp.a) * 11
+		var mx: float = pp.x + M.cos(pp.a) * 11
+		var my: float = pp.y + M.sin(pp.a) * 11
 		lights.add(mx, my, 34, C.WHITE, 0.6, 0.12)
 		lights.add(mx, my, 50, PAL[2], 0.4, 0.4)
 		for i in 6:
-			ps.spawn(SIM.P.SMOKE, mx, my, cos(pp.a) * R.range(20, 60) + R.range(-10, 10), sin(pp.a) * R.range(20, 60), R.range(0.6, 1), C.hex("#5d5660"), R.range(2.5, 4))
+			ps.spawn(SIM.P.SMOKE, mx, my, M.cos(pp.a) * R.range(20, 60) + R.range(-10, 10), M.sin(pp.a) * R.range(20, 60), R.range(0.6, 1), C.hex("#5d5660"), R.range(2.5, 4))
 		for i in 12:
 			var an: float = pp.a + R.range(-0.5, 0.5)
 			var sp: float = R.range(120, 260)
-			ps.spawn(SIM.P.SPARK, mx, my, cos(an) * sp, sin(an) * sp, R.range(0.1, 0.25))
+			ps.spawn(SIM.P.SPARK, mx, my, M.cos(an) * sp, M.sin(an) * sp, R.range(0.1, 0.25))
 		for i in 46:
 			var an: float = pp.a + R.range(-0.38, 0.38)
 			var sp: float = R.range(200, 380)
-			var b := { x = mx, y = my, vx = cos(an) * sp, vy = sin(an) * sp }
+			var b := { x = mx, y = my, vx = M.cos(an) * sp, vy = M.sin(an) * sp }
 			b.c = R.pick(PAL)
 			b.w = R.range(2, 3)
 			b.h = R.range(3, 4.6)
@@ -119,7 +119,7 @@ class Inst extends RefCounted:
 			var pts := []
 			for n in 11:
 				pts.append([mx, my])
-			var r := { pts = pts, vx = cos(an) * sp, vy = sin(an) * sp }
+			var r := { pts = pts, vx = M.cos(an) * sp, vy = M.sin(an) * sp }
 			r.c = R.pick(PAL)
 			r.ph = R.range(0, M.TAU)
 			r.amp = R.range(6, 12)
@@ -150,14 +150,14 @@ class Inst extends RefCounted:
 				b.ang += b.spin * dt
 				if sqrt(b.vx * b.vx + b.vy * b.vy) < 40:
 					b.mode = 1
-					b.x0 = b.x - sin(b.ph) * b.amp
+					b.x0 = b.x - M.sin(b.ph) * b.amp
 			else:
 				b.ph += b.fw * dt
 				b.x0 += b.vx * dt
 				b.vx -= b.vx * 2 * dt
-				b.x = b.x0 + sin(b.ph) * b.amp
-				b.y += b.fall * (0.4 + 0.9 * absf(cos(b.ph))) * dt
-				b.ang = cos(b.ph) * 0.9
+				b.x = b.x0 + M.sin(b.ph) * b.amp
+				b.y += b.fall * (0.4 + 0.9 * absf(M.cos(b.ph))) * dt
+				b.ang = M.cos(b.ph) * 0.9
 				if b.y >= -1:
 					b.y = -0.5
 					b.mode = 2
@@ -172,13 +172,13 @@ class Inst extends RefCounted:
 				h[1] += r.vy * dt
 				if sqrt(r.vx * r.vx + r.vy * r.vy) < 35:
 					r.mode = 1
-					r.x0 = h[0] - sin(r.ph) * r.amp
+					r.x0 = h[0] - M.sin(r.ph) * r.amp
 			elif h[1] < -1:
 				r.ph += r.fw * dt
 				r.x0 += r.vx * dt
 				r.vx -= r.vx * 2 * dt
-				h[0] = r.x0 + sin(r.ph) * r.amp
-				h[1] += r.fall * (0.5 + 0.7 * absf(cos(r.ph))) * dt
+				h[0] = r.x0 + M.sin(r.ph) * r.amp
+				h[1] += r.fall * (0.5 + 0.7 * absf(M.cos(r.ph))) * dt
 			for i in range(1, r.pts.size()):
 				var a: Array = r.pts[i - 1]
 				var b: Array = r.pts[i]
@@ -204,27 +204,27 @@ class Inst extends RefCounted:
 			SELF.popper(p, pp.x, pp.y, pp.a, k, PAL, 1 - M.seg(t, 2.5, 2.9))
 			var ft: float = t - pp.t
 			if ft > 0 and ft < 0.12:
-				SIM.sparkle(p, pp.x + cos(pp.a) * 13, pp.y + sin(pp.a) * 13, 7 * (1 - ft / 0.12), C.WHITE, PAL[2], 0.7)
+				SIM.sparkle(p, pp.x + M.cos(pp.a) * 13, pp.y + M.sin(pp.a) * 13, 7 * (1 - ft / 0.12), C.WHITE, PAL[2], 0.7)
 		for r in ribbons:
 			var pts := []
 			for i in r.pts.size():
 				var pt: Array = r.pts[i]
-				pts.append([pt[0] + sin(i * r.curl + t * 9 + r.ph) * (1.6 if i else 0.0), pt[1]])
+				pts.append([pt[0] + M.sin(i * r.curl + t * 9 + r.ph) * (1.6 if i else 0.0), pt[1]])
 			for i in range(1, pts.size()):
 				var x0: float = pts[i - 1][0]
 				var y0: float = pts[i - 1][1]
 				var x1: float = pts[i][0]
 				var y1: float = pts[i][1]
-				var front := sin(i * r.curl + t * 9 + r.ph) > 0
+				var front := M.sin(i * r.curl + t * 9 + r.ph) > 0
 				p.line(x0, y0, x1, y1, r.c if front else C.scale(r.c, 0.6), fade)
 				p.line(x0 + 1, y0, x1 + 1, y1, C.mix(r.c, C.WHITE, 0.35) if front else C.scale(r.c, 0.45), fade)
 		for b in paper:
 			if b.y > 1:
 				continue
-			var fw: float = 1.0 if b.mode == 2 else cos(b.flip)
+			var fw: float = 1.0 if b.mode == 2 else M.cos(b.flip)
 			var w: float = maxf(0.5, absf(fw) * b.w)
-			var ca := cos(b.ang)
-			var sa := sin(b.ang)
+			var ca := M.cos(b.ang)
+			var sa := M.sin(b.ang)
 			var c: int = b.c if fw >= 0 else C.scale(b.c, 0.62)
 			var a := fade
 			if b.mode == 2:

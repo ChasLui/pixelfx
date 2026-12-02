@@ -22,12 +22,12 @@ const META := {
 }
 
 static func ray(p, x: float, y: float, a: float, L: float, w: float, C_: Array, from := 0.0) -> void:
-	var c: float = cos(a)
-	var s: float = sin(a)
+	var c: float = M.cos(a)
+	var s: float = M.sin(a)
 	var d: float = from * L
 	while d <= L:
 		var u: float = d / L
-		var hw: float = w * pow(1 - u, 1.6)
+		var hw: float = w * M.pow(1 - u, 1.6)
 		var col: int = C.WHITE if u < 0.3 else (C_[5] if u < 0.62 else (C_[4] if u < 0.88 else C_[3]))
 		p.px(x + c * d, y + s * d, col)
 		if hw > 0.45:
@@ -84,16 +84,16 @@ class Inst extends RefCounted:
 			{ a = A - PI / 4 + tilt, L = R.range(5, 7), w = 1 },
 		]
 		lights.add(X, Y, 38, C_[4], 0.35, 0.18)
-		lights.add(X + cos(A) * 10, Y + sin(A) * 10, 22, C_[5], 0.45, 0.1)
+		lights.add(X + M.cos(A) * 10, Y + M.sin(A) * 10, 22, C_[5], 0.45, 0.1)
 		lights.add(X, -2, 26, C_[3], 0.22, 0.22)
 		for i in 9:
 			var a: float = A + R.range(-0.6, 0.6) - 0.15
 			var v: float = R.range(170, 360)
-			ps.spawn(SIM.P.SPARK, X + 1, Y, cos(a) * v, sin(a) * v - 40, R.range(0.25, 0.45), C.WHITE, 1, R.range(0.01, 0.03) if i > 6 else 0)
+			ps.spawn(SIM.P.SPARK, X + 1, Y, M.cos(a) * v, M.sin(a) * v - 40, R.range(0.25, 0.45), C.WHITE, 1, R.range(0.01, 0.03) if i > 6 else 0)
 		for i in 6:
 			var a: float = A + R.range(-1.1, 0.5) - 0.3
 			var v: float = R.range(70, 170)
-			ps.spawn(SIM.P.GRIT, X + 1, Y, cos(a) * v, sin(a) * v - R.range(30, 80), R.range(0.35, 0.45), R.pick([C_[5], C_[4], C_[4], C_[3]]), 1)
+			ps.spawn(SIM.P.GRIT, X + 1, Y, M.cos(a) * v, M.sin(a) * v - R.range(30, 80), R.range(0.35, 0.45), R.pick([C_[5], C_[4], C_[4], C_[3]]), 1)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -113,9 +113,9 @@ class Inst extends RefCounted:
 		elif t < 0.092:
 			var r: Dictionary = rays[0]
 			SELF.ray(p, X, Y, r.a, r.L * 1.3, 0.6, [C_[0], C_[1], C_[2], C_[3], C_[3], C_[4]], 0.4)
-		var pop: float = exp(-t / 0.045)
+		var pop: float = M.exp(-t / 0.045)
 		if pop > 0.02:
 			p.glow(X, Y, 22, C_[4], 0.3 * pop)
 			p.glow(X, Y, 7, C.WHITE, 0.15 * pop)
-			p.glow_line(X, Y, X + cos(A) * 26, Y + sin(A) * 26, 4, C_[5], 0.25 * pop)
+			p.glow_line(X, Y, X + M.cos(A) * 26, Y + M.sin(A) * 26, 4, C_[5], 0.25 * pop)
 		lights.draw(p)

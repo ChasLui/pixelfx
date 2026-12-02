@@ -40,12 +40,12 @@ static var _cache := {}
 static func _static_init() -> void:
 	for i in 6:
 		var a := (i / 6.0) * M.TAU + PI / 6.0
-		BARS.append({ x = RC * sin(a), z = cos(a) })
+		BARS.append({ x = RC * M.sin(a), z = M.cos(a) })
 	RINGS.append({ r = 17.0, tilt = 1.15, spin = func(t: float) -> float: return M.TAU * (t / D) })
 	RINGS.append({ r = 19.0, tilt = -0.9, spin = func(t: float) -> float: return -M.TAU * 2.0 * (t / D) + 1.0 })
 
 static func _env(a: float) -> float:
-	return a / 0.03 if a < 0.03 else exp(-(a - 0.03) / 0.12)
+	return a / 0.03 if a < 0.03 else M.exp(-(a - 0.03) / 0.12)
 
 static func pulse_at(t: float) -> float:
 	var m := 0.0
@@ -54,11 +54,11 @@ static func pulse_at(t: float) -> float:
 	return m
 
 static func ring_pt(r: float, tilt: float, spin: float, a: float) -> Array:
-	var x: float = r * cos(a)
-	var z0: float = r * sin(a)
-	var y: float = -z0 * sin(tilt)
-	var z: float = z0 * cos(tilt)
-	return [x * cos(spin) + z * sin(spin), CY - y, -x * sin(spin) + z * cos(spin)]
+	var x: float = r * M.cos(a)
+	var z0: float = r * M.sin(a)
+	var y: float = -z0 * M.sin(tilt)
+	var z: float = z0 * M.cos(tilt)
+	return [x * M.cos(spin) + z * M.sin(spin), CY - y, -x * M.sin(spin) + z * M.cos(spin)]
 
 static func setup(o: Dictionary):
 	var key := "%s:%s" % [o.seed, str(o.palette)]
@@ -85,15 +85,15 @@ static func setup(o: Dictionary):
 					cand.append(b)
 			var bar: Dictionary = rn.pick(cand)
 			var ty: float = rn.range(TOPY + 8.0, BOTY - 6.0)
-			var ang: float = atan2(ty - CY, bar.x)
-			var sx: float = cos(ang) * R0
-			var sy: float = CY + sin(ang) * R0
+			var ang: float = M.atan2(ty - CY, bar.x)
+			var sx: float = M.cos(ang) * R0
+			var sy: float = CY + M.sin(ang) * R0
 			var path: Array = SH.bolt(rn, sx, sy, bar.x - sign(bar.x) * 1.5, ty, { jag = 0.3, depth = 4 })
 			arcs.append({ s = s, path = path, fk = SH.forks(rn, path, { count = rn.int_r(0, 1), len = 7.0, jag = 0.35 }) })
 			for i in 5:
-				var a: float = atan2(ty - sy, bar.x - sx) + PI + rn.range(-1.2, 1.2)
+				var a: float = M.atan2(ty - sy, bar.x - sx) + PI + rn.range(-1.2, 1.2)
 				var sp: float = rn.range(60, 170)
-				gh.add(ts, SIM.P.SPARK, bar.x, ty, cos(a) * sp, sin(a) * sp - 40.0, rn.range(0.2, 0.5))
+				gh.add(ts, SIM.P.SPARK, bar.x, ty, M.cos(a) * sp, M.sin(a) * sp - 40.0, rn.range(0.2, 0.5))
 			n += 1
 	for b in BEATS:
 		if not b[2]:
@@ -101,14 +101,14 @@ static func setup(o: Dictionary):
 		for i in 12:
 			var a: float = rn.range(0, M.TAU)
 			var sp: float = rn.range(40, 110)
-			gh.add(b[0] + 0.02, SIM.P.MOTE, cos(a) * R0, CY + sin(a) * R0, cos(a) * sp, sin(a) * sp, rn.range(0.25, 0.5), rn.pick([C.WHITE, PAL[6], PAL[5]]), 0.7)
+			gh.add(b[0] + 0.02, SIM.P.MOTE, M.cos(a) * R0, CY + M.sin(a) * R0, M.cos(a) * sp, M.sin(a) * sp, rn.range(0.25, 0.5), rn.pick([C.WHITE, PAL[6], PAL[5]]), 0.7)
 	_cache[key] = { pal = PAL, arcs = arcs, g = gh }
 	return _cache[key]
 
 static func plinth(p, PAL: Array, H: Array, t: float, pulse: float) -> void:
 	var ph: float = t / D
 	p.shade(-30, -10, 30, 2, func(x: float, y: float, out) -> void:
-		var u := pow(x / 29.0, 2.0) + pow((y + 7.0) / 4.0, 2.0)
+		var u := M.pow(x / 29.0, 2.0) + M.pow((y + 7.0) / 4.0, 2.0)
 		var top: bool = u <= 1.0
 		var side: bool = absf(x) <= 29.0 and y > -7.0 and y <= 0.0
 		if not top and not side:
@@ -120,7 +120,7 @@ static func plinth(p, PAL: Array, H: Array, t: float, pulse: float) -> void:
 	)
 	for i in 7:
 		var x := -18.0 + i * 6.0
-		var kk := 0.5 + 0.5 * cos(M.TAU * (2.0 * ph - i / 7.0))
+		var kk := 0.5 + 0.5 * M.cos(M.TAU * (2.0 * ph - i / 7.0))
 		p.px(x, -3, C.WHITE if kk > 0.75 else (PAL[5] if kk > 0.4 else PAL[2]))
 		if kk > 0.6:
 			p.glow(x, -3, 4, PAL[4], 0.3 * kk)
@@ -138,10 +138,10 @@ static func hoop(p, y: float, rx: float, H: Array, PAL: Array, near: bool, pulse
 	var n := int(ceil(rx * 8.0))
 	for i in n:
 		var g := (i / float(n)) * M.TAU
-		var s := sin(g)
+		var s := M.sin(g)
 		if (s >= 0.0) != near:
 			continue
-		var x: float = cos(g) * rx
+		var x: float = M.cos(g) * rx
 		var yy: float = y + s * 4.0
 		p.px(x, yy, (H[4] if s > 0.6 else H[3]) if near else H[1])
 		p.px(x, yy + 1.0, H[1] if near else H[0])
@@ -162,7 +162,7 @@ static func core(p, t: float, PAL: Array, R: float, pulse: float, seed) -> void:
 		if d > 0.9:
 			out.c = PAL[6] if dy < -R * 0.3 and dx < R * 0.3 else PAL[4]
 			return
-		var a: float = atan2(dy, dx)
+		var a: float = M.atan2(dy, dx)
 		var n: float = 0.5 + 0.5 * M.tile_fbm((a / M.TAU) * 6.0 + ph * 6.0 + d * 1.5, d * 2.2 - ph * 4.0, 6.0, 4.0, seed, 2)
 		var band: bool = absf(n - 0.5) < 0.05 + 0.05 * pulse
 		var heat: float = (1.0 - d) * (1.0 - d) + pulse * 0.45
@@ -175,7 +175,7 @@ static func core(p, t: float, PAL: Array, R: float, pulse: float, seed) -> void:
 	var r = RNG.rng(seed, f, 5)
 	for i in 3:
 		var a: float = (i / 3.0) * M.TAU + f * 0.7 + r.range(-0.4, 0.4)
-		var pts: Array = SH.bolt(r, 0, CY, cos(a) * R * 0.88, CY + sin(a) * R * 0.88, { jag = 0.32, depth = 3 })
+		var pts: Array = SH.bolt(r, 0, CY, M.cos(a) * R * 0.88, CY + M.sin(a) * R * 0.88, { jag = 0.32, depth = 3 })
 		p.polyline(pts, func(u: float, _v: float) -> int: return C.WHITE if u < 0.4 else PAL[6])
 		var ex: float = pts[pts.size() - 1][0]
 		var ey: float = pts[pts.size() - 1][1]
@@ -232,7 +232,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	hoop(p, BOTY, RC, H, PAL, true, pulse)
 	hoop(p, TOPY, RC, H, PAL, true, pulse)
 	p.shade(-15, TOPY - 7, 15, TOPY, func(x: float, y: float, out) -> void:
-		var d := pow(x / 14.5, 2.0) + pow((y - TOPY) / 6.5, 2.0)
+		var d := M.pow(x / 14.5, 2.0) + M.pow((y - TOPY) / 6.5, 2.0)
 		if d > 1.0:
 			return
 		var l := -x * 0.05 - (y - TOPY) * 0.12

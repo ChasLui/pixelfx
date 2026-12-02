@@ -94,9 +94,9 @@ class Inst extends RefCounted:
 			cut1 = true
 			LIB.shavings(ps, Rg, down, 10, [PAL[4], PAL[5]])
 			for i in 6:
-				var a: float = atan2(ends[0].dy, ends[0].dx) + Rg.range(-0.5, 0.5)
+				var a: float = M.atan2(ends[0].dy, ends[0].dx) + Rg.range(-0.5, 0.5)
 				var sp: float = Rg.range(120.0, 300.0)
-				ps.spawn(SIM.P.SPARK, ends[0].x, ends[0].y, cos(a) * sp, sin(a) * sp, Rg.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, ends[0].x, ends[0].y, M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.12, 0.3))
 		if not closed and t >= SELF.UP + 0.012:
 			closed = true
 			lights.add(X, Y, 56.0, PAL[3], 0.45, 0.4)
@@ -104,7 +104,7 @@ class Inst extends RefCounted:
 			for i in 18:
 				var a: float = Rg.range(-PI, PI) * 0.8
 				var sp: float = Rg.range(140.0, 360.0)
-				ps.spawn(SIM.P.SPARK, X, Y, cos(a) * sp, sin(a) * sp - 40.0, Rg.range(0.14, 0.4))
+				ps.spawn(SIM.P.SPARK, X, Y, M.cos(a) * sp, M.sin(a) * sp - 40.0, Rg.range(0.14, 0.4))
 			for i in 5:
 				ps.spawn(SIM.P.STAR, X + Rg.range(-14.0, 14.0), Y + Rg.range(-12.0, 12.0), 0.0, -4.0, Rg.range(0.2, 0.4), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.0, 2.2), Rg.range(0.05, 0.2))
 		if not cut2 and t >= SELF.UP + up.sweep:
@@ -128,7 +128,7 @@ class Inst extends RefCounted:
 		var q: float = t - (SELF.UP + 0.012)
 		if q >= 0.0 and q < 0.26:
 			var k: float = q / 0.26
-			SIM.flare(p, X, Y, 22.0 * pow(1.0 - k, 1.4), 1.0 - k, PAL)
+			SIM.flare(p, X, Y, 22.0 * M.pow(1.0 - k, 1.4), 1.0 - k, PAL)
 			p.glow(X, Y, 34.0, PAL[4], 0.35 * (1.0 - k))
 		if q >= 0.03 and q < 0.15:
 			var k2: float = (q - 0.03) / 0.12

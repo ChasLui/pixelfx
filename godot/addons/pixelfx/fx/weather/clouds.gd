@@ -73,11 +73,11 @@ static func cloud(q, t: float, S, Cc: Array, layer: Dictionary, j: int, i: int) 
 	var puffs := []
 	for k in n:
 		var f := (k + 0.5) / n
-		var r: float = H * (0.5 + 0.35 * sin(PI * f)) * (0.75 + 0.5 * RNG.rand(S, j, i, 10 + k)) * (1.0 + 0.06 * sin((M.TAU * t) / D + k + i))
+		var r: float = H * (0.5 + 0.35 * M.sin(PI * f)) * (0.75 + 0.5 * RNG.rand(S, j, i, 10 + k)) * (1.0 + 0.06 * M.sin((M.TAU * t) / D + k + i))
 		puffs.append([x0 + w * (f - 0.5) + (RNG.rand(S, j, i, 20 + k) - 0.5) * 6.0, base - r * 0.3 - RNG.rand(S, j, i, 30 + k) * H * 0.15, r])
 	for k in 1 + int(floor(RNG.rand(S, j, i, 8) * 3.0)):
 		var f2: float = 0.3 + RNG.rand(S, j, i, 40 + k) * 0.4
-		var r2: float = H * (0.75 + 0.35 * RNG.rand(S, j, i, 50 + k)) * (1.0 + 0.05 * sin((M.TAU * t) / D + k * 2 + i))
+		var r2: float = H * (0.75 + 0.35 * RNG.rand(S, j, i, 50 + k)) * (1.0 + 0.05 * M.sin((M.TAU * t) / D + k * 2 + i))
 		puffs.append([x0 + w * (f2 - 0.5), base - H * 0.55 - r2 * 0.2, r2])
 	var x1 := x0 - w / 2.0 - H
 	var x2 := x0 + w / 2.0 + H
@@ -104,7 +104,7 @@ static func cloud(q, t: float, S, Cc: Array, layer: Dictionary, j: int, i: int) 
 			x += 1
 			continue
 		var end: float = minf(cx - x1, x2 - cx) / H
-		var bot: float = base + 1.5 + sin(cx * 0.21 + i) * 0.8 - ((1.0 - end) * 4.0 if end < 1.0 else 0.0)
+		var bot: float = base + 1.5 + M.sin(cx * 0.21 + i) * 0.8 - ((1.0 - end) * 4.0 if end < 1.0 else 0.0)
 		if bot <= top:
 			x += 1
 			continue

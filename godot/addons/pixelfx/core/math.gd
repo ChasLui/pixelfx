@@ -1,8 +1,70 @@
 extends RefCounted
 
 const RNG = preload("res://addons/pixelfx/core/rng.gd")
+const IEEE = preload("res://addons/pixelfx/core/ieee.gd")
+const LIBM = preload("res://addons/pixelfx/core/libm.gd")
 
 const TAU := PI * 2.0
+
+static func sin(x: float) -> float:
+	return IEEE.sin(x)
+
+static func cos(x: float) -> float:
+	return IEEE.cos(x)
+
+static func tan(x: float) -> float:
+	return IEEE.tan(x)
+
+static func asin(x: float) -> float:
+	return IEEE.asin(x)
+
+static func acos(x: float) -> float:
+	return IEEE.acos(x)
+
+static func atan(x: float) -> float:
+	return IEEE.atan(x)
+
+static func atan2(y: float, x: float) -> float:
+	return IEEE.atan2(y, x)
+
+static func exp(x: float) -> float:
+	return IEEE.exp(x)
+
+static func log(x: float) -> float:
+	return IEEE.log(x)
+
+static func log2(x: float) -> float:
+	return IEEE.log2(x)
+
+static func cbrt(x: float) -> float:
+	return IEEE.cbrt(x)
+
+static func pow(x: float, y: float) -> float:
+	if is_nan(y):
+		return NAN
+	if is_inf(y) and (x == 1.0 or x == -1.0):
+		return NAN
+	if is_nan(x):
+		return NAN
+	if y == 2.0:
+		return x * x
+	if y == 0.5:
+		if is_inf(x):
+			return INF
+		return sqrt(x + 0.0)
+	return LIBM.ipow(x, y)
+
+static func hypot(a: float, b: float) -> float:
+	a = absf(a)
+	b = absf(b)
+	if is_inf(a) or is_inf(b):
+		return INF
+	var m := maxf(a, b)
+	if is_nan(m):
+		return NAN
+	if m == 0.0:
+		return 0.0
+	return sqrt((a / m) * (a / m) + (b / m) * (b / m)) * m
 
 static func clamp(x, a := 0.0, b := 1.0) -> float:
 	return a if x < a else (b if x > b else x)

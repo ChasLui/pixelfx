@@ -78,7 +78,7 @@ static func sheet(p, C: Array, sh: Dictionary, si: int, E: float, t: float, seed
 				c = C[maxi(1, 3 - d)]
 			p.blend(x, y, c, float(sh.a) * (0.65 if y == top else (0.6 + 0.4 * (1.0 - v)) * streak))
 	for g in T:
-		var k := sin(PI * float(g.q))
+		var k := MATH.sin(PI * float(g.q))
 		if k < 0.15 or float(g.h) < 4.0:
 			continue
 		var r := 1.8 + float(g.h) * 0.22
@@ -88,13 +88,13 @@ static func sheet(p, C: Array, sh: Dictionary, si: int, E: float, t: float, seed
 		var a := 0.0
 		while a < 4.6:
 			var rr := r * (1.0 - a * 0.12)
-			var px: float = cx + g.s * cos(spin + a) * rr
-			var py: float = cy + sin(spin + a) * rr
+			var px: float = cx + g.s * MATH.cos(spin + a) * rr
+			var py: float = cy + MATH.sin(spin + a) * rr
 			var w := 1.6 * (1.0 - a / 6.0)
 			var o := -w
 			while o <= w:
-				var qx: float = px + g.s * cos(spin + a) * o
-				var qy: float = py + sin(spin + a) * o
+				var qx: float = px + g.s * MATH.cos(spin + a) * o
+				var qy: float = py + MATH.sin(spin + a) * o
 				p.blend(qx, qy, C[5 - d] if o > w * 0.4 else C[4 - d], float(sh.a) * 0.75 * k * (1.0 - a / 5.5))
 				o += 0.8
 			a += 0.1
@@ -113,10 +113,10 @@ static func plumes(p, C: Array, E: float, t: float, seed) -> void:
 		var h := tail
 		while h <= head:
 			var s := (h - tail) / maxf(1.0, head - tail)
-			var tw := cos(h * 0.22 + age * 2.4 + ph)
+			var tw := MATH.cos(h * 0.22 + age * 2.4 + ph)
 			var w := 0.6 + 2.2 * absf(tw) * (1.0 - s * 0.5)
-			var x: float = x0 + amp * sin(h * 0.12 + age + ph) * (0.4 + s)
-			var a := fade * sin(PI * minf(1.0, s * 1.2)) * 0.32
+			var x: float = x0 + amp * MATH.sin(h * 0.12 + age + ph) * (0.4 + s)
+			var a := fade * MATH.sin(PI * minf(1.0, s * 1.2)) * 0.32
 			var o := -w
 			while o <= w:
 				var c: int
@@ -133,8 +133,8 @@ static func specks(p, C: Array, E: float, t: float, seed) -> void:
 		var u := age / L
 		var s: int = R.sign_r()
 		var x: float = s * (R.range(0.05, 0.7) * E + age * R.range(6, 14))
-		var y: float = -R.range(2, 20) - sin(age * R.range(1.5, 3) + R.next() * MATH.TAU) * 2.0
-		var a := minf(1.0, u * 5.0) * minf(1.0, (1.0 - u) * 3.0) * (0.6 + 0.4 * sin(age * R.range(6, 10) + R.next() * MATH.TAU))
+		var y: float = -R.range(2, 20) - MATH.sin(age * R.range(1.5, 3) + R.next() * MATH.TAU) * 2.0
+		var a := minf(1.0, u * 5.0) * minf(1.0, (1.0 - u) * 3.0) * (0.6 + 0.4 * MATH.sin(age * R.range(6, 10) + R.next() * MATH.TAU))
 		if a < 0.1:
 			return
 		p.dot(x, y, C[7] if a > 0.7 else C[6], a * 1.3)
@@ -143,15 +143,15 @@ static func specks(p, C: Array, E: float, t: float, seed) -> void:
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C = COLOR.fit(o.palette, 8)
 	var E: float = 96.0 * o.spread
-	var pulse := 0.85 + 0.15 * sin((MATH.TAU * t * 2.0) / D)
+	var pulse := 0.85 + 0.15 * MATH.sin((MATH.TAU * t * 2.0) / D)
 	var x := -E
 	while x <= E:
 		p.glow(x, -3, 30, C[5], 0.14 * pulse * (1.0 - absf(x) / (E * 1.3)))
 		x += 22
 	for i in 6:
 		var R = RNG.rng(o.seed, i, 7)
-		var px: float = sin((MATH.TAU * t) / D + R.range(0, MATH.TAU)) * E * R.range(0.2, 0.7) + R.range(-0.3, 0.3) * E
-		var k := 0.6 + 0.4 * sin((MATH.TAU * t * 3.0) / D + i)
+		var px: float = MATH.sin((MATH.TAU * t) / D + R.range(0, MATH.TAU)) * E * R.range(0.2, 0.7) + R.range(-0.3, 0.3) * E
+		var k := 0.6 + 0.4 * MATH.sin((MATH.TAU * t * 3.0) / D + i)
 		p.glow(px, -R.range(4, 10), R.range(14, 22), C[6], 0.2 * k)
 	for i in SHEETS.size():
 		var sh: Dictionary = SHEETS[i]

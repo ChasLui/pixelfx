@@ -47,11 +47,11 @@ class LeafRec extends RefCounted:
 					px.append(o.a)
 
 static func gust(t: float) -> float:
-	return 16.0 * sin((M.TAU * t) / D - 1.2) + 5.0 * sin((M.TAU * 3.0 * t) / D)
+	return 16.0 * M.sin((M.TAU * t) / D - 1.2) + 5.0 * M.sin((M.TAU * 3.0 * t) / D)
 
 static func hc(th: float) -> float:
 	var k := floor((th + PI / 2.0) / PI)
-	return 2.0 * k + 1.0 + sin(th - k * PI)
+	return 2.0 * k + 1.0 + M.sin(th - k * PI)
 
 static func ramps(o: Dictionary) -> Array:
 	return [C.fit(o.palette, 6), C.fit(o.reds, 6), C.fit(o.golds, 6)]
@@ -63,8 +63,8 @@ static func shape_at(shape: int, u: float, v: float) -> float:
 		return (v * v) / (0.36 * (1.0 - u * u) * (1.15 - 0.3 * u))
 	if shape == 1:
 		var r := sqrt(u * u + v * v * 1.1 * 1.1)
-		var a := atan2(v, u)
-		return r / (0.62 + 0.38 * pow(absf(cos(2.5 * a)), 1.5))
+		var a := M.atan2(v, u)
+		return r / (0.62 + 0.38 * M.pow(absf(M.cos(2.5 * a)), 1.5))
 	if absf(u) >= 1.0:
 		return 9.0
 	return (v * v) / (0.16 * (1.0 - u * u))
@@ -108,7 +108,7 @@ static func leaves(q, t: float, S, R3: Array, front: bool) -> void:
 			return 0.45 * aa + (0.9 * (hc(w * aa + ph0) - hc(ph0))) / w
 		var vy: float = (FLOOR - y0) / path.call(tf)
 		var x_at := func(aa: float) -> float:
-			return x0 + 7.0 * aa + sin(w * aa + ph0) * amp + (gust(born + aa) - gust(born)) * (1.0 if near else 0.7)
+			return x0 + 7.0 * aa + M.sin(w * aa + ph0) * amp + (gust(born + aa) - gust(born)) * (1.0 if near else 0.7)
 		var size: float = (5.8 if near else 4.2) + RNG.rand(S * 19, i, j, 6) * 1.6
 		var shape := int(floor(RNG.rand(S * 19, i, j, 7) * 3.0))
 		var col: Array = R3[int(floor(RNG.rand(S * 19, i, j, 8) * 3.0))]
@@ -118,21 +118,21 @@ static func leaves(q, t: float, S, R3: Array, front: bool) -> void:
 			return
 		var x: float = x_at.call(a)
 		var y: float = y0 + vy * path.call(a)
-		var tilt: float = cos(w * a + ph0) * 0.75 + (0.0 if near else 0.3)
-		var flip: float = cos(RNG.rand(S * 19, i, j, 10) * M.TAU + a * (5.0 if RNG.rand(S * 19, i, j, 11) < 0.3 else 1.2))
+		var tilt: float = M.cos(w * a + ph0) * 0.75 + (0.0 if near else 0.3)
+		var flip: float = M.cos(RNG.rand(S * 19, i, j, 10) * M.TAU + a * (5.0 if RNG.rand(S * 19, i, j, 11) < 0.3 else 1.2))
 		leaf(q, x, y, size, tilt, flip, shape, col, 1.0)
 		if flip > 0.86:
 			var kk := (flip - 0.86) / 0.14
-			var hx: float = x - cos(tilt) * size * 0.3
-			var hy: float = y - sin(tilt) * size * 0.3 - 1.0
+			var hx: float = x - M.cos(tilt) * size * 0.3
+			var hy: float = y - M.sin(tilt) * size * 0.3 - 1.0
 			q.px(hx, hy, col[5])
 			q.glow(hx, hy, 5.0 + size * 0.5, col[4], 0.22 * kk))
 
 static func leaf(q, x: float, y: float, size: float, ang: float, flip: float, shape: int, col: Array, a: float) -> void:
 	var back := flip < -0.25
 	var fs := 0.35 + 0.65 * absf(flip)
-	var c_ := cos(ang)
-	var s_ := sin(ang)
+	var c_ := M.cos(ang)
+	var s_ := M.sin(ang)
 	var Ln := size
 	var Wd := size * 0.9
 	var ext := Ln + 1.5

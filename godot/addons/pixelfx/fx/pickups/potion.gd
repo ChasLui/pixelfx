@@ -28,14 +28,14 @@ static var CORK := C.ramp(["#2a160c", "#4e2c16", "#7a4a26", "#a8703a", "#d09a5a"
 static var L = LIB.Layer.new(40, 44)
 
 static func pose(ph: float) -> Dictionary:
-	return { y = -HOVER - 1.4 * sin(ph * M.TAU), tilt = 0.13 * sin(ph * M.TAU + 0.4) }
+	return { y = -HOVER - 1.4 * M.sin(ph * M.TAU), tilt = 0.13 * M.sin(ph * M.TAU + 0.4) }
 
 static func surface(x: float, ph: float) -> float:
-	return -0.5 + 0.17 * sin(ph * M.TAU - 0.9) * x + 0.45 * sin(x * 0.85 + ph * M.TAU * 3.0)
+	return -0.5 + 0.17 * M.sin(ph * M.TAU - 0.9) * x + 0.45 * M.sin(x * 0.85 + ph * M.TAU * 3.0)
 
 static func flask(p, C8: Array, t: float, ph: float, cy: float, tilt: float, seed: int) -> void:
-	var ct := cos(tilt)
-	var st := sin(tilt)
+	var ct := M.cos(tilt)
+	var st := M.sin(tilt)
 	L.begin(-20.0, floorf(cy) - 22.0)
 	L.fill(-20.0, floorf(cy) - 22.0, 19.0, floorf(cy) + 12.0, func(px: float, py: float) -> int:
 		var wx: float = px
@@ -76,17 +76,17 @@ static func flask(p, C8: Array, t: float, ph: float, cy: float, tilt: float, see
 	L.outline(INK).draw(p)
 	var a := 3.45
 	while a < 4.35:
-		var lx: float = cos(a + tilt) * (RB - 2.2)
-		var ly: float = sin(a + tilt) * (RB - 2.2)
+		var lx: float = M.cos(a + tilt) * (RB - 2.2)
+		var ly: float = M.sin(a + tilt) * (RB - 2.2)
 		p.px(lx, cy + ly, C.WHITE if a > 3.7 and a < 4.1 else C.mix(C.WHITE, C8[6], 0.5))
 		a += 0.04
-	p.px(M.jround(2.0 * cos(tilt) + 3.0 * sin(tilt)), M.jround(cy - 3.0), C.WHITE)
+	p.px(M.jround(2.0 * M.cos(tilt) + 3.0 * M.sin(tilt)), M.jround(cy - 3.0), C.WHITE)
 	FLY.cycle(t, META.duration, 10, seed, func(g) -> float:
 		return g.range(0.7, 1.3), func(age: float, life: float, r, i: int) -> void:
 		var x0: float = r.range(-4, 4)
 		var r0: float = r.range(0.6, 1.7)
 		var vy: float = r.range(7, 13)
-		var x: float = x0 + sin(age * r.range(5, 9) + r.range(0, M.TAU)) * 0.7
+		var x: float = x0 + M.sin(age * r.range(5, 9) + r.range(0, M.TAU)) * 0.7
 		var y: float = cy + 5.5 - vy * age
 		var ph2: float = (t + age) / META.duration
 		var top: float = cy + surface(x, ph2)
@@ -110,7 +110,7 @@ static func flask(p, C8: Array, t: float, ph: float, cy: float, tilt: float, see
 			if k < 1.0:
 				var aa := PI
 				while aa < M.TAU:
-					p.dot(x + cos(aa) * (1.0 + k * 2.0), top - 0.5 + sin(aa) * (1.0 + k * 2.0) * 0.5, C.WHITE if k < 0.5 else C8[6], 1.2 - k)
+					p.dot(x + M.cos(aa) * (1.0 + k * 2.0), top - 0.5 + M.sin(aa) * (1.0 + k * 2.0) * 0.5, C.WHITE if k < 0.5 else C8[6], 1.2 - k)
 					aa += 0.6
 				p.dot(x - 1.0, top - 1.5 - k * 3.0, C8[6], 1.0 - k)
 				p.dot(x + 1.5, top - 2.0 - k * 4.0, C.WHITE, 1.0 - k))
@@ -134,7 +134,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 			var a: float = age - j * 0.04
 			if a < 0.0:
 				break
-			var x: float = x0 + sin(a * f + ph0) * (0.8 + a * 3.2) * side
+			var x: float = x0 + M.sin(a * f + ph0) * (0.8 + a * 3.2) * side
 			var yy: float = y + CORK_TOP - 1.0 - a * vy
 			var k: float = (1.0 - a / life) * minf(1.0, a / 0.15) * (1.0 - j / 9.0)
 			p.dot(x, yy, C.WHITE if j == 0 else (C8[6] if j < 3 else C8[5]), k * 1.4)
@@ -150,7 +150,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var tilt: float = ps.tilt
 	p.glow(0.0, y + 1.5, 26.0, C8[4], 0.22)
 	flask(p, C8, t, ph, y, tilt, o.seed)
-	p.glow(0.0, y + 2.0, 10.0, C8[5], 0.38 + 0.08 * sin(ph * M.TAU * 2.0))
+	p.glow(0.0, y + 2.0, 10.0, C8[5], 0.38 + 0.08 * M.sin(ph * M.TAU * 2.0))
 	var g: float = fmod(ph + 0.2, 0.5) / 0.5
 	if g < 0.16:
-		LIB.glint(p, -4.0, y - 4.0, 2.6 * sin((g / 0.16) * PI), C.WHITE, 0.4)
+		LIB.glint(p, -4.0, y - 4.0, 2.6 * M.sin((g / 0.16) * PI), C.WHITE, 0.4)

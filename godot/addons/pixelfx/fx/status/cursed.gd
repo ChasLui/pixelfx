@@ -52,7 +52,7 @@ const OUT := 1.85
 const GONE := 2.1
 
 static func tide(t: float) -> float:
-	return 0.3 + 0.12 * sin((t / D) * M.TAU)
+	return 0.3 + 0.12 * M.sin((t / D) * M.TAU)
 
 static func reach(x: float, t: float, seed: int) -> float:
 	return tide(t) + 0.13 * M.tile_fbm(x * 0.35, (t / D) * 4.0, 0.0, 4.0, seed, 2)
@@ -76,10 +76,10 @@ static func trails(p, F: Array, a: Dictionary, S: Dictionary, t: float, seed: in
 			var u := age / life
 			if u >= 1.0:
 				continue
-			var sway := sin((tb / D) * M.TAU * 2.0 + j * 1.7) * 4.0 * minf(1.0, u * 1.6)
+			var sway := M.sin((tb / D) * M.TAU * 2.0 + j * 1.7) * 4.0 * minf(1.0, u * 1.6)
 			var x: float = x0 + side * u * 7.0 + sway + (RNG.rand(i, j, 71) - 0.5) * 2.5 * u
 			var y: float = y0 - age * 19.0 - 5.0 * u * u
-			var rad: float = (1.3 + 3.6 * (1.0 - pow(1.0 - u, 3.0))) * (0.7 + 0.6 * RNG.rand(i, j, 72))
+			var rad: float = (1.3 + 3.6 * (1.0 - M.pow(1.0 - u, 3.0))) * (0.7 + 0.6 * RNG.rand(i, j, 72))
 			var k := M.smooth(0.0, 0.12, u) * (1.0 - M.smooth(0.45, 1.0, u)) * (0.5 if front else 0.62)
 			var c := C.mix(F[4] if RNG.rand(i, j, 70) < 0.5 else C.mix(F[4], F[3], 0.4), F[1], u * 0.85)
 			p.disc(x, y, rad * 1.08, c, k * 0.4)
@@ -94,7 +94,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var S := L.shape(a)
 	var last: Array = S.rows[S.h - 1]
 	var cx: float = a.x + (last[0] + last[1] + 1) / 2.0
-	var rx: float = (last[1] - last[0]) / 2.0 + 7.0 + 2.0 * sin((t / D) * M.TAU)
+	var rx: float = (last[1] - last[0]) / 2.0 + 7.0 + 2.0 * M.sin((t / D) * M.TAU)
 	var x := floorf(cx - rx - 1.0)
 	while x <= cx + rx + 1.0:
 		var q := absf(x + 0.5 - cx) / rx
@@ -107,7 +107,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 				p.px(x, 2, F[1])
 		x += 1.0
 	p.shade(cx - rx - 6.0, -4, cx + rx + 6.0, 5, func(px: float, py: float, out) -> void:
-		var d := sqrt(pow((px - cx) / (rx + 6.0), 2.0) + pow(py / 4.0, 2.0))
+		var d := sqrt(M.pow((px - cx) / (rx + 6.0), 2.0) + M.pow(py / 4.0, 2.0))
 		if d < 1.0:
 			out.l = F[4]
 			out.k = 0.2 * (1.0 - d) * (1.0 - d))
@@ -149,7 +149,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var f := int(floor(t * 30.0))
 		var on: bool = glitch < 0.15 or RNG.rand(f, 3) > glitch * 0.6
 		var x := 0.0
-		var y: float = a.y - 12 + sin((t / D) * M.TAU * 2.0) * 1.2
+		var y: float = a.y - 12 + M.sin((t / D) * M.TAU * 2.0) * 1.2
 		var skull := L.bitmap(SKULL_ROWS)
 		if on:
 			var tear := func(dx: float, dy: float) -> String:

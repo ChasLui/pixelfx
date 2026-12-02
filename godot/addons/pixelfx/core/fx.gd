@@ -117,10 +117,19 @@ static func composite(f, out: PackedByteArray, bg = null, light_k := 1.0) -> Pac
 	return out
 
 static func byte_of(v: float) -> int:
-	if is_nan(v):
+	if v <= 0.0 or is_nan(v):
 		return 0
-	var x := floor(v + 0.5)
-	return 0 if x < 0 else (255 if x > 255 else int(x))
+	if v >= 255.0:
+		return 255
+	var i := int(v)
+	if float(i) == v:
+		return i
+	var d: float = v - float(i)
+	if d > 0.5:
+		return i + 1
+	if d < 0.5:
+		return i
+	return i + (1 if i % 2 else 0)
 
 class Fx extends RefCounted:
 	const MATH = preload("res://addons/pixelfx/core/math.gd")

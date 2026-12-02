@@ -36,8 +36,8 @@ const REST := -45.0
 const POP := 1.1
 
 static func bang(p, Cp: Array, x: float, y: float, sx: float, sy: float, a: float, white: bool) -> void:
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	var hw := func(V: float) -> float: return 2.3 + (-V - 10) * 0.09
 	var in_bar := func(U: float, V: float) -> bool: return V > -24 and V < -9.5 and absf(U) < hw.call(V)
 	var in_dot := func(U: float, V: float) -> bool: return sqrt(U * U + (V + 3.6) * (V + 3.6)) < 3.3
@@ -120,14 +120,14 @@ class Inst extends RefCounted:
 			for i in 8:
 				var an: float = -PI / 2 + R.range(-1.3, 1.3)
 				var sp: float = R.range(40, 90)
-				ps.spawn(SIM.P.STAR, R.range(-4, 4), HEAD - 2, cos(an) * sp, sin(an) * sp, R.range(0.2, 0.4), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else 1.3)
+				ps.spawn(SIM.P.STAR, R.range(-4, 4), HEAD - 2, M.cos(an) * sp, M.sin(an) * sp, R.range(0.2, 0.4), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else 1.3)
 		if not popped and t >= POP + 0.05:
 			popped = true
 			lights.add(0, REST - 13, 28, PAL[5], 0.5, 0.2)
 			for i in 7:
 				var an: float = (i / 7.0) * M.TAU + R.range(-0.2, 0.2)
 				var sp: float = R.range(30, 60)
-				ps.spawn(SIM.P.STAR, cos(an) * 5, REST - 13 + sin(an) * 9, cos(an) * sp, sin(an) * sp, minf(R.range(0.2, 0.35), end - t), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else 1.4)
+				ps.spawn(SIM.P.STAR, M.cos(an) * 5, REST - 13 + M.sin(an) * 9, M.cos(an) * sp, M.sin(an) * sp, minf(R.range(0.2, 0.35), end - t), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else 1.4)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -143,11 +143,11 @@ class Inst extends RefCounted:
 				for i in 3:
 					var an: float = -PI / 2 + s * (0.55 + i * 0.42)
 					var r0: float = 14 + 7 * M.ease("outCubic", u)
-					var Lg: float = len * sin(u * PI) * (1.0 if i == 1 else 0.75)
+					var Lg: float = len * M.sin(u * PI) * (1.0 if i == 1 else 0.75)
 					var cx := 0.0
 					var cy := REST - 13
-					var ca := cos(an)
-					var sa := sin(an)
+					var ca := M.cos(an)
+					var sa := M.sin(an)
 					if Lg < 0.8:
 						continue
 					p.line(cx + ca * r0, cy + sa * r0, cx + ca * (r0 + Lg), cy + sa * (r0 + Lg), func(q: float, _v: float) -> int: return C.WHITE if q < 0.5 else PAL[5])
@@ -163,12 +163,12 @@ class Inst extends RefCounted:
 			if pu > 0:
 				sx = 1 + 0.3 * pu
 				sy = sx
-			var wob: float = 0.28 * exp(-k * 4) * sin(k * 26)
+			var wob: float = 0.28 * M.exp(-k * 4) * M.sin(k * 26)
 			var white := k < 0.06 or pu > 0
 			if sx > 0.1:
 				SELF.bang(p, PAL, 0, m.y, sx, sy, wob, white)
 			p.glow(0, m.y - 13, 20, PAL[5], 0.35 + (0.3 if white else 0.0))
 			if k > 0.6 and k < 0.85:
-				SIM.sparkle(p, -3, m.y - 22, 3.5 * sin(((k - 0.6) / 0.25) * PI), PAL[7], PAL[6], 0.4)
+				SIM.sparkle(p, -3, m.y - 22, 3.5 * M.sin(((k - 0.6) / 0.25) * PI), PAL[7], PAL[6], 0.4)
 		ps.draw(p)
 		lights.draw(p)

@@ -217,7 +217,7 @@ class Inst extends RefCounted:
 		reach.resize(N)
 		for i in N:
 			if dist[i] < INF:
-				reach[i] = CLIMB[0] + (CLIMB[1] - CLIMB[0]) * pow(dist[i] / maxD, 0.85)
+				reach[i] = CLIMB[0] + (CLIMB[1] - CLIMB[0]) * M.pow(dist[i] / maxD, 0.85)
 				order.append(i)
 		order.sort_custom(func(a: int, b: int) -> bool:
 			if reach[a] != reach[b]:
@@ -399,7 +399,7 @@ class Inst extends RefCounted:
 		for F in facets:
 			var g := 0.0
 			for s0 in SWEEPS:
-				g = maxf(g, sin(PI * MATH.clamp((t - s0 - F.d * 0.32) / 0.13)))
+				g = maxf(g, M.sin(PI * MATH.clamp((t - s0 - F.d * 0.32) / 0.13)))
 			F.g = g * (0.35 + 0.65 * F.lit)
 		for y in range(Y0, Y1):
 			for x in range(X0, X1):
@@ -524,7 +524,7 @@ class Inst extends RefCounted:
 		for i in 18:
 			var a: float = R.range(-PI, 0.0)
 			var sp: float = R.range(40.0, 130.0)
-			ps.spawn(SIM.P.FLAKE, R.range(-10.0, 10.0), CORE[1] + R.range(-12.0, 12.0), cos(a) * sp, sin(a) * sp, R.range(1.0, 1.5), CL.WHITE if R.chance(0.6) else col[6], R.range(0.5, 1.6))
+			ps.spawn(SIM.P.FLAKE, R.range(-10.0, 10.0), CORE[1] + R.range(-12.0, 12.0), M.cos(a) * sp, M.sin(a) * sp, R.range(1.0, 1.5), CL.WHITE if R.chance(0.6) else col[6], R.range(0.5, 1.6))
 		for i in 7:
 			ps.spawn(SIM.P.STAR, R.range(-26.0, 26.0), -R.range(6.0, 52.0), R.range(-12.0, 12.0), -R.range(4.0, 16.0), R.range(0.4, 0.8), CL.WHITE if R.chance(0.5) else col[6], R.range(1.0, 2.4))
 
@@ -555,9 +555,9 @@ class Inst extends RefCounted:
 			formed += 1
 			var cc := LIB.centroid(F.pts)
 			for i in 3:
-				var a: float = atan2(cc.y - CORE[1], cc.x - CORE[0]) + R.range(-0.7, 0.7)
+				var a: float = M.atan2(cc.y - CORE[1], cc.x - CORE[0]) + R.range(-0.7, 0.7)
 				var sp: float = R.range(50.0, 120.0)
-				bits.add({ kind = SIM.B.SHARD, x = cc.x, y = cc.y, vx = cos(a) * sp, vy = sin(a) * sp - 40.0, g = 0.8, drag = 0.8, bounce = 0.3, life = R.range(0.35, 0.7), a = R.range(0.0, MATH.TAU), va = R.range(-18.0, 18.0), s = R.range(1.0, 2.2), c = col[R.int_r(5, 7)] })
+				bits.add({ kind = SIM.B.SHARD, x = cc.x, y = cc.y, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 40.0, g = 0.8, drag = 0.8, bounce = 0.3, life = R.range(0.35, 0.7), a = R.range(0.0, MATH.TAU), va = R.range(-18.0, 18.0), s = R.range(1.0, 2.2), c = col[R.int_r(5, 7)] })
 			if cc.y > -14.0:
 				var sgn := sign(cc.x) if cc.x != 0.0 else 1.0
 				ps.spawn(SIM.P.VAPOUR, cc.x, -1.0, sgn * R.range(10.0, 30.0), -R.range(2.0, 8.0), R.range(0.5, 0.8), col[6], R.range(2.2, 3.4))
@@ -617,7 +617,7 @@ class Inst extends RefCounted:
 		var hold := MATH.smooth(CLIMB[0], SEAL, t) * (1.0 - MATH.smooth(BURST, BURST + 0.6, t))
 		var crk := MATH.smooth(CRACK, FLASH, t)
 		if hold > 0.0:
-			p.glow(0.0, -2.0, 34.0, col[4], 0.22 * hold * (0.85 + 0.15 * sin(t * 3.0)))
+			p.glow(0.0, -2.0, 34.0, col[4], 0.22 * hold * (0.85 + 0.15 * M.sin(t * 3.0)))
 			p.glow(CORE[0], CORE[1] - 4.0, 40.0, col[3], (0.22 + 0.1 * crk) * hold)
 		if t > CLIMB[0] and t < CLIMB[1]:
 			p.glow(0.0, -38.0 * MATH.ease("outQuad", MATH.seg(t, CLIMB[0], CLIMB[1])), 18.0, col[5], 0.28)
@@ -627,7 +627,7 @@ class Inst extends RefCounted:
 			SIM.sparkle(p, SELF.V.p2[0], SELF.V.p2[1], 8.0 * MATH.ease("outBack", minf(1.0, g / 0.06)) * (1.0 - g / 0.3), col[6], col[4], 0.6)
 		if t >= FLASH and t < BURST + 0.16:
 			var a := MATH.clamp((t - FLASH) / 0.22)
-			SIM.flare(p, CORE[0], CORE[1], 34.0 * pow(1.0 - a, 1.4), 1.0 - a, col)
+			SIM.flare(p, CORE[0], CORE[1], 34.0 * M.pow(1.0 - a, 1.4), 1.0 - a, col)
 		panes.draw(p, col)
 		bits.draw(p)
 		ps.draw(p, "front")

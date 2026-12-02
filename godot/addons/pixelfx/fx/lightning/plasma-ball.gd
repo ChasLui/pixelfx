@@ -34,8 +34,8 @@ static func tendril(i: int, n: int, ph: float, seed) -> Dictionary:
 	return {
 		a = a,
 		front = z > -0.15,
-		ex = GX + cos(a) * rho,
-		ey = GY + sin(a) * rho,
+		ex = GX + M.cos(a) * rho,
+		ey = GY + M.sin(a) * rho,
 		rim = rho > RG * 0.93,
 		w1 = M.loop_noise(ph, 1.1, seed + i * 7 + 5),
 		w2 = M.loop_noise(ph, 1.3, seed + i * 7 + 6),
@@ -59,8 +59,8 @@ static func pedestal(p, PAL: Array, glow: float) -> void:
 	p.glow(9.0, -9.0, 3.0, PAL[5], 0.5)
 
 static func draw_tendril(p, q: Dictionary, i: int, bright: bool, seed, f: int, PAL: Array) -> void:
-	var sx := GX + cos(q.a) * 4.5
-	var sy := GY + sin(q.a) * 4.5
+	var sx := GX + M.cos(q.a) * 4.5
+	var sy := GY + M.sin(q.a) * 4.5
 	var dx: float = q.ex - sx
 	var dy: float = q.ey - sy
 	var L := sqrt(dx * dx + dy * dy)
@@ -72,7 +72,7 @@ static func draw_tendril(p, q: Dictionary, i: int, bright: bool, seed, f: int, P
 	var j := 0
 	while j <= m:
 		var u := j / float(m)
-		var w: float = 3.2 * q.w1 * sin(PI * u) + 1.6 * q.w2 * sin(M.TAU * u + i)
+		var w: float = 3.2 * q.w1 * M.sin(PI * u) + 1.6 * q.w2 * M.sin(M.TAU * u + i)
 		var jit := 0.0
 		if j != 0 and j < m:
 			jit = r.range(-0.7, 0.7)
@@ -84,9 +84,9 @@ static func draw_tendril(p, q: Dictionary, i: int, bright: bool, seed, f: int, P
 		var by: float = pts[m - 2][1]
 		var ang: float = q.a + (k - 1) * r.range(0.25, 0.45)
 		var l: float = r.range(2.5, 5.0)
-		var mx: float = bx + cos(ang) * l * 0.5 + r.range(-0.6, 0.6)
-		var my: float = by + sin(ang) * l * 0.5 + r.range(-0.6, 0.6)
-		paths.append({ pts = [[bx, by], [mx, my], [bx + cos(ang) * l, by + sin(ang) * l]], w = 0.5 })
+		var mx: float = bx + M.cos(ang) * l * 0.5 + r.range(-0.6, 0.6)
+		var my: float = by + M.sin(ang) * l * 0.5 + r.range(-0.6, 0.6)
+		paths.append({ pts = [[bx, by], [mx, my], [bx + M.cos(ang) * l, by + M.sin(ang) * l]], w = 0.5 })
 	var hot := r.next() < 0.2
 	for q2 in paths:
 		var pp: Array = q2.pts
@@ -118,7 +118,7 @@ static func draw_tendril(p, q: Dictionary, i: int, bright: bool, seed, f: int, P
 		p.glow(q.ex, q.ey, 9.0, PAL[5], 0.55)
 		if q.rim:
 			for s in [-1, 1]:
-				p.px(GX + cos(q.a + s * 0.09) * (RG - 0.5), GY + sin(q.a + s * 0.09) * (RG - 0.5), PAL[6])
+				p.px(GX + M.cos(q.a + s * 0.09) * (RG - 0.5), GY + M.sin(q.a + s * 0.09) * (RG - 0.5), PAL[6])
 	else:
 		p.glow(q.ex, q.ey, 6.0, PAL[4], 0.25)
 
@@ -128,7 +128,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph := f / float(N)
 	var n: int = o.tendrils
 	var R = RNG.rng(o.seed, 3, f)
-	var pulse := 0.85 + 0.15 * sin(ph * M.TAU * 6.0) + 0.1 * (R.next() - 0.5)
+	var pulse := 0.85 + 0.15 * M.sin(ph * M.TAU * 6.0) + 0.1 * (R.next() - 0.5)
 	var ts := []
 	for i in n:
 		ts.append(tendril(i, n, ph, o.seed))
@@ -137,7 +137,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.shade(GX - RG, GY - RG, GX + RG, GY + RG, func(x: float, y: float, _o) -> void:
 		var d := sqrt((x - GX) * (x - GX) + (y - GY) * (y - GY))
 		if d < RG - 0.5:
-			p.blend(x, y, PAL[1] if d > RG - 4.0 else PAL[0], 0.22 + 0.4 * pow(d / RG, 4.0)))
+			p.blend(x, y, PAL[1] if d > RG - 4.0 else PAL[0], 0.22 + 0.4 * M.pow(d / RG, 4.0)))
 	p.glow(GX, GY, RG + 14.0, PAL[3], 0.32 * pulse)
 	p.glow_ring(GX, GY, RG - 1.0, 5.0, PAL[3], 0.22 * pulse)
 	for i in n:
@@ -157,6 +157,6 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.arc(GX, GY, RG - 1.6, 1.3, 3.55, 4.55, func(u, _v) -> int: return C.WHITE if u > 0.25 and u < 0.7 else PAL[6])
 	var aa := 0.35
 	while aa < 1.15:
-		p.dot(GX + cos(aa) * (RG - 2.6), GY + sin(aa) * (RG - 2.6), PAL[4], 0.85)
+		p.dot(GX + M.cos(aa) * (RG - 2.6), GY + M.sin(aa) * (RG - 2.6), PAL[4], 0.85)
 		aa += 0.045
 	p.px(GX - RG * 0.42, GY - RG * 0.62, C.WHITE)

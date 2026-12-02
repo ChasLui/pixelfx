@@ -70,9 +70,9 @@ class Inst extends RefCounted:
 	func x_at(tt: float) -> float:
 		var t2: float = maxf(0.0, tt)
 		if t2 < HIT:
-			return -32 * pow(1 - t2 / HIT, 2.0)
+			return -32 * M.pow(1 - t2 / HIT, 2.0)
 		if t2 < OUT:
-			return 7 * exp(-(t2 - HIT) * 18) * sin((t2 - HIT) * 34)
+			return 7 * M.exp(-(t2 - HIT) * 18) * M.sin((t2 - HIT) * 34)
 		var u: float = M.seg(t2, OUT, OUT + 0.2)
 		return -4 * M.ease("outQuad", u / 0.3) if u < 0.3 else -4 + 24 * M.ease("inQuad", (u - 0.3) / 0.7)
 
@@ -118,7 +118,7 @@ class Inst extends RefCounted:
 			for i in 26:
 				var an: float = R.range(-1.2, 1.2) + (PI if R.chance(0.3) else 0.0)
 				var sp: float = R.range(120, 300)
-				ps.spawn(SIM.P.SPARK, R.range(-20, 20), R.range(-8, 8), cos(an) * sp, sin(an) * sp * 0.6 - 20, R.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, R.range(-20, 20), R.range(-8, 8), M.cos(an) * sp, M.sin(an) * sp * 0.6 - 20, R.range(0.12, 0.3))
 		if t > BEAT and t < OUT and R.chance(0.1):
 			var x: float = X0 + R.range(0, big.w * BS)
 			var y: float = BASE - R.range(0, 30)
@@ -143,8 +143,8 @@ class Inst extends RefCounted:
 			for sp in spikes:
 				var an: float = sp[0]
 				var Lg: float = sp[1]
-				var ca := cos(an) * 1.4
-				var sa := sin(an)
+				var ca := M.cos(an) * 1.4
+				var sa := M.sin(an)
 				if k == 1:
 					p.beam(cx, 0, cx + ca * Lg, sa * Lg, 3, func(u: float, _v: float) -> int: return C.WHITE if u < 0.5 else PAL[6])
 				else:
@@ -157,7 +157,7 @@ class Inst extends RefCounted:
 		var x := x_at(t)
 		var moving := t < HIT or t > OUT + 0.06
 		var stretch: float = (1.22 if t < HIT else 1.12) if moving else 1.0
-		var pulse: float = exp(-pow((t - BEAT) / 0.05, 2.0))
+		var pulse: float = M.exp(-M.pow((t - BEAT) / 0.05, 2.0))
 		var flash: float = 1.0 if ((t >= HIT and t < HIT + 0.07) or pulse > 0.6) else 0.0
 		var a: float = 1 - M.seg(t, OUT + 0.08, OUT + 0.2) if t > OUT else (0.5 if t < 0.035 else 1.0)
 		var bs: float = BS * (1 + 0.12 * pulse)
@@ -190,5 +190,5 @@ class Inst extends RefCounted:
 		p.glow(sx - 20, 0, 60, PAL[4], 0.2 * a + (0.5 * (1 - (t - HIT) / 0.15) if (t >= HIT and t < HIT + 0.15) else 0.0) + 0.25 * pulse)
 		var g := (t - 0.86) / 0.22
 		if g > 0 and g < 1:
-			SIM.sparkle(p, X0 + W - 2, BASE - 14, 6 * sin(g * PI), PAL[7], PAL[5], 0.5)
+			SIM.sparkle(p, X0 + W - 2, BASE - 14, 6 * M.sin(g * PI), PAL[7], PAL[5], 0.5)
 		lights.draw(p)

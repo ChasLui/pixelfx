@@ -85,14 +85,14 @@ class Inst extends RefCounted:
 		return MATH.ease("outCubic", MATH.clamp(t / STEM)) * (1.0 - MATH.ease("inCubic", MATH.clamp((t - WILT) / 0.6)))
 
 	func sway() -> float:
-		return sin(t * 2.6) * 1.4 * MATH.smooth(0.2, 0.6, t)
+		return MATH.sin(t * 2.6) * 1.4 * MATH.smooth(0.2, 0.6, t)
 
 	func stem() -> Array:
 		var g := grow()
 		var pts := []
 		for i in 13:
 			var s := float(i) / 12.0
-			pts.append([sin(s * 3.2) * 2.2 * s + sway() * s * s, (1.0 - g) * H * 1.1 - s * H])
+			pts.append([MATH.sin(s * 3.2) * 2.2 * s + sway() * s * s, (1.0 - g) * H * 1.1 - s * H])
 		return pts
 
 	func open() -> float:
@@ -101,12 +101,12 @@ class Inst extends RefCounted:
 	func petal(p, q: Dictionary, top: Array) -> void:
 		var op := open()
 		var e := MATH.lerp(0.15, PI / 2.0 - 0.2, op)
-		var dx := sin(e) * cos(q.az)
-		var dz := sin(e) * sin(q.az)
-		var dy := -cos(e)
+		var dx := MATH.sin(e) * MATH.cos(q.az)
+		var dz := MATH.sin(e) * MATH.sin(q.az)
+		var dy := -MATH.cos(e)
 		var L := MATH.lerp(8.0, 12.0, op)
 		var ln := L * sqrt(dx * dx + dy * dy)
-		var ang := atan2(dy, dx)
+		var ang := MATH.atan2(dy, dx)
 		var back := dz < 0.0
 		var cy: float = top[1] - 3.0
 		if ln < 1.5:
@@ -128,8 +128,8 @@ class Inst extends RefCounted:
 		if t > STEM and t < BUD and R.chance(0.3 * f):
 			var a: float = R.range(0, MATH.TAU)
 			var d: float = R.range(14, 26)
-			var x := top0 + cos(a) * d
-			var y := top1 - 3.0 + sin(a) * d * 0.8
+			var x := top0 + MATH.cos(a) * d
+			var y := top1 - 3.0 + MATH.sin(a) * d * 0.8
 			ps.spawn(SIM.P.STREAK, x, y, (top0 - x) * 3.4, (top1 - 3.0 - y) * 3.4, R.range(0.18, 0.26), Ht[2] if R.chance(0.5) else C[6])
 		if not popped and t >= OPEN - 0.12:
 			popped = true
@@ -138,7 +138,7 @@ class Inst extends RefCounted:
 			for i in 16:
 				var a: float = R.range(0, MATH.TAU)
 				var sp: float = R.range(40, 120)
-				ps.spawn(SIM.P.MOTE, top0, top1 - 3.0, cos(a) * sp, sin(a) * sp - 20, R.range(0.4, 0.8), Ht[3] if R.chance(0.5) else C[7], 0.7)
+				ps.spawn(SIM.P.MOTE, top0, top1 - 3.0, MATH.cos(a) * sp, MATH.sin(a) * sp - 20, R.range(0.4, 0.8), Ht[3] if R.chance(0.5) else C[7], 0.7)
 			for i in 5:
 				ps.spawn(SIM.P.STAR, top0 + R.range(-10, 10), top1 - R.range(0, 14), 0, -6, R.range(0.3, 0.6), Ht[3], R.range(1, 2.4), R.range(0, 0.3))
 		if t > OPEN and t < WILT and R.chance(0.13 * f):
@@ -152,9 +152,9 @@ class Inst extends RefCounted:
 			if not q.gone and t >= q.at:
 				q.gone = true
 				var e := PI / 2.0 - 0.15
-				var dx := sin(e) * cos(q.az)
+				var dx := MATH.sin(e) * MATH.cos(q.az)
 				var L := 10.0
-				var fly := { x = top0 + dx * L * 0.6, y = top1 - 3.0 - cos(e) * L * 0.6, vx = dx * 30.0 + R.range(-10, 10), vy = -R.range(25, 45), a = atan2(-cos(e), dx), va = R.range(-5, 5), fl = 0.0, vf = R.range(5, 9), life = minf(R.range(0.75, 1.0), SELF.META.duration - 0.45 - t), max = 0.0 }
+				var fly := { x = top0 + dx * L * 0.6, y = top1 - 3.0 - MATH.cos(e) * L * 0.6, vx = dx * 30.0 + R.range(-10, 10), vy = -R.range(25, 45), a = MATH.atan2(-MATH.cos(e), dx), va = R.range(-5, 5), fl = 0.0, vf = R.range(5, 9), life = minf(R.range(0.75, 1.0), SELF.META.duration - 0.45 - t), max = 0.0 }
 				fly.max = fly.life
 				flying.append(fly)
 		for i in range(flying.size() - 1, -1, -1):
@@ -166,7 +166,7 @@ class Inst extends RefCounted:
 				continue
 			q.vx -= q.vx * 1.5 * dt
 			q.vy -= q.vy * 0.8 * dt + 10.0 * dt
-			q.x += q.vx * dt + sin(q.fl) * 12.0 * dt
+			q.x += q.vx * dt + MATH.sin(q.fl) * 12.0 * dt
 			q.y += q.vy * dt
 			q.a += q.va * dt
 			q.fl += q.vf * dt
@@ -182,7 +182,7 @@ class Inst extends RefCounted:
 			h += 7
 		var k := MATH.clamp((t - OPEN + 0.12) / 0.6)
 		if k > 0.0 and k < 1.0:
-			SIM.band(p, 0, 0.5, 6.0 + 30.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [C[3], C[5], Ht[2], Ht[3]], func(g: float) -> bool: return sin(g) < 0.0)
+			SIM.band(p, 0, 0.5, 6.0 + 30.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.1 - k, [C[3], C[5], Ht[2], Ht[3]], func(g: float) -> bool: return MATH.sin(g) < 0.0)
 		var fw := 6.0 + 16.0 * MATH.smooth(0, 0.8, t)
 		for x in range(int(floor(-fw)), int(fw) + 1):
 			var u := absf(x) / fw
@@ -192,7 +192,7 @@ class Inst extends RefCounted:
 				p.glow(x, 0, 8, C[5], 0.2 * a * (1.0 - u))
 		if t > BUD - 0.05:
 			for q in petals:
-				if sin(q.az) < 0.0 and not q.gone:
+				if MATH.sin(q.az) < 0.0 and not q.gone:
 					petal(p, q, top)
 		ps.draw(p, "back")
 
@@ -219,18 +219,18 @@ class Inst extends RefCounted:
 				if lk <= 0.0 or y > -1.0:
 					continue
 				var la := -2.6 + 0.4 * (1.0 - lk) if sd < 0 else -0.55 - 0.4 * (1.0 - lk)
-				LIB.draw_leaf(p, x + cos(la) * 6.0 * lk, y + sin(la) * 6.0 * lk, 12.0 * lk, 3.4, la, 0.25, [C[1], C[3], C[5], C[6]])
+				LIB.draw_leaf(p, x + MATH.cos(la) * 6.0 * lk, y + MATH.sin(la) * 6.0 * lk, 12.0 * lk, 3.4, la, 0.25, [C[1], C[3], C[5], C[6]])
 			if t > STEM - 0.1 and t < OPEN - 0.1:
 				var b := MATH.clamp((t - STEM + 0.1) / (BUD - STEM))
 				var w := 2.0 + 2.5 * b
 				var hh := 3.5 + 5.0 * b
-				p.ellipse(top[0], float(top[1]) - hh * 0.6, w, hh, func(d: float, a: float) -> int: return Pt[2] if cos(a) < -0.2 else (Pt[0] if d > 0.7 else Pt[1]))
+				p.ellipse(top[0], float(top[1]) - hh * 0.6, w, hh, func(d: float, a: float) -> int: return Pt[2] if MATH.cos(a) < -0.2 else (Pt[0] if d > 0.7 else Pt[1]))
 				p.glow(top[0], float(top[1]) - hh * 0.6, 8.0 + 8.0 * b, Ht[2], 0.25 * b)
 		for q in petals:
-			if sin(q.az) >= 0.0 and not q.gone and t > BUD - 0.05:
+			if MATH.sin(q.az) >= 0.0 and not q.gone and t > BUD - 0.05:
 				petal(p, q, top)
 		if t > OPEN - 0.12 and t < WILT + 0.3:
-			var pulse := 0.85 + 0.15 * sin(t * 9.0)
+			var pulse := 0.85 + 0.15 * MATH.sin(t * 9.0)
 			var k := 1.0 - MATH.smooth(WILT - 0.3, WILT + 0.3, t)
 			var cy: float = float(top[1]) - 4.0
 			p.circle(top[0], cy, 3.3 * k, Ht[1])
@@ -245,6 +245,6 @@ class Inst extends RefCounted:
 			LIB.draw_leaf(p, q.x, q.y, 6, 2.2, q.a, q.fl, [Pt[0], Pt[1], Pt[2], Pt[3]], minf(1.0, q.life / 0.3))
 		for q in glyphs:
 			var k: float = (t - float(q.t0)) / float(q.life)
-			SELF.cross(p, float(q.x) + sin(k * 5.0 + float(q.seed)) * 2.0, float(q.y) - k * 24.0, int(q.L), C, sin(PI * k), sin(k * 14.0 + float(q.seed)) > 0.8)
+			SELF.cross(p, float(q.x) + MATH.sin(k * 5.0 + float(q.seed)) * 2.0, float(q.y) - k * 24.0, int(q.L), C, MATH.sin(PI * k), MATH.sin(k * 14.0 + float(q.seed)) > 0.8)
 		ps.draw(p, "front")
 		lights.draw(p)

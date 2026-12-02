@@ -35,10 +35,10 @@ const SHAFTS := [
 	{ c = 0.23, h = 0.026, k = 0.6, b = 1.0, sw = 0.005 },
 ]
 
-static var AX: float = cos(0.94)
-static var AY: float = sin(0.94)
-static var NX: float = -sin(0.94)
-static var NY: float = cos(0.94)
+static var AX: float = M.cos(0.94)
+static var AY: float = M.sin(0.94)
+static var NX: float = -M.sin(0.94)
+static var NY: float = M.cos(0.94)
 static var STR := PackedFloat64Array()
 
 static func _str_buffers() -> void:
@@ -133,14 +133,14 @@ static func draw(p, t: float, o: Dictionary) -> void:
 static func shafts(t: float, S) -> Array:
 	for i in 512:
 		var a := i / 512.0
-		STR[i] = 0.5 + 0.5 * sin(a * 190.0 + sin((M.TAU * t) / D) * 2.0 + S) * sin(a * 77.0 - (M.TAU * t) / D + S * 2.0)
+		STR[i] = 0.5 + 0.5 * M.sin(a * 190.0 + M.sin((M.TAU * t) / D) * 2.0 + S) * M.sin(a * 77.0 - (M.TAU * t) / D + S * 2.0)
 	var out := []
 	for i in SHAFTS.size():
 		var s: Dictionary = SHAFTS[i]
 		out.append({
-			c = s.c + s.sw * sin((M.TAU * t) / D + i * 1.3),
-			h = s.h * (1.0 + 0.15 * sin((M.TAU * s.b * t) / D + i)),
-			k = s.k * (0.72 + 0.28 * sin((M.TAU * s.b * t) / D + i * 2.1)),
+			c = s.c + s.sw * M.sin((M.TAU * t) / D + i * 1.3),
+			h = s.h * (1.0 + 0.15 * M.sin((M.TAU * s.b * t) / D + i)),
+			k = s.k * (0.72 + 0.28 * M.sin((M.TAU * s.b * t) / D + i * 2.1)),
 		})
 	return out
 
@@ -152,8 +152,8 @@ static func motes(q, t: float, S, Cc: Array, sh: Array, front: bool) -> void:
 	for i in range(i0, i1):
 		var n1 := 1 + int(floor(RNG.rand(S, i, 1) * 2.0))
 		var n2 := 1 + int(floor(RNG.rand(S, i, 2) * 2.0))
-		var x: float = -170.0 + RNG.rand(S, i, 3) * 340.0 + (8.0 + RNG.rand(S, i, 4) * 14.0) * sin((M.TAU * n1 * t) / D + RNG.rand(S, i, 5) * M.TAU)
-		var y: float = -170.0 + RNG.rand(S, i, 6) * 172.0 + (6.0 + RNG.rand(S, i, 7) * 10.0) * sin((M.TAU * n2 * t) / D + RNG.rand(S, i, 8) * M.TAU) + 4.0 * sin((M.TAU * 3.0 * t) / D + i)
+		var x: float = -170.0 + RNG.rand(S, i, 3) * 340.0 + (8.0 + RNG.rand(S, i, 4) * 14.0) * M.sin((M.TAU * n1 * t) / D + RNG.rand(S, i, 5) * M.TAU)
+		var y: float = -170.0 + RNG.rand(S, i, 6) * 172.0 + (6.0 + RNG.rand(S, i, 7) * 10.0) * M.sin((M.TAU * n2 * t) / D + RNG.rand(S, i, 8) * M.TAU) + 4.0 * M.sin((M.TAU * 3.0 * t) / D + i)
 		var e := light_at(x, y, sh)
 		if e < 0.12:
 			continue

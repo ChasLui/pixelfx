@@ -33,7 +33,7 @@ static func radius(a: float) -> float:
 	return 2.0 + (RMAX - 2.0) * M.ease("outCubic", a / LIFE)
 
 static func power(a: float) -> float:
-	return pow(1.0 - a / LIFE, 1.5) * minf(1.0, a / 0.08)
+	return M.pow(1.0 - a / LIFE, 1.5) * minf(1.0, a / 0.08)
 
 static func alive(t: float) -> Array:
 	var out := []
@@ -67,7 +67,7 @@ static func surface(p, PAL: Array, t: float) -> void:
 				var d := r - R
 				if d > 2.2 * w or d < -2.2 * w:
 					continue
-				slope += k * exp(-pow(d / w, 2.0)) * -sin(d * 1.15) * 1.15
+				slope += k * M.exp(-M.pow(d / w, 2.0)) * -M.sin(d * 1.15) * 1.15
 			if slope == 0.0:
 				continue
 			var face := slope * (-(x * -0.55 + z * -0.84) / maxf(1.0, r))
@@ -108,11 +108,11 @@ static func draw(p, t: float, o) -> void:
 		var a: float = pick[0]
 		var ang: float = r.range(0.3, PI - 0.3)
 		var R := radius(a)
-		var k := sin((PI * age) / life) * power(a)
+		var k := M.sin((PI * age) / life) * power(a)
 		if k < 0.15 or R < 6.0:
 			return
-		var x := cos(ang) * R
-		var y := sin(ang) * R * SY
+		var x := M.cos(ang) * R
+		var y := M.sin(ang) * R * SY
 		p.px(x, y, C.WHITE)
 		if k > 0.5:
 			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:

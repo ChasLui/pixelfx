@@ -40,7 +40,7 @@ static func skirt_draw(p, t: float, S: Dictionary, veil: Array, skirt: Array, ba
 	var u: float = (t - SKIRT[0]) / (SKIRT[1] - SKIRT[0])
 	if u <= 0.0 or u >= 1.0:
 		return
-	var a: float = minf(1.0, u / 0.06) * pow(1.0 - u, 1.5) * 0.6
+	var a: float = minf(1.0, u / 0.06) * M.pow(1.0 - u, 1.5) * 0.6
 	var cap_r: float = (S.ring + S.tube) * 1.1
 	var y0: float = S.y + S.tube * 0.3
 	var y1: float = S.y * 0.55
@@ -48,14 +48,14 @@ static func skirt_draw(p, t: float, S: Dictionary, veil: Array, skirt: Array, ba
 		for q in veil:
 			var ev: float = u * u * q.e
 			var R: float = cap_r * q.w * (1.0 + ev * 0.2)
-			p.disc(cos(q.a) * R + q.dx * ev * 10.0, S.y + sin(q.a) * (S.tube * 1.15 + 6.0) * q.w + q.dy * ev * 8.0, q.s * (1.0 - 0.5 * u), C.WHITE, a * 0.38)
+			p.disc(M.cos(q.a) * R + q.dx * ev * 10.0, S.y + M.sin(q.a) * (S.tube * 1.15 + 6.0) * q.w + q.dy * ev * 8.0, q.s * (1.0 - 0.5 * u), C.WHITE, a * 0.38)
 	for q in skirt:
-		var z: float = sin(q.ph)
+		var z: float = M.sin(q.ph)
 		if (z < 0.0) != back:
 			continue
-		var R: float = lerpf(cap_r * 0.82, 13.0, pow(q.v, 0.6)) * q.w
+		var R: float = lerpf(cap_r * 0.82, 13.0, M.pow(q.v, 0.6)) * q.w
 		var ev: float = u * u * q.e
-		var x: float = cos(q.ph) * R * (1.0 + ev * 0.25) + q.dx * ev * 10.0
+		var x: float = M.cos(q.ph) * R * (1.0 + ev * 0.25) + q.dx * ev * 10.0
 		var y: float = lerpf(y0, y1, q.v) + z * R * 0.18 + q.dy * ev * 8.0
 		p.disc(x, y, q.s * (1.0 - 0.55 * u), C.WHITE, a * (0.3 if back else 0.55) * (1.0 - q.v * 0.3))
 	if u < 0.7:
@@ -63,10 +63,10 @@ static func skirt_draw(p, t: float, S: Dictionary, veil: Array, skirt: Array, ba
 		var kk: float = 1.0 - u / 0.7
 		for i in 64:
 			var g: float = (float(i) / 64.0) * M.TAU
-			var z: float = sin(g)
+			var z: float = M.sin(g)
 			if (z < 0.0) != back:
 				continue
-			p.dot(cos(g) * R * (1.0 + u * 0.6), y1 + 2.0 + z * R * 0.22, C.WHITE, kk * (0.6 if back else 1.0))
+			p.dot(M.cos(g) * R * (1.0 + u * 0.6), y1 + 2.0 + z * R * 0.22, C.WHITE, kk * (0.6 if back else 1.0))
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -143,27 +143,27 @@ class Inst extends RefCounted:
 			var a: float = R.range(-PI, 0.0)
 			var d: float = R.range(4.0, 22.0)
 			var sp: float = R.range(40.0, 160.0)
-			ps.spawn(SIM.P.FIRE, cos(a) * d, -26.0 + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.7 - 30.0, R.range(0.6, 1.1), 0, R.range(7.0, 12.0), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.5) else 0)
+			ps.spawn(SIM.P.FIRE, M.cos(a) * d, -26.0 + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.7 - 30.0, R.range(0.6, 1.1), 0, R.range(7.0, 12.0), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.5) else 0)
 		for i in 90:
 			var a: float = R.range(-PI - 0.3, 0.3)
 			var sp: float = R.range(200.0, 420.0)
-			ps.spawn(SIM.P.SPARK, cos(a) * 18.0, -26.0 + sin(a) * 18.0, cos(a) * sp, sin(a) * sp - 60.0, R.range(0.3, 0.8))
+			ps.spawn(SIM.P.SPARK, M.cos(a) * 18.0, -26.0 + M.sin(a) * 18.0, M.cos(a) * sp, M.sin(a) * sp - 60.0, R.range(0.3, 0.8))
 		for i in 50:
 			var a: float = R.range(-PI, 0.0)
 			var sp: float = R.range(30.0, 140.0)
-			ps.spawn(SIM.P.EMBER, cos(a) * 20.0, -26.0 + sin(a) * 20.0, cos(a) * sp, sin(a) * sp - 60.0, R.range(1.6, 3.4), F[3])
+			ps.spawn(SIM.P.EMBER, M.cos(a) * 20.0, -26.0 + M.sin(a) * 20.0, M.cos(a) * sp, M.sin(a) * sp - 60.0, R.range(1.6, 3.4), F[3])
 		for i in 120:
 			var slow: bool = i >= 92
 			var a: float = R.range(0.0, M.TAU)
-			var c: float = cos(a)
-			var s: float = sin(a)
+			var c: float = M.cos(a)
+			var s: float = M.sin(a)
 			var sp: float = R.range(110.0, 200.0) if slow else R.range(240.0, 440.0)
 			ps.spawn(SIM.P.SMOKE, c * 14.0, s * 14.0 * 0.16 - R.range(1.0, 3.0), c * sp, s * sp * (0.06 if s > 0.0 else 0.14) - R.range(0.0, 6.0 if slow else 3.0), R.range(1.8, 3.0), dust, R.range(8.0, 11.0) if slow else R.range(5.0, 9.0), R.range(0.05, 0.2))
 		for i in 40:
 			var u: float = R.range(-1.0, 1.0)
 			var a: float = -PI / 2.0 + u * 0.7
 			var sp: float = R.range(150.0, 380.0) * (1.0 - 0.4 * absf(u))
-			ps.spawn(SIM.P.GRIT, u * 12.0, -1, cos(a) * sp, sin(a) * sp, R.range(1.2, 2.0), R.pick([DUST[0], DUST[1], DUST[2]]), 2.0 if R.chance(0.4) else 1.0)
+			ps.spawn(SIM.P.GRIT, u * 12.0, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1.2, 2.0), R.pick([DUST[0], DUST[1], DUST[2]]), 2.0 if R.chance(0.4) else 1.0)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -180,7 +180,7 @@ class Inst extends RefCounted:
 			ps.spawn(SIM.P.VAPOUR, s * R.range(50.0, 160.0), -R.range(2.0, 6.0), -s * R.range(20.0, 45.0), -R.range(0.0, 6.0), R.range(1.2, 1.8), DUST[1], R.range(5.0, 8.0))
 		if t > 0.3 and t < 3.4 and R.chance(14.0 * hot * dt):
 			var a: float = R.range(0.0, M.TAU)
-			ps.spawn(SIM.P.EMBER, S.x + cos(a) * (S.ring + S.tube), S.y + sin(a) * S.tube * 0.5, cos(a) * R.range(30.0, 80.0), -R.range(10.0, 50.0), R.range(1.4, 2.6), F[3])
+			ps.spawn(SIM.P.EMBER, S.x + M.cos(a) * (S.ring + S.tube), S.y + M.sin(a) * S.tube * 0.5, M.cos(a) * R.range(30.0, 80.0), -R.range(10.0, 50.0), R.range(1.4, 2.6), F[3])
 		LIB.draft(ps, dt, { x = 0.0, top = S.y + S.tube * 0.3, w = 9.0, up = 160.0, pull = 120.0, low = 14.0, reach = 170.0, k = 1.0 - M.smooth(4.4, 5.4, t) })
 		ps.update(dt)
 		LIB.cull(ps, X0, Y0, X1, Y1)
@@ -193,7 +193,7 @@ class Inst extends RefCounted:
 		var S: Dictionary = plume.shape()
 		var k: float = (t - LIFT) / 0.8
 		if k > 0.0 and k < 1.0:
-			SIM.band(p, 0, 0.5, 196.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [DUST[2], DUST[0], F[5], F[7]], func(g: float) -> bool: return sin(g) < 0.0)
+			SIM.band(p, 0, 0.5, 196.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [DUST[2], DUST[0], F[5], F[7]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		LIB.draw_ps(p, ps, "back", FR)
 		SELF.skirt_draw(p, t, S, veil, skirt, true)
 		plume.draw(p, FR, SELF.CAP)
@@ -217,7 +217,7 @@ class Inst extends RefCounted:
 			return
 		var k: float = (t - LIFT) / 0.8
 		if k > 0.0 and k < 1.0:
-			SIM.band(p, 0, 0.5, 196.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [DUST[2], DUST[0], F[5], F[7]], func(g: float) -> bool: return sin(g) >= 0.0)
+			SIM.band(p, 0, 0.5, 196.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [DUST[2], DUST[0], F[5], F[7]], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		var f: float = (t - FLASH) / 0.13
 		if f < 1.0:
 			var r: float = 22.0 + 8.0 * f
@@ -231,9 +231,9 @@ class Inst extends RefCounted:
 			var cy: float = -26.0
 			var OX: float = SELF.META.origin[0]
 			var OY: float = SELF.META.origin[1]
-			p.ring(0, cy, r, maxf(1.0, 2.5 * (1.0 - u)), CL.WHITE if u < 0.3 else F[6], func(_v: float, a: float) -> float: return 0.0 if (cy + sin(a) * r > 0.0 or absf(cos(a) * r) > OX - 3 or cy + sin(a) * r < 3.0 - OY) else 1.1 - u)
+			p.ring(0, cy, r, maxf(1.0, 2.5 * (1.0 - u)), CL.WHITE if u < 0.3 else F[6], func(_v: float, a: float) -> float: return 0.0 if (cy + M.sin(a) * r > 0.0 or absf(M.cos(a) * r) > OX - 3 or cy + M.sin(a) * r < 3.0 - OY) else 1.1 - u)
 			LIB.glow_dome(p, 0, cy, r, 7, F[5], 0.3 * (1.0 - u), [3.0 - OX, 3.0 - OY, SELF.META.size[0] - OX - 4.0, 0.0])
-		var w: float = exp(-(t - FLASH) / 0.13)
+		var w: float = M.exp(-(t - FLASH) / 0.13)
 		if w > 0.02:
 			SELF.wash(p, SELF.META.origin[0], SELF.META.origin[1], SELF.META.size[0], SELF.META.size[1], 0.0, -40.0, CL.WHITE, 0.9 * w)
 		lights.draw(p)

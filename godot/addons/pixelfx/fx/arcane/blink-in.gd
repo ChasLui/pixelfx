@@ -86,7 +86,7 @@ class Inst extends RefCounted:
 			var a := R.range(0, M.TAU)
 			var d := R.range(16, 46)
 			var ty: float = A.y + R.range(3, A.h - 2)
-			var oy := sin(a) * d * 0.8 - 6.0
+			var oy := M.sin(a) * d * 0.8 - 6.0
 			if ty + oy > -2:
 				oy = -absf(oy) - 2.0
 			var tx := mx + R.range(-1, 1)
@@ -94,15 +94,15 @@ class Inst extends RefCounted:
 			var t1 := LINE + R.range(-0.02, GROW)
 			var spin := R.range(0.8, 1.8) * R.sign_r()
 			var col = R.pick(COLS)
-			bits.append({ tx = tx, ty = ty, ox = cos(a) * d, oy = oy, t0 = t0, t1 = t1, spin = spin, c = col })
+			bits.append({ tx = tx, ty = ty, ox = M.cos(a) * d, oy = oy, t0 = t0, t1 = t1, spin = spin, c = col })
 
 	func _at(b: Dictionary, tt: float) -> Array:
 		var k := M.clamp((tt - b.t0) / (b.t1 - b.t0))
 		var e := M.ease("outCubic", k)
 		var r := 1.0 - e
 		var sp: float = b.spin * r * 1.2
-		var ox: float = b.ox * cos(sp) - b.oy * sin(sp)
-		var oy: float = b.ox * sin(sp) + b.oy * cos(sp)
+		var ox: float = b.ox * M.cos(sp) - b.oy * M.sin(sp)
+		var oy: float = b.ox * M.sin(sp) + b.oy * M.cos(sp)
 		return [b.tx + ox * r, minf(-1.0, b.ty + oy * r), k]
 
 	func _inside(x: int, y: int) -> bool:
@@ -114,9 +114,9 @@ class Inst extends RefCounted:
 			var a := R.range(0, M.TAU)
 			var D := R.range(22, 44)
 			var T := R.range(0.12, 0.18)
-			var v := (D * 3.0) / (exp(3.0 * T) - 1.0)
-			var x := mx + cos(a) * D
-			var y := minf(-2.0, my + sin(a) * D)
+			var v := (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+			var x := mx + M.cos(a) * D
+			var y := minf(-2.0, my + M.sin(a) * D)
 			var l := sqrt((x - mx) * (x - mx) + (y - my) * (y - my))
 			if l == 0.0:
 				l = 1.0
@@ -132,7 +132,7 @@ class Inst extends RefCounted:
 				var life := R.range(0.4, 0.85)
 				var col = R.pick(COLS)
 				var sz := R.range(0.6, 1.6)
-				ps.spawn(kind, mx, my, cos(a) * sp, sin(a) * sp * 0.7 - 30.0, life, col, sz)
+				ps.spawn(kind, mx, my, M.cos(a) * sp, M.sin(a) * sp * 0.7 - 30.0, life, col, sz)
 			for _i in 12:
 				var s := R.sign_r()
 				ps.spawn(SIM.P.SPARK, mx + s * R.range(2, 8), -1, s * R.range(60, 180), -R.range(20, 110), R.range(0.2, 0.45))
@@ -142,7 +142,7 @@ class Inst extends RefCounted:
 	func draw_back(p, _t2: float, _o: Dictionary) -> void:
 		var k := (t - ARRIVE + 0.03) / 0.5
 		if k >= 0.0 and k < 1.0:
-			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return sin(g) < 0.0, k < 0.25)
+			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return M.sin(g) < 0.0, k < 0.25)
 		p.glow(0, -1, 26.0, F[5], 0.3 * (t / ARRIVE if t < ARRIVE else 1.0 - M.clamp((t - ARRIVE) / 0.5)))
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
@@ -194,9 +194,9 @@ class Inst extends RefCounted:
 			p.glow(mx, my, 34.0, F[5], 0.6 * k)
 		if t >= ARRIVE and t < ARRIVE + 0.2:
 			var q := (t - ARRIVE) / 0.2
-			SIM.flare(p, mx, my - 4.0, 18.0 * pow(1.0 - q, 1.5) + 2.0, 1.0 - q, F)
+			SIM.flare(p, mx, my - 4.0, 18.0 * M.pow(1.0 - q, 1.5) + 2.0, 1.0 - q, F)
 		var k := (t - ARRIVE + 0.03) / 0.5
 		if k >= 0.0 and k < 1.0:
-			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return sin(g) >= 0.0, k < 0.25)
+			SIM.band(p, 0, 0, 4.0 + 30.0 * M.ease("outCubic", k), 0.2, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return M.sin(g) >= 0.0, k < 0.25)
 		ps.draw(p)
 		lights.draw(p)

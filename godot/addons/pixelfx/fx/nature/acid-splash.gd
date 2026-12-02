@@ -39,8 +39,8 @@ static func wisp(p, q: Dictionary, t: float, col) -> void:
 	var h := tail
 	while h <= head:
 		var s := (h - tail) / maxf(1.0, head - tail)
-		var x: float = q.x + q.amp * sin(h * q.k + q.ph) * (0.2 + s) + q.drift * age
-		p.blend(x, q.y - h, col, fade * sin(PI * s) * 0.42)
+		var x: float = q.x + q.amp * MATH.sin(h * q.k + q.ph) * (0.2 + s) + q.drift * age
+		p.blend(x, q.y - h, col, fade * MATH.sin(PI * s) * 0.42)
 		h += 0.5
 
 static func create(o: Dictionary) -> Inst:
@@ -107,7 +107,7 @@ class Inst extends RefCounted:
 		var w := pw()
 		if lv <= 0.0:
 			return w
-		return w * sqrt(maxf(0.0, 1.0 - pow(lv / maxf(0.1, pit_d()), 2.0)))
+		return w * sqrt(maxf(0.0, 1.0 - MATH.pow(lv / maxf(0.1, pit_d()), 2.0)))
 
 	func heat() -> float:
 		return MATH.smooth(HIT, HIT + 0.3, t) * (1.0 - MATH.smooth(GONE - 0.3, GONE + 0.25, t))
@@ -119,20 +119,20 @@ class Inst extends RefCounted:
 		return 4.0 + 11.0 * MATH.ease("outCubic", MATH.clamp((t - HIT) / 0.16))
 
 	func crown_h() -> float:
-		return 5.0 * sin(PI * MATH.clamp((t - HIT) / 0.26))
+		return 5.0 * MATH.sin(PI * MATH.clamp((t - HIT) / 0.26))
 
 	func spike_k() -> float:
 		var u := MATH.clamp((t - HIT - 0.015) / 0.26)
-		return sin(PI * pow(u, 0.6))
+		return MATH.sin(PI * MATH.pow(u, 0.6))
 
 	func tip_of(s: Dictionary) -> Array:
 		var r: float = crown_r() * s.r
 		var h: float = crown_h()
-		var sn := sin(s.a)
+		var sn := MATH.sin(s.a)
 		var sh: float = s.h * spike_k()
-		var bx := cos(s.a) * r
+		var bx := MATH.cos(s.a) * r
 		var by: float = sn * r * 0.3 - h * (0.75 + 0.25 * absf(sn))
-		return [bx, by, bx + cos(s.a) * sh * 0.55, by - sh]
+		return [bx, by, bx + MATH.cos(s.a) * sh * 0.55, by - sh]
 
 	func steam(x: float, y: float, big: bool) -> void:
 		wisps.append({ x = x, y = y, t0 = t, life = minf(R.range(0.5, 0.9) * (1.3 if big else 1.0), SELF.META.duration - 0.05 - t), rise = R.range(22, 32), len = R.range(5, 10) * (1.4 if big else 1.0), amp = R.range(1, 2.5), k = R.range(0.35, 0.6), ph = R.range(0, MATH.TAU), drift = R.range(-4, 4) })
@@ -157,7 +157,7 @@ class Inst extends RefCounted:
 				else:
 					p.blend(x, y, PAL[(5 if c < -0.25 else (3 if c > 0.45 else 4)) - (1 if back else 0)], 0.55 if back else 0.7)
 		for s in spikes:
-			if (sin(s.a) < 0.0) != back:
+			if (MATH.sin(s.a) < 0.0) != back:
 				continue
 			var tp := tip_of(s)
 			var bx: float = tp[0]
@@ -186,11 +186,11 @@ class Inst extends RefCounted:
 			for i in 26:
 				var a: float = -PI / 2.0 + R.range(-1.35, 1.35)
 				var sp: float = R.range(60, 250)
-				drops.add(R.range(-3, 3), -2, cos(a) * sp, sin(a) * sp, 2 if R.chance(0.3) else 1)
+				drops.add(R.range(-3, 3), -2, MATH.cos(a) * sp, MATH.sin(a) * sp, 2 if R.chance(0.3) else 1)
 			for i in 10:
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 				var sp: float = R.range(120, 260)
-				ps.spawn(SIM.P.SPARK, 0, -2, cos(a) * sp, sin(a) * sp, R.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, 0, -2, MATH.cos(a) * sp, MATH.sin(a) * sp, R.range(0.12, 0.3))
 			for i in 5:
 				steam(R.range(-10, 10), -R.range(2, 6), true)
 		if hit:
@@ -198,7 +198,7 @@ class Inst extends RefCounted:
 				if not s.shed and t > HIT + 0.09:
 					s.shed = true
 					var tp := tip_of(s)
-					drops.add(tp[2], tp[3] - 1, cos(s.a) * R.range(30, 80), -R.range(50, 130), 2 if R.chance(0.4) else 1)
+					drops.add(tp[2], tp[3] - 1, MATH.cos(s.a) * R.range(30, 80), -R.range(50, 130), 2 if R.chance(0.4) else 1)
 		drops.update(dt, _on_drop)
 		var lv := level()
 		var w2 := width()
@@ -276,7 +276,7 @@ class Inst extends RefCounted:
 						else:
 							c = PAL[4]
 						p.px(x, y, c)
-			p.glow(0, -6, w * 1.4 + 10, PAL[4], 0.3 * hk * (0.85 + 0.15 * sin(t * 9.0)))
+			p.glow(0, -6, w * 1.4 + 10, PAL[4], 0.3 * hk * (0.85 + 0.15 * MATH.sin(t * 9.0)))
 			p.glow(0, 1, w * 0.9, PAL[6], 0.2 * hk)
 		ps.draw(p, "back")
 

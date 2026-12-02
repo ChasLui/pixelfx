@@ -40,19 +40,19 @@ static func age_of(t: float, t0: float) -> float:
 	return fmod(fmod(t - t0, D) + D, D)
 
 static func ring_r(a: float) -> float:
-	return 3.0 + 34.0 * pow(a / 1.8, 0.7)
+	return 3.0 + 34.0 * M.pow(a / 1.8, 0.7)
 
 static func ring_k(a: float) -> float:
-	return 1.3 * pow(1.0 - a / 1.8, 1.3) * minf(1.0, a / 0.06) if a < 1.8 else 0.0
+	return 1.3 * M.pow(1.0 - a / 1.8, 1.3) * minf(1.0, a / 0.06) if a < 1.8 else 0.0
 
 static func crown_h(a: float, H: float) -> float:
-	return H * pow(sin(PI * M.clamp(a / 0.3)), 0.8) * (1.0 if a < 0.3 else 0.0)
+	return H * M.pow(M.sin(PI * M.clamp(a / 0.3)), 0.8) * (1.0 if a < 0.3 else 0.0)
 
 static func crown_r(a: float) -> float:
 	return 1.5 + 4.5 * sqrt(M.clamp(a / 0.3))
 
 static func jet_h(a: float, J: float) -> float:
-	return J * sin((PI * (a - 0.26)) / 0.3) if a > 0.26 and a < 0.56 else 0.0
+	return J * M.sin((PI * (a - 0.26)) / 0.3) if a > 0.26 and a < 0.56 else 0.0
 
 static func field(x: float, z: float, list: Array) -> float:
 	var h := 0.0
@@ -60,11 +60,11 @@ static func field(x: float, z: float, list: Array) -> float:
 		var dx: float = x - q.x
 		if dx > q.R + 10.0 or dx < -q.R - 10.0:
 			continue
-		var d: float = sqrt(dx * dx + pow(z - q.z, 2.0)) - q.R
+		var d: float = sqrt(dx * dx + M.pow(z - q.z, 2.0)) - q.R
 		var w: float = 3.6 + q.a * 3.0
 		if d > 2.0 * w or d < -3.0 * w:
 			continue
-		h += q.k * cos(d * 1.1) * exp(-pow(d / w, 2.0))
+		h += q.k * M.cos(d * 1.1) * M.exp(-M.pow(d / w, 2.0))
 	return h
 
 static func crown(p, PAL: Array, q: Dictionary, a: float, back: bool) -> void:
@@ -75,14 +75,14 @@ static func crown(p, PAL: Array, q: Dictionary, a: float, back: bool) -> void:
 	var cy: float = q.z * SY
 	for f in 10:
 		var ang: float = q.spin + (f / 10.0) * M.TAU
-		var s := sin(ang)
+		var s := M.sin(ang)
 		if (s < 0.0) != back:
 			continue
 		var tip: float = h * (0.75 + 0.25 * RNG.rand(q.i, f, 7))
 		var lean := 0.35 * tip
-		var x0: float = q.x + cos(ang) * r0
+		var x0: float = q.x + M.cos(ang) * r0
 		var y0: float = cy + s * r0 * SY
-		var x1: float = q.x + cos(ang) * (r0 + lean)
+		var x1: float = q.x + M.cos(ang) * (r0 + lean)
 		var y1: float = cy + s * (r0 + lean) * SY - tip
 		if back:
 			p.line(x0, y0, x1, y1, func(u: float, _v: float) -> int: return PAL[5] if u > 0.7 else PAL[3])
@@ -111,11 +111,11 @@ static func draw_back(p, t: float, o) -> void:
 			if absf(z - q.z) <= q.R + 12.0:
 				act.append(q)
 		var far := (y + ry) / (2.0 * ry)
-		var dash_w := (1.5 + far * 4.0) * (0.35 + 0.65 * (0.5 + 0.5 * sin(Y * 1.73 + ph * M.TAU * 3.0 + sin(Y * 0.61) * 3.0)))
+		var dash_w := (1.5 + far * 4.0) * (0.35 + 0.65 * (0.5 + 0.5 * M.sin(Y * 1.73 + ph * M.TAU * 3.0 + M.sin(Y * 0.61) * 3.0)))
 		var h_prev := 0.0
 		for X in range(-88, 88):
 			var x := X + 0.5
-			var d := pow(x / RX, 2.0) + pow(y / ry, 2.0)
+			var d := M.pow(x / RX, 2.0) + M.pow(y / ry, 2.0)
 			if d > 1.0:
 				continue
 			var edge := minf(1.0, (1.0 - d) * 6.0)
@@ -131,14 +131,14 @@ static func draw_back(p, t: float, o) -> void:
 				p.blend(x, y, PAL[0], minf(0.85, (-h - 0.4) * 1.8) * edge)
 			if x < LAMP - 14.0 or x > LAMP + 14.0:
 				continue
-			var lx := absf(x - LAMP - hx * 9.0 - sin(y * 0.8 + ph * M.TAU * 2.0) * 1.4)
+			var lx := absf(x - LAMP - hx * 9.0 - M.sin(y * 0.8 + ph * M.TAU * 2.0) * 1.4)
 			if lx < dash_w:
 				var k := (1.0 - lx / dash_w) * edge
 				p.px(X, Y, C.WHITE if k > 0.72 else (PAL[6] if k > 0.35 else PAL[5]))
 				p.light(x, y, PAL[5], 0.2 * k)
 	for X in range(-82, 82):
 		var x := X + 0.5
-		var y := -sqrt(maxf(0.0, 1.0 - pow(x / RX, 2.0))) * ry
+		var y := -sqrt(maxf(0.0, 1.0 - M.pow(x / RX, 2.0))) * ry
 		p.px(X, y + 0.5, PAL[6] if absf(x - LAMP) < 10.0 else PAL[3])
 	for q in drops(S):
 		crown(p, PAL, q, age_of(t, q.t0), true)
@@ -167,11 +167,11 @@ static func draw(p, t: float, o) -> void:
 				var vh: float = 40.0 + 30.0 * RNG.rand(q.i, f, 9)
 				var tt := a - 0.16
 				var hh := tip + vh * tt - 0.5 * G * tt * tt
-				var bx: float = q.x + cos(ang) * (r0 + v * tt)
-				var bz: float = q.z + sin(ang) * (r0 + v * tt)
+				var bx: float = q.x + M.cos(ang) * (r0 + v * tt)
+				var bz: float = q.z + M.sin(ang) * (r0 + v * tt)
 				var by: float = bz * SY
 				if hh > 0.0:
-					L.bead(p, bx, by - hh, cos(ang) * v, -(vh - G * tt) + sin(ang) * v * SY, 2 if RNG.rand(q.i, f, 10) < 0.4 else 1, PAL)
+					L.bead(p, bx, by - hh, M.cos(ang) * v, -(vh - G * tt) + M.sin(ang) * v * SY, 2 if RNG.rand(q.i, f, 10) < 0.4 else 1, PAL)
 				else:
 					var land := (vh + sqrt(vh * vh + 2.0 * G * tip)) / G
 					var since := tt - land
@@ -205,7 +205,7 @@ static func draw(p, t: float, o) -> void:
 			if yy - 6.0 < -48.0:
 				return
 			p.line(x, yy - 6.0, x, yy, func(u: float, _v: float) -> int: return PAL[5] if u > 0.6 else PAL[3])
-		elif s < 0.4 and pow(x / RX, 2.0) + pow(y / (RX * SY), 2.0) < 0.9:
+		elif s < 0.4 and M.pow(x / RX, 2.0) + M.pow(y / (RX * SY), 2.0) < 0.9:
 			if s < 0.04:
 				p.px(x, y, PAL[6])
 			L.ring(p, x, y, 1.0 + s * 9.0, SY, 0.8 * (1.0 - s / 0.4), PAL, { n = 1, half = 1, seed = 40 }))

@@ -174,7 +174,7 @@ static func wet_floor(q, t: float, S, Cc: Array, P: Array) -> void:
 				out.k = 0.06)
 	for i in P.size():
 		var p: Dictionary = P[i]
-		var gx := int(M.jround(p.x0 + 3.0 + (p.x1 - p.x0 - 6.0) * (0.5 + 0.5 * sin((PI * 2.0 * t) / D + i * 1.9))))
+		var gx := int(M.jround(p.x0 + 3.0 + (p.x1 - p.x0 - 6.0) * (0.5 + 0.5 * M.sin((PI * 2.0 * t) / D + i * 1.9))))
 		q.px(gx, p.y, Cc[6])
 		q.glow(gx, p.y, 4.0, Cc[5], 0.2)
 

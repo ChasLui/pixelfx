@@ -44,7 +44,7 @@ static func edge_at(t: float) -> float:
 static func speed_at(t: float) -> float:
 	if t < T0 or t > T0 + SWEEP:
 		return 0.0
-	return ((E1 - E0) * 3.0 * pow(1.0 - (t - T0) / SWEEP, 2.0)) / SWEEP
+	return ((E1 - E0) * 3.0 * M.pow(1.0 - (t - T0) / SWEEP, 2.0)) / SWEEP
 
 static func x_at(e: float, y: float) -> float:
 	return e + (H / 2.0 - y) * SL
@@ -97,8 +97,8 @@ class Inst extends RefCounted:
 		ps = SIM.Particles.new({ rng = R, sparks = o.sparks })
 		lights = SIM.Lights.new()
 		var th: float = R.range(0.42, 0.56)
-		ux = cos(th)
-		uy = sin(th)
+		ux = M.cos(th)
+		uy = M.sin(th)
 		nx = uy
 		ny = -ux
 		var cx: float = LIB.W / 2.0 + R.range(-24.0, 24.0)
@@ -138,8 +138,8 @@ class Inst extends RefCounted:
 		return { dx = ux * slip + hf.s * nx * sep, dy = uy * slip + hf.s * ny * sep, rot = rot, sep = sep }
 
 	func moved(hf: Dictionary, pl: Dictionary, q: Array) -> Array:
-		var c := cos(pl.rot)
-		var s := sin(pl.rot)
+		var c := M.cos(pl.rot)
+		var s := M.sin(pl.rot)
 		var lx: float = q[0] - hf.mx
 		var ly: float = q[1] - hf.my
 		return [hf.mx + lx * c - ly * s + pl.dx, hf.my + lx * s + ly * c + pl.dy]
@@ -171,16 +171,16 @@ class Inst extends RefCounted:
 			for i in nn:
 				var a: float = a0 + R.range(-0.75, 0.75)
 				var v: float = R.range(0.2, 1.0) * (140.0 + 0.22 * sp)
-				ps.spawn(SIM.P.SPARK, x, y + R.range(-2.0, 2.0), cos(a) * v, sin(a) * v, R.range(0.15, 0.4))
+				ps.spawn(SIM.P.SPARK, x, y + R.range(-2.0, 2.0), M.cos(a) * v, M.sin(a) * v, R.range(0.15, 0.4))
 				if R.chance(0.4):
-					ps.spawn(SIM.P.MOTE, x, y, cos(a) * v * 0.45, sin(a) * v * 0.45 - 20.0, R.range(0.2, 0.5), PAL[6] if R.chance(0.5) else PAL[5], 0.7)
+					ps.spawn(SIM.P.MOTE, x, y, M.cos(a) * v * 0.45, M.sin(a) * v * 0.45 - 20.0, R.range(0.2, 0.5), PAL[6] if R.chance(0.5) else PAL[5], 0.7)
 			lights.add(x, y, R.range(30.0, 46.0), PAL[5], 0.35, 0.14)
 		if not tipped and t >= SELF.CUT + SELF.CSW:
 			tipped = true
 			for i in 12:
-				var a: float = atan2(uy, ux) + R.range(-0.5, 0.5)
+				var a: float = M.atan2(uy, ux) + R.range(-0.5, 0.5)
 				var v: float = R.range(150.0, 400.0)
-				ps.spawn(SIM.P.SPARK, B[0] - ux * 2.0, B[1] - uy * 2.0, cos(a) * v, sin(a) * v, R.range(0.12, 0.35))
+				ps.spawn(SIM.P.SPARK, B[0] - ux * 2.0, B[1] - uy * 2.0, M.cos(a) * v, M.sin(a) * v, R.range(0.12, 0.35))
 			for i in 18:
 				var k: float = R.range(0.1, 1.0)
 				var x: float = A[0] + (B[0] - A[0]) * k
@@ -199,8 +199,8 @@ class Inst extends RefCounted:
 				var y: float = A[1] + (B[1] - A[1]) * k
 				var s: int = R.sign_r()
 				var v: float = R.range(80.0, 320.0)
-				var a: float = atan2(s * ny, s * nx) + R.range(-0.7, 0.7)
-				ps.spawn(SIM.P.SPARK, x, y, cos(a) * v, sin(a) * v, minf(R.range(0.15, 0.45), end - t))
+				var a: float = M.atan2(s * ny, s * nx) + R.range(-0.7, 0.7)
+				ps.spawn(SIM.P.SPARK, x, y, M.cos(a) * v, M.sin(a) * v, minf(R.range(0.15, 0.45), end - t))
 			for i in 6:
 				lights.add(A[0] + (B[0] - A[0]) * (i + 0.5) / 6.0, A[1] + (B[1] - A[1]) * (i + 0.5) / 6.0, 56, PAL[5], 0.5, 0.35)
 		ps.update(dt)
@@ -225,7 +225,7 @@ class Inst extends RefCounted:
 						var u: float = 1.0 + d / SELF.HALO
 						p0.light(x, y, PAL[5], 0.32 * u * u)
 						if d > -4.0:
-							p0.light(x, y, C.WHITE, 0.3 * pow(1.0 + d / 4.0, 2.0))
+							p0.light(x, y, C.WHITE, 0.3 * M.pow(1.0 + d / 4.0, 2.0))
 						continue
 					if d < 1.0:
 						p0.px(x, y, C.WHITE)
@@ -247,8 +247,8 @@ class Inst extends RefCounted:
 					pts.append(moved(hf, pl, q))
 				var a := moved(hf, pl, A)
 				var b := moved(hf, pl, B)
-				var c := cos(pl.rot)
-				var sn := sin(pl.rot)
+				var c := M.cos(pl.rot)
+				var sn := M.sin(pl.rot)
 				var mx: float = hf.s * (nx * c - ny * sn)
 				var my: float = hf.s * (nx * sn + ny * c)
 				_rim = [C.WHITE if heat > 0.55 else (PAL[6] if heat > 0.25 else PAL[5]), PAL[6] if heat > 0.4 else PAL[4], PAL[5] if heat > 0.3 else PAL[3], PAL[4] if heat > 0.3 else ink]
@@ -283,7 +283,7 @@ class Inst extends RefCounted:
 						var v: float = (s - tail) / span
 						if v < 0.0 or v > 1.0:
 							continue
-						var w: float = wc * pow(sin(PI * pow(v, 2.2)), 0.6)
+						var w: float = wc * M.pow(M.sin(PI * M.pow(v, 2.2)), 0.6)
 						if w < 0.35:
 							continue
 						var q: float = absf(ppx * nx + ppy * ny) / w

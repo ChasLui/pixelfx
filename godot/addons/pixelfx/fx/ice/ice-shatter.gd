@@ -90,8 +90,8 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, MATH.TAU)
 			for i in 9:
 				a += R.range(-0.6, 0.6)
-				x += cos(a) * 1.5
-				y += sin(a) * 1.2
+				x += M.cos(a) * 1.5
+				y += M.sin(a) * 1.2
 				if x < -14.0 or x > 10.0 or y < -26.0 or y > -2.0:
 					break
 				veins.append([int(floor(x)), int(floor(y))])
@@ -266,7 +266,7 @@ class Inst extends RefCounted:
 		for i in 16:
 			var a: float = R.range(-PI * 0.9, -0.1)
 			var sp: float = R.range(40.0, 140.0)
-			ps.spawn(SIM.P.FLAKE, R.range(-8.0, 16.0), -R.range(6.0, 28.0), cos(a) * sp + 20.0, sin(a) * sp, R.range(1.0, 1.6), CL.WHITE if R.chance(0.6) else col[6], R.range(0.5, 1.6))
+			ps.spawn(SIM.P.FLAKE, R.range(-8.0, 16.0), -R.range(6.0, 28.0), M.cos(a) * sp + 20.0, M.sin(a) * sp, R.range(1.0, 1.6), CL.WHITE if R.chance(0.6) else col[6], R.range(0.5, 1.6))
 		for i in 7:
 			ps.spawn(SIM.P.STAR, R.range(-14.0, 40.0), -R.range(4.0, 40.0), R.range(-8.0, 16.0), -R.range(4.0, 16.0), R.range(0.4, 0.8), CL.WHITE if R.chance(0.5) else col[6], R.range(1.0, 2.4))
 		lights.add(2.0, -17.0, 64.0, CL.WHITE, 0.85, 0.14)
@@ -281,11 +281,11 @@ class Inst extends RefCounted:
 			for i in 12:
 				var a: float = PI + R.range(-0.9, 0.9)
 				var sp: float = R.range(50.0, 120.0)
-				ps.spawn(SIM.P.SPARK, HIT_AT[0] - 1.0, HIT_AT[1], cos(a) * sp, sin(a) * sp - 40.0, R.range(0.15, 0.4))
+				ps.spawn(SIM.P.SPARK, HIT_AT[0] - 1.0, HIT_AT[1], M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.15, 0.4))
 			for i in 6:
 				var a: float = PI + R.range(-1.0, 0.8)
 				var sp: float = R.range(40.0, 100.0)
-				bits.add({ kind = SIM.B.SHARD, x = HIT_AT[0] - 1.0, y = HIT_AT[1] + R.range(-2.0, 2.0), vx = cos(a) * sp, vy = sin(a) * sp - 60.0, g = 0.85, drag = 0.6, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0.0, MATH.TAU), va = R.range(-20.0, 20.0), s = R.range(1.2, 2.4), c = col[R.int_r(5, 7)] })
+				bits.add({ kind = SIM.B.SHARD, x = HIT_AT[0] - 1.0, y = HIT_AT[1] + R.range(-2.0, 2.0), vx = M.cos(a) * sp, vy = M.sin(a) * sp - 60.0, g = 0.85, drag = 0.6, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0.0, MATH.TAU), va = R.range(-20.0, 20.0), s = R.range(1.2, 2.4), c = col[R.int_r(5, 7)] })
 		if not wave2 and t >= CRACK2:
 			wave2 = true
 			lights.add(0.0, -16.0, 36.0, col[6], 0.35, 0.15)

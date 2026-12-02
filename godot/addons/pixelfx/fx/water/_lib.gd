@@ -48,23 +48,23 @@ static func ring(p, cx: float, cy: float, r: float, sy: float, k: float, C: Arra
 		var need := 1.15 - 2.3 * minf(1.0, kj * 1.25)
 		for i in m:
 			var a := (float(i) / m) * M.TAU
-			var s := sin(a)
+			var s := M.sin(a)
 			var near: bool = s > 0.0
 			if (half > 0 and not near) or (half < 0 and near):
 				continue
 			if M.noise(a * 4.7 + seed * 13.1 + j * 5.3, seed) * 0.65 + M.noise(a * 11.3 + seed * 7.7, seed + 3.0) * 0.35 < need:
 				continue
-			var lit := kj * (1.0 if near else 0.7) * (0.88 - 0.12 * cos(a))
+			var lit := kj * (1.0 if near else 0.7) * (0.88 - 0.12 * M.cos(a))
 			var c: int = CL.WHITE if (hot and near and j == 0) else C[6 if lit > 0.7 else (5 if lit > 0.38 else 4)]
 			var ra := (rr + wob * M.noise(a * 2.6 + seed * 1.9 + j, seed + 11.0)) if wob != 0.0 else rr
-			var x := cx + cos(a) * ra
+			var x := cx + M.cos(a) * ra
 			var y := cy + s * ra * sy
 			p.dot(x, y, c)
 			if j == 0:
 				p.light(x, y, C[4], 0.3 * lit)
 	if glint > 0.0 and half >= 0:
-		var x := cx + cos(2.05) * r
-		var y := cy + sin(2.05) * r * sy
+		var x := cx + M.cos(2.05) * r
+		var y := cy + M.sin(2.05) * r * sy
 		p.px(x, y, CL.WHITE)
 		p.glow(x, y, 3.0 + glint * 2.0, C[5], 0.35 * glint)
 
@@ -199,8 +199,8 @@ class Ripples extends RefCounted:
 			if q.age < 0.0:
 				continue
 			var u: float = q.age / q.life
-			var r: float = q.r0 + (q.r1 - q.r0) * (1.0 - pow(1.0 - u, 2.6))
-			var k: float = q.k * pow(1.0 - u, 1.7)
+			var r: float = q.r0 + (q.r1 - q.r0) * (1.0 - M.pow(1.0 - u, 2.6))
+			var k: float = q.k * M.pow(1.0 - u, 1.7)
 			SELF.ring(p, q.x, q.z * sy, r, sy, k, C, { n = q.n, gap = q.gap * (0.55 + 0.6 * u), half = half, hot = q.age < q.hot, glint = q.glint * k, seed = q.seed })
 
 class Mist extends RefCounted:
@@ -234,8 +234,8 @@ class Mist extends RefCounted:
 			if m.delay > 0.0:
 				continue
 			var age: float = 1.0 - m.life / m.max
-			var r: float = m.r0 + (m.r1 - m.r0) * (1.0 - pow(1.0 - age, 2.2))
-			var a: float = m.a * minf(1.0, age / 0.12) * pow(1.0 - age, 1.4)
+			var r: float = m.r0 + (m.r1 - m.r0) * (1.0 - M.pow(1.0 - age, 2.2))
+			var a: float = m.a * minf(1.0, age / 0.12) * M.pow(1.0 - age, 1.4)
 			if a < 0.01:
 				continue
 			p.disc(m.x, m.y, r, m.c, func(d: float, _ang: float) -> float: return a * (1.0 - d * d) * (1.0 - d * 0.5))

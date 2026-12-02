@@ -131,9 +131,9 @@ class Inst extends RefCounted:
 
 	func x_at(tt: float) -> float:
 		if tt < IN:
-			return 30 * pow(1 - tt / IN, 3.0)
+			return 30 * M.pow(1 - tt / IN, 3.0)
 		if tt < OUT:
-			return -3 * exp(-(tt - IN) * 12) * sin((tt - IN) * 30)
+			return -3 * M.exp(-(tt - IN) * 12) * M.sin((tt - IN) * 30)
 		if M.seg(tt, OUT, OUT + 0.06) < 1:
 			return -3 * M.seg(tt, OUT, OUT + 0.06)
 		return -3 + 33 * M.ease("inQuad", M.seg(tt, OUT + 0.06, OUT + 0.24))
@@ -146,7 +146,7 @@ class Inst extends RefCounted:
 			for i in 12:
 				var an: float = (i / 12.0) * M.TAU + R.range(-0.2, 0.2)
 				var sp: float = R.range(40, 90)
-				ps.spawn(SIM.P.STAR, MX + cos(an) * 9, MY + sin(an) * 9, cos(an) * sp, sin(an) * sp * 0.6, R.range(0.25, 0.45), R.pick([G[7], G[6], G[5]]), 0.6 if i % 3 else R.range(1.2, 1.8))
+				ps.spawn(SIM.P.STAR, MX + M.cos(an) * 9, MY + M.sin(an) * 9, M.cos(an) * sp, M.sin(an) * sp * 0.6, R.range(0.25, 0.45), R.pick([G[7], G[6], G[5]]), 0.6 if i % 3 else R.range(1.2, 1.8))
 		if t > 0.5 and t < OUT and R.chance(0.05):
 			ps.spawn(SIM.P.STAR, MX + R.range(-11, 11), MY + R.range(-11, 9), 0, -R.range(4, 10), minf(R.range(0.3, 0.5), end - t), G[6], 1.4 if R.chance(0.3) else 0.6)
 		ps.update(dt)
@@ -184,11 +184,11 @@ class Inst extends RefCounted:
 		L.draw_word(p, si, { fill = [C.hex("#9a94b0"), C.hex("#d8d4e6"), C.WHITE], edge = C.WHITE, under = C.hex("#6e6886"), outline = SELF.INK.outline, shadow = 0, shine = (shine + x) if shine != null else null, shineY = PANEL_Y })
 		var mk := t - MEDAL
 		if mk > 0:
-			var s: float = 1.5 if mk < 0.035 else 1 + 0.35 * exp(-mk * 16) * cos(mk * 28)
+			var s: float = 1.5 if mk < 0.035 else 1 + 0.35 * M.exp(-mk * 16) * M.cos(mk * 28)
 			SELF.medal(p, G, Rb, MX + x, MY, s, mk < 0.07, (shine - MX + 4) if shine != null else null)
 			p.glow(MX + x, MY, 20, G[5], 0.3 * a + (0.5 * (1 - mk / 0.15) if mk < 0.15 else 0.0))
 			var g := fmod(t - 1.5, 0.9) / 0.9
 			if t > 1.5 and g < 0.25:
-				SIM.sparkle(p, MX + x - 4, MY - 4, 4 * sin((g / 0.25) * PI), G[7], G[6], 0.5)
+				SIM.sparkle(p, MX + x - 4, MY - 4, 4 * M.sin((g / 0.25) * PI), G[7], G[6], 0.5)
 		ps.draw(p)
 		lights.draw(p)

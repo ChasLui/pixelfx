@@ -92,9 +92,9 @@ class Inst extends RefCounted:
 			if k % 3 == 0:
 				p.glow(pa[0], pa[1], 7.0 * (1.0 - u) + 2.0, F[5], 0.3 * (1.0 - u))
 		if s.big:
-			SIM.flare(p, x, y, 7.0 + 1.5 * sin(t * 40.0 + s.ph), 0.8, F)
+			SIM.flare(p, x, y, 7.0 + 1.5 * M.sin(t * 40.0 + s.ph), 0.8, F)
 		else:
-			SIM.sparkle(p, x, y, 3.5 + sin(t * 40.0 + s.ph), F[6], F[5], 0.6)
+			SIM.sparkle(p, x, y, 3.5 + M.sin(t * 40.0 + s.ph), F[6], F[5], 0.6)
 		p.circle(x, y, 1.6 if s.big else 1.1, C.WHITE)
 		p.glow(x, y, 18.0 if s.big else 13.0, F[5], 0.6)
 		p.glow(x, y, 5.0, C.WHITE, 0.35)
@@ -103,7 +103,7 @@ class Inst extends RefCounted:
 		var k: float = (t - h.t) / 0.45
 		if k < 0 or k >= 1:
 			return
-		SIM.band(p, h.x, h.y, 3.0 + (22.0 if h.big else 16.0) * M.ease("outCubic", k), 0.26, maxf(1.0, 2.5 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return (sin(g) < 0.0) == far, k < 0.2)
+		SIM.band(p, h.x, h.y, 3.0 + (22.0 if h.big else 16.0) * M.ease("outCubic", k), 0.26, maxf(1.0, 2.5 * (1.0 - k)), 1.15 - k, [F[3], F[5], F[6], C.WHITE], func(g: float) -> bool: return (M.sin(g) < 0.0) == far, k < 0.2)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -130,7 +130,7 @@ class Inst extends RefCounted:
 				for _i in (14 if s.big else 9):
 					var a := -PI / 2.0 + R.range(-1.35, 1.35)
 					var sp := R.range(50, 150)
-					ps.spawn(SIM.P.SPARK, s.x, minf(-1.0, s.y - 1.0), cos(a) * sp, sin(a) * sp, R.range(0.2, 0.5))
+					ps.spawn(SIM.P.SPARK, s.x, minf(-1.0, s.y - 1.0), M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.5))
 				for _i in 4:
 					ps.spawn(SIM.P.STAR, s.x + R.range(-4, 4), s.y - R.range(2, 8), R.range(-15, 15), -R.range(10, 35), R.range(0.4, 0.8), R.pick([C.WHITE, F[6]]), R.range(0.8, 2.0))
 		ps.update(dt)
@@ -164,6 +164,6 @@ class Inst extends RefCounted:
 				continue
 			if k < 0.35:
 				p.circle(h.x, h.y - 2, 5.0 * (1.0 - k / 0.35) + 1.0, C.WHITE)
-			SIM.flare(p, h.x, h.y - 2, (16.0 if h.big else 12.0) * pow(1.0 - k, 1.5) + 2.0, 1.0 - k, F)
+			SIM.flare(p, h.x, h.y - 2, (16.0 if h.big else 12.0) * M.pow(1.0 - k, 1.5) + 2.0, 1.0 - k, F)
 		ps.draw(p, "front")
 		lights.draw(p)

@@ -77,7 +77,7 @@ class Inst extends RefCounted:
 			for i in 2:
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(8, 28)
-				drops.add({ x = d.x, z = d.z, h = 0.5, vx = cos(a) * v, vz = sin(a) * v, vh = R.range(45, 95), s = 1, small = true, life = 1.0 })
+				drops.add({ x = d.x, z = d.z, h = 0.5, vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(45, 95), s = 1, small = true, life = 1.0 })
 
 	func pool_r(tt: float) -> float:
 		return (12.0 + 7.0 * M.smooth(0.0, 1.0, tt) + 15.0 * M.ease("outCubic", M.clamp((tt - ERUPT) / 1.2))) * (1.0 - 0.25 * M.smooth(GONE, 4.6, tt))
@@ -96,7 +96,7 @@ class Inst extends RefCounted:
 	func spurt(tt: float) -> float:
 		var h := 0.0
 		for e in SPURTS:
-			h = maxf(h, e[1] * sin(PI * M.clamp((tt - e[0]) / 0.2)))
+			h = maxf(h, e[1] * M.sin(PI * M.clamp((tt - e[0]) / 0.2)))
 		return h
 
 	func _once(key: String, at: float) -> bool:
@@ -116,7 +116,7 @@ class Inst extends RefCounted:
 			var v := h / H
 			var sway := M.noise(t * 1.6 + h * 0.025, S + 5) * 2.5 * v
 			var rag := M.noise2(h * 0.2 - t * 11.0, 3.0 if x < sway else 7.0, S + 6) * (0.5 + 1.8 * v)
-			var w := (3.6 + 7.5 * pow(v, 1.8)) * thin + rag
+			var w := (3.6 + 7.5 * M.pow(v, 1.8)) * thin + rag
 			var q := (x - sway) / maxf(1.0, w)
 			var aq := absf(q)
 			if aq > 1.0:
@@ -153,13 +153,13 @@ class Inst extends RefCounted:
 						p.line(x, y0, x + side * 0.6, y0 + ln, C[6] if f < 0.4 else (C[5] if f < 0.7 else C[4]))
 		for i in 12:
 			var a := (float(i) / 12.0) * M.TAU + t * (1.3 if i % 2 else -1.1)
-			var z := sin(a)
+			var z := M.sin(a)
 			if (z < 0.0) != back:
 				continue
 			var rho := (3.0 + 7.0 * RNG.rand(i, S)) * k
-			var x := cos(a) * rho * 1.25 + M.noise(t * 3.0 + i, S + 8) * 2.5
+			var x := M.cos(a) * rho * 1.25 + M.noise(t * 3.0 + i, S + 8) * 2.5
 			var y := -H + z * rho * 0.45 + (rho / 10.0) * 4.0 - 4.0 * (1.0 - rho / (10.0 * k)) + M.noise(t * 3.0 + i + 50.0, S + 9) * 2.5
-			var r := (2.0 + 2.6 * RNG.rand(i, S + 2) + 0.7 * sin(t * 7.0 + i)) * k
+			var r := (2.0 + 2.6 * RNG.rand(i, S + 2) + 0.7 * M.sin(t * 7.0 + i)) * k
 			if back:
 				L.billow(p, x, y, r, [C[0], C[1], C[2], C[3], C[3], C[4], C[5], C[5]])
 			else:
@@ -177,8 +177,8 @@ class Inst extends RefCounted:
 		if t < ERUPT and _emit(1.5 + 9.0 * k * k, dt):
 			var a: float = R.range(0, M.TAU)
 			var r: float = R.range(0, 7)
-			var x := cos(a) * r
-			var z := sin(a) * r
+			var x := M.cos(a) * r
+			var z := M.sin(a) * r
 			pops.append({ x = x, y = z * SY - R.range(1, 3), age = 0.0, r = R.range(1, 2) })
 			rings.add(x, z, 1, R.range(5, 9), 0.55, { n = 1, k = 0.85 })
 			var bi := 0
@@ -192,7 +192,7 @@ class Inst extends RefCounted:
 				for i in 3 + int(M.jround(e[1] / 4.0)):
 					var a: float = R.range(0, M.TAU)
 					var v: float = R.range(10, 40)
-					drops.add({ x = 0.0, z = 0.0, h = e[1] * 0.8, vx = cos(a) * v, vz = sin(a) * v, vh = R.range(20, 90), s = 2 if R.chance(0.3) else 1 })
+					drops.add({ x = 0.0, z = 0.0, h = e[1] * 0.8, vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(20, 90), s = 2 if R.chance(0.3) else 1 })
 		if _once("erupt", ERUPT):
 			lights.add(0, -26, 64, C[5], 0.85, 0.6)
 			lights.add(0, -4, 28, CL.WHITE, 0.75, 0.1)
@@ -200,7 +200,7 @@ class Inst extends RefCounted:
 			for i in 44:
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(30, 120)
-				drops.add({ x = cos(a) * 3.0, z = sin(a) * 3.0, h = R.range(2, 10), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(180, 400), s = (3 if R.chance(0.15) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.12) })
+				drops.add({ x = M.cos(a) * 3.0, z = M.sin(a) * 3.0, h = R.range(2, 10), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(180, 400), s = (3 if R.chance(0.15) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.12) })
 			for i in 12:
 				var s := 1.0 if i % 2 else -1.0
 				mist.add(s * R.range(3, 9), -R.range(1, 6), s * R.range(30, 80), -R.range(4, 18), 3, R.range(9, 14), R.range(1.2, 1.9), C[6] if R.chance(0.5) else CL.WHITE, 0.3, R.range(0, 0.15))
@@ -210,7 +210,7 @@ class Inst extends RefCounted:
 			if _emit(60.0 * hk, dt):
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(10, 60)
-				drops.add({ x = R.range(-9, 9), z = R.range(-4, 4), h = H + R.range(-8, 3), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(-40, 60), s = (3 if R.chance(0.08) else (2 if R.chance(0.3) else 1)) })
+				drops.add({ x = R.range(-9, 9), z = R.range(-4, 4), h = H + R.range(-8, 3), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(-40, 60), s = (3 if R.chance(0.08) else (2 if R.chance(0.3) else 1)) })
 			if _emit(9.0 * hk, dt):
 				mist.add(R.range(-8, 8), -H + R.range(-6, 2), R.range(-34, 34), -R.range(14, 34), 3, R.range(8, 13), R.range(0.9, 1.4), C[6] if R.chance(0.6) else CL.WHITE, 0.2)
 			if _emit(5.0 * hk, dt):
@@ -218,7 +218,7 @@ class Inst extends RefCounted:
 			if _emit(40.0 * hk, dt):
 				var s: int = R.sign_r()
 				var hh: float = R.range(8, H * 0.95)
-				ps.spawn(SIM.P.FLAKE, s * (3.0 + 6.0 * pow(hh / H, 1.8)), -hh, s * R.range(10, 45), R.range(-20, 10), R.range(0.6, 1.2), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.3))
+				ps.spawn(SIM.P.FLAKE, s * (3.0 + 6.0 * M.pow(hh / H, 1.8)), -hh, s * R.range(10, 45), R.range(-20, 10), R.range(0.6, 1.2), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.3))
 			if _emit(4.0 * hk, dt):
 				rings.add(R.range(-2, 2), R.range(-2, 2), 4, pool_r(t) * R.range(0.7, 1), 0.9, { n = 1, k = 0.8 })
 			if _emit(7.0 * hk, dt):
@@ -227,7 +227,7 @@ class Inst extends RefCounted:
 			for i in 40:
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(15, 80)
-				drops.add({ x = R.range(-6, 6), z = R.range(-3, 3), h = top(t) + R.range(-8, 4), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(-40, 60), s = (3 if R.chance(0.12) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.25) })
+				drops.add({ x = R.range(-6, 6), z = R.range(-3, 3), h = top(t) + R.range(-8, 4), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(-40, 60), s = (3 if R.chance(0.12) else (2 if R.chance(0.35) else 1)), delay = R.range(0, 0.25) })
 			for i in 6:
 				mist.add(R.range(-8, 8), -top(t) + R.range(-6, 6), R.range(-34, 34), -R.range(10, 26), 4, R.range(9, 13), R.range(0.8, 1.2), C[6], 0.18)
 		for i in range(pops.size() - 1, -1, -1):
@@ -249,7 +249,7 @@ class Inst extends RefCounted:
 		var pk := pool_k(t)
 		if pk > 0.0:
 			p.each(-pr, -pr * SY, pr, pr * SY, func(x: float, y: float, sx: int, sy: int) -> void:
-				var d := pow(x / pr, 2.0) + pow(y / (pr * SY), 2.0)
+				var d := M.pow(x / pr, 2.0) + M.pow(y / (pr * SY), 2.0)
 				if d > 1.0:
 					return
 				p.blend_px(sx, sy, C[2] if d < 0.15 else C[1], 0.6 * pk * minf(1.0, (1.0 - d) * 4.0))
@@ -275,7 +275,7 @@ class Inst extends RefCounted:
 		if fk > 0.0:
 			L.lace(p, 0, 0, 8.0 + 10.0 * fk, (8.0 + 10.0 * fk) * SY + 0.5, fk, C, t, S)
 		if t < ERUPT + 0.05:
-			var beat := pow(maxf(0.0, sin(t * (8.0 + 18.0 * k * k))), 3.0)
+			var beat := M.pow(maxf(0.0, M.sin(t * (8.0 + 18.0 * k * k))), 3.0)
 			var rd := 4.0 + 3.5 * k + 1.5 * beat
 			var hd := 1.5 + 3.0 * k + 3.0 * beat
 			p.shade(-rd - 1, -hd - 1, rd + 1, 0.5, func(x: float, y: float, out) -> void:
@@ -303,9 +303,9 @@ class Inst extends RefCounted:
 		if hk > 0.0 or (H > 1.0 and t < GONE):
 			for i in 7:
 				var a := (float(i) / 7.0) * M.TAU + t * 2.1
-				var r := 4.0 + 2.0 * sin(t * 5.0 + i * 1.7)
-				var x := cos(a) * r * 1.3
-				var y := sin(a) * r * SY - 2.0
+				var r := 4.0 + 2.0 * M.sin(t * 5.0 + i * 1.7)
+				var x := M.cos(a) * r * 1.3
+				var y := M.sin(a) * r * SY - 2.0
 				L.billow(p, x, y, (1.6 + 1.2 * RNG.rand(i, S + 4)) * maxf(hk, thin * 0.6), C)
 		foam_head(p, H, hk, false)
 		for q in pops:

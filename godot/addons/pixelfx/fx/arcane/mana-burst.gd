@@ -57,8 +57,8 @@ class Inst extends RefCounted:
 		for i in N:
 			var a: float = (float(i) / N) * M.TAU + R.range(-0.25, 0.25) - PI / 2.0
 			var sp := R.range(150, 210)
-			var vx := cos(a) * sp
-			var vy := sin(a) * sp * (0.42 if sin(a) > 0 else 0.85)
+			var vx := M.cos(a) * sp
+			var vy := M.sin(a) * sp * (0.42 if M.sin(a) > 0 else 0.85)
 			var pop := GATHER + 0.42 + i * 0.065 + R.range(0, 0.05)
 			var ph := R.range(0, M.TAU)
 			runes.append({ g = i, x = 0.0, y = CY, vx = vx, vy = vy, pop = pop, popped = false, ph = ph })
@@ -70,9 +70,9 @@ class Inst extends RefCounted:
 				var a := R.range(0, M.TAU)
 				var D := R.range(24, 52)
 				var T := R.range(0.12, 0.18)
-				var v := (D * 3.0) / (exp(3.0 * T) - 1.0)
-				var x := cos(a) * D
-				var y := minf(-2.0, CY + sin(a) * D * 0.85)
+				var v := (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+				var x := M.cos(a) * D
+				var y := minf(-2.0, CY + M.sin(a) * D * 0.85)
 				var l := sqrt(x * x + (y - CY) * (y - CY))
 				if l == 0.0:
 					l = 1.0
@@ -84,16 +84,16 @@ class Inst extends RefCounted:
 			for _i in 96:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(100, 250)
-				var dn := 0.45 if sin(a) > 0 else 1.0
+				var dn := 0.45 if M.sin(a) > 0 else 1.0
 				var kind: int = SIM.P.MOTE if R.chance(0.65) else SIM.P.STAR
 				var life := R.range(0.25, 0.55)
 				var col = R.pick([C.WHITE, F[6], F[5]])
 				var sz := R.range(0.8, 1.8)
-				ps.spawn(kind, 0, CY, cos(a) * sp, sin(a) * sp * dn, life, col, sz)
+				ps.spawn(kind, 0, CY, M.cos(a) * sp, M.sin(a) * sp * dn, life, col, sz)
 			for _i in 20:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(130, 280)
-				ps.spawn(SIM.P.SPARK, 0, CY, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.45))
+				ps.spawn(SIM.P.SPARK, 0, CY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.45))
 		if released:
 			for r in runes:
 				if r.popped:
@@ -112,7 +112,7 @@ class Inst extends RefCounted:
 					for _i in 9:
 						var a := R.range(0, M.TAU)
 						var sp := R.range(70, 200)
-						ps.spawn(SIM.P.SPARK, r.x, r.y, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.15, 0.4))
+						ps.spawn(SIM.P.SPARK, r.x, r.y, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.15, 0.4))
 					for i in 5:
 						var a := R.range(0, M.TAU)
 						var sp := R.range(20, 80)
@@ -120,7 +120,7 @@ class Inst extends RefCounted:
 						var life := R.range(0.3, 0.6)
 						var col = R.pick([C.WHITE, F[6]])
 						var sz := R.range(0.8, 1.6)
-						ps.spawn(kind, r.x, r.y, cos(a) * sp, sin(a) * sp - 20.0, life, col, sz)
+						ps.spawn(kind, r.x, r.y, M.cos(a) * sp, M.sin(a) * sp - 20.0, life, col, sz)
 		ps.update(dt)
 		lights.update(dt)
 
@@ -149,15 +149,15 @@ class Inst extends RefCounted:
 					p.circle(0, CY, 12.0 * (1.0 - q / 0.12), C.WHITE)
 				if q < 0.32:
 					SIM.flare(p, 0, CY, 30.0 * (1.0 - q / 0.32) + 4.0, 1.0 - q / 0.32, F)
-				p.ring(0, CY, 4.0 + 62.0 * e, maxf(1.0, 5.0 * (1.0 - q)), C.WHITE if q < 0.2 else F[6], func(_v: float, ang: float) -> float: return 0.0 if CY + sin(ang) * (4.0 + 62.0 * e) > 0 else 1.2 - q)
-				p.ring(0, CY, 2.0 + 38.0 * M.ease("outCubic", minf(1.0, q * 1.4)), maxf(1.0, 2.0 * (1.0 - q)), F[5], func(_v: float, ang: float) -> float: return 0.0 if CY + sin(ang) * 40.0 > 0 else 1.0 - q)
+				p.ring(0, CY, 4.0 + 62.0 * e, maxf(1.0, 5.0 * (1.0 - q)), C.WHITE if q < 0.2 else F[6], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * (4.0 + 62.0 * e) > 0 else 1.2 - q)
+				p.ring(0, CY, 2.0 + 38.0 * M.ease("outCubic", minf(1.0, q * 1.4)), maxf(1.0, 2.0 * (1.0 - q)), F[5], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * 40.0 > 0 else 1.0 - q)
 				p.glow(0, CY, 60.0 * (0.4 + 0.6 * e), F[5], 0.9 * (1.0 - q))
 		for r in runes:
 			if not released or r.popped:
 				continue
 			var left: float = r.pop - t
 			var hot: bool = t - GATHER < 0.08 or left < 0.06
-			var bob := sin(t * 9.0 + r.ph) * 0.6
+			var bob := M.sin(t * 9.0 + r.ph) * 0.6
 			LIB.sigil(p, r.g, r.x, r.y + bob, C.WHITE if hot else F[6], 1.0, F[4] if hot else F[3])
 			p.glow(r.x, r.y + bob, 10.0, F[5], 0.7 if hot else 0.35)
 			if left < 0.06:

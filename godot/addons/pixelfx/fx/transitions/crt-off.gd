@@ -57,7 +57,7 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		var u: float = (t - OPEN1) / 0.6
 		var band: float = -20.0 + u * (H + 40.0)
 		for y in H:
-			var k: float = 0.22 * pow(1.0 - u, 2.0) + 0.3 * pow(maxf(0.0, 1.0 - absf(y - band) / 10.0), 2.0) * (1.0 - u) + (0.05 * (1.0 - u) if (y & 1) else 0.0)
+			var k: float = 0.22 * M.pow(1.0 - u, 2.0) + 0.3 * M.pow(maxf(0.0, 1.0 - absf(y - band) / 10.0), 2.0) * (1.0 - u) + (0.05 * (1.0 - u) if (y & 1) else 0.0)
 			if k > 0.01:
 				for x in W:
 					p0.light(x, y, PAL[5], k)
@@ -74,7 +74,7 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		var sq: float = 1.0 - h / H
 		for y in range(top, bot):
 			var e: int = mini(y - top, bot - 1 - y)
-			var k: float = 0.55 * sq * sq + (0.08 * sq if (y & 1) else 0.0) + 0.35 * pow(maxf(0.0, 1.0 - e / 6.0), 2.0)
+			var k: float = 0.55 * sq * sq + (0.08 * sq if (y & 1) else 0.0) + 0.35 * M.pow(maxf(0.0, 1.0 - e / 6.0), 2.0)
 			for x in W:
 				p0.light(x, y, PAL[5], k * fl)
 		for y in [top - 1, bot]:
@@ -115,7 +115,7 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 			for k in range(2, sm + 1):
 				p.dot(XC - k, YC, PAL[4], 1.0 - k / float(sm + 1))
 				p.dot(XC + k - 1, YC, PAL[4], 1.0 - k / float(sm + 1))
-			p.glow(XC, YC, 22.0 * (1.0 - u * 0.5), PAL[5], 0.55 * pow(1.0 - u, 1.5))
+			p.glow(XC, YC, 22.0 * (1.0 - u * 0.5), PAL[5], 0.55 * M.pow(1.0 - u, 1.5))
 	var s: float = t - ON0
 	if s >= 0.0 and s < 0.14:
 		LIB.glint(p, XC, YC, 12.0 * (1.0 - s / 0.14) + 2.0, 0.4 + s * 6.0, PAL[6], PAL[5])

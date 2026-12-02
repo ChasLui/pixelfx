@@ -44,7 +44,7 @@ class PetalRec extends RefCounted:
 					px.append(o.a)
 
 static func gust(t: float) -> float:
-	return 22.0 * sin((M.TAU * t) / D + 0.4) + 7.0 * sin((M.TAU * 2.0 * t) / D - 1.0)
+	return 22.0 * M.sin((M.TAU * t) / D + 0.4) + 7.0 * M.sin((M.TAU * 2.0 * t) / D - 1.0)
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var q = L.clip(p, META)
@@ -87,8 +87,8 @@ static func petals(q, t: float, S, Cc: Array, near: int) -> void:
 		var gk := 1.0 if near != 0 else 0.6
 		var at := func(aa: float) -> Array:
 			return [
-				x0 + vx * aa + (gust(born + aa) - gust(born)) * gk + rho * cos(w * aa + ph),
-				y0 + vy * aa + rho * 0.6 * sin(w * aa + ph),
+				x0 + vx * aa + (gust(born + aa) - gust(born)) * gk + rho * M.cos(w * aa + ph),
+				y0 + vy * aa + rho * 0.6 * M.sin(w * aa + ph),
 			]
 		var len: float = (3.6 if near != 0 else 2.6) + RNG.rand(sd, i, j, 6) * 1.1
 		if rest > 0.0:
@@ -98,7 +98,7 @@ static func petals(q, t: float, S, Cc: Array, near: int) -> void:
 				petal(q, pos[0], pos[1], len * (0.35 + 0.65 * fade), (RNG.rand(sd, i, j, 7) - 0.5) * 1.2, 0.5, Cc, 1.0)
 			return
 		var pos2: Array = at.call(a)
-		var flip: float = cos(RNG.rand(sd, i, j, 8) * M.TAU + a * (3.0 + RNG.rand(sd, i, j, 9) * 5.0))
+		var flip: float = M.cos(RNG.rand(sd, i, j, 8) * M.TAU + a * (3.0 + RNG.rand(sd, i, j, 9) * 5.0))
 		var ang: float = RNG.rand(sd, i, j, 10) * M.TAU + a * (RNG.rand(sd, i, j, 11) - 0.5) * 3.0
 		petal(q, pos2[0], pos2[1], len, ang, flip, Cc, 1.0)
 		if flip > 0.9:
@@ -109,8 +109,8 @@ static func petals(q, t: float, S, Cc: Array, near: int) -> void:
 static func petal(q, x: float, y: float, len: float, ang: float, flip: float, Cc: Array, a: float) -> void:
 	var fs := 0.3 + 0.7 * absf(flip)
 	var back := flip < -0.2
-	var c_ := cos(ang)
-	var s_ := sin(ang)
+	var c_ := M.cos(ang)
+	var s_ := M.sin(ang)
 	var e := len + 1.0
 	var face: Array = [Cc[1], Cc[2], Cc[3]] if back else [Cc[2], Cc[3], Cc[4]]
 	var tip: int = Cc[3] if back else Cc[5]
@@ -133,12 +133,12 @@ static func blossoms(q, t: float, S, Cc: Array) -> void:
 		var born: float = t - u * D
 		if u > 0.9:
 			return
-		var x: float = -190.0 + RNG.rand(S * 31, i, 1) * 330.0 + 14.0 * u * D * 0.1 + (gust(t) - gust(born)) + 6.0 * sin(u * M.TAU * 2.0 + RNG.rand(S * 31, i, 2) * 6.0)
+		var x: float = -190.0 + RNG.rand(S * 31, i, 1) * 330.0 + 14.0 * u * D * 0.1 + (gust(t) - gust(born)) + 6.0 * M.sin(u * M.TAU * 2.0 + RNG.rand(S * 31, i, 2) * 6.0)
 		var rot: float = RNG.rand(S * 31, i, 3) * M.TAU + u * D * (RNG.rand(S * 31, i, 4) - 0.5) * 2.0
 		var r: float = 3.6 + RNG.rand(S * 31, i, 5) * 1.2
 		for p in 5:
 			var an: float = rot + (p * M.TAU) / 5.0
-			petal(q, x + cos(an) * r * 0.75, y + sin(an) * r * 0.75, r * 0.7, an, 1.0, Cc, 1.0)
+			petal(q, x + M.cos(an) * r * 0.75, y + M.sin(an) * r * 0.75, r * 0.7, an, 1.0, Cc, 1.0)
 		q.px(x, y, C.hex("#ffe08a"))
 		q.glow(x, y, 8.0, Cc[4], 0.2))
 

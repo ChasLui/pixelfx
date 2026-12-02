@@ -82,7 +82,7 @@ class Inst extends RefCounted:
 		lights = SIM.Lights.new()
 		var r := 10.0
 		while r <= REACH:
-			var per: float = M.TAU * sqrt((r * r + pow(r * SELF.SY, 2.0)) / 2.0)
+			var per: float = M.TAU * sqrt((r * r + M.pow(r * SELF.SY, 2.0)) / 2.0)
 			var n: int = maxi(5, int(M.jround(per / 8.5)))
 			for k in n:
 				var a: float = ((k + R.range(0.15, 0.85)) / n) * M.TAU
@@ -93,7 +93,7 @@ class Inst extends RefCounted:
 				var h: float = R.range(9.0, 15.0) * (0.6 + 0.55 * q)
 				var w: float = R.range(1.8, 2.7) * (0.75 + 0.3 * q)
 				var nn: int = R.int_r(0.0, 1e5)
-				sites.append({ x = cos(a) * rr, y = sin(a) * rr * SELF.SY, back = sin(a) < 0, t0 = t0, life = life, h = h, w = w, n = nn })
+				sites.append({ x = M.cos(a) * rr, y = M.sin(a) * rr * SELF.SY, back = M.sin(a) < 0, t0 = t0, life = life, h = h, w = w, n = nn })
 			r += 9.0
 		sites.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.y < b.y)
 
@@ -101,7 +101,7 @@ class Inst extends RefCounted:
 		return REACH * M.ease("outCubic", M.clamp((tt - SELF.CHARGE) / SELF.SPREAD))
 
 	func reached_at(d: float) -> float:
-		return SELF.CHARGE + SELF.SPREAD * (1.0 - pow(1.0 - minf(1.0, d / REACH), 1.0 / 3.0))
+		return SELF.CHARGE + SELF.SPREAD * (1.0 - M.pow(1.0 - minf(1.0, d / REACH), 1.0 / 3.0))
 
 	func flames(p, back: bool) -> void:
 		var NZ := func(rate: float, seed := 0, off := 0.0) -> float:
@@ -114,7 +114,7 @@ class Inst extends RefCounted:
 				continue
 			var u: float = age / s.life
 			var rise: float = M.ease("outBack", M.clamp(age / 0.08), 2.0)
-			var fade: float = 1.0 - pow(maxf(0.0, (u - 0.1) / 0.9), 1.3)
+			var fade: float = 1.0 - M.pow(maxf(0.0, (u - 0.1) / 0.9), 1.3)
 			var h: float = s.h * rise * fade * (0.85 + 0.15 * M.noise(t * 3.3, s.n)) * (1.0 + 0.5 * maxf(0.0, M.noise(t * 2.6, s.n + 70) - 0.55))
 			if h < 1:
 				continue
@@ -148,7 +148,7 @@ class Inst extends RefCounted:
 		var k: float = (t - SELF.CHARGE) / (SELF.SPREAD + 0.1)
 		if k < 0 or k >= 1:
 			return
-		SIM.band(p, 0, 0, front(t) + 1.5, SELF.SY, maxf(1.5, 6.0 * (1.0 - k)), 1.0 if k < 0.75 else (1.0 - k) / 0.25, [H[6], H[4], H[2], H[1]], func(g: float) -> bool: return (sin(g) < 0) == back, k < 0.12)
+		SIM.band(p, 0, 0, front(t) + 1.5, SELF.SY, maxf(1.5, 6.0 * (1.0 - k)), 1.0 if k < 0.75 else (1.0 - k) / 0.25, [H[6], H[4], H[2], H[1]], func(g: float) -> bool: return (M.sin(g) < 0) == back, k < 0.12)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -156,9 +156,9 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, M.TAU)
 			var d: float = R.range(26.0, 54.0)
 			var T: float = R.range(0.18, 0.26)
-			var v: float = (d * 3.0) / (exp(3.0 * T) - 1.0)
-			var x: float = cos(a) * d
-			var y: float = minf(-2.0, -6.0 + sin(a) * d * 0.45)
+			var v: float = (d * 3.0) / (M.exp(3.0 * T) - 1.0)
+			var x: float = M.cos(a) * d
+			var y: float = minf(-2.0, -6.0 + M.sin(a) * d * 0.45)
 			var l := sqrt(x * x + (y + 4.0) * (y + 4.0))
 			if l == 0:
 				l = 1.0
@@ -172,7 +172,7 @@ class Inst extends RefCounted:
 			for i in 40:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(80.0, 220.0)
-				ps.spawn(SIM.P.SPARK, cos(a) * 3.0, -2.0, cos(a) * sp, sin(a) * sp * 0.4 - R.range(40.0, 120.0), R.range(0.2, 0.5))
+				ps.spawn(SIM.P.SPARK, M.cos(a) * 3.0, -2.0, M.cos(a) * sp, M.sin(a) * sp * 0.4 - R.range(40.0, 120.0), R.range(0.2, 0.5))
 		if t > SELF.CHARGE and t < SELF.CHARGE + SELF.SPREAD + 1.2:
 			for i in 3:
 				if not R.chance(0.75 * dt * 60.0):
@@ -203,7 +203,7 @@ class Inst extends RefCounted:
 		var k := 0.0 if t < SELF.CHARGE else 1.0 - M.smooth(SELF.CHARGE + SELF.SPREAD, SELF.CHARGE + SELF.SPREAD + 1.4, t)
 		if k > 0:
 			for i in 16:
-				p.glow(cos((float(i) / 16.0) * M.TAU) * fr, sin((float(i) / 16.0) * M.TAU) * fr * SELF.SY - 3.0, 16, GLOW, 0.2 * k)
+				p.glow(M.cos((float(i) / 16.0) * M.TAU) * fr, M.sin((float(i) / 16.0) * M.TAU) * fr * SELF.SY - 3.0, 16, GLOW, 0.2 * k)
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
 		ring(p, false)

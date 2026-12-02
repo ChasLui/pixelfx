@@ -124,16 +124,16 @@ class Inst extends RefCounted:
 		for i in int(MATH.jround(16.0 * k)) + 3:
 			var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 			var sp: float = R.range(140, 360) * (0.6 + 0.4 * k)
-			rock({ kind = SIM.B.CHUNK, x = sx + R.range(-sw / 3.0, sw / 3.0), y = -R.range(1, 6), vx = cos(a) * sp, vy = sin(a) * sp, g = 1, drag = 0.35, bounce = 0.32, life = R.range(1.4, 2.4), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(1.6, 3.8) * (0.6 + 0.4 * k) })
+			rock({ kind = SIM.B.CHUNK, x = sx + R.range(-sw / 3.0, sw / 3.0), y = -R.range(1, 6), vx = MATH.cos(a) * sp, vy = MATH.sin(a) * sp, g = 1, drag = 0.35, bounce = 0.32, life = R.range(1.4, 2.4), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(1.6, 3.8) * (0.6 + 0.4 * k) })
 		for i in int(MATH.jround(55.0 * k)) + 10:
 			var u: float = R.range(-1, 1)
 			var a: float = -PI / 2.0 + u * 0.9
 			var sp: float = R.range(90, 330) * (1.0 - 0.35 * absf(u))
-			ps.spawn(SIM.P.GRIT, sx + u * sw * 0.4, -1, cos(a) * sp, sin(a) * sp, R.range(1, 2), R.pick([S[6], S[5], S[4], S[4], S[3]]), 2 if R.chance(0.4) else 1)
+			ps.spawn(SIM.P.GRIT, sx + u * sw * 0.4, -1, MATH.cos(a) * sp, MATH.sin(a) * sp, R.range(1, 2), R.pick([S[6], S[5], S[4], S[4], S[3]]), 2 if R.chance(0.4) else 1)
 		for i in int(MATH.jround(9.0 * k)) + 2:
 			var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 			var sp: float = R.range(160, 380)
-			ps.spawn(SIM.P.SPARK, sx, -R.range(2, 10), cos(a) * sp, sin(a) * sp, R.range(0.15, 0.4))
+			ps.spawn(SIM.P.SPARK, sx, -R.range(2, 10), MATH.cos(a) * sp, MATH.sin(a) * sp, R.range(0.15, 0.4))
 		for i in int(MATH.jround(10.0 * k)) + 3:
 			var sd: int = R.sign_r()
 			ps.spawn(SIM.P.SMOKE, sx + sd * R.range(2, 10), -R.range(1, 4), sd * R.range(50, 170) * (0.5 + 0.5 * k), -R.range(3, 16), R.range(0.9, 1.6), DUST if R.chance(0.5) else DUST2, R.range(3, 5.5) * (0.6 + 0.4 * k), R.range(0, 0.05), SIM.PF.BIG)
@@ -157,7 +157,7 @@ class Inst extends RefCounted:
 		var sw: float = s.w
 		for half in [-1, 1]:
 			var u := (u0 + u1) / 2.0
-			var hw := (sw / 2.0) * pow(1.0 - u, 0.85)
+			var hw := (sw / 2.0) * MATH.pow(1.0 - u, 0.85)
 			var x: float = sx + lean * u + half * (g / 2.0 + hw * 0.45 + tp * u)
 			var y := -u * sH
 			if hw < 0.8 and half > 0:
@@ -290,7 +290,7 @@ class Inst extends RefCounted:
 		if t < UP + 0.02:
 			var k := MATH.smooth(0.06, UP, t)
 			var hm := 8.0 * k
-			var jx := sin(t * 95.0) * 0.8 * k
+			var jx := MATH.sin(t * 95.0) * 0.8 * k
 			if hm > 0.6:
 				p.shade(-16, -hm - 1, 16, 1, func(x: float, y: float, out) -> void:
 					var dx := (x - jx) / 15.0

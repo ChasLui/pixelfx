@@ -78,7 +78,7 @@ class Inst extends RefCounted:
 		for i in SELF.N:
 			var a: float = -PI / 2.0 + (i - (SELF.N - 1) / 2.0) * 0.4 + R.range(-0.12, 0.12)
 			var sp: float = R.range(100, 170)
-			orbs.append({ x = SELF.TX, y = SELF.TY, vx = cos(a) * sp + 10.0, vy = sin(a) * sp, home = 0.36 + i * 0.05 + R.range(0, 0.04), trail = [], done = false, at = 0.0, size = R.range(1.6, 2.4) })
+			orbs.append({ x = SELF.TX, y = SELF.TY, vx = M.cos(a) * sp + 10.0, vy = M.sin(a) * sp, home = 0.36 + i * 0.05 + R.range(0, 0.04), trail = [], done = false, at = 0.0, size = R.range(1.6, 2.4) })
 
 	func _on_land(x: float, _y: float, _v: float, _s: float) -> void:
 		stains.append({ x = x, t0 = t })
@@ -97,7 +97,7 @@ class Inst extends RefCounted:
 			for i in 12:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(80, 170)
-				ps.spawn(SIM.P.SPARK, SELF.TX, SELF.TY, cos(a) * sp, sin(a) * sp, R.range(0.15, 0.35))
+				ps.spawn(SIM.P.SPARK, SELF.TX, SELF.TY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.15, 0.35))
 		for b in orbs:
 			if b.done:
 				continue
@@ -123,7 +123,7 @@ class Inst extends RefCounted:
 					for i in 6:
 						var a: float = R.range(0, M.TAU)
 						var sp: float = R.range(40, 100)
-						ps.spawn(SIM.P.SPARK, SELF.HX, SELF.HY, cos(a) * sp, sin(a) * sp - 20.0, R.range(0.12, 0.3))
+						ps.spawn(SIM.P.SPARK, SELF.HX, SELF.HY, M.cos(a) * sp, M.sin(a) * sp - 20.0, R.range(0.12, 0.3))
 					for i in 3:
 						ps.spawn(SIM.P.EMBER, SELF.HX + R.range(-8, 8), SELF.HY + R.range(-6, 14), R.range(-10, 10), -R.range(15, 35), R.range(0.6, 1.1), C[6])
 			b.x += b.vx * dt
@@ -184,7 +184,7 @@ class Inst extends RefCounted:
 					p.glow(p1[0], p1[1], 6, C[5], 0.2 * (1.0 - u))
 			if b.done:
 				continue
-			var pulse: float = (0.8 + 0.2 * sin(t * 30.0 + b.size * 9.0)) if t < b.home else 1.0
+			var pulse: float = (0.8 + 0.2 * M.sin(t * 30.0 + b.size * 9.0)) if t < b.home else 1.0
 			p.circle(b.x, b.y, b.size + 0.9, C[4])
 			p.circle(b.x, b.y, b.size * pulse, C[6])
 			p.px(b.x - 0.5, b.y - 0.5, CL.WHITE)

@@ -24,7 +24,7 @@ static var SWARM = null
 
 static func at(t: float, hover: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
-	return { x = 34.0 * sin(a), y = -hover - 10.0 * sin(2.0 * a), vx = ((34.0 * M.TAU) / D) * cos(a), vy = ((-20.0 * M.TAU) / D) * cos(2.0 * a) }
+	return { x = 34.0 * M.sin(a), y = -hover - 10.0 * M.sin(2.0 * a), vx = ((34.0 * M.TAU) / D) * M.cos(a), vy = ((-20.0 * M.TAU) / D) * M.cos(2.0 * a) }
 
 static func draw(p, time: float, o: Dictionary) -> void:
 	if SWARM == null:
@@ -49,7 +49,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	p.shade(X - R - 2.0, Y - R - 2.0, X + R + 2.0, Y + R + 2.0, func(x: float, y: float, _out):
 		var dx: float = x - X
 		var dy: float = y - Y
-		var ang: float = atan2(dy, dx)
+		var ang: float = M.atan2(dy, dx)
 		var rr: float = R + 0.7 * LIB.lnoise(t, D, 16.0, ang * 1.6 + 10.0, 3.0) + (-0.6 if dy > 0.0 else 0.0)
 		var d: float = sqrt(dx * dx + dy * dy) / rr
 		if d > 1.0:
@@ -77,7 +77,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var S0 := at(LIB.js_wrap(t - age, D), o.hover)
 		var s: float = r.next() * 100.0
 		var xy: Array = FLY.fly(S0.x + r.range(-5.0, 5.0), S0.y - r.range(4.0, 12.0), r.range(-20.0, 20.0), -r.range(20.0, 45.0), age, -15.0, 1.6)
-		sw.add(SIM.P.EMBER, xy[0] + sin(age * 2.3 + s) * 3.0 * minf(1.0, age), xy[1], 0.0, 0.0, age, L, PAL[4], 2.0 if r.chance(0.3) else 1.0, 0, s))
+		sw.add(SIM.P.EMBER, xy[0] + M.sin(age * 2.3 + s) * 3.0 * minf(1.0, age), xy[1], 0.0, 0.0, age, L, PAL[4], 2.0 if r.chance(0.3) else 1.0, 0, s))
 	sw.draw(p)
 	var fl: float = 0.85 + 0.15 * LIB.lnoise(t, D, 22.0, 0.0, 9.0)
 	p.glow(X + lean * 3.0, Y - 6.0, 46.0 * fl, PAL[4], 0.38)

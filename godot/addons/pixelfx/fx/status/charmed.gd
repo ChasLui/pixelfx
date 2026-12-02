@@ -38,7 +38,7 @@ const HEART5 := [".#.#.", "#####", "#####", ".###.", "..#.."]
 const HEART7 := [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
 
 static func thump(ph: float) -> float:
-	return exp(-pow((ph - 0.04) / 0.07, 2.0)) + 0.6 * exp(-pow((ph - 0.26) / 0.07, 2.0))
+	return M.exp(-M.pow((ph - 0.04) / 0.07, 2.0)) + 0.6 * M.exp(-M.pow((ph - 0.26) / 0.07, 2.0))
 
 static func hearts(p, F: Array, a: Dictionary, t: float, seed: int, back: bool) -> void:
 	var h5 := L.bitmap(HEART5)
@@ -50,7 +50,7 @@ static func hearts(p, F: Array, a: Dictionary, t: float, seed: int, back: bool) 
 		var side := -1.0 if r.next() < 0.5 else 1.0
 		var ph: float = r.range(0, M.TAU)
 		var big: bool = r.next() < 0.3
-		var x: float = side * r.range(4, 15) + sin(age * 4.0 + ph) * 2.2
+		var x: float = side * r.range(4, 15) + M.sin(age * 4.0 + ph) * 2.2
 		var y: float = a.y + r.range(8, 30) - age * r.range(14, 22)
 		var k := minf(1.0, u * 6.0)
 		if u > 0.88:
@@ -114,4 +114,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var an: float = r.range(0, M.TAU)
 		var d: float = r.range(8, 15)
 		var u := age / life
-		SIM.sparkle(p, hx + cos(an) * d, hy + sin(an) * d * 0.8, int(M.jround(1.6 * sin(PI * u))), F[5], F[4], 0.3 * sin(PI * u)))
+		SIM.sparkle(p, hx + M.cos(an) * d, hy + M.sin(an) * d * 0.8, int(M.jround(1.6 * M.sin(PI * u))), F[5], F[4], 0.3 * M.sin(PI * u)))

@@ -52,7 +52,7 @@ static func path(r: Dictionary, cinch: float) -> Array:
 		var s := float(i) / NP
 		var th: float = float(r.th0) + r.dir * MATH.TAU * float(r.turns) * s
 		var rad := MATH.lerp(r.r0, float(r.leg) - cinch * 1.6, MATH.ease("outCubic", minf(1.0, s * 3.5)))
-		pts.append({ x = cos(th) * rad, y = -float(r.h) * pow(s, 1.05) + sin(th) * rad * SY, z = sin(th), s = s })
+		pts.append({ x = MATH.cos(th) * rad, y = -float(r.h) * MATH.pow(s, 1.05) + MATH.sin(th) * rad * SY, z = MATH.sin(th), s = s })
 	return pts
 
 static func root(p, pts: Array, g: float, C: Array, back: bool, a: float) -> void:
@@ -71,7 +71,7 @@ static func root(p, pts: Array, g: float, C: Array, back: bool, a: float) -> voi
 		var nx := -dy / L
 		var ny := dx / L
 		var up := 1 if nx * -0.6 + ny * -0.8 > 0.0 else -1
-		var w := (1.4 + 3.6 * pow(1.0 - float(A.s), 0.8)) / 2.0 + 0.35
+		var w := (1.4 + 3.6 * MATH.pow(1.0 - float(A.s), 0.8)) / 2.0 + 0.35
 		var dim := 1 if back else 0
 		for y in range(int(floor(minf(A.y, Bp.y) - w - 1.0)), int(ceil(maxf(A.y, Bp.y) + w + 1.0)) + 1):
 			for x in range(int(floor(minf(A.x, Bp.x) - w - 1.0)), int(ceil(maxf(A.x, Bp.x) + w + 1.0)) + 1):
@@ -148,7 +148,7 @@ class Inst extends RefCounted:
 		for r in roots:
 			if not r.get("burst", false) and t >= float(r.at):
 				r.burst = true
-				var x := cos(r.th0) * float(r.r0)
+				var x := MATH.cos(r.th0) * float(r.r0)
 				for i in 4:
 					chips.append({ x = x, y = -1, vx = R.range(-60, 60), vy = -R.range(60, 160), a = R.range(0, MATH.TAU), va = R.range(-15, 15), s = R.range(1.2, 2), pts = LIB.stone_shape(R), life = R.range(0.6, 0.9) })
 				for i in 3:
@@ -171,7 +171,7 @@ class Inst extends RefCounted:
 				var pts := SELF.path(r, 1)
 				for i in range(2, NP, 4):
 					var q: Dictionary = pts[i]
-					var w := 1.4 + 3.6 * pow(1.0 - float(q.s), 0.8)
+					var w := 1.4 + 3.6 * MATH.pow(1.0 - float(q.s), 0.8)
 					var sg := sign(q.x)
 					if sg == 0.0:
 						sg = 1.0
@@ -216,7 +216,7 @@ class Inst extends RefCounted:
 				p.line(p0[0], p0[1], p1[0], p1[1], G[3] if hot > 0.5 else (G[2] if hot > 0.2 else C[1]), fade)
 				if k % 2 == 0:
 					p.glow(p1[0], p1[1], 6, G[2], 0.3 * hot)
-		var hold := MATH.smooth(0.3, CINCH, t) * (1.0 - MATH.smooth(BREAK, BREAK + 0.3, t)) * (0.8 + 0.2 * sin(t * 8.0))
+		var hold := MATH.smooth(0.3, CINCH, t) * (1.0 - MATH.smooth(BREAK, BREAK + 0.3, t)) * (0.8 + 0.2 * MATH.sin(t * 8.0))
 		if hold > 0.0:
 			p.glow(0, -12, 30, G[2], 0.3 * hold)
 			p.glow(0, -1, 22, G[3], 0.16 * hold)
@@ -239,7 +239,7 @@ class Inst extends RefCounted:
 					var lk := MATH.clamp((t - CINCH - 0.1 - b * 0.2) / 0.25)
 					if b > g or lk <= 0.0 or float(q.z) < 0.0:
 						continue
-					LIB.draw_leaf(p, float(q.x) + 2, float(q.y) - 2, 5.0 * lk, 1.6, -0.6 + sin(t * 5.0 + b * 9.0) * 0.2, 0.3, [G[0], G[1], G[2], G[3]])
+					LIB.draw_leaf(p, float(q.x) + 2, float(q.y) - 2, 5.0 * lk, 1.6, -0.6 + MATH.sin(t * 5.0 + b * 9.0) * 0.2, 0.3, [G[0], G[1], G[2], G[3]])
 			var e := t - CINCH
 			if e > 0.0 and e < 0.12:
 				for spot in [[-8, -6], [8, -10], [-7, -15]]:

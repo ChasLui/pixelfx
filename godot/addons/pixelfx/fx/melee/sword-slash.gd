@@ -44,10 +44,10 @@ const ACT := {
 }
 
 static func on_arc(s: Dictionary, r: float, a: float) -> Array:
-	var lx := cos(a) * r
-	var ly: float = sin(a) * r * s.sy
-	var c := cos(s.rot)
-	var n := sin(s.rot)
+	var lx := M.cos(a) * r
+	var ly: float = M.sin(a) * r * s.sy
+	var c := M.cos(s.rot)
+	var n := M.sin(s.rot)
 	return [s.cx + lx * c - ly * n, s.cy + lx * n + ly * c]
 
 static func crescent(p, s: Dictionary, ta: float, L: float, W: float, age: float) -> void:
@@ -57,8 +57,8 @@ static func crescent(p, s: Dictionary, ta: float, L: float, W: float, age: float
 	var n := R.size()
 	var dir := sign(L)
 	var span := abs(L)
-	var c := cos(s.rot)
-	var sn := sin(s.rot)
+	var c := M.cos(s.rot)
+	var sn := M.sin(s.rot)
 	var B: float = s.R + 2
 	p.shade(s.cx - B, s.cy - B, s.cx + B, s.cy + B, func(x: float, y: float, out) -> void:
 		var dx: float = x - s.cx
@@ -68,13 +68,13 @@ static func crescent(p, s: Dictionary, ta: float, L: float, W: float, age: float
 		var r: float = sqrt(lx * lx + ly * ly)
 		if r > s.R + 0.5 or r < s.R - W - 1:
 			return
-		var u := fmod(dir * (atan2(ly, lx) - ta), M.TAU)
+		var u := fmod(dir * (M.atan2(ly, lx) - ta), M.TAU)
 		if u < 0:
 			u += M.TAU
 		if u > span:
 			return
 		var v: float = u / span
-		var w := W * pow(sin(PI * pow(v, 2.2)), 0.6)
+		var w := W * M.pow(M.sin(PI * M.pow(v, 2.2)), 0.6)
 		if w < 0.35:
 			return
 		var q: float = (s.R - r) / w
@@ -158,9 +158,9 @@ class Inst extends RefCounted:
 		if not landed and t >= A.sweep:
 			landed = true
 			for i in 10:
-				var a: float = atan2(tip.dy, tip.dx) + Rg.range(-0.5, 0.5)
+				var a: float = M.atan2(tip.dy, tip.dx) + Rg.range(-0.5, 0.5)
 				var sp: float = Rg.range(150, 400)
-				ps.spawn(SIM.P.SPARK, tip.x, tip.y, cos(a) * sp, sin(a) * sp, Rg.range(0.12, 0.35))
+				ps.spawn(SIM.P.SPARK, tip.x, tip.y, M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.12, 0.35))
 			for i in 16:
 				var a: float = A.a0 + (A.a1 - A.a0) * Rg.range(0.3, 1)
 				var xy: Array = SELF.on_arc(A, A.R, a)

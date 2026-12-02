@@ -49,7 +49,7 @@ static func since(t: float) -> float:
 	return L.wpos(t, TICK)
 
 static func flare(t: float) -> float:
-	return exp(-since(t) / 0.12)
+	return M.exp(-since(t) / 0.12)
 
 static func actor_alpha(t: float, _o: Dictionary) -> float:
 	return 0.0 if since(t) < 0.034 else 1.0
@@ -101,7 +101,7 @@ static func spots(a: Dictionary, seed: int) -> Dictionary:
 				var x: int = bp[0]
 				var y: int = bp[1]
 				var lum := C.luma(L.color_at(a, x, y))
-				if sqrt(pow(a.x + x + 0.5 - sp.x, 2.0) + pow(a.y + y + 0.5 - sp.y, 2.0)) < 9.0 and y > H * 0.42 and lum > 0.3 and lum < 0.6:
+				if sqrt(M.pow(a.x + x + 0.5 - sp.x, 2.0) + M.pow(a.y + y + 0.5 - sp.y, 2.0)) < 9.0 and y > H * 0.42 and lum > 0.3 and lum < 0.6:
 					cand.append([x, y])
 			if cand.is_empty():
 				for bp in S.body:
@@ -119,7 +119,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var fl := flare(t)
 	var flick := 0.8 + 0.2 * L.tnoise(t, D, 7.5, 3)
 	p.shade(-30, -3, 30, 7, func(x: float, y: float, out) -> void:
-		var d := sqrt(pow(x / 26.0, 2.0) + pow((y - 0.5) / 4.5, 2.0))
+		var d := sqrt(M.pow(x / 26.0, 2.0) + M.pow((y - 0.5) / 4.5, 2.0))
 		if d < 1.0:
 			out.l = C.mix(F[3], F[4], 0.5)
 			out.k = (0.16 + 0.22 * fl) * flick * (1.0 - d) * (1.0 - d))
@@ -127,7 +127,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var list: Array = spots(a, o.seed).list
 	FLY.cycle(t, D, 16, o.seed + 4, func(r) -> float: return r.range(0.8, 1.2), func(age: float, life: float, r, i: int) -> void:
 		var sp: Dictionary = list[i % list.size()]
-		var x: float = sp.x + L.travel(WIND * 0.6, WIND * 0.5, 0.8, age) + sin(age * 4.0 + i) * 1.2
+		var x: float = sp.x + L.travel(WIND * 0.6, WIND * 0.5, 0.8, age) + M.sin(age * 4.0 + i) * 1.2
 		var y: float = sp.y - 3.0 - L.travel(18.0, 6.0, 1.0, age)
 		L.smoke(p, x, y, r.range(1.1, 1.9), age / life, smoke_c, 0.9))
 
@@ -161,7 +161,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var my: int = bp[1]
 			var x: float = a.x + mx + 0.5
 			var y: float = a.y + my + 0.5
-			var d := sqrt(pow(x - sc.x, 2.0) + pow((y - sc.y) * 1.2, 2.0)) + RNG.rand(mx, my, 7) * 0.9
+			var d := sqrt(M.pow(x - sc.x, 2.0) + M.pow((y - sc.y) * 1.2, 2.0)) + RNG.rand(mx, my, 7) * 0.9
 			if d > r:
 				continue
 			var edge: bool = d > r - 1.0
@@ -179,7 +179,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var sp: Dictionary = list[i % list.size()]
 		var rx: float = r.range(-1.5, 1.5)
 		var drift: float = r.range(-10.0, 6.0)
-		var x: float = sp.x + rx + L.travel(WIND + drift, WIND * 0.6, 1.2, age) + sin(age * 9.0 + i) * 1.2 * age
+		var x: float = sp.x + rx + L.travel(WIND + drift, WIND * 0.6, 1.2, age) + M.sin(age * 9.0 + i) * 1.2 * age
 		var y: float = sp.y - 2.0 + L.travel(-r.range(25.0, 55.0), -18.0, 1.4, age)
 		L.ember(p, x, y, age / life, [F[1], F[3], F[5]], age + i))
 	if ph < 0.3:
@@ -188,7 +188,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			for j in 4:
 				var an := -PI / 2.0 + (RNG.rand(k, j, tick) - 0.5) * 2.2
 				var v := 50.0 + 50.0 * RNG.rand(k, j, 2)
-				var x: float = sp.x + cos(an) * L.travel(v, 0.0, 3.0, ph)
-				var y: float = sp.y - 2.0 + sin(an) * L.travel(v, 0.0, 3.0, ph) + 60.0 * ph * ph
+				var x: float = sp.x + M.cos(an) * L.travel(v, 0.0, 3.0, ph)
+				var y: float = sp.y - 2.0 + M.sin(an) * L.travel(v, 0.0, 3.0, ph) + 60.0 * ph * ph
 				p.px(x, y, F[1] if ph < 0.12 else F[3])
 				p.light(x, y, F[3], 0.4 * (1.0 - ph / 0.3))

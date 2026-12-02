@@ -37,7 +37,7 @@ static func _hand(t: float) -> float:
 	return -PI / 2.0 + a * (M.TAU / 12.0)
 
 static func _flow(t: float) -> float:
-	return 1.0 if t < OPEN else pow(maxf(0.0, 1.0 - (t - OPEN) / (FREEZE - OPEN)), 1.6)
+	return 1.0 if t < OPEN else M.pow(maxf(0.0, 1.0 - (t - OPEN) / (FREEZE - OPEN)), 1.6)
 
 static func _clock_time(t: float) -> float:
 	var s := 0.0
@@ -89,7 +89,7 @@ class Inst extends RefCounted:
 		return -PI / 2.0 + a * (M.TAU / 12.0)
 
 	static func _flow(t: float) -> float:
-		return 1.0 if t < OPEN else pow(maxf(0.0, 1.0 - (t - OPEN) / (FREEZE - OPEN)), 1.6)
+		return 1.0 if t < OPEN else M.pow(maxf(0.0, 1.0 - (t - OPEN) / (FREEZE - OPEN)), 1.6)
 
 	static func _clock_time(t: float) -> float:
 		var s := 0.0
@@ -126,8 +126,8 @@ class Inst extends RefCounted:
 		var pts := [[x, y]]
 		for _s in int(len):
 			a += R.range(-0.55, 0.55)
-			x += cos(a) * R.range(1.6, 2.6)
-			y += sin(a) * R.range(1.6, 2.6)
+			x += M.cos(a) * R.range(1.6, 2.6)
+			y += M.sin(a) * R.range(1.6, 2.6)
 			if sqrt(x * x + y * y) > RC - 0.5:
 				break
 			pts.append([x, y])
@@ -147,17 +147,17 @@ class Inst extends RefCounted:
 		for i in 60:
 			var a := (float(i) / 60.0) * M.TAU
 			if i % 5:
-				p.dot(cos(a) * (r - 3.5), cy + sin(a) * (r - 3.5), K[4], 0.8)
+				p.dot(M.cos(a) * (r - 3.5), cy + M.sin(a) * (r - 3.5), K[4], 0.8)
 			else:
 				var quarter := i % 15 == 0
 				var r0 := r - (8.0 if quarter else 6.5)
-				p.line(cos(a) * r0, cy + sin(a) * r0, cos(a) * (r - 3.0), cy + sin(a) * (r - 3.0), K[7] if quarter else K[6])
+				p.line(M.cos(a) * r0, cy + M.sin(a) * r0, M.cos(a) * (r - 3.0), cy + M.sin(a) * (r - 3.0), K[7] if quarter else K[6])
 		p.ring(0, cy, r * 0.3, 1.0, K[4], 0.8)
 		var ha := -PI / 2.0 + (_hand(t) + PI / 2.0) / 12.0 + 0.9
-		var sa := _hand(t) + (sin(t * 70.0) * 0.012 if frozen else 0.0)
-		p.beam(0, cy, cos(ha) * r * 0.48, cy + sin(ha) * r * 0.48, 2.6, func(_u: float, v: float) -> int: return K[6] if v < 0.5 else K[4])
-		p.line(-cos(sa) * 5, cy - sin(sa) * 5, cos(sa) * (r - 4), cy + sin(sa) * (r - 4), func(u: float, _v: float) -> int: return K[7] if u > 0.75 else K[6])
-		p.line(-cos(sa) * 5 + 0.5, cy - sin(sa) * 5, -cos(sa) * 2, cy - sin(sa) * 2, K[5])
+		var sa := _hand(t) + (M.sin(t * 70.0) * 0.012 if frozen else 0.0)
+		p.beam(0, cy, M.cos(ha) * r * 0.48, cy + M.sin(ha) * r * 0.48, 2.6, func(_u: float, v: float) -> int: return K[6] if v < 0.5 else K[4])
+		p.line(-M.cos(sa) * 5, cy - M.sin(sa) * 5, M.cos(sa) * (r - 4), cy + M.sin(sa) * (r - 4), func(u: float, _v: float) -> int: return K[7] if u > 0.75 else K[6])
+		p.line(-M.cos(sa) * 5 + 0.5, cy - M.sin(sa) * 5, -M.cos(sa) * 2, cy - M.sin(sa) * 2, K[5])
 		p.circle(0, cy, 2.2, K[5])
 		p.circle(0, cy, 1.2, K[7])
 		if cracked > 0:
@@ -172,11 +172,11 @@ class Inst extends RefCounted:
 
 	func _draw_mote(p, m: Dictionary, back: bool) -> void:
 		var a: float = m.a + m.w * tc
-		var z := sin(a)
+		var z := M.sin(a)
 		if (z < 0.0) != back:
 			return
-		var x: float = cos(a) * m.r
-		var y: float = CY + cos(a) * m.r * m.tilt + z * m.r * 0.3
+		var x: float = M.cos(a) * m.r
+		var y: float = CY + M.cos(a) * m.r * m.tilt + z * m.r * 0.3
 		var cold := t >= FREEZE
 		var v: float = _flow(t) * m.w
 		var c: int = G[6] if cold else m.c
@@ -184,7 +184,7 @@ class Inst extends RefCounted:
 		if absf(v) > 0.2:
 			for k in range(1, 4):
 				var b: float = a - signf(m.w) * k * 0.05 * minf(1.0, absf(v))
-				p.dot(cos(b) * m.r, CY + cos(b) * m.r * m.tilt + sin(b) * m.r * 0.3, F[5] if k < 2 else F[4], (0.5 if back else 0.9) * (1.0 - k / 4.0))
+				p.dot(M.cos(b) * m.r, CY + M.cos(b) * m.r * m.tilt + M.sin(b) * m.r * 0.3, F[5] if k < 2 else F[4], (0.5 if back else 0.9) * (1.0 - k / 4.0))
 		if not back:
 			p.glow(x, y, 5.0, G[6] if cold else F[6], 0.3)
 
@@ -194,12 +194,12 @@ class Inst extends RefCounted:
 		while ticked < TICKS.size() and t >= TICKS[ticked]:
 			ticked += 1
 			var a := _hand(t + 0.1)
-			lights.add(cos(a) * (RC - 4), CY + sin(a) * (RC - 4), 22.0, F[6], 0.6, 0.12)
-			var px := cos(a) * (RC + 1)
-			var py := CY + sin(a) * (RC + 1)
+			lights.add(M.cos(a) * (RC - 4), CY + M.sin(a) * (RC - 4), 22.0, F[6], 0.6, 0.12)
+			var px := M.cos(a) * (RC + 1)
+			var py := CY + M.sin(a) * (RC + 1)
 			for _i in 3:
-				var vx := cos(a) * 30.0 + R.range(-15, 15)
-				var vy := sin(a) * 30.0 + R.range(-15, 15)
+				var vx := M.cos(a) * 30.0 + R.range(-15, 15)
+				var vy := M.sin(a) * 30.0 + R.range(-15, 15)
 				var life := R.range(0.2, 0.4)
 				var col = R.pick([C.WHITE, F[6]])
 				var sz := R.range(0.7, 1.3)
@@ -214,8 +214,8 @@ class Inst extends RefCounted:
 			for _i in 64:
 				var a := R.range(0, M.TAU)
 				var d := R.range(0, RC)
-				var x := cos(a) * d
-				var y := CY + sin(a) * d
+				var x := M.cos(a) * d
+				var y := CY + M.sin(a) * d
 				var sp := R.range(40, 140)
 				var dx := x - ix
 				var dy := y - CY - iy
@@ -233,13 +233,13 @@ class Inst extends RefCounted:
 			for _i in 10:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(40, 110)
-				var vx := cos(a) * sp
-				var vy := sin(a) * sp * 0.6 - R.range(60, 130)
+				var vx := M.cos(a) * sp
+				var vy := M.sin(a) * sp * 0.6 - R.range(60, 130)
 				var life := R.range(0.9, 1.15)
 				var rot := R.range(0, M.TAU)
 				var va := R.range(-14, 14)
 				var sz := R.range(1.6, 3.0)
-				bits.add({ kind = SIM.B.CHUNK, x = cos(a) * RC * 0.6, y = CY + sin(a) * RC * 0.6, vx = vx, vy = vy, g = 1.0, drag = 0.4, bounce = 0.3, life = life, a = rot, va = va, s = sz, ramp = [G[1], G[3], G[4], G[6], G[7]] })
+				bits.add({ kind = SIM.B.CHUNK, x = M.cos(a) * RC * 0.6, y = CY + M.sin(a) * RC * 0.6, vx = vx, vy = vy, g = 1.0, drag = 0.4, bounce = 0.3, life = life, a = rot, va = va, s = sz, ramp = [G[1], G[3], G[4], G[6], G[7]] })
 			for i in 26:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(30, 110)
@@ -247,20 +247,20 @@ class Inst extends RefCounted:
 				var life := R.range(0.4, 0.8)
 				var col = R.pick([C.WHITE, F[6], F[5]])
 				var sz := R.range(0.8, 1.8)
-				ps.spawn(kind, 0, CY, cos(a) * sp, sin(a) * sp, life, col, sz)
+				ps.spawn(kind, 0, CY, M.cos(a) * sp, M.sin(a) * sp, life, col, sz)
 			for _i in 18:
 				var a := R.range(0, M.TAU)
 				var sp := R.range(90, 200)
-				ps.spawn(SIM.P.SPARK, 0, CY, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.45))
+				ps.spawn(SIM.P.SPARK, 0, CY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.45))
 			for _i in 12:
 				var a := R.range(0, M.TAU)
 				var d := R.range(0, RC * 0.8)
-				var vx := cos(a) * R.range(10, 40)
-				var vy := sin(a) * R.range(10, 30) - R.range(5, 20)
+				var vx := M.cos(a) * R.range(10, 40)
+				var vy := M.sin(a) * R.range(10, 30) - R.range(5, 20)
 				var life := R.range(0.6, 1.0)
 				var col: int = G[5] if R.chance(0.5) else F[4]
 				var sz := R.range(3, 6)
-				ps.spawn(SIM.P.VAPOUR, cos(a) * d, CY + sin(a) * d, vx, vy, life, col, sz)
+				ps.spawn(SIM.P.VAPOUR, M.cos(a) * d, CY + M.sin(a) * d, vx, vy, life, col, sz)
 		bits.update(dt)
 		ps.update(dt)
 		lights.update(dt)
@@ -305,7 +305,7 @@ class Inst extends RefCounted:
 				var q := (tc - _clock_time(tk)) / 0.32
 				if q >= 1:
 					continue
-				p.ring(0, CY, RC + 3.0 + 24.0 * M.ease("outCubic", q), 1.0, G[5] if cold else F[5], (0.6 if cold else 0.8) * pow(1.0 - q, 1.6))
+				p.ring(0, CY, RC + 3.0 + 24.0 * M.ease("outCubic", q), 1.0, G[5] if cold else F[5], (0.6 if cold else 0.8) * M.pow(1.0 - q, 1.6))
 		if t >= SHATTER and t < SHATTER + 0.2:
 			var q := (t - SHATTER) / 0.2
 			SIM.flare(p, 0, CY, 34.0 * (1.0 - q) + 2.0, 1.0 - q, F)

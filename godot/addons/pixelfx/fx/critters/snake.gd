@@ -33,22 +33,22 @@ static var GRID = null
 static var SWARM = null
 
 static func lift(u: float, t: float) -> float:
-	var wave: float = pow(maxf(0.0, sin(K * u - W * t)), 0.85)
+	var wave: float = M.pow(maxf(0.0, M.sin(K * u - W * t)), 0.85)
 	var env: float = M.smooth(8.0, 18.0, u) * (1.0 - M.smooth(LEN - 14.0, LEN - 2.0, u))
-	var neck: float = 6.0 * pow(1.0 - u / 12.0, 2.0) if u < 12.0 else 0.0
+	var neck: float = 6.0 * M.pow(1.0 - u / 12.0, 2.0) if u < 12.0 else 0.0
 	return 7.0 * wave * env + neck
 
 static func radius(u: float) -> float:
-	return 3.3 if u < 6.0 else M.lerp(3.4, 0.6, pow((u - 6.0) / (LEN - 6.0), 1.3))
+	return 3.3 if u < 6.0 else M.lerp(3.4, 0.6, M.pow((u - 6.0) / (LEN - 6.0), 1.3))
 
 static func bob(t: float) -> float:
-	return 0.8 * sin(W * t)
+	return 0.8 * M.sin(W * t)
 
 static func tongue(t: float) -> float:
 	for t0 in [0.3, 1.5]:
 		var k: float = (t - t0) / 0.5
 		if k >= 0.0 and k < 1.0:
-			return pow(maxf(0.0, sin(k * PI * 3.0)), 0.6)
+			return M.pow(maxf(0.0, M.sin(k * PI * 3.0)), 0.6)
 	return 0.0
 
 static func paint(g, PAL: Array, B: Array, t: float) -> void:
@@ -110,7 +110,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var ty := -8.2 + hb
 	if e > 0.05:
 		var L: float = 7.0 * e
-		var wig: float = sin(t * 60.0) * 0.6 * e
+		var wig: float = M.sin(t * 60.0) * 0.6 * e
 		p.line(tx, ty, tx + L, ty + wig, TONGUE)
 		if L > 3.0:
 			p.px(tx + L + 1.0, ty + wig - 1.0, TONGUE)

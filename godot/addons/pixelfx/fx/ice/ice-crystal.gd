@@ -31,15 +31,15 @@ static func norm3(v: Array) -> Array:
 	return [v[0] / l, v[1] / l, v[2] / l]
 
 static func crystal_faces(th: float, R: float) -> Array:
-	var ct := cos(TIP)
-	var st := sin(TIP)
+	var ct := M.cos(TIP)
+	var st := M.sin(TIP)
 	var project := func(x: float, y: float, z: float) -> Array:
 		return [x, y * ct - z * st, y * st + z * ct]
 	var ring := func(y: float) -> Array:
 		var out := []
 		for k in 6:
 			var g: float = th + (k * M.TAU) / 6.0
-			out.append(project.call(cos(g) * R, y, sin(g) * R))
+			out.append(project.call(M.cos(g) * R, y, M.sin(g) * R))
 		return out
 	var top := ring.call(-R * 0.45)
 	var bot := ring.call(R * 0.45)
@@ -112,11 +112,11 @@ static func motes(p, col: Array, t: float, o: Dictionary, Y: float, front: bool)
 		var th: float = r.range(0.0, M.TAU) + age * r.range(1.6, 2.6)
 		var R: float = r.range(14.0, 22.0)
 		var y: float = Y + r.range(-14.0, 12.0) - age * r.range(3.0, 7.0)
-		var s := sin(th)
+		var s := M.sin(th)
 		var k := age / life
 		if (s >= 0.0) != front:
 			return
-		var x := cos(th) * R
+		var x := M.cos(th) * R
 		var yy := y + s * R * 0.3
 		var a := minf(1.0, age / 0.2) * ((1.0 - k) / 0.25 if k > 0.75 else 1.0)
 		if front:
@@ -131,26 +131,26 @@ static func motes(p, col: Array, t: float, o: Dictionary, Y: float, front: bool)
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var col := C.fit(o.palette, 8)
 	var ph := t / META.duration
-	var bob := sin(M.TAU * ph) * 2.5
+	var bob := M.sin(M.TAU * ph) * 2.5
 	var Y: float = -o.height + bob
 	var s := 1.0 - bob / 12.0
 	var rx := 11.0 * s
 	for x in range(int(floor(-rx)), int(rx) + 1):
-		var f := 1.0 - pow(x / rx, 2.0)
+		var f := 1.0 - M.pow(x / rx, 2.0)
 		p.blend(x + 0.5, 0.0, col[0], 0.65 * f)
 		if absf(x) < rx * 0.6:
 			p.blend(x + 0.5, 1.0, col[0], 0.4 * f)
-	p.glow(0.0, -1.0, 24.0, col[4], 0.2 + 0.05 * sin(M.TAU * ph * 2.0))
+	p.glow(0.0, -1.0, 24.0, col[4], 0.2 + 0.05 * M.sin(M.TAU * ph * 2.0))
 	motes(p, col, t, o, Y, false)
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var col := C.fit(o.palette, 8)
 	var ph := t / META.duration
-	var bob := sin(M.TAU * ph) * 2.5
+	var bob := M.sin(M.TAU * ph) * 2.5
 	var Y: float = -o.height + bob
 	var R := 8.0
 	p.glow(0.0, Y, 34.0, col[3], 0.26)
-	p.glow(0.0, Y, 14.0, col[5], 0.18 + 0.08 * sin(M.TAU * ph * 3.0))
+	p.glow(0.0, Y, 14.0, col[5], 0.18 + 0.08 * M.sin(M.TAU * ph * 3.0))
 	var faces := crystal_faces((M.TAU / 6.0) * ph, R)
 	var all_pts := []
 	for f in faces:
@@ -171,7 +171,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		rim.append([pt[0] + ((pt[0] - mx) / d) * 1.2, pt[1] + Y + ((pt[1] - my) / d) * 1.2])
 	p.poly(rim, col[1])
 	for f in faces:
-		var ci: int = C.WHITE if f.spec > 0.985 else col[int(M.clamp(M.jround(1.0 + pow(f.lit, 1.4) * 6.6), 1, 7))]
+		var ci: int = C.WHITE if f.spec > 0.985 else col[int(M.clamp(M.jround(1.0 + M.pow(f.lit, 1.4) * 6.6), 1, 7))]
 		var pts := []
 		for pt in f.pts:
 			pts.append([pt[0], pt[1] + Y])
@@ -186,5 +186,5 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			SIM.sparkle(p, f.cx, f.cy + Y, int(M.jround(2.0 + (f.spec - 0.96) * 150.0)), col[6], col[4], 0.5)
 	var g := fmod(ph * 2.0, 1.0)
 	if g < 0.12:
-		SIM.sparkle(p, 0.0, Y - R * 2.2 * cos(TIP), int(M.jround(5.0 * sin((g / 0.12) * PI))), col[6], col[4], 0.6)
+		SIM.sparkle(p, 0.0, Y - R * 2.2 * M.cos(TIP), int(M.jround(5.0 * M.sin((g / 0.12) * PI))), col[6], col[4], 0.6)
 	motes(p, col, t, o, Y, true)

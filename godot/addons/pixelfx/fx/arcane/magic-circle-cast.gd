@@ -44,7 +44,7 @@ static func _wrap(a: float) -> float:
 	return fposmod(a, M.TAU)
 
 static func _from_front(g: float) -> float:
-	return absf(atan2(sin(g - PI / 2.0), cos(g - PI / 2.0)))
+	return absf(M.atan2(M.sin(g - PI / 2.0), M.cos(g - PI / 2.0)))
 
 static func _outer_at(g: float, w: Array) -> float:
 	return w[0] + (_from_front(g) / PI) * (w[1] - w[0])
@@ -116,7 +116,7 @@ class Inst extends RefCounted:
 		return fposmod(a, M.TAU)
 
 	static func _from_front(g: float) -> float:
-		return absf(atan2(sin(g - PI / 2.0), cos(g - PI / 2.0)))
+		return absf(M.atan2(M.sin(g - PI / 2.0), M.cos(g - PI / 2.0)))
 
 	static func _outer_at(g: float, w: Array) -> float:
 		return w[0] + (_from_front(g) / PI) * (w[1] - w[0])
@@ -163,7 +163,7 @@ class Inst extends RefCounted:
 		var out := []
 		for k in 3:
 			var a := a0 + (k * M.TAU) / 3.0
-			out.append([cos(a) * RI, sin(a) * RI])
+			out.append([M.cos(a) * RI, M.sin(a) * RI])
 		return out
 
 	func _line_col(lvl: float, age: float) -> int:
@@ -212,17 +212,17 @@ class Inst extends RefCounted:
 		if t >= GONE:
 			return
 		var lvl := level(t)
-		var keep = func(g: float) -> bool: return sin(g) < 0.0 if far else sin(g) >= 0.0
+		var keep = func(g: float) -> bool: return M.sin(g) < 0.0 if far else M.sin(g) >= 0.0
 		var a := _line_a(lvl)
 		var run := 0.0
 		var run_on := t > RUNES[0] and t < BREAK
 		if run_on:
-			run = (t - RUNES[0]) * 5.0 + pow(t - RUNES[0], 2.0) * 4.0
+			run = (t - RUNES[0]) * 5.0 + M.pow(t - RUNES[0], 2.0) * 4.0
 		var chase = null
 		if run_on:
 			chase = func(g: float) -> bool:
 				for o in [0.0, PI]:
-					if absf(atan2(sin(g - run - o), cos(g - run - o))) < 0.22:
+					if absf(M.atan2(M.sin(g - run - o), M.cos(g - run - o))) < 0.22:
 						return true
 				return false
 		var ring_one = func(r: float, when: Callable, chase_fn) -> void:
@@ -232,22 +232,22 @@ class Inst extends RefCounted:
 		ring_one.call(RI, func(g: float) -> float: return _inner_at(g), null)
 		for j in 32:
 			var g := ((j + 0.5) * M.TAU) / 32.0
-			if (sin(g) < 0.0) != far:
+			if (M.sin(g) < 0.0) != far:
 				continue
 			var when := _outer_at(g, PEN2) + 0.03
 			if t < when:
 				continue
-			p.line(cos(g) * R2, sin(g) * R2 * SY, cos(g) * R, sin(g) * R * SY, _line_col(lvl, t - when), a * (0.6 if j % 2 else 1.0))
+			p.line(M.cos(g) * R2, M.sin(g) * R2 * SY, M.cos(g) * R, M.sin(g) * R * SY, _line_col(lvl, t - when), a * (0.6 if j % 2 else 1.0))
 		for e in edges:
 			_plane_line(p, e.p0, e.p1, e.t0, e.dur, lvl, far)
 
 	func _runes(p, far: bool) -> void:
 		for k in NRUNE:
 			var g := _rune_angle(k)
-			if (sin(g) < 0.0) != far:
+			if (M.sin(g) < 0.0) != far:
 				continue
-			var x := cos(g) * RR
-			var y0 := sin(g) * RR * SY
+			var x := M.cos(g) * RR
+			var y0 := M.sin(g) * RR * SY
 			var lit := t - _rune_lit(k)
 			var gone := M.clamp((t - _rune_out(k)) / 0.25)
 			if t < _inner_at(g) or gone >= 1.0:
@@ -256,7 +256,7 @@ class Inst extends RefCounted:
 				LIB.glyph(p, k, x, y0 - 1.0, PAL[3])
 				continue
 			var rise := 3.0 * M.ease("outBack", M.clamp(lit / 0.2), 2.4)
-			var bob := (sin(t * 5.0 + k) * 0.5) if lit > 0.2 else 0.0
+			var bob := (M.sin(t * 5.0 + k) * 0.5) if lit > 0.2 else 0.0
 			var y := y0 - 1.0 - rise + bob
 			var hot := lit < 0.07 or (t > FLASH and t < FLASH + 0.07)
 			var lvl := level(t)
@@ -283,7 +283,7 @@ class Inst extends RefCounted:
 		var u := t - FLASH
 		var brk := M.clamp((t - BREAK) / 0.45)
 		var top := -TOP * M.ease("outExpo", M.clamp(u / 0.09))
-		var w := W * (1.0 + 0.38 * exp(-u * 9.0)) if t < BREAK else W * (1.0 - M.ease("outCubic", brk) * 0.85)
+		var w := W * (1.0 + 0.38 * M.exp(-u * 9.0)) if t < BREAK else W * (1.0 - M.ease("outCubic", brk) * 0.85)
 		var fade := 1.0 - M.smooth(BREAK + 0.25, BREAK + 0.55, t)
 		var white := u < 0.067
 		if fade <= 0:
@@ -291,7 +291,7 @@ class Inst extends RefCounted:
 		var y := 3.0
 		while y >= ceil(top):
 			var h := -y
-			var ww := w * (1.0 + 0.5 * exp(-maxf(0.0, h) / 6.0))
+			var ww := w * (1.0 + 0.5 * M.exp(-maxf(0.0, h) / 6.0))
 			var pulse := 1 if M.fract(h * 0.022 - u * 2.6) < 0.07 else 0
 			for x in range(int(floor(-ww * 1.3)), int(ceil(ww * 1.3)) + 1):
 				var q := absf(x + 0.5) / ww
@@ -299,7 +299,7 @@ class Inst extends RefCounted:
 					continue
 				var lv := 0 if q < 0.2 else (1 if q < 0.42 else (2 if q < 0.66 else (3 if q < 0.88 else 4)))
 				for s in strands:
-					if absf((x + 0.5) / ww - s.o - 0.05 * sin(t * s.f + s.o * 9.0)) < s.w:
+					if absf((x + 0.5) / ww - s.o - 0.05 * M.sin(t * s.f + s.o * 9.0)) < s.w:
 						lv = maxi(0, lv - 1)
 				lv = 0 if white else maxi(0, lv - pulse)
 				var aa := (1.0 if q < 0.88 else (1.3 - q) / 0.42) * fade
@@ -319,7 +319,7 @@ class Inst extends RefCounted:
 			var n := int(ceil(rx * 7.0))
 			for j in n:
 				var g := (float(j) / n) * M.TAU
-				p.dot(cos(g) * rx, yc + sin(g) * ry, C.WHITE if k < 0.3 else PAL[6], (1.0 - k) * fade * (0.6 if sin(g) < 0 else 1.0))
+				p.dot(M.cos(g) * rx, yc + M.sin(g) * ry, C.WHITE if k < 0.3 else PAL[6], (1.0 - k) * fade * (0.6 if M.sin(g) < 0 else 1.0))
 		p.glow(0, -4, 34.0, PAL[6], 0.45 * fade)
 		p.glow(0, -60, 70.0, PAL[4], 0.25 * fade)
 
@@ -328,7 +328,7 @@ class Inst extends RefCounted:
 			var k: float = (t - FLASH - row[0]) / row[4]
 			if k < 0 or k >= 1:
 				continue
-			SIM.band(p, 0, 0, row[1] + (row[2] - row[1]) * M.ease("outCubic", k), SY, maxf(1.0, row[3] * (1.0 - k)), 1.15 - k, [PAL[3], PAL[5], PAL[6], C.WHITE], func(g: float) -> bool: return (sin(g) < 0.0) == far, k < 0.2)
+			SIM.band(p, 0, 0, row[1] + (row[2] - row[1]) * M.ease("outCubic", k), SY, maxf(1.0, row[3] * (1.0 - k)), 1.15 - k, [PAL[3], PAL[5], PAL[6], C.WHITE], func(g: float) -> bool: return (M.sin(g) < 0.0) == far, k < 0.2)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -337,12 +337,12 @@ class Inst extends RefCounted:
 			var y := 0.0
 			if t < PEN[1]:
 				var g: float = PI / 2.0 + Rg.sign_r() * ((t - PEN[0]) / (PEN[1] - PEN[0])) * PI
-				x = cos(g) * R
-				y = sin(g) * R * SY
+				x = M.cos(g) * R
+				y = M.sin(g) * R * SY
 			elif t < INNER[1]:
 				var g: float = -PI / 2.0 + ((t - INNER[0]) / (INNER[1] - INNER[0])) * M.TAU
-				x = cos(g) * RI
-				y = sin(g) * RI * SY
+				x = M.cos(g) * RI
+				y = M.sin(g) * RI * SY
 			else:
 				var active := []
 				for e in edges:
@@ -360,9 +360,9 @@ class Inst extends RefCounted:
 			var g: float = Rg.range(0, M.TAU)
 			var D := Rg.range(R * 0.7, R * 1.1)
 			var T := Rg.range(0.16, 0.24)
-			var v := (D * 3.0) / (exp(3.0 * T) - 1.0)
-			var x := cos(g) * D
-			var y := sin(g) * D * SY - 1.0
+			var v := (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+			var x := M.cos(g) * D
+			var y := M.sin(g) * D * SY - 1.0
 			var l := sqrt(x * x + (y + 2.0) * (y + 2.0))
 			if l == 0.0:
 				l = 1.0
@@ -383,7 +383,7 @@ class Inst extends RefCounted:
 		if t > RUNES[0] and t < BREAK + 0.2 and Rg.chance(0.12):
 			var g: float = Rg.range(0, M.TAU)
 			var r = Rg.pick([R, R2, RI])
-			ps.spawn(SIM.P.STAR, cos(g) * r, sin(g) * r * SY - 0.5, 0.0, -Rg.range(2, 8), Rg.range(0.25, 0.45), Rg.pick([C.WHITE, PAL[6]]), Rg.range(0.8, 2.0))
+			ps.spawn(SIM.P.STAR, M.cos(g) * r, M.sin(g) * r * SY - 0.5, 0.0, -Rg.range(2, 8), Rg.range(0.25, 0.45), Rg.pick([C.WHITE, PAL[6]]), Rg.range(0.8, 2.0))
 		if t > FLASH and t < BREAK:
 			if Rg.chance(0.5):
 				ps.spawn(SIM.P.STAR, Rg.range(-1, 1) * W * 1.5, -Rg.range(0, 120), Rg.range(-10, 10), -Rg.range(30, 85), Rg.range(0.5, 1.1), Rg.pick([C.WHITE, PAL[6], PAL[5]]), Rg.range(0.7, 2.0))
@@ -401,8 +401,8 @@ class Inst extends RefCounted:
 			if not out[k] and t >= _rune_out(k):
 				out[k] = true
 				var g := _rune_angle(k)
-				var x := cos(g) * RR
-				var y := sin(g) * RR * SY - 5.0
+				var x := M.cos(g) * RR
+				var y := M.sin(g) * RR * SY - 5.0
 				for _i in 4:
 					ps.spawn(SIM.P.STAR, x + Rg.range(-2, 2), y + Rg.range(-2, 2), Rg.range(-14, 14), -Rg.range(10, 40), Rg.range(0.3, 0.55), Rg.pick([C.WHITE, PAL[6]]), Rg.range(0.6, 1.6))
 		ps.update(dt)
@@ -431,17 +431,17 @@ class Inst extends RefCounted:
 		if t > PEN[0] and t < PEN[1]:
 			for s in [-1, 1]:
 				var g: float = PI / 2.0 + s * ((t - PEN[0]) / (PEN[1] - PEN[0])) * PI
-				pen.call(cos(g) * R, sin(g) * R * SY)
+				pen.call(M.cos(g) * R, M.sin(g) * R * SY)
 		if t > INNER[0] and t < INNER[1]:
 			var g: float = -PI / 2.0 + ((t - INNER[0]) / (INNER[1] - INNER[0])) * M.TAU
-			pen.call(cos(g) * RI, sin(g) * RI * SY)
+			pen.call(M.cos(g) * RI, M.sin(g) * RI * SY)
 		for e in edges:
 			if t > e.t0 and t < e.t0 + e.dur:
 				var s: float = (t - e.t0) / e.dur
 				pen.call(e.p0[0] + (e.p1[0] - e.p0[0]) * s, (e.p0[1] + (e.p1[1] - e.p0[1]) * s) * SY)
 		if t >= FLASH and t < FLASH + 0.24:
 			var a := (t - FLASH) / 0.24
-			SIM.flare(p, 0, -8, 34.0 * pow(1.0 - a, 1.5), 1.0 - a, PAL)
+			SIM.flare(p, 0, -8, 34.0 * M.pow(1.0 - a, 1.5), 1.0 - a, PAL)
 			p.glow(0, -26, 56.0, C.WHITE, 0.5 * (1.0 - a))
 		ps.draw(p, "front")
 		lights.draw(p)

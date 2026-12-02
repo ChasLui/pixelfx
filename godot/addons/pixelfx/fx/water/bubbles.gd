@@ -28,11 +28,11 @@ const HALF := 48.0
 const MOUTHS := [-5, 1, 6]
 
 static func surface_y(x: float, ph: float) -> float:
-	return TOP + sin(x * 0.13 + ph * M.TAU * 2.0) * 1.1 + sin(x * 0.051 - ph * M.TAU) * 1.3
+	return TOP + M.sin(x * 0.13 + ph * M.TAU * 2.0) * 1.1 + M.sin(x * 0.051 - ph * M.TAU) * 1.3
 
 static func shaft(x: float, y: float, ph: float) -> float:
 	var u := x + (y - TOP) * 0.32
-	var s := sin(u * 0.16 + ph * M.TAU) * 0.6 + sin(u * 0.07 - ph * M.TAU + 1.0) * 0.4
+	var s := M.sin(u * 0.16 + ph * M.TAU) * 0.6 + M.sin(u * 0.07 - ph * M.TAU + 1.0) * 0.4
 	return maxf(0.0, s - 0.35) / 0.65
 
 static func bubble(p, PAL: Array, x: float, y: float, r: float, q: float, lit: float) -> void:
@@ -79,8 +79,8 @@ static func bubbles_for(t: float, S: float, fn: Callable) -> void:
 		var drift: float = r.range(-4.0, 4.0)
 		var y := -2.0 - vy * age
 		var k := M.clamp(-y / -TOP)
-		var x := m + drift * k + sin(age * wf + ph0) * wa * k
-		fn.call({ x = x, y = y, r = r0 * (1.0 + 0.45 * k), q = 0.12 * sin(age * wf * 2.0 + ph0) * minf(1.0, r0 / 2.0), i = i, age = age, vy = vy }))
+		var x := m + drift * k + M.sin(age * wf + ph0) * wa * k
+		fn.call({ x = x, y = y, r = r0 * (1.0 + 0.45 * k), q = 0.12 * M.sin(age * wf * 2.0 + ph0) * minf(1.0, r0 / 2.0), i = i, age = age, vy = vy }))
 
 static func draw_back(p, t: float, o) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
@@ -102,7 +102,7 @@ static func draw_back(p, t: float, o) -> void:
 		var x := X + 0.5
 		var e := 1.0 - M.smooth(HALF - 14.0, HALF, absf(x))
 		var s := shaft(x, -2.0, ph)
-		var c := maxf(0.0, 1.0 - absf(sin(x * 0.42 + sin(x * 0.11 + ph * M.TAU * 2.0) * 2.2)) * 2.4)
+		var c := maxf(0.0, 1.0 - absf(M.sin(x * 0.42 + M.sin(x * 0.11 + ph * M.TAU * 2.0) * 2.2)) * 2.4)
 		if s * c * e > 0.05:
 			p.light(x, -1, PAL[5], 0.5 * s * c * e)
 			p.light(x, -2, PAL[4], 0.25 * s * c * e)
@@ -127,10 +127,10 @@ static func draw(p, t: float, o) -> void:
 	var ph := t / D
 	var S: float = o.seed
 	FLY.cycle(t, D, 26, S + 7, D, func(age: float, _life: float, r, _i: int) -> void:
-		var x: float = r.range(-HALF + 6.0, HALF - 6.0) + sin((age / D) * M.TAU + r.range(0.0, M.TAU)) * 3.0
+		var x: float = r.range(-HALF + 6.0, HALF - 6.0) + M.sin((age / D) * M.TAU + r.range(0.0, M.TAU)) * 3.0
 		var y: float = TOP + 6.0 + fmod(r.range(0.0, 86.0) + age * 4.0, 86.0)
 		var s := shaft(x, y, ph)
-		var tw := sin((age / D) * M.TAU * 3.0 + r.range(0.0, M.TAU))
+		var tw := M.sin((age / D) * M.TAU * 3.0 + r.range(0.0, M.TAU))
 		if tw < -0.3 and s < 0.2:
 			return
 		p.px(x, y, C.WHITE if s > 0.4 else (PAL[5] if tw > 0.6 else PAL[4]))
@@ -145,7 +145,7 @@ static func draw(p, t: float, o) -> void:
 			if since < 0.12 and b.r >= 1.4:
 				var a := PI
 				while a <= M.TAU + 0.01:
-					p.px(b.x + cos(a) * b.r, sy + sin(a) * b.r * 0.9, PAL[6])
+					p.px(b.x + M.cos(a) * b.r, sy + M.sin(a) * b.r * 0.9, PAL[6])
 					a += 0.4 / b.r
 				p.px(b.x - b.r * 0.4, sy - b.r * 0.6, C.WHITE)
 			elif since < (0.32 if b.r >= 1.4 else 0.2):
@@ -153,8 +153,8 @@ static func draw(p, t: float, o) -> void:
 				var w := maxf(1.0, b.r + 1.0 + k * 4.0)
 				var a := 0.0
 				while a < PI:
-					if sin(a) > 0.15:
-						p.dot(b.x + cos(a) * w, sy + sin(a) * w * 0.3, C.WHITE if k < 0.4 else PAL[5], 1.2 - k)
+					if M.sin(a) > 0.15:
+						p.dot(b.x + M.cos(a) * w, sy + M.sin(a) * w * 0.3, C.WHITE if k < 0.4 else PAL[5], 1.2 - k)
 					a += 0.5 / w
 				if b.r >= 1.4 and k < 0.6:
 					p.px(b.x - 2, sy - 2.0 - k * 4.0, PAL[6])
@@ -163,7 +163,7 @@ static func draw(p, t: float, o) -> void:
 		var x := X + 0.5
 		var y := surface_y(x, ph)
 		var e := 1.0 - M.smooth(HALF - 12.0, HALF, absf(x))
-		var glint := sin(x * 0.37 - ph * M.TAU * 3.0) * sin(x * 0.13 + ph * M.TAU) > 0.55
+		var glint := M.sin(x * 0.37 - ph * M.TAU * 3.0) * M.sin(x * 0.13 + ph * M.TAU) > 0.55
 		p.dot(X, y, C.WHITE if glint else PAL[5], e * 1.3)
 		p.dot(X, y + 1, PAL[3], e * 1.3)
 		if (X & 3) == 0:

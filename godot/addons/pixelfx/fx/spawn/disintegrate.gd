@@ -124,9 +124,9 @@ class Inst extends RefCounted:
 			var a: float = R.range(0, M.TAU)
 			var D: float = R.range(22, 44)
 			var T: float = R.range(0.16, 0.26)
-			var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
-			var x: float = cos(a) * D
-			var y: float = minf(CORE_Y + sin(a) * D * 0.9, -3.0)
+			var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+			var x: float = M.cos(a) * D
+			var y: float = minf(CORE_Y + M.sin(a) * D * 0.9, -3.0)
 			var l: float = sqrt(x * x + (y - CORE_Y) * (y - CORE_Y))
 			if l == 0:
 				l = 1
@@ -138,7 +138,7 @@ class Inst extends RefCounted:
 			for i in 14:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(50, 150)
-				ps.spawn(SIM.P.STAR, R.range(-6, 6), CORE_Y + R.range(-10, 10), cos(a) * sp, sin(a) * sp * 0.7 - 25.0, R.range(0.35, 0.8), R.pick([C.WHITE, F[6], F[5]]), R.range(0.6, 1.8))
+				ps.spawn(SIM.P.STAR, R.range(-6, 6), CORE_Y + R.range(-10, 10), M.cos(a) * sp, M.sin(a) * sp * 0.7 - 25.0, R.range(0.35, 0.8), R.pick([C.WHITE, F[6], F[5]]), R.range(0.6, 1.8))
 		if t >= P0:
 			var f: float = _front(t)
 			for b in body.list:
@@ -184,7 +184,7 @@ class Inst extends RefCounted:
 	func draw_back(p, t2: float, o: Dictionary) -> void:
 		var k: float = (t - FLASH) / 0.5
 		if k > 0 and k < 1:
-			SIM.band(p, 0, 0, 6 + 30 * M.ease("outCubic", k), 0.18, maxf(1.0, 3.5 * (1 - k)), 1.15 - k, F, func(g: float) -> bool: return sin(g) < 0, k < 0.12)
+			SIM.band(p, 0, 0, 6 + 30 * M.ease("outCubic", k), 0.18, maxf(1.0, 3.5 * (1 - k)), 1.15 - k, F, func(g: float) -> bool: return M.sin(g) < 0, k < 0.12)
 		var pool: float = M.smooth(0.1, FLASH, t) * (1.0 - M.smooth(P0 + PEEL * 0.8, P0 + PEEL + 0.6, t))
 		if pool > 0:
 			p.glow(0, -1, 30, F[4], 0.22 * pool)
@@ -227,7 +227,7 @@ class Inst extends RefCounted:
 			p.glow(0, fy, 22, F[4], 0.2 * k)
 		var kk: float = (t - FLASH) / 0.5
 		if kk > 0 and kk < 1:
-			SIM.band(p, 0, 0, 6 + 30 * M.ease("outCubic", kk), 0.18, maxf(1.0, 3.5 * (1 - kk)), 1.15 - kk, F, func(g: float) -> bool: return sin(g) >= 0, kk < 0.12)
+			SIM.band(p, 0, 0, 6 + 30 * M.ease("outCubic", kk), 0.18, maxf(1.0, 3.5 * (1 - kk)), 1.15 - kk, F, func(g: float) -> bool: return M.sin(g) >= 0, kk < 0.12)
 		for m in motes:
 			var age: float = m.max - m.life
 			var k2: float = m.life / m.max
@@ -243,7 +243,7 @@ class Inst extends RefCounted:
 				var u: float = (age - 0.15) / maxf(0.05, m.max - 0.15)
 				var cc: int = m.cool[1 + mini(2, int(floor(u * 3.0)))]
 				col = C.mix(m.c, cc, 0.55) if m.own and u < 0.5 else cc
-				if m.kind == 0 and sin(t * 21.0 + m.seed) > 0.8:
+				if m.kind == 0 and M.sin(t * 21.0 + m.seed) > 0.8:
 					col = m.cool[0]
 			if m.kind == 2:
 				p.dot(m.x, m.y, col, a)

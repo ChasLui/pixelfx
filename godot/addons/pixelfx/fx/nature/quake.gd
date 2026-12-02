@@ -78,14 +78,14 @@ class Inst extends RefCounted:
 		return (1.0 - MATH.smooth(CLOSE, CLOSE + 0.5, t)) * (1.0 + 2.6 * (1.0 - absf(x) / REACH)) * (0.6 + 0.4 * MATH.smooth(JOLTS[1], JOLTS[2] + 0.2, t))
 
 	func heat() -> float:
-		return MATH.smooth(0, 0.3, t) * (1.0 - MATH.smooth(1.4, CLOSE + 0.3, t)) * (0.8 + 0.2 * sin(t * 17.0))
+		return MATH.smooth(0, 0.3, t) * (1.0 - MATH.smooth(1.4, CLOSE + 0.3, t)) * (0.8 + 0.2 * MATH.sin(t * 17.0))
 
 	func shake() -> float:
 		var s := 0.0
 		for i in JOLTS.size():
 			var tj: float = JOLTS[i]
 			if t > tj:
-				s += exp(-(t - tj) * 9.0) * sin((t - tj) * 80.0) * (1.6 - i * 0.3)
+				s += MATH.exp(-(t - tj) * 9.0) * MATH.sin((t - tj) * 80.0) * (1.6 - i * 0.3)
 		return s
 
 	func update(dt: float) -> void:
@@ -111,14 +111,14 @@ class Inst extends RefCounted:
 				var x: float = R.range(-L, L)
 				var a: float = -PI / 2.0 + R.range(-0.6, 0.6)
 				var sp: float = R.range(40, 200) * k
-				ps.spawn(SIM.P.GRIT, x, -1, cos(a) * sp, sin(a) * sp, R.range(0.6, 1.2), R.pick([S[7], S[6], S[5], S[4]]), 2 if R.chance(0.35) else 1)
+				ps.spawn(SIM.P.GRIT, x, -1, MATH.cos(a) * sp, MATH.sin(a) * sp, R.range(0.6, 1.2), R.pick([S[7], S[6], S[5], S[4]]), 2 if R.chance(0.35) else 1)
 				i += 1.0
 			i = 0.0
 			while i < 8.0 * k:
 				var x: float = R.range(-L, L) * 0.8
 				var a: float = -PI / 2.0 + R.range(-0.9, 0.9)
 				var sp: float = R.range(100, 230) * k
-				bits.add({ kind = SIM.B.CHUNK, x = x, y = -2, vx = cos(a) * sp, vy = sin(a) * sp, g = 1, drag = 0.5, bounce = 0.3, life = minf(R.range(1.1, 1.6), SELF.META.duration - 0.1 - t), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(1.6, 3.2), pts = LIB.stone_shape(R) })
+				bits.add({ kind = SIM.B.CHUNK, x = x, y = -2, vx = MATH.cos(a) * sp, vy = MATH.sin(a) * sp, g = 1, drag = 0.5, bounce = 0.3, life = minf(R.range(1.1, 1.6), SELF.META.duration - 0.1 - t), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(1.6, 3.2), pts = LIB.stone_shape(R) })
 				i += 1.0
 			i = 0.0
 			while i < 14.0 * k:
@@ -130,7 +130,7 @@ class Inst extends RefCounted:
 				var x: float = R.range(-L, L) * 0.7
 				var a: float = -PI / 2.0 + R.range(-1, 1)
 				var sp: float = R.range(120, 300)
-				ps.spawn(SIM.P.SPARK, x, -1, cos(a) * sp, sin(a) * sp, R.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, x, -1, MATH.cos(a) * sp, MATH.sin(a) * sp, R.range(0.12, 0.3))
 				i += 1.0
 		if t > JOLTS[0] and t < CLOSE and R.chance(0.3 * f):
 			var x: float = R.range(-1, 1) * open()

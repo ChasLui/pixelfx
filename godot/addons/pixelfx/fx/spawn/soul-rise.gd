@@ -94,7 +94,7 @@ class Inst extends RefCounted:
 		return 1.0 + 0.22 * M.ease("inOutSine", M.clamp((t - LEAVE) / (TOP - LEAVE)))
 
 	func _sway(row: float) -> float:
-		return sin(t * 3.0 - row * 0.12) * 2.2 * M.smooth(LEAVE, LEAVE + 0.5, t)
+		return M.sin(t * 3.0 - row * 0.12) * 2.2 * M.smooth(LEAVE, LEAVE + 0.5, t)
 
 	func _melt() -> float:
 		return M.smooth(LEAVE + 0.1, LEAVE + 0.9, t)
@@ -105,7 +105,7 @@ class Inst extends RefCounted:
 	func _ring(p, near: bool) -> void:
 		var k: float = (t - LEAVE) / 0.5
 		if k > 0 and k < 1:
-			SIM.band(p, 0, 0, 6 + 26 * M.ease("outCubic", k), 0.18, maxf(1.0, 3 * (1 - k)), 1.15 - k, F, func(g: float) -> bool: return (sin(g) >= 0) == near, k < 0.12)
+			SIM.band(p, 0, 0, 6 + 26 * M.ease("outCubic", k), 0.18, maxf(1.0, 3 * (1 - k)), 1.15 - k, F, func(g: float) -> bool: return (M.sin(g) >= 0) == near, k < 0.12)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -175,7 +175,7 @@ class Inst extends RefCounted:
 			var narrow: float = 1.0 - k * m * 0.95
 			if narrow <= 0.05:
 				continue
-			var cx: float = _sway(my) + sin(my * 0.7 - t * 8.0) * 2.0 * k * m
+			var cx: float = _sway(my) + M.sin(my * 0.7 - t * 8.0) * 2.0 * k * m
 			var a: float = ((1.0 - k * 0.45) if my >= waist else 1.0) * fade_in
 			for x in range(int(floor(cx - W / 2.0 - 4.0)), int(ceil(cx + W / 2.0 + 4.0)) + 1):
 				var mx: int = int(floor((x + 0.5 - cx) / (sx * narrow) - body.x))

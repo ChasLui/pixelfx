@@ -29,7 +29,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := age / life
 		var x0: float = -L * 0.8 - age * r.range(150.0, 230.0)
 		var ln: float = r.range(3.0, 7.0) * (1.0 - k * 0.5)
-		var y: float = 0.5 + sin(x0 * 0.25 + ph * M.TAU * 2.0) * (0.5 + k * 1.5) + r.range(-0.6, 0.6) * k
+		var y: float = 0.5 + M.sin(x0 * 0.25 + ph * M.TAU * 2.0) * (0.5 + k * 1.5) + r.range(-0.6, 0.6) * k
 		if x0 - ln < left or RNG.rand(fr, r.int_r(0, 999)) < k * 0.5:
 			return
 		p.line(x0, y, x0 - ln, y, Cc[5] if k < 0.3 else (Cc[4] if k < 0.6 else Cc[3]))
@@ -41,8 +41,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u: float = d / (L + 3.0)
 		if u < 0 or u > 1:
 			return null
-		var head: float = sqrt(maxf(0.0, 1.0 - pow((3.0 - d) / 3.0, 2.0))) if d < 3.0 else 1.0
-		var w: float = (3.4 * pow(1.0 - u, 0.9) + 0.5) * head * (1.0 + 0.08 * sin(d * 0.9 - ph * M.TAU * 4.0))
+		var head: float = sqrt(maxf(0.0, 1.0 - M.pow((3.0 - d) / 3.0, 2.0))) if d < 3.0 else 1.0
+		var w: float = (3.4 * M.pow(1.0 - u, 0.9) + 0.5) * head * (1.0 + 0.08 * M.sin(d * 0.9 - ph * M.TAU * 4.0))
 		var v: float = absf(y - 0.5) / w
 		if v > 1.2:
 			return null
@@ -65,11 +65,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var d := 2.0
 		while d < L * 0.7:
 			var a: float = d * 0.45 - ph * M.TAU * 3.0 + s
-			var y: float = 0.5 + sin(a) * (2.2 * (1.0 - d / L) + 0.6)
-			if cos(a) > 0.3:
-				p.dot(-d, y, C.WHITE if cos(a) > 0.8 else Cc[6])
+			var y: float = 0.5 + M.sin(a) * (2.2 * (1.0 - d / L) + 0.6)
+			if M.cos(a) > 0.3:
+				p.dot(-d, y, C.WHITE if M.cos(a) > 0.8 else Cc[6])
 			d += 1.0
-	var g := 0.75 + 0.25 * sin(ph * M.TAU * 2.0)
+	var g := 0.75 + 0.25 * M.sin(ph * M.TAU * 2.0)
 	SIM.sparkle(p, 1, 0.5, 3 + M.jround(g * 2.0), Cc[6], Cc[4], 0.5)
 	p.glow_line(1, 0.5, -L, 0.5, 9, Cc[3], 0.4)
 	p.glow(-2, 0.5, 20, Cc[3], 0.5 * g)

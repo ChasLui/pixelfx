@@ -40,7 +40,7 @@ static func dripstone(p, H: float) -> void:
 	var ST := L.rock()
 	var top := -H - 14.0
 	p.shade(-24, top, 22, -H + 0.5, func(x: float, y: float, out) -> void:
-		var under := top + 7.0 + sin(x * 0.45) * 1.2 + sin(x * 1.3 + 1.0) * 0.6 - absf(x + 4.0) * 0.12
+		var under := top + 7.0 + M.sin(x * 0.45) * 1.2 + M.sin(x * 1.3 + 1.0) * 0.6 - absf(x + 4.0) * 0.12
 		var cone := -H - absf(x) * 1.25
 		var bottom := maxf(under, minf(cone, -H))
 		var span := 24.0 if x < 0.0 else 22.0
@@ -62,13 +62,13 @@ static func puddle(p, PAL: Array) -> void:
 		for X in range(-int(PRX), int(PRX)):
 			var x := X + 0.5
 			var y := Y + 0.5
-			var d := pow(x / PRX, 2.0) + pow(y / ry, 2.0)
+			var d := M.pow(x / PRX, 2.0) + M.pow(y / ry, 2.0)
 			if d > 1.0:
 				continue
 			p.blend(x, y, PAL[1], 0.72 * minf(1.0, (1.0 - d) * 5.0))
 	for X in range(-int(PRX) + 3, int(PRX) - 3):
 		var x := X + 0.5
-		var y := -sqrt(1.0 - pow(x / PRX, 2.0)) * ry
+		var y := -sqrt(1.0 - M.pow(x / PRX, 2.0)) * ry
 		p.dot(x, y + 0.5, PAL[4] if absf(x) < PRX * 0.5 else PAL[3], 0.95)
 
 static func draw_back(p, t: float, o) -> void:
@@ -90,19 +90,19 @@ static func draw(p, t: float, o) -> void:
 	if t < LET:
 		var k := t / LET
 		var r := 0.7 + 2.3 * M.ease("inQuad", k)
-		var wob := 0.15 * sin(t * 26.0) * k
+		var wob := 0.15 * M.sin(t * 26.0) * k
 		var neck := M.smooth(0.82, 1.0, k) * 2.5
 		var cy := -H + r + neck
 		if neck > 0.2:
 			p.line(0, -H, 0, cy - r, PAL[5])
-		p.ellipse(0, cy, r * (1.0 - wob), r * (1.0 + wob) + 0.3 * k, func(d: float, a: float) -> int: return (PAL[5] if cos(a) < 0.0 and sin(a) < 0.3 else PAL[3]) if d > 0.72 else (PAL[6] if d < 0.35 and cos(a) > 0.0 else PAL[4]))
+		p.ellipse(0, cy, r * (1.0 - wob), r * (1.0 + wob) + 0.3 * k, func(d: float, a: float) -> int: return (PAL[5] if M.cos(a) < 0.0 and M.sin(a) < 0.3 else PAL[3]) if d > 0.72 else (PAL[6] if d < 0.35 and M.cos(a) > 0.0 else PAL[4]))
 		if r > 1.0:
 			p.px(-r * 0.4, cy - r * 0.45, C.WHITE)
 		p.glow(0, cy, 4.0 + r * 2.0, PAL[5], 0.14 + 0.14 * k)
 	else:
 		var s := (t - LET) / 0.15
 		if s < 1.0:
-			p.ellipse(0, -H + 0.8, 1.2 * (1.0 - s * 0.6), 1.0 + sin(s * PI) * 0.8, PAL[4])
+			p.ellipse(0, -H + 0.8, 1.2 * (1.0 - s * 0.6), 1.0 + M.sin(s * PI) * 0.8, PAL[4])
 	var f := t - LET
 	if f > 0.0 and t < land:
 		var y := -H + 3.0 + 0.5 * G * f * f
@@ -133,7 +133,7 @@ static func draw(p, t: float, o) -> void:
 		if v >= 0.0:
 			L.ring(p, 0, 0, 1.5 + 9.0 * M.ease("outCubic", v / 0.5), SY, 0.9 * (1.0 - v / 0.5), PAL, { n = 1, half = 1, seed = 2, hot = v < 0.06 })
 		p.glow(0, 0, 18, PAL[4], 0.22 * (1.0 - M.clamp(u / 0.6)))
-	var sh := 0 if sin(t * 20.0) > 0.0 else 1
+	var sh := 0 if M.sin(t * 20.0) > 0.0 else 1
 	p.px(-1 + sh, 2, PAL[4])
 	if f > 0.0 and t < land:
 		var ry := 2.0 + 0.5 * G * f * f * 0.04

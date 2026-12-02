@@ -34,7 +34,7 @@ static func puff(p, col: Array, x: float, y: float, r: float, a: float, k: float
 
 static func gust(p, col: Array, t: float, o: Dictionary) -> void:
 	var ph := t / META.duration
-	var sp := tan(o.spread) * 1.08
+	var sp := M.tan(o.spread) * 1.08
 	var S = o.seed
 	p.each(2.0, -46.0, 170.0, 46.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var u := x / 170.0
@@ -44,8 +44,8 @@ static func gust(p, col: Array, t: float, o: Dictionary) -> void:
 		if v * v >= 1.0 or u >= 1.0:
 			return
 		var n := M.tile_fbm(x * 0.055 - ph * 10.0, (y - yc) * 0.15 + 7.0, 10.0, 0.0, S, 2)
-		var edge := (1.0 - v * v) * (u / 0.08 if u < 0.08 else 1.0) * pow(1.0 - u, 0.8)
-		var d := M.clamp(0.5 + n * 1.3 + (1.0 - absf(v)) * 0.35 * pow(1.0 - u, 1.5)) * edge
+		var edge := (1.0 - v * v) * (u / 0.08 if u < 0.08 else 1.0) * M.pow(1.0 - u, 0.8)
+		var d := M.clamp(0.5 + n * 1.3 + (1.0 - absf(v)) * 0.35 * M.pow(1.0 - u, 1.5)) * edge
 		if d < 0.08:
 			return
 		p.blend_px(sx, sy, col[7] if d > 0.72 else (col[6] if d > 0.52 else (col[5] if d > 0.32 else col[4])), minf(0.78, d * 0.95) * M.clamp((d - 0.08) / 0.3))
@@ -61,10 +61,10 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	PTC.cycle(t, D, 12, S, func(g: RNG.Rng) -> float: return g.range(1.0, 1.25), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(-sp, sp)
 		var v: float = r.range(170.0, 230.0) * o.power
-		var xy: Array = PTC.fly(3.0, r.range(-1.0, 1.0), v * cos(th), v * sin(th), age, SINK, 1.4)
+		var xy: Array = PTC.fly(3.0, r.range(-1.0, 1.0), v * M.cos(th), v * M.sin(th), age, SINK, 1.4)
 		var k := age / life
-		var rad: float = 2.0 + 12.0 * pow(k, 0.75)
-		puff(p, col, xy[0], minf(xy[1], 40.0 - rad), rad, 0.75 * pow(1.0 - k, 1.2) * minf(1.0, age / 0.08), k, false))
+		var rad: float = 2.0 + 12.0 * M.pow(k, 0.75)
+		puff(p, col, xy[0], minf(xy[1], 40.0 - rad), rad, 0.75 * M.pow(1.0 - k, 1.2) * minf(1.0, age / 0.08), k, false))
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var col := C.fit(o.palette, 8)
@@ -78,23 +78,23 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	PTC.cycle(t, D, 10, S + 1, func(g: RNG.Rng) -> float: return g.range(0.7, 0.95), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(-sp * 0.8, sp * 0.8)
 		var v: float = r.range(190.0, 260.0) * o.power
-		var xy: Array = PTC.fly(3.0, r.range(-1.0, 1.0), v * cos(th), v * sin(th), age, SINK, 1.6)
+		var xy: Array = PTC.fly(3.0, r.range(-1.0, 1.0), v * M.cos(th), v * M.sin(th), age, SINK, 1.6)
 		var k := age / life
-		var rad: float = 1.5 + 8.0 * pow(k, 0.7)
-		puff(p, col, xy[0], minf(xy[1], 40.0 - rad), rad, 0.85 * pow(1.0 - k, 1.3) * minf(1.0, age / 0.06), k, true))
+		var rad: float = 1.5 + 8.0 * M.pow(k, 0.7)
+		puff(p, col, xy[0], minf(xy[1], 40.0 - rad), rad, 0.85 * M.pow(1.0 - k, 1.3) * minf(1.0, age / 0.06), k, true))
 	PTC.cycle(t, D, 18, S + 2, func(g: RNG.Rng) -> float: return g.range(0.8, 1.1), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(-sp * 1.1, sp * 1.1)
 		var v: float = r.range(120.0, 190.0)
-		var xy: Array = PTC.fly(4.0, 0.0, v * cos(th), v * sin(th), age, SINK * 1.4, 1.5)
+		var xy: Array = PTC.fly(4.0, 0.0, v * M.cos(th), v * M.sin(th), age, SINK * 1.4, 1.5)
 		var k := age / life
-		var sw := sin(age * 9.0 + r.range(0.0, M.TAU)) * 1.5
+		var sw := M.sin(age * 9.0 + r.range(0.0, M.TAU)) * 1.5
 		if k < 0.85 or fmod(age * 30.0, 2.0) < 1.0:
 			p.px(xy[0], xy[1] + sw, C.WHITE if r.chance(0.5) else col[6]))
 	PTC.cycle(t, D, 26, S + 3, func(g: RNG.Rng) -> float: return g.range(0.22, 0.36), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(-sp * 0.9, sp * 0.9)
 		var v: float = r.range(280.0, 380.0)
-		var xy: Array = PTC.fly(6.0, r.range(-2.0, 2.0), v * cos(th), v * sin(th), age, 0.0, 0.9)
-		var vel: Array = PTC.flyV(v * cos(th), v * sin(th), age, 0.0, 0.9)
+		var xy: Array = PTC.fly(6.0, r.range(-2.0, 2.0), v * M.cos(th), v * M.sin(th), age, 0.0, 0.9)
+		var vel: Array = PTC.flyV(v * M.cos(th), v * M.sin(th), age, 0.0, 0.9)
 		var s := sqrt(vel[0] * vel[0] + vel[1] * vel[1])
 		var L := 4.0 + s * 0.03
 		var ux: float = vel[0] / s
@@ -105,17 +105,17 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	PTC.cycle(t, D, 9, S + 4, func(g: RNG.Rng) -> float: return g.range(0.65, 0.9), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var th: float = r.range(-sp, sp)
 		var v: float = r.range(150.0, 230.0)
-		var xy: Array = PTC.fly(5.0, 0.0, v * cos(th), v * sin(th), age, SINK, 1.1)
+		var xy: Array = PTC.fly(5.0, 0.0, v * M.cos(th), v * M.sin(th), age, SINK, 1.1)
 		var k := age / life
 		var a: float = r.range(0.0, M.TAU) + age * r.range(9.0, 15.0) * r.sign_r()
 		var L := r.range(1.5, 2.6)
-		var ca := cos(a)
-		var sa := sin(a)
+		var ca := M.cos(a)
+		var sa := M.sin(a)
 		if k > 0.85 and fmod(age * 30.0, 2.0) < 1.0:
 			return
 		p.line(xy[0] - ca * L, xy[1] - sa * L, xy[0] + ca * L, xy[1] + sa * L, col[5])
 		p.px(xy[0] + ca * L, xy[1] + sa * L, C.WHITE)
-		if cos(a * 2.0) > 0.92:
+		if M.cos(a * 2.0) > 0.92:
 			for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 				p.px(xy[0] + e[0], xy[1] + e[1], col[6])
 			p.px(xy[0], xy[1], C.WHITE)
@@ -128,6 +128,6 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.line(2.0, dy * 0.5, 2.0 + L, dy, func(u: float, _q: float) -> int: return C.WHITE if u < 0.5 else col[6], func(u: float, _q: float) -> float: return 1.0 if u < 0.6 else 1.0 - (u - 0.6) / 0.4)
 	p.ellipse(2.5, 0.0, 4.6, 3.0, col[6])
 	p.ellipse(2.0, 0.0, 3.0, 1.8, C.WHITE)
-	var fl := 0.85 + 0.15 * sin(ph * M.TAU * 3.0)
+	var fl := 0.85 + 0.15 * M.sin(ph * M.TAU * 3.0)
 	p.glow(2.0, 0.0, 24.0, col[5], 0.7 * fl)
 	p.glow(2.0, 0.0, 9.0, C.WHITE, 0.5 * fl)

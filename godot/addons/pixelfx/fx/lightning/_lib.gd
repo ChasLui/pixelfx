@@ -42,9 +42,9 @@ static func zigzag(R, x0: float, y0: float, x1: float, y1: float, jag := 0.32, f
 				var ax: float = pts[i][0]
 				var ay: float = pts[i][1]
 				var tip: Array = pts[mini(pts.size() - 1, i + 3)]
-				var a: float = atan2(tip[1] - ay, tip[0] - ax) + R.sign_r() * R.range(0.35, 0.9)
+				var a: float = M.atan2(tip[1] - ay, tip[0] - ax) + R.sign_r() * R.range(0.35, 0.9)
 				var l: float = (L - (i / float(pts.size())) * L) * R.range(0.25, 0.55)
-				var sub := zigzag(R, ax, ay, ax + cos(a) * l, ay + sin(a) * l, jag * 1.1, forks, w * 0.55, depth + 1)
+				var sub := zigzag(R, ax, ay, ax + M.cos(a) * l, ay + M.sin(a) * l, jag * 1.1, forks, w * 0.55, depth + 1)
 				out.paths.append_array(sub.paths)
 			i += 1
 	return out

@@ -78,8 +78,8 @@ static func snowflake(p, PAL: Array, x: float, y: float, L: float, spin: float, 
 		return
 	for i in 6:
 		var a: float = spin + (i * M.TAU) / 6.0
-		var ca := cos(a)
-		var sa := sin(a)
+		var ca := M.cos(a)
+		var sa := M.sin(a)
 		var d := 0.0
 		while d <= L:
 			p.dot(x + ca * d, y + sa * d, C.WHITE if d < L * 0.4 else PAL[6], k + 0.2)
@@ -91,7 +91,7 @@ static func snowflake(p, PAL: Array, x: float, y: float, L: float, spin: float, 
 				var ba: float = a + s * 0.9
 				var d2 := 0.0
 				while d2 <= L * 0.35:
-					p.dot(bx + cos(ba) * d2, by + sin(ba) * d2, PAL[5], k)
+					p.dot(bx + M.cos(ba) * d2, by + M.sin(ba) * d2, PAL[5], k)
 					d2 += 0.5
 	p.px(x, y, C.WHITE)
 	p.glow(x, y, 10 + L * 3, PAL[5], 0.35 + 0.5 * k)
@@ -148,10 +148,10 @@ class Inst extends RefCounted:
 	func front(tt: float) -> float:
 		if tt < CHARGE:
 			return 0.0
-		return REACH * (1.0 - pow(1.0 - M.clamp((tt - CHARGE) / SPREAD), 3.0))
+		return REACH * (1.0 - M.pow(1.0 - M.clamp((tt - CHARGE) / SPREAD), 3.0))
 
 	func reached_at(d: float) -> float:
-		return CHARGE + SPREAD * (1.0 - pow(1.0 - minf(1.0, d / REACH), 1.0 / 3.0))
+		return CHARGE + SPREAD * (1.0 - M.pow(1.0 - minf(1.0, d / REACH), 1.0 / 3.0))
 
 	func sink(tt: float) -> float:
 		return M.smooth(HOLD, HOLD + MELT, tt)
@@ -173,7 +173,7 @@ class Inst extends RefCounted:
 		var u: float = M.clamp((t - CHARGE) / (SPREAD + 0.15))
 		if u >= 1:
 			return
-		SIM.band(p, 0, 0, front(t) + 2, 0.16, maxf(2.0, 10.0 * pow(1.0 - u, 0.7)), 1.0 if u < 0.75 else (1.0 - u) / 0.25, PAL, func(g: float) -> bool: return (sin(g) < 0) == back, t - CHARGE < 0.1)
+		SIM.band(p, 0, 0, front(t) + 2, 0.16, maxf(2.0, 10.0 * M.pow(1.0 - u, 0.7)), 1.0 if u < 0.75 else (1.0 - u) / 0.25, PAL, func(g: float) -> bool: return (M.sin(g) < 0) == back, t - CHARGE < 0.1)
 		if not back:
 			for s in [-1, 1]:
 				p.glow(s * (front(t) + 2), -2, 22, PAL[5], 0.55 * (1.0 - u))
@@ -185,9 +185,9 @@ class Inst extends RefCounted:
 				var a: float = R.range(0, M.TAU)
 				var D: float = R.range(26, 58)
 				var T: float = R.range(0.2, 0.3)
-				var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
-				var x: float = cos(a) * D
-				var y: float = minf(CORE_Y + sin(a) * D * 0.8, -2.0)
+				var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+				var x: float = M.cos(a) * D
+				var y: float = minf(CORE_Y + M.sin(a) * D * 0.8, -2.0)
 				var l: float = sqrt(x * x + (y - CORE_Y) * (y - CORE_Y))
 				if l == 0:
 					l = 1
@@ -202,11 +202,11 @@ class Inst extends RefCounted:
 			for i in 22:
 				var a: float = R.range(-PI, 0.25)
 				var sp: float = R.range(110, 280)
-				bits.add({ kind = SIM.B.SHARD, x = R.range(-3, 3), y = CORE_Y, vx = cos(a) * sp, vy = sin(a) * sp, g = 0.7, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.5), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
+				bits.add({ kind = SIM.B.SHARD, x = R.range(-3, 3), y = CORE_Y, vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.7, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.5), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
 			for i in 14:
 				var a: float = R.range(-PI, 0)
 				var sp: float = R.range(40, 160)
-				ps.spawn(SIM.P.FLAKE, 0, CORE_Y, cos(a) * sp, sin(a) * sp, R.range(1.2, 1.8), CL.WHITE if R.chance(0.6) else PAL[6], R.range(0.5, 1.6))
+				ps.spawn(SIM.P.FLAKE, 0, CORE_Y, M.cos(a) * sp, M.sin(a) * sp, R.range(1.2, 1.8), CL.WHITE if R.chance(0.6) else PAL[6], R.range(0.5, 1.6))
 		var fr := front(t)
 		if t > CHARGE and t < CHARGE + SPREAD:
 			for s in [-1, 1]:
@@ -219,7 +219,7 @@ class Inst extends RefCounted:
 				for i in 2 + int(round(s.h / 8)):
 					var a: float = -PI / 2 + R.range(-1.3, 1.3)
 					var sp: float = R.range(60, 200) * (0.5 + s.h / 40.0)
-					bits.add({ kind = SIM.B.SHARD, x = s.x + R.range(-3, 3), y = 0, vx = cos(a) * sp, vy = sin(a) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.6), a = R.range(0, M.TAU), va = R.range(-18, 18), s = R.range(1.5, 3), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
+					bits.add({ kind = SIM.B.SHARD, x = s.x + R.range(-3, 3), y = 0, vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.6), a = R.range(0, M.TAU), va = R.range(-18, 18), s = R.range(1.5, 3), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
 				ps.spawn(SIM.P.VAPOUR, s.x, -1, R.range(-30, 30), -R.range(2, 8), R.range(0.5, 0.9), PAL[6], R.range(2.5, 4))
 				if s.h > 10:
 					ps.spawn(SIM.P.STAR, s.x + R.range(-3, 3), -R.range(4, s.h * 0.8), 0, -3, R.range(0.3, 0.6), PAL[6], R.range(1, 2.4))
@@ -254,14 +254,14 @@ class Inst extends RefCounted:
 		draw_crystals(p, false)
 		if t < CHARGE:
 			var k := t / CHARGE
-			var beat := 1.0 + 0.25 * exp(-pow(t - CHARGE * 0.55, 2.0) / 0.002) + 0.3 * exp(-pow(t - CHARGE * 0.85, 2.0) / 0.002)
+			var beat := 1.0 + 0.25 * M.exp(-M.pow(t - CHARGE * 0.55, 2.0) / 0.002) + 0.3 * M.exp(-M.pow(t - CHARGE * 0.85, 2.0) / 0.002)
 			SELF.snowflake(p, PAL, 0, CORE_Y, (2.0 + 5.5 * k * k) * beat, t * 4, k)
 		elif t < CHARGE + 0.22:
 			var a := (t - CHARGE) / 0.22
-			SIM.flare(p, 0, CORE_Y, 36.0 * pow(1.0 - a, 1.5), 1.0 - a, PAL)
+			SIM.flare(p, 0, CORE_Y, 36.0 * M.pow(1.0 - a, 1.5), 1.0 - a, PAL)
 			p.glow(0, CORE_Y, 46, CL.WHITE, 0.6 * (1.0 - a))
 		if t > CHARGE:
-			var k: float = (1.0 - M.smooth(HOLD, HOLD + MELT + 0.3, t)) * (0.85 + 0.15 * sin(t * 2.4))
+			var k: float = (1.0 - M.smooth(HOLD, HOLD + MELT + 0.3, t)) * (0.85 + 0.15 * M.sin(t * 2.4))
 			var fr := front(t)
 			for i in range(-3, 4):
 				p.glow((i / 3.5) * fr, -4, 26, PAL[4], 0.16 * k)

@@ -140,8 +140,8 @@ static func plan(a: Dictionary, seed: int) -> Dictionary:
 		var ang := -0.5 if dir < 0 else PI + 0.5
 		ang += R.range(-0.4, 0.4)
 		for s in 9:
-			x += cos(ang) * 1.1
-			y += sin(ang) * 1.1
+			x += M.cos(ang) * 1.1
+			y += M.sin(ang) * 1.1
 			var fx := int(M.jround(x))
 			var fy := int(M.jround(y))
 			if not on.call(fx, fy):
@@ -153,8 +153,8 @@ static func plan(a: Dictionary, seed: int) -> Dictionary:
 					var reach_len := 1.0 + M.jround(R.range(0, 2) * (1.0 - s / 9.0))
 					var k := 1
 					while k <= int(reach_len):
-						var bx := int(M.jround(x + cos(ba) * k))
-						var by := int(M.jround(y + sin(ba) * k))
+						var bx := int(M.jround(x + M.cos(ba) * k))
+						var by := int(M.jround(y + M.sin(ba) * k))
 						if on.call(bx, by):
 							ferns.append([bx, by, (s + k * 0.6) / 9.0, i])
 						k += 1
@@ -198,7 +198,7 @@ static func frost(p, F: Array, t: float, reach: float) -> void:
 		var h := RNG.rand(x, 17)
 		var k := 1.0 - q * q
 		if q <= 1.0 + h * 0.15:
-			var tw := sin((t / D) * M.TAU * 2.0 + RNG.rand(x, 3) * M.TAU) > 0.94
+			var tw := M.sin((t / D) * M.TAU * 2.0 + RNG.rand(x, 3) * M.TAU) > 0.94
 			p.px(x, 0, F[7] if (tw or h < 0.3) else (F[5] if q > 0.85 else F[6]))
 			if h < 0.3 * k:
 				p.px(x, -1, F[6])
@@ -208,9 +208,9 @@ static func frost(p, F: Array, t: float, reach: float) -> void:
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var F := C.fit(o.palette, 8)
-	var reach := 13.0 + 3.5 * sin((t / D) * M.TAU)
+	var reach := 13.0 + 3.5 * M.sin((t / D) * M.TAU)
 	p.shade(-28, -3, 28, 6, func(x: float, y: float, out) -> void:
-		var d := sqrt(pow(x / 24.0, 2.0) + pow((y - 0.5) / 4.0, 2.0))
+		var d := sqrt(M.pow(x / 24.0, 2.0) + M.pow((y - 0.5) / 4.0, 2.0))
 		if d < 1.0:
 			out.l = F[4]
 			out.k = 0.24 * (1.0 - d) * (1.0 - d))
@@ -274,7 +274,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.disc(x, y, rad, F[7], 0.5 * (1.0 - u) * minf(1.0, u * 8.0))
 		p.disc(x - rad * 0.2, y - rad * 0.3, rad * 0.5, C.WHITE, 0.4 * (1.0 - u))
 	FLY.cycle(t, D, 9, o.seed + 2, func(r) -> float: return r.range(1.2, 1.8), func(age: float, _life: float, r, _i: int) -> void:
-		var x: float = r.range(-14, 14) + sin(age * 3.0 + r.next() * M.TAU) * 1.5
+		var x: float = r.range(-14, 14) + M.sin(age * 3.0 + r.next() * M.TAU) * 1.5
 		var y: float = a.y - 16 + age * 14
 		if y > a.y + 2:
 			return
@@ -289,5 +289,5 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			p.dot(x, y, F[6] if i % 3 else C.WHITE, 1.2 - ph * 2.0)
 	if ph < 0.25:
 		SIM.sparkle(p, a.x + int(M.jround(S.w * 0.3)) + dx, a.y + 4, int(M.jround(3.0 * (1.0 - ph / 0.25))), F[6], F[5], 0.4)
-	p.glow(0, a.y + H * 0.45, 30, F[4], 0.2 + 0.12 * exp(-ph / 0.2))
+	p.glow(0, a.y + H * 0.45, 30, F[4], 0.2 + 0.12 * M.exp(-ph / 0.2))
 	p.glow(0, a.y + 2, 16, F[5], 0.1)

@@ -27,24 +27,24 @@ static var GRID = null
 
 static func at(t: float, hover: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
-	return { x = 4.0 * sin(a), y = -hover - 3.0 * sin(2.0 * a + 0.8) }
+	return { x = 4.0 * M.sin(a), y = -hover - 3.0 * M.sin(2.0 * a + 0.8) }
 
 static func half_w(h: float) -> float:
 	if h > TOP or h < -1.0:
 		return -1.0
 	if h > TOP - R:
-		return sqrt(maxf(0.0, R * R - pow(h - (TOP - R), 2.0)))
-	return M.lerp(R + 2.2, R, pow(h / (TOP - R), 0.7))
+		return sqrt(maxf(0.0, R * R - M.pow(h - (TOP - R), 2.0)))
+	return M.lerp(R + 2.2, R, M.pow(h / (TOP - R), 0.7))
 
 static func sheet(g, PAL: Array, t: float, lag_x: float) -> void:
 	g.clear()
 	var ph: float = (t / D) * M.TAU * 2.0
-	var off := func(h: float) -> float: return lag_x * pow(1.0 - M.clamp(h / TOP), 1.4)
+	var off := func(h: float) -> float: return lag_x * M.pow(1.0 - M.clamp(h / TOP), 1.4)
 	var lobe := func(X: float) -> Dictionary:
 		var j: int = int(M.clamp(floor((X + HW) / LW), 0.0, NL - 1.0))
 		var c: float = -HW + (j + 0.5) * LW
 		var u: float = (X - c) / (LW / 2.0)
-		return { j = j, u = u, dd = (2.2 + 1.1 * sin(ph - j * 1.5)) * sqrt(maxf(0.0, 1.0 - u * u)) }
+		return { j = j, u = u, dd = (2.2 + 1.1 * M.sin(ph - j * 1.5)) * sqrt(maxf(0.0, 1.0 - u * u)) }
 	var inside := func(x: float, y: float) -> bool:
 		var h := -y
 		var X: float = x - off.call(h)
@@ -55,8 +55,8 @@ static func sheet(g, PAL: Array, t: float, lag_x: float) -> void:
 	var arm := func(x: float, y: float) -> bool:
 		for s in [-1.0, 1.0]:
 			var ax: float = s * (R + 1.2) + off.call(13.0)
-			var ay: float = -13.0 + 1.6 * sin(ph + s * 1.3)
-			if pow((x - ax) / 3.0, 2.0) + pow((y - ay) / 2.2, 2.0) <= 1.0:
+			var ay: float = -13.0 + 1.6 * M.sin(ph + s * 1.3)
+			if M.pow((x - ax) / 3.0, 2.0) + M.pow((y - ay) / 2.2, 2.0) <= 1.0:
 				return true
 		return false
 	var any := func(x: float, y: float) -> bool: return inside.call(x, y) or arm.call(x, y)
@@ -81,7 +81,7 @@ static func sheet(g, PAL: Array, t: float, lag_x: float) -> void:
 				i = mini(i, 3)
 		if h < 7.0 and h >= -0.5:
 			for j in range(1, NL):
-				var cx: float = -HW + j * LW + 0.6 * sin(ph - j)
+				var cx: float = -HW + j * LW + 0.6 * M.sin(ph - j)
 				var w: float = (7.0 - h) * 0.09
 				if absf(X - cx) <= w + 0.3:
 					i = mini(i, 3)
@@ -109,7 +109,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	elif tt < 1.9:
 		look = -1
 	var blink: bool = tt > 1.95 and tt < 2.03
-	var mo: float = 0.5 + 0.5 * sin((t / D) * M.TAU * 2.0)
+	var mo: float = 0.5 + 0.5 * M.sin((t / D) * M.TAU * 2.0)
 	for s in [-1.0, 1.0]:
 		var ex: float = s * 4.0 - (1.0 if s > 0.0 else 0.0) + look
 		if blink:
@@ -133,10 +133,10 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var k: float = age / L
 		var x0: float = S0.x + r.range(-10.0, 10.0)
 		var y0: float = S0.y + 1.5
-		var x: float = x0 + sin(age * 2.2 + i) * 2.4
+		var x: float = x0 + M.sin(age * 2.2 + i) * 2.4
 		var y: float = y0 + r.range(5.0, 11.0) * age - 3.0 * age * age
 		var a: float = minf(1.0, k * 6.0) * minf(1.0, (1.0 - k) * 2.2)
-		var tw: float = 0.6 + 0.4 * sin(age * 8.0 + i * 1.7)
+		var tw: float = 0.6 + 0.4 * M.sin(age * 8.0 + i * 1.7)
 		p.dot(x, y, PAL[6] if tw > 0.8 else PAL[5], a)
 		if r.chance(0.3):
 			p.dot(x, y - 1.0, PAL[4], a * 0.7)

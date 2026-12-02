@@ -51,11 +51,11 @@ static func landings(t: float) -> float:
 	var f := 0.0
 	for j in SOULS:
 		var since: float = wrapd(t - soul(j).born - TRAVEL)
-		f += exp(-since / 0.14) * (1.0 if since < 1.0 else 0.0)
+		f += M.exp(-since / 0.14) * (1.0 if since < 1.0 else 0.0)
 	return minf(1.4, f)
 
 static func vessel(p, pal: Array, t: float, f: float) -> float:
-	var y0: float = VY + sin((M.TAU * t) / D) * 1.5
+	var y0: float = VY + M.sin((M.TAU * t) / D) * 1.5
 	var W := 9.0
 	var UP := 14.0
 	var DN := 12.0
@@ -119,8 +119,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 22, o.seed + 1, func(r) -> float: return r.range(0.4, 0.7), func(age: float, Lf: float, r, _i: int) -> void:
 		var L: Dictionary = LN[int(floor(r.next() * LINES))]
 		var u0: float = r.range(0.15, 0.5)
-		var q: float = u0 + (1.0 - u0) * pow(age / Lf, 2.2)
-		var q2: float = u0 + (1.0 - u0) * pow(maxf(0.0, age - 0.06) / Lf, 2.2)
+		var q: float = u0 + (1.0 - u0) * M.pow(age / Lf, 2.2)
+		var q2: float = u0 + (1.0 - u0) * M.pow(maxf(0.0, age - 0.06) / Lf, 2.2)
 		var xy: Array = along(L, q)
 		var txy: Array = along(L, q2)
 		p.line(txy[0], txy[1], xy[0], xy[1], func(v: float, _a: float) -> int: return C.WHITE if v > 0.7 else (C8[6] if v > 0.35 else C8[4]))
@@ -128,9 +128,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var y0: float = vessel(p, C8, t, f)
 	for k in 6:
 		var a: float = (M.TAU * (2.0 * t)) / D + (k * M.TAU) / 6.0
-		var ex: float = cos(a) * 15.0
-		var ey: float = sin(a) * 5.0 - 2.0
-		var z: float = sin(a)
+		var ex: float = M.cos(a) * 15.0
+		var ey: float = M.sin(a) * 5.0 - 2.0
+		var z: float = M.sin(a)
 		p.px(ex, y0 + ey, C8[7] if z > 0.0 else C8[4])
 		if z > 0.0:
 			p.glow(ex, y0 + ey, 4, C8[6], 0.35)
@@ -140,7 +140,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age > TRAVEL:
 			continue
 		var L: Dictionary = LN[s.line]
-		var u: float = pow(age / TRAVEL, 1.8)
+		var u: float = M.pow(age / TRAVEL, 1.8)
 		var xy: Array = along(L, u)
 		var x: float = xy[0]
 		var y: float = xy[1]
@@ -149,9 +149,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			LIB.ring_fast(p, L.sx, L.sy, 3.0 + 9.0 * (1.0 - k), 1, S[2] if k > 0.5 else S[1])
 			p.glow(L.sx, L.sy, 12, S[1], 0.5 * k)
 		for k in range(14, 0, -1):
-			var uu: float = pow(maxf(0.0, age - k * 0.03) / TRAVEL, 1.8)
+			var uu: float = M.pow(maxf(0.0, age - k * 0.03) / TRAVEL, 1.8)
 			var txy: Array = along(L, uu)
-			var w: float = sin(t * 12.0 + k * 0.8 + j) * k * 0.16
+			var w: float = M.sin(t * 12.0 + k * 0.8 + j) * k * 0.16
 			var r: float = maxf(0.5, 2.6 - k * 0.17)
 			p.disc(txy[0], txy[1] + w, r, S[2] if k < 4 else (S[1] if k < 9 else C8[5]), 0.75 * (1.0 - k / 15.0))
 		var near: float = M.smooth(0.82, 1.0, u)

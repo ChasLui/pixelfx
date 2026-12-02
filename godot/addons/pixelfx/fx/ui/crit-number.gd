@@ -33,10 +33,10 @@ static func starburst(p, Cp: Array, cx: float, cy: float, R: float, rot: float, 
 	for i in n * 2:
 		var an: float = rot + (i * PI) / n
 		var r: float = R * ((0.6 + tips[i >> 1].dip) if i % 2 else (tips[i >> 1].len * (1 + 0.14 * (RNG.rand(boil, i) - 0.5))))
-		V.append([cos(an) * r, sin(an) * r, an])
+		V.append([M.cos(an) * r, M.sin(an) * r, an])
 	var step := PI / n
 	var edge := func(dx: float, dy: float) -> float:
-		var an: float = atan2(dy, dx) - rot
+		var an: float = M.atan2(dy, dx) - rot
 		an -= floor(an / M.TAU) * M.TAU
 		var i: int = mini(V.size() - 1, int(floor(an / step)))
 		var x0: float = V[i][0]
@@ -76,7 +76,7 @@ static func starburst(p, Cp: Array, cx: float, cy: float, R: float, rot: float, 
 		if gap >= 6 and gap < 7:
 			o.c = C.WHITE if heat > 0.5 else Cp[4]
 			return
-		var an := atan2(dy, dx) - rot
+		var an := M.atan2(dy, dx) - rot
 		var sp := absf(fmod((an / M.TAU) * n + 0.5, 1.0) - 0.5) * (M.TAU / n) * d
 		if sp < 0.6 and q > 0.25:
 			o.c = C.WHITE if heat > 0.5 else (Cp[5] if q > 0.6 else Cp[4])
@@ -101,8 +101,8 @@ static func speed_lines(p, Cp: Array, t: float, lines: Array) -> void:
 	for l in lines:
 		var r0: float = l.r * (1 + 0.5 * M.ease("outExpo", k))
 		var r1: float = r0 + l.len * (1 - k) + 2
-		var ca := cos(l.a) * 1.2
-		var sa := sin(l.a) * 0.92
+		var ca := M.cos(l.a) * 1.2
+		var sa := M.sin(l.a) * 0.92
 		p.line(ca * r0, sa * r0, ca * r1, sa * r1, func(u: float, _v: float) -> int: return C.WHITE if (u > 0.5 or k < 0.3) else Cp[6])
 
 static func create(o: Dictionary) -> Inst:
@@ -156,13 +156,13 @@ class Inst extends RefCounted:
 		end = SELF.META.duration - 0.05
 
 	func reach(v: float, d: float) -> float:
-		return 9.0 if v <= d * 2.2 else -log(1 - (d * 2.2) / v) / 2.2
+		return 9.0 if v <= d * 2.2 else -M.log(1 - (d * 2.2) / v) / 2.2
 
 	func spawn_star(x: float, y: float, vx: float, vy: float, life: float, c, size: float) -> void:
 		ps.spawn(SIM.P.STAR, x, y, vx, vy, minf(life, end - t), c, size)
 
 	func size_at(tt: float) -> float:
-		return NS + 3 * exp(-tt * 26) * cos(tt * 38)
+		return NS + 3 * M.exp(-tt * 26) * M.cos(tt * 38)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -173,11 +173,11 @@ class Inst extends RefCounted:
 			for i in 30:
 				var an: float = R.range(0, M.TAU)
 				var sp: float = R.range(140, 300)
-				ps.spawn(SIM.P.SPARK, cos(an) * 8, sin(an) * 6, cos(an) * sp * 1.15, sin(an) * sp - 40, minf(R.range(0.12, 0.32), reach(sp * 1.15, 40)))
+				ps.spawn(SIM.P.SPARK, M.cos(an) * 8, M.sin(an) * 6, M.cos(an) * sp * 1.15, M.sin(an) * sp - 40, minf(R.range(0.12, 0.32), reach(sp * 1.15, 40)))
 			for i in 10:
 				var an: float = R.range(0, M.TAU)
 				var sp: float = R.range(90, 170)
-				bits.add({ kind = SIM.B.SHARD, x = cos(an) * 10, y = sin(an) * 7, vx = cos(an) * sp * 1.15, vy = sin(an) * sp - 60, g = 0.35, drag = 1.6, life = minf(R.range(0.3, 0.5), end - t), a = R.range(0, M.TAU), va = R.range(-24, 24), s = R.range(2, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
+				bits.add({ kind = SIM.B.SHARD, x = M.cos(an) * 10, y = M.sin(an) * 7, vx = M.cos(an) * sp * 1.15, vy = M.sin(an) * sp - 60, g = 0.35, drag = 1.6, life = minf(R.range(0.3, 0.5), end - t), a = R.range(0, M.TAU), va = R.range(-24, 24), s = R.range(2, 3.5), c = R.pick([PAL[7], PAL[6], PAL[5]]) })
 		if not stamped and t >= 0.09:
 			stamped = true
 			lights.add(-4, -20, 30, PAL[6], 0.5, 0.2)
@@ -190,22 +190,22 @@ class Inst extends RefCounted:
 		if t > 0.3 and t < FOLD - 0.1 and R.chance(0.07):
 			var an: float = R.range(0, M.TAU)
 			var sp: float = R.range(70, 150)
-			ps.spawn(SIM.P.SPARK, cos(an) * 30 * SX, sin(an) * 30, cos(an) * sp, sin(an) * sp - 30, minf(R.range(0.12, 0.26), reach(sp, 14)))
+			ps.spawn(SIM.P.SPARK, M.cos(an) * 30 * SX, M.sin(an) * 30, M.cos(an) * sp, M.sin(an) * sp - 30, minf(R.range(0.12, 0.26), reach(sp, 14)))
 		if t > 0.12 and t < FOLD and R.chance(0.16):
 			var an: float = R.range(0, M.TAU)
 			var r: float = R.range(14, 28)
-			ps.spawn(SIM.P.EMBER, cos(an) * r * SX, sin(an) * r, R.range(-10, 10), -R.range(15, 40), minf(R.range(0.5, 0.9), end - t), PAL[5], R.range(1, 2))
+			ps.spawn(SIM.P.EMBER, M.cos(an) * r * SX, M.sin(an) * r, R.range(-10, 10), -R.range(15, 40), minf(R.range(0.5, 0.9), end - t), PAL[5], R.range(1, 2))
 		if not popped and t >= POP + 0.05:
 			popped = true
 			lights.add(0, 0, 44, PAL[6], 0.7, 0.25)
 			for i in 14:
 				var an: float = (i / 14.0) * M.TAU + R.range(-0.15, 0.15)
 				var sp: float = R.range(60, 130)
-				ps.spawn(SIM.P.STAR, cos(an) * 10 * SX, sin(an) * 7, cos(an) * sp * SX, sin(an) * sp - 10, minf(R.range(0.3, 0.42), end - t), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else R.range(1.3, 2.2))
+				ps.spawn(SIM.P.STAR, M.cos(an) * 10 * SX, M.sin(an) * 7, M.cos(an) * sp * SX, M.sin(an) * sp - 10, minf(R.range(0.3, 0.42), end - t), R.pick([PAL[7], PAL[6], PAL[5]]), 0.6 if i % 3 else R.range(1.3, 2.2))
 			for i in 8:
 				var an: float = R.range(0, M.TAU)
 				var sp: float = R.range(120, 240)
-				ps.spawn(SIM.P.SPARK, cos(an) * 6, sin(an) * 4, cos(an) * sp, sin(an) * sp - 30, minf(minf(R.range(0.15, 0.3), end - t), reach(sp, 40)))
+				ps.spawn(SIM.P.SPARK, M.cos(an) * 6, M.sin(an) * 4, M.cos(an) * sp, M.sin(an) * sp - 30, minf(minf(R.range(0.15, 0.3), end - t), reach(sp, 40)))
 		ps.update(dt)
 		bits.update(dt)
 		lights.update(dt)
@@ -217,10 +217,10 @@ class Inst extends RefCounted:
 		var shk2: Array = L.shake(t, 2, 0.09, 0.15, o.seed + 3)
 		var lx: float = shk2[0]
 		var ly: float = shk2[1]
-		var grow: float = 1.25 if t < 0.04 else 1 + 0.1 * exp(-(t - 0.04) * 14)
+		var grow: float = 1.25 if t < 0.04 else 1 + 0.1 * M.exp(-(t - 0.04) * 14)
 		var fold: float = 1 - M.ease("inBack", M.seg(t, FOLD - 0.12, FOLD), 2.4)
 		var heat: float = 1.0 if t < 0.035 else M.clamp(1 - (t - 0.035) / 0.12)
-		var breathe: float = 1 + 0.04 * sin(t * 16)
+		var breathe: float = 1 + 0.04 * M.sin(t * 16)
 		var boil := 0 if t < 0.2 else int(floor(t * 10))
 		if fold > 0.02:
 			SELF.starburst(p, PAL, sx, sy, 31 * grow * fold * breathe, -PI / 2 + 0.25 * t, tips, heat, boil)
@@ -283,9 +283,9 @@ class Inst extends RefCounted:
 				L.draw_word(p, lit, { fill = [PAL[6], PAL[7], PAL[7]], edge = C.WHITE, under = PAL[5], outline = 0, shadow = PAL[1] })
 			var g := (t - 0.6) / 0.24
 			if g > 0 and g < 1:
-				SIM.sparkle(p, x0 + W - 2, y0 + 1, 6 * sin(g * PI), PAL[6], PAL[5], 0.6)
+				SIM.sparkle(p, x0 + W - 2, y0 + 1, 6 * M.sin(g * PI), PAL[6], PAL[5], 0.6)
 		var hold: float = M.smooth(0, 0.1, t) * (1 - M.smooth(FOLD - 0.1, POP + 0.1, t))
-		p.glow(sx, sy, 56, PAL[4], 0.14 * hold * (1 + 0.2 * sin(t * 16)))
+		p.glow(sx, sy, 56, PAL[4], 0.14 * hold * (1 + 0.2 * M.sin(t * 16)))
 		if t < 0.12:
 			p.glow(0, 0, 64, C.WHITE, 0.8 * (1 - t / 0.12))
 		lights.draw(p)

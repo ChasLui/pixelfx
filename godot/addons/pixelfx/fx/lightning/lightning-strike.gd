@@ -65,8 +65,8 @@ static func grow_crack(R, out: Array, x0: float, y0: float, a0: float, ln: float
 	var s := 0.0
 	while s < ln:
 		a += R.range(-0.32, 0.32)
-		x += cos(a) * 1.5
-		y = M.clamp(y + sin(a) * 0.45, 0.0, 5.0)
+		x += M.cos(a) * 1.5
+		y = M.clamp(y + M.sin(a) * 0.45, 0.0, 5.0)
 		d += 1.5
 		pts.append([x, y, d])
 		if depth < 2 and s > 3.0 and R.chance(0.09):
@@ -104,29 +104,29 @@ static func sigil(p, t: float, PAL: Array, k: float, near: bool) -> void:
 	var hot := burnt >= 0.0 and burnt < 0.07
 	for i in 22:
 		var a := (i / 22.0) * M.TAU + spin
-		if (sin(a) >= 0.0) != near or sigil_from(a) > reveal:
+		if (M.sin(a) >= 0.0) != near or sigil_from(a) > reveal:
 			continue
 		for da in [0.0, 0.06, 0.12]:
-			var x := cos(a + da) * RX
-			var y := sin(a + da) * RX * SY
+			var x := M.cos(a + da) * RX
+			var y := M.sin(a + da) * RX * SY
 			p.dot(x, y, C.WHITE if hot else ((PAL[6] if k > 0.7 else PAL[5]) if near else (PAL[4] if k > 0.7 else PAL[3])), a0)
 			if near:
 				p.dot(x, y + 1.0, PAL[6] if hot else PAL[2], a0)
 		if i % 3 == 0:
-			p.glow(cos(a) * RX, sin(a) * RX * SY, 5.0, PAL[4], 0.3 * k * a0)
+			p.glow(M.cos(a) * RX, M.sin(a) * RX * SY, 5.0, PAL[4], 0.3 * k * a0)
 	for j in 4:
 		var a := spin * -0.5 + (j * M.TAU) / 4.0 + PI / 4.0
-		if (sin(a) >= 0.0) != near or reveal < 1.0:
+		if (M.sin(a) >= 0.0) != near or reveal < 1.0:
 			continue
-		p.line(cos(a) * (RX - 5.0), sin(a) * (RX - 5.0) * SY, cos(a) * (RX + 5.0), sin(a) * (RX + 5.0) * SY, C.WHITE if hot else (PAL[6] if near else PAL[4]), a0)
+		p.line(M.cos(a) * (RX - 5.0), M.sin(a) * (RX - 5.0) * SY, M.cos(a) * (RX + 5.0), M.sin(a) * (RX + 5.0) * SY, C.WHITE if hot else (PAL[6] if near else PAL[4]), a0)
 	if t > 0.3:
 		var aa := 0.0
 		while aa < M.TAU:
-			if (sin(aa) >= 0.0) == near:
-				p.dot(cos(aa) * 14.0, sin(aa) * 14.0 * SY, C.WHITE if hot else (PAL[4] if near else PAL[2]), a0 * M.clamp((t - 0.3) / 0.12))
+			if (M.sin(aa) >= 0.0) == near:
+				p.dot(M.cos(aa) * 14.0, M.sin(aa) * 14.0 * SY, C.WHITE if hot else (PAL[4] if near else PAL[2]), a0 * M.clamp((t - 0.3) / 0.12))
 			aa += 0.09
 	if near and burnt < 0.0:
-		var pulse := 0.6 + 0.4 * sin(t * (10.0 + 30.0 * k))
+		var pulse := 0.6 + 0.4 * M.sin(t * (10.0 + 30.0 * k))
 		p.px(0.0, 0.0, C.WHITE if k > 0.5 else PAL[6])
 		for e in [[1.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]:
 			p.px(e[0], e[1], PAL[5])
@@ -170,8 +170,8 @@ class Inst extends RefCounted:
 		trunk = main.paths[0].pts
 		var d1 := 1.5
 		var d3 := 3.0
-		var bent1 := LIB.bend({ paths = [{ pts = trunk, w = 1.0 }] }, func(x, y) -> Array: return [x + d1 * sin((PI * y) / SELF.TOP), y])
-		var bent3 := LIB.bend({ paths = [{ pts = trunk, w = 1.0 }] }, func(x, y) -> Array: return [x + d3 * sin((PI * y) / SELF.TOP), y])
+		var bent1 := LIB.bend({ paths = [{ pts = trunk, w = 1.0 }] }, func(x, y) -> Array: return [x + d1 * M.sin((PI * y) / SELF.TOP), y])
+		var bent3 := LIB.bend({ paths = [{ pts = trunk, w = 1.0 }] }, func(x, y) -> Array: return [x + d3 * M.sin((PI * y) / SELF.TOP), y])
 		bolts = [main, bent1, bent3]
 		tree = SELF.cracks(R)
 		var last: Dictionary = SELF.STROKES[SELF.STROKES.size() - 1]
@@ -188,7 +188,7 @@ class Inst extends RefCounted:
 		return null
 
 	func charge() -> float:
-		return pow(M.clamp(t / SELF.S1), 1.5)
+		return M.pow(M.clamp(t / SELF.S1), 1.5)
 
 	func heat_at() -> float:
 		if struck < 0:
@@ -196,7 +196,7 @@ class Inst extends RefCounted:
 		var m := 0.0
 		for i in range(struck + 1):
 			var s: Dictionary = SELF.STROKES[i]
-			m = maxf(m, s.k * pow(M.clamp(1.0 - (t - s.t) / 1.6), 1.4))
+			m = maxf(m, s.k * M.pow(M.clamp(1.0 - (t - s.t) / 1.6), 1.4))
 		return m
 
 	func update(dt: float) -> void:
@@ -212,11 +212,11 @@ class Inst extends RefCounted:
 			for j in int(M.jround(44.0 * k)):
 				var a: float = -PI / 2.0 + R.range(-1.3, 1.3)
 				var sp: float = R.range(110.0, 320.0) * (0.65 + 0.35 * k)
-				ps.spawn(SIM.P.SPARK, R.range(-1.5, 1.5), -2.0, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.55))
+				ps.spawn(SIM.P.SPARK, R.range(-1.5, 1.5), -2.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.55))
 			for j in int(M.jround(12.0 * k)):
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 				var sp: float = R.range(70.0, 220.0)
-				hot.spawn(SIM.P.SPARK, R.range(-2.0, 2.0), -1.0, cos(a) * sp, sin(a) * sp, R.range(0.5, 1.0))
+				hot.spawn(SIM.P.SPARK, R.range(-2.0, 2.0), -1.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.5, 1.0))
 			for j in int(M.jround(5.0 * k)):
 				hot.spawn(SIM.P.EMBER, R.range(-4.0, 4.0), -2.0, R.range(-25.0, 25.0), -R.range(30.0, 80.0), R.range(0.8, 1.5))
 			for j in int(M.jround(18.0 * k)):
@@ -226,7 +226,7 @@ class Inst extends RefCounted:
 				var life: float = R.range(1.0, 1.5)
 				var stone: int = R.pick(SELF.STONE)
 				var size := 2.0 if R.chance(0.35) else 1.0
-				ps.spawn(SIM.P.GRIT, xj, -1.0, cos(a) * sp, sin(a) * sp, life, stone, size)
+				ps.spawn(SIM.P.GRIT, xj, -1.0, M.cos(a) * sp, M.sin(a) * sp, life, stone, size)
 			for j in 8:
 				ps.spawn(SIM.P.DUST, R.range(-3.0, 3.0), -1.0, R.sign_r() * R.range(30.0, 110.0), -R.range(4.0, 24.0), R.range(0.4, 0.8), SELF.DUST, R.range(1.5, 3.0))
 			for j in int(M.jround(4.0 * k)):
@@ -299,8 +299,8 @@ class Inst extends RefCounted:
 			var r = RNG.rng(o.seed, 61, f)
 			for i in int(M.jround(1.0 + 4.0 * k)):
 				var a: float = r.range(0.0, M.TAU)
-				var x := cos(a) * SELF.RX
-				var y := sin(a) * SELF.RX * SELF.SY
+				var x := M.cos(a) * SELF.RX
+				var y := M.sin(a) * SELF.RX * SELF.SY
 				var x1 := x + r.range(-2.5, 2.5)
 				var y1 := y - r.range(4.0, 9.0) * (0.6 + k)
 				var bolt := LIB.zigzag(r, x, y, x1, y1, 0.45, 0.3)
@@ -310,8 +310,8 @@ class Inst extends RefCounted:
 			var u := M.clamp((t - SELF.LEAD0) / (SELF.S1 - SELF.LEAD0))
 			var st := mini(SELF.STEPS, int(floor(u * SELF.STEPS)) + 1)
 			var fresh := 1.0 - fposmod(u * SELF.STEPS, 1.0)
-			var reach := SELF.TOP + (SELF.MEET - SELF.TOP) * pow(st / float(SELF.STEPS), 1.2)
-			var prev := SELF.TOP + (SELF.MEET - SELF.TOP) * pow((st - 1) / float(SELF.STEPS), 1.2)
+			var reach := SELF.TOP + (SELF.MEET - SELF.TOP) * M.pow(st / float(SELF.STEPS), 1.2)
+			var prev := SELF.TOP + (SELF.MEET - SELF.TOP) * M.pow((st - 1) / float(SELF.STEPS), 1.2)
 			for q in main.paths:
 				var tk: bool = q.w >= 1
 				var pts: Array = q.pts

@@ -78,7 +78,7 @@ static func bank(p, t: float, S, Cc: Array, n: int) -> void:
 	prev1.fill(0.0)
 	prev2.fill(0.0)
 	for i in W:
-		BR[i] = 2.0 * sin((M.TAU * t) / D + (i - 160) * 0.006 + n * 1.7)
+		BR[i] = 2.0 * M.sin((M.TAU * t) / D + (i - 160) * 0.006 + n * 1.7)
 	var t0: float = T[0]
 	var t1: float = T[1]
 	var t2: float = T[2]

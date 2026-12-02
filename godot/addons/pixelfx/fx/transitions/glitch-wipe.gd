@@ -70,7 +70,7 @@ static func tear(b: Dictionary, t: float, t0: float, t1: float, salt: int) -> fl
 		n -= 1
 	var tq: float = n * TICK - b.off * TICK
 	var u: float = M.clamp((tq - t0) / (t1 - t0))
-	return M.clamp(M.ease("inOutQuad", u) + (RNG.rand(n, b.i, salt + 1) - 0.6) * 0.12 * sin(PI * u))
+	return M.clamp(M.ease("inOutQuad", u) + (RNG.rand(n, b.i, salt + 1) - 0.6) * 0.12 * M.sin(PI * u))
 
 static func draw(p0, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
@@ -125,15 +125,15 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		for s in int(b.h):
 			if RNG.rand(fr, b.i, 100 + s) > 0.55:
 				continue
-			var x: int = ex2 + op * int(M.jround(pow(RNG.rand(fr, b.i, 200 + s), 2.0) * 22.0 - 4.0))
+			var x: int = ex2 + op * int(M.jround(M.pow(RNG.rand(fr, b.i, 200 + s), 2.0) * 22.0 - 4.0))
 			var y: int = b.y + int(floor(RNG.rand(fr, b.i, 300 + s) * b.h))
 			p.px(x, y, [C.WHITE, PAL[6], PAL[5], RED][int(floor(RNG.rand(fr, b.i, 400 + s) * 4.0))])
 		for s in 4:
 			if RNG.rand(fr, b.i, 20 + s) > 0.5:
 				continue
-			var ln: int = 2 + int(floor(pow(RNG.rand(fr, b.i, 30 + s), 2.0) * 60.0))
+			var ln: int = 2 + int(floor(M.pow(RNG.rand(fr, b.i, 30 + s), 2.0) * 60.0))
 			var ahead: bool = RNG.rand(fr, b.i, 40 + s) < 0.6
-			var d: int = int(floor(pow(RNG.rand(fr, b.i, 50 + s), 1.5) * 70.0)) + 4
+			var d: int = int(floor(M.pow(RNG.rand(fr, b.i, 50 + s), 1.5) * 70.0)) + 4
 			var y: int = b.y + int(floor(RNG.rand(fr, b.i, 60 + s) * b.h))
 			var x: int
 			if ahead:
@@ -162,5 +162,5 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 				continue
 			var y: int = int(floor(RNG.rand(fr, s, 91) * H))
 			var x: int = int(floor(RNG.rand(fr, s, 92) * W))
-			var ln: int = 3 + int(floor(pow(RNG.rand(fr, s, 93), 2.0) * 40.0))
+			var ln: int = 3 + int(floor(M.pow(RNG.rand(fr, s, 93), 2.0) * 40.0))
 			p.rect(x, y, ln, 1, PAL[4] if s == 0 else (PAL[3] if s == 1 else RED))

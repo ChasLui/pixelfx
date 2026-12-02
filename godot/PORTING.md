@@ -93,6 +93,8 @@ class Inst extends RefCounted:
 - lambda 参数必须显式标注类型（`func(x: float, y: float, o) -> void:`），否则内部 `:=` 推断失败；从 Variant 派生的局部变量显式写 `var x: float = ...`。
 - const 字典字面量裸 key 会变成 StringName（`META.name`）；运行时 String 与 StringName 作为字典键等价，无需处理。
 - 解析检查命令：`godot --headless --path godot --check-only --script res://addons/pixelfx/core/<file>.gd`（必须零 SCRIPT ERROR）。
+- `ieee.gd` 是 V8 `src/base/ieee754.cc`（fdlibm）的逐函数移植。`math.gd` 的 sin/cos/tan/asin/acos/atan/atan2/exp/log/log2/cbrt 全部走它；`Math.pow` 的 NaN/Inf/整数特例与 `Math.hypot` 的缩放式实现也在 `math.gd`。11 个函数 × 4096 抽样对比 Node `Math.*`：8 个函数 0 差异；sin/cos/asin/acos/atan2 各有 <7% 抽样差 1 ulp（clang 默认 FMA 收缩所致，视觉无关）。
+- **Godot 4.7.2 的十进制字面量解析有 1 ulp 误差**：131 个抽样字面量里 25 个落到相邻 double（源码字面量与 `String.to_float` 同错，如 `1.57079632673412561417e+00` 得到 `0x3FF921FB54400001`）。要求与 JS 位级一致的常量必须 `words(hi, lo)` 位构造；`const` 里不能调函数，就改 `static var X: Array[float] = [...]`。只参与像素量化的普通常量保留十进制。
 
 ## effect 文件形态（以三个已通过的参考为准，写之前先读）
 

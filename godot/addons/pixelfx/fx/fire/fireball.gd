@@ -31,8 +31,8 @@ static func head(p, H: Array, t: float, R0: float, S, hx: float, hy: float) -> v
 		x -= hx
 		y -= hy
 		var d := sqrt(x * x + y * y)
-		var th := atan2(y, x)
-		var back := maxf(0.0, -cos(th))
+		var th := M.atan2(y, x)
+		var back := maxf(0.0, -M.cos(th))
 		var a := th / M.TAU
 		var bump := 0.55 * LIB.pnoise(a * 9.0 + ph * 9.0, 9, S) + 0.35 * LIB.pnoise(a * 5.0 - ph * 10.0, 5, S + 1)
 		var rim := R0 * (1.0 + 0.55 * back * back) + bump
@@ -118,10 +118,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var row: Array = CORONA[i]
 		var n: int = (S * 5 + i + 20) * 17
 		var L: float = row[1] * (0.7 + 0.4 * (0.5 + 0.5 * N.call(6, n)))
-		var ox: float = cos(row[0]) * R0 * 0.85
-		var oy: float = sin(row[0]) * R0 * 0.85
-		var dx: float = cos(row[0]) * 0.55 - 1.0
-		var dy: float = sin(row[0]) * 0.55
+		var ox: float = M.cos(row[0]) * R0 * 0.85
+		var oy: float = M.sin(row[0]) * R0 * 0.85
+		var dx: float = M.cos(row[0]) * 0.55 - 1.0
+		var dy: float = M.sin(row[0]) * 0.55
 		var l := sqrt(dx * dx + dy * dy)
 		LIB.flame_blade(p, hx + ox, hy + oy, dx / l, dy / l, L, row[2], -sign(row[0]) * 1.5, N, n, H, LIB.LAYERS)
 
@@ -133,8 +133,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var life: float = r.range(0.08, 0.18)
 		return { a = a, v = v, life = life }
 	var draw_mote := func(q: Dictionary, age: float, _i) -> void:
-		var ca := cos(q.a)
-		var sa := sin(q.a)
+		var ca := M.cos(q.a)
+		var sa := M.sin(q.a)
 		var d: float = R0 * 0.9 + q.v * age
 		var x: float = hx + ca * d - V * 0.4 * age
 		var y: float = hy + sa * d

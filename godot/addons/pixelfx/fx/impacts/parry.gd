@@ -65,15 +65,15 @@ class Inst extends RefCounted:
 			var s: int = 1 if i % 2 else -1
 			var a: float = -PI / 2 + s * R.range(0.3, 1.3)
 			var v: float = R.range(130, 290)
-			ps.spawn(SIM.P.SPARK, X + s * R.range(1, 3), Y, cos(a) * v, sin(a) * v, R.range(0.45, 0.85), C.WHITE, 1, R.range(0.02, 0.07) if i > 17 else 0)
+			ps.spawn(SIM.P.SPARK, X + s * R.range(1, 3), Y, M.cos(a) * v, M.sin(a) * v, R.range(0.45, 0.85), C.WHITE, 1, R.range(0.02, 0.07) if i > 17 else 0)
 		for i in 8:
 			var a: float = R.range(0, M.TAU)
 			var v: float = R.range(40, 110)
-			ps.spawn(SIM.P.MOTE, X, Y, cos(a) * v, sin(a) * v - 20, R.range(0.3, 0.55), R.pick([C_[5], C_[6]]), 0.6, R.range(0, 0.04))
+			ps.spawn(SIM.P.MOTE, X, Y, M.cos(a) * v, M.sin(a) * v - 20, R.range(0.3, 0.55), R.pick([C_[5], C_[6]]), 0.6, R.range(0, 0.04))
 		for i in 3:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(12, 26)
-			ps.spawn(SIM.P.STAR, X + cos(a) * d, Y + sin(a) * d, 0, -3, R.range(0.22, 0.34), C.WHITE, R.range(1.6, 2.6), R.range(0.1, 0.3))
+			ps.spawn(SIM.P.STAR, X + M.cos(a) * d, Y + M.sin(a) * d, 0, -3, R.range(0.22, 0.34), C.WHITE, R.range(1.6, 2.6), R.range(0.1, 0.3))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -86,14 +86,14 @@ class Inst extends RefCounted:
 			var r: float = 8 + 24 * M.ease("outCubic", u)
 			var brk: float = M.smooth(0.15, 0.6, u)
 			var i: int = 6 if u < 0.15 else (5 if u < 0.35 else (4 if u < 0.6 else 3))
-			LIB.brokenRing(p, X, Y, r, maxf(1.0, 2.6 * pow(1 - u, 1.2)), segs, brk, C_[i], C_[maxi(2, i - 2)], 1.0 if u < 0.6 else (1 - u) / 0.4, 1, 0)
+			LIB.brokenRing(p, X, Y, r, maxf(1.0, 2.6 * M.pow(1 - u, 1.2)), segs, brk, C_[i], C_[maxi(2, i - 2)], 1.0 if u < 0.6 else (1 - u) / 0.4, 1, 0)
 			if u < 0.5:
 				p.glow_ring(X, Y, r, 5, C_[4], 0.3 * (1 - u / 0.5))
 		ps.draw(p)
 		if t < 0.058:
 			for a in edges:
-				var ca: float = cos(a)
-				var sa: float = sin(a)
+				var ca: float = M.cos(a)
+				var sa: float = M.sin(a)
 				var L: float = 26.0 if t < 0.025 else 32.0
 				var k: float = 1.0 if t < 0.025 else 0.6
 				var d := -L
@@ -108,7 +108,7 @@ class Inst extends RefCounted:
 			LIB.star(p, X, Y, sp, 1.25, 0.65, [C_[2], C_[5], C_[6], C.WHITE], 1, 2.6)
 		elif t < 0.092:
 			LIB.star(p, X, Y, sp, 1.4, 0.3, [C_[2], C_[4], C_[5], C_[6]], 1, 2)
-		var pop: float = exp(-t / 0.05)
+		var pop: float = M.exp(-t / 0.05)
 		if pop > 0.02:
 			p.glow(X, Y, 30, C_[4], 0.5 * pop)
 			p.glow(X, Y, 10, C.WHITE, 0.4 * pop)

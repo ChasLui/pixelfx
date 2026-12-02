@@ -62,11 +62,11 @@ class Inst extends RefCounted:
 			smoke.add({ x = R.range(-3, 3), y = -2, vx = R.range(-25, 25), vy = -R.range(5, 20), r0 = 2, r1 = R.range(4, 6), life = R.range(1, 1.6), a = 0.5, warm = 0.8, rise = 6 })
 
 	func _rise(tt: float) -> Array:
-		return [sin(tt * 3.0) * 2.0 * (tt / RISE), -H * M.ease("outCubic", M.clamp(tt / RISE))]
+		return [M.sin(tt * 3.0) * 2.0 * (tt / RISE), -H * M.ease("outCubic", M.clamp(tt / RISE))]
 
 	func _star(tt: float) -> Array:
 		var u := tt - RISE
-		return [sin(u * 1.6) * 3.0 + _rise(RISE)[0], -H + u * 9.0 + sin(u * 2.3) * 1.5]
+		return [M.sin(u * 1.6) * 3.0 + _rise(RISE)[0], -H + u * 9.0 + M.sin(u * 2.3) * 1.5]
 
 	func update(dt: float) -> void:
 		t += dt
@@ -87,7 +87,7 @@ class Inst extends RefCounted:
 			for i in 30:
 				var a: float = R.range(0, M.TAU)
 				var s: float = R.range(70, 190)
-				ps.spawn(SIM.P.SPARK, sp[0], sp[1], cos(a) * s, sin(a) * s - 30, R.range(0.25, 0.7))
+				ps.spawn(SIM.P.SPARK, sp[0], sp[1], M.cos(a) * s, M.sin(a) * s - 30, R.range(0.25, 0.7))
 			for i in 10:
 				smoke.add({ x = sp[0] + R.range(-3, 3), y = sp[1] + R.range(-3, 3), vx = R.range(-40, 40), vy = R.range(-40, 10), r0 = 2.5, r1 = R.range(6, 9), life = R.range(1.6, 2.4), a = 0.55, warm = 1, rise = 10, drag = 2.5 })
 		elif t < RISE + BURN:
@@ -110,7 +110,7 @@ class Inst extends RefCounted:
 		if lit > 0:
 			var sp := _star(t)
 			for q in list:
-				q.w = maxf(q.w, lit * exp(-sqrt((q.x - sp[0]) * (q.x - sp[0]) + (q.y - sp[1]) * (q.y - sp[1])) / 26.0))
+				q.w = maxf(q.w, lit * M.exp(-sqrt((q.x - sp[0]) * (q.x - sp[0]) + (q.y - sp[1]) * (q.y - sp[1])) / 26.0))
 		LIB.cloud(p, list, SM, WR, { dens = 1.4, max = 0.8, lit = 1.3 })
 		ps.draw(p)
 		if t < RISE:
@@ -125,7 +125,7 @@ class Inst extends RefCounted:
 			var u := t - RISE
 			var k := u / BURN
 			var fr := int(floor(t * 30.0))
-			var fl := 0.8 + 0.2 * RNG.rand(fr, 3) + 0.08 * sin(u * 19.0)
+			var fl := 0.8 + 0.2 * RNG.rand(fr, 3) + 0.08 * M.sin(u * 19.0)
 			var die := 1.0 - M.smooth(0.78, 1.0, k)
 			if u < 0.25:
 				var e := u / 0.25

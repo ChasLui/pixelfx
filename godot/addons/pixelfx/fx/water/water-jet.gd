@@ -28,10 +28,10 @@ const G := 520.0
 const SPEED := 260.0
 
 static func drop(x: float, length: float) -> float:
-	return pow(x / length, 2.0) * 9.0
+	return M.pow(x / length, 2.0) * 9.0
 
 static func thick(x: float, length: float) -> float:
-	return 2.6 + 5.4 * pow(x / length, 1.1)
+	return 2.6 + 5.4 * M.pow(x / length, 1.1)
 
 static func draw(p, t: float, o) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
@@ -48,7 +48,7 @@ static func draw(p, t: float, o) -> void:
 		var yc := drop(x, length)
 		var rough := M.smooth(0.25, 1.0, u)
 		var sd := fmod(fmod(x - ph * SPEED * 2.0, 130.0) + 130.0, 130.0) - 65.0
-		var w0 := thick(x, length) + exp(-(sd * sd) / 90.0) * 1.4 * (1.0 - u * 0.5)
+		var w0 := thick(x, length) + M.exp(-(sd * sd) / 90.0) * 1.4 * (1.0 - u * 0.5)
 		var up := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 9, 30, 0, S + 1) * 2.2 * rough
 		var dn := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 3, 30, 0, S + 1) * 2.2 * rough
 		for Y in range(int(floor(yc - up)), int(ceil(yc + dn)) + 1):
@@ -69,19 +69,19 @@ static func draw(p, t: float, o) -> void:
 			if lvl == 0:
 				p.light(x, y, PAL[5], 0.12)
 		X += 1
-	var fl := 0.85 + 0.15 * sin(T * 6.0)
+	var fl := 0.85 + 0.15 * M.sin(T * 6.0)
 	p.circle(0, 0, 4.4 * fl, PAL[5])
 	p.circle(0, 0, 3.4 * fl, PAL[6])
 	p.circle(0, 0, 2.2 * fl, C.WHITE)
 	var na := 0.0
 	while na < M.TAU:
-		p.dot(cos(na + T * 2.0) * 5.2 * fl, sin(na + T * 2.0) * 5.2 * fl, PAL[5], 0.6)
+		p.dot(M.cos(na + T * 2.0) * 5.2 * fl, M.sin(na + T * 2.0) * 5.2 * fl, PAL[5], 0.6)
 		na += 0.35
 	p.glow(0, 0, 24, PAL[5], 0.6 * fl)
 	p.glow(0, 0, 8, C.WHITE, 0.4 * fl)
 	for bk in 6:
 		var bx := length * 0.82 + fmod(bk * 13 + ph * SPEED, 78.0)
-		var by := drop(minf(bx, length), length) + (pow((bx - length) / 60.0, 2.0) * 10.0 if bx > length else 0.0) + sin(bk * 2.1) * 1.5
+		var by := drop(minf(bx, length), length) + (M.pow((bx - length) / 60.0, 2.0) * 10.0 if bx > length else 0.0) + M.sin(bk * 2.1) * 1.5
 		if bx < length + 34.0:
 			L.bead(p, bx, by, SPEED, 40, 3 if bk % 3 == 0 else 2, PAL)
 	FLY.cycle(t, D, 70, S + 3, func(g) -> float: return g.range(0.2, 0.42), func(age: float, life: float, r, _i: int) -> void:
@@ -104,7 +104,7 @@ static func draw(p, t: float, o) -> void:
 		var mx: float = length * r.range(0.7, 1.0) + age * r.range(20.0, 45.0)
 		var my: float = drop(minf(mx, length), length) + r.range(-5.0, 5.0) + age * r.range(4.0, 14.0)
 		var mrad: float = r.range(3.0, 5.0) + km * r.range(5.0, 9.0)
-		var ma: float = r.range(0.1, 0.18) * minf(1.0, km / 0.15) * pow(1.0 - km, 1.5)
+		var ma: float = r.range(0.1, 0.18) * minf(1.0, km / 0.15) * M.pow(1.0 - km, 1.5)
 		p.disc(mx, my, mrad, PAL[6], func(d: float, _ang: float) -> float: return ma * (1.0 - d * d)))
 	var xx := 0
 	while xx < int(length):

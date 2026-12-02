@@ -135,11 +135,11 @@ class Inst extends RefCounted:
 			for j in 12:
 				var a: float = Rg.range(-0.55, 0.45)
 				var sp: float = Rg.range(150.0, 330.0)
-				ps.spawn(SIM.P.SPARK, TX, TY, cos(a) * sp, sin(a) * sp - 30.0, Rg.range(0.12, 0.35))
+				ps.spawn(SIM.P.SPARK, TX, TY, M.cos(a) * sp, M.sin(a) * sp - 30.0, Rg.range(0.12, 0.35))
 			for j in 10:
 				var a: float = Rg.range(-0.9, 0.9) + (PI if Rg.chance(0.3) else 0.0)
 				var sp: float = Rg.range(40.0, 120.0)
-				ps.spawn(SIM.P.MOTE, TX + Rg.range(-6.0, 2.0), TY + Rg.range(-2.0, 2.0), cos(a) * sp, sin(a) * sp, Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else PAL[4], 0.6)
+				ps.spawn(SIM.P.MOTE, TX + Rg.range(-6.0, 2.0), TY + Rg.range(-2.0, 2.0), M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.25, 0.5), PAL[5] if Rg.chance(0.5) else PAL[4], 0.6)
 			for j in 4:
 				ps.spawn(SIM.P.STAR, TX + Rg.range(-10.0, 8.0), TY + Rg.range(-9.0, 9.0), 0.0, -3.0, Rg.range(0.2, 0.4), PAL[5] if Rg.chance(0.5) else C.WHITE, Rg.range(1.0, 2.0), Rg.range(0.06, 0.2))
 		ps.update(dt)
@@ -188,7 +188,7 @@ class Inst extends RefCounted:
 			p.glow_line(HX + (TX - HX) * pull, HY, HX + (TX - HX) * M.ease("outExpo", M.clamp(t / SELF.OUT)), TY, 6.0, PAL[4], 0.22 * (1.0 - pull))
 		var q: float = t - SELF.OUT
 		if q >= 0.0 and q < 0.4:
-			var g: float = M.ease("outBack", M.clamp(q / 0.04), 2.4) * (1.0 - M.smooth(0.08, 0.4, q)) * (1.0 + 0.12 * sin(q * 70.0))
+			var g: float = M.ease("outBack", M.clamp(q / 0.04), 2.4) * (1.0 - M.smooth(0.08, 0.4, q)) * (1.0 + 0.12 * M.sin(q * 70.0))
 			SELF.long_star(p, TX, TY, 24.0 * g, 1.0 - q / 0.4, PAL)
 		if q >= 0.0 and q < 0.2:
 			var k: float = q / 0.2
@@ -196,7 +196,7 @@ class Inst extends RefCounted:
 			var ry: float = 4.0 + 12.0 * M.ease("outCubic", k)
 			var a := 0.0
 			while a < M.TAU:
-				p.dot(TX + 4.0 + 10.0 * k + cos(a) * rx, TY + sin(a) * ry, C.WHITE if k < 0.3 else PAL[5], 1.15 - k)
+				p.dot(TX + 4.0 + 10.0 * k + M.cos(a) * rx, TY + M.sin(a) * ry, C.WHITE if k < 0.3 else PAL[5], 1.15 - k)
 				a += 0.05
 		ps.draw(p)
 		lights.draw(p)

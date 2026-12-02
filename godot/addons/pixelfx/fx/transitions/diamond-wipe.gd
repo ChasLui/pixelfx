@@ -119,4 +119,4 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		if u <= 0.0 or u >= 1.0:
 			continue
 		var yy: float = (g[0].cy - g[2]) if g[2] != 0.0 else g[0].cy
-		LIB.glint(p, g[0].cx, yy, 9.0 * pow(sin(PI * u), 0.7), g[0].spin + u * 1.5, PAL[6], PAL[5])
+		LIB.glint(p, g[0].cx, yy, 9.0 * M.pow(M.sin(PI * u), 0.7), g[0].spin + u * 1.5, PAL[6], PAL[5])

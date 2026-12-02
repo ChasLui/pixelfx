@@ -34,7 +34,7 @@ static func rod_at(s: float, h: float) -> Array:
 	return [s * (4.5 + (h / 60.0) * 19.5), -9.0 - h]
 
 static func height_of(t: float) -> float:
-	return 1.5 + H * pow(M.clamp(t / SNAP), 1.35)
+	return 1.5 + H * M.pow(M.clamp(t / SNAP), 1.35)
 
 static func burst(p, S: Array, o: Dictionary, t: float, t0: float, n: int, salt: int, kind: int, extra: float) -> void:
 	var age := fposmod(t - t0, P)
@@ -74,7 +74,7 @@ static func burst(p, S: Array, o: Dictionary, t: float, t0: float, n: int, salt:
 			sp1 = 30.0
 		var ang := a0 + q.range(-spread, spread)
 		var sp := q.range(sp0, sp1)
-		var fl := LIB.flight(x0, y0, cos(ang) * sp, sin(ang) * sp, age, { floor = 0.0 })
+		var fl := LIB.flight(x0, y0, M.cos(ang) * sp, M.sin(ang) * sp, age, { floor = 0.0 })
 		LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S)
 
 static func draw(p, t: float, o: Dictionary) -> void:
@@ -107,9 +107,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var rp := rod_at(s, hh)
 			var x: float = rp[0]
 			var y: float = rp[1]
-			var tp := SNAP * pow(M.clamp((hh - 1.5) / H), 1.0 / 1.35)
+			var tp := SNAP * M.pow(M.clamp((hh - 1.5) / H), 1.0 / 1.35)
 			var age := t - tp if t >= tp else t - tp + P
-			var hot := 0.0 if hh > H + 2.0 else exp(-age / 0.26)
+			var hot := 0.0 if hh > H + 2.0 else M.exp(-age / 0.26)
 			var c := LIB.heat(hot * 1.05 - 0.12)
 			p.px(x, y, c if c != 0 else (STEEL[4] if s < 0 else STEEL[3]))
 			var c2: int
@@ -171,7 +171,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age >= 1.0:
 			continue
 		var y0 := -9.0 - height_of(born) - 6.0
-		LIB.puff(p, (3.0 if j % 2 != 0 else -3.0) + sin(age * 3.0 + j) * 2.0, y0 - age * 20.0, 1.8 + j * 0.3, age, C.mix(ASH, PAL[5], 0.3))
+		LIB.puff(p, (3.0 if j % 2 != 0 else -3.0) + M.sin(age * 3.0 + j) * 2.0, y0 - age * 20.0, 1.8 + j * 0.3, age, C.mix(ASH, PAL[5], 0.3))
 	burst(p, S, o, t, 0.0, 12, 11, 0, 0.0)
 	burst(p, S, o, t, SNAP, 14, 12, 1, 0.0)
 	for j in 3:

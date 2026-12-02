@@ -49,16 +49,16 @@ class Inst extends RefCounted:
 		for i in 11:
 			var a: float = (float(i) / 11.0) * M.TAU + R.range(-0.25, 0.25)
 			var d: float = R.range(5.0, 14.0)
-			lobes.append({ x = cos(a) * d, y = sin(a) * d * 0.8, r0 = R.range(2.5, 4.0), r1 = R.range(6.0, 9.5), life = R.range(0.45, 0.8) })
+			lobes.append({ x = M.cos(a) * d, y = M.sin(a) * d * 0.8, r0 = R.range(2.5, 4.0), r1 = R.range(6.0, 9.5), life = R.range(0.45, 0.8) })
 		for i in 20:
 			var a: float = (float(i) / 20.0) * M.TAU + R.range(-0.15, 0.15)
 			var sp: float = R.range(110.0, 230.0)
-			var up := 0.7 if sin(a) < 0.0 else 0.9
-			loose.add({ x = cos(a) * 3.0, y = sin(a) * 3.0, vx = cos(a) * sp, vy = sin(a) * sp * up - 20.0, a = a + R.range(-0.5, 0.5), len = R.range(10.0, 14.0), wid = R.range(2.6, 3.4), life = R.range(1.9, 2.6), delay = R.range(0.0, 0.03), sink = R.range(26.0, 38.0), amp = R.range(8.0, 13.0) })
+			var up := 0.7 if M.sin(a) < 0.0 else 0.9
+			loose.add({ x = M.cos(a) * 3.0, y = M.sin(a) * 3.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp * up - 20.0, a = a + R.range(-0.5, 0.5), len = R.range(10.0, 14.0), wid = R.range(2.6, 3.4), life = R.range(1.9, 2.6), delay = R.range(0.0, 0.03), sink = R.range(26.0, 38.0), amp = R.range(8.0, 13.0) })
 		for i in 10:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(50.0, 130.0)
-			loose.add({ x = 0.0, y = 0.0, vx = cos(a) * sp, vy = sin(a) * sp - 20.0, a = R.range(0.0, M.TAU), len = R.range(6.0, 8.0), wid = R.range(1.8, 2.2), life = R.range(1.6, 2.4), back = true, sink = R.range(18.0, 28.0) })
+			loose.add({ x = 0.0, y = 0.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 20.0, a = R.range(0.0, M.TAU), len = R.range(6.0, 8.0), wid = R.range(1.8, 2.2), life = R.range(1.6, 2.4), back = true, sink = R.range(18.0, 28.0) })
 		for i in 26:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(30.0, 140.0)
@@ -66,13 +66,13 @@ class Inst extends RefCounted:
 			var y: float = R.range(-3.0, 3.0)
 			var life: float = R.range(1.4, 2.6)
 			var col: int = C.WHITE if R.chance(0.6) else F[4]
-			ps.spawn(SIM.P.FLAKE, x, y, cos(a) * sp, sin(a) * sp - 15.0, life, col, R.range(0.6, 1.6))
+			ps.spawn(SIM.P.FLAKE, x, y, M.cos(a) * sp, M.sin(a) * sp - 15.0, life, col, R.range(0.6, 1.6))
 		for i in 10:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(60.0, 160.0)
 			var life: float = R.range(0.3, 0.6)
 			var col: int = C.WHITE if R.chance(0.5) else G
-			ps.spawn(SIM.P.STAR, 0.0, 0.0, cos(a) * sp, sin(a) * sp, life, col, R.range(0.8, 2.2))
+			ps.spawn(SIM.P.STAR, 0.0, 0.0, M.cos(a) * sp, M.sin(a) * sp, life, col, R.range(0.8, 2.2))
 		lights.add(0.0, 0.0, 50.0, G, 0.75, 0.45)
 		lights.add(0.0, 0.0, 20.0, C.WHITE, 0.7, 0.1)
 
@@ -88,7 +88,7 @@ class Inst extends RefCounted:
 			if r < 0.6:
 				continue
 			p.circle(x, y, r + 0.8, F[2])
-			p.circle(x, y, r, func(d: float, a: float) -> int: return F[3] if (d > 0.55 and sin(a + 0.8) > 0.3) else (C.WHITE if (d < 0.45 and sin(a + 0.8) < -0.2) else F[4]))
+			p.circle(x, y, r, func(d: float, a: float) -> int: return F[3] if (d > 0.55 and M.sin(a + 0.8) > 0.3) else (C.WHITE if (d < 0.45 and M.sin(a + 0.8) < -0.2) else F[4]))
 
 	func update(dt: float) -> void:
 		t += dt

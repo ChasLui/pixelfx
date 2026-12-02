@@ -52,8 +52,8 @@ static func walk_veins(veins: Array, S: Dictionary, R, x0: float, y0: float, ang
 	var s := 0.0
 	while s < len:
 		ang += R.range(-0.5, 0.5)
-		x += cos(ang)
-		y += sin(ang)
+		x += M.cos(ang)
+		y += M.sin(ang)
 		var rx := int(M.jround(x))
 		var ry := int(M.jround(y))
 		if not on.call(rx, ry):
@@ -111,24 +111,24 @@ static func body(a: Dictionary, seed: int) -> Dictionary:
 	return { veins = veins, wound = [wx, wy], blisters = blisters, sweat = sweat }
 
 static func offsets(t: float, H: int) -> Callable:
-	var lean := 1.3 * sin((t / D) * M.TAU)
+	var lean := 1.3 * M.sin((t / D) * M.TAU)
 	var ph := since(t)
 	var wob := ph < 0.12
-	var w := sin((ph / 0.12) * PI) if wob else 0.0
+	var w := M.sin((ph / 0.12) * PI) if wob else 0.0
 	return func(my: float) -> int:
-		return int(M.jround(lean * (1.0 - my / H) + w * sin(my * 0.42 + ph * 40.0)))
+		return int(M.jround(lean * (1.0 - my / H) + w * M.sin(my * 0.42 + ph * 40.0)))
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var P := C.fit(o.palette, 8)
 	var ph := since(t)
 	var k := ph / 0.55
 	if k < 1.0:
-		SIM.band(p, 0, 0, 5 + 22 * sqrt(k), 0.18, maxf(1.0, 2.5 * (1.0 - k)), 1.0 - k, [P[3], P[4], P[5], P[6]], func(g: float) -> bool: return sin(g) < 0)
+		SIM.band(p, 0, 0, 5 + 22 * sqrt(k), 0.18, maxf(1.0, 2.5 * (1.0 - k)), 1.0 - k, [P[3], P[4], P[5], P[6]], func(g: float) -> bool: return M.sin(g) < 0)
 	p.shade(-28, -3, 28, 6, func(x: float, y: float, out) -> void:
-		var d := sqrt(pow(x / 24.0, 2.0) + pow((y - 0.5) / 4.0, 2.0))
+		var d := sqrt(M.pow(x / 24.0, 2.0) + M.pow((y - 0.5) / 4.0, 2.0))
 		if d < 1.0:
 			out.l = P[4]
-			out.k = (0.14 + 0.2 * exp(-ph / 0.2)) * (1.0 - d) * (1.0 - d))
+			out.k = (0.14 + 0.2 * M.exp(-ph / 0.2)) * (1.0 - d) * (1.0 - d))
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var P := C.fit(o.palette, 8)
@@ -145,7 +145,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var my: int = bp[1]
 		var c := L.color_at(a, mx, my)
 		var l := C.luma(c)
-		var wave := 0.5 + 0.5 * sin(M.TAU * ((my / float(H)) * 1.6 + (t / D) * 2.0))
+		var wave := 0.5 + 0.5 * M.sin(M.TAU * ((my / float(H)) * 1.6 + (t / D) * 2.0))
 		var sick: int = P[int(M.clamp(int(M.jround(l * 6.2)) + 1, 1, 7))]
 		var k := 0.22 + 0.4 * wave * wave
 		var target := C.mix(sick, P[6], 0.3) if wave > 0.85 and l > 0.4 else sick
@@ -180,7 +180,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			for j in 6:
 				var an: float = (j / 6.0) * M.TAU + bl.x
 				var d: float = bl.r + 0.5 + k * 3.5
-				p.dot(x + cos(an) * d, y + sin(an) * d - k * 2.0, P[6] if j % 2 else P[5], 1.2 - k)
+				p.dot(x + M.cos(an) * d, y + M.sin(an) * d - k * 2.0, P[6] if j % 2 else P[5], 1.2 - k)
 			p.glow(x, y, 6, P[6], 0.4 * (1.0 - k))
 	for i in B.sweat.size():
 		var sx: int = B.sweat[i][0]
@@ -212,9 +212,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.line(x - 1.0 - k2 * 2.0, -1, x + 1.0 + k2 * 2.0, -1, P[6] if k2 < 0.4 else P[4], 1.2 - k2)
 		for j in 3:
 			p.dot(x + (j - 1) * (2.0 + 3.0 * k2), -2.0 - j % 2 - 5.0 * k2 * (1.0 - k2), P[6], 1.0 - k2)
-		p.disc(x + sin(k2 * 6.0) * 1.5, -3.0 - k2 * 6.0, 1.0 + 1.5 * k2, P[5], 0.35 * (1.0 - k2))
+		p.disc(x + M.sin(k2 * 6.0) * 1.5, -3.0 - k2 * 6.0, 1.0 + 1.5 * k2, P[5], 0.35 * (1.0 - k2))
 		p.glow(x, -1.5, 5, P[5], 0.35 * (1.0 - k2))
 	var kb := ph / 0.55
 	if kb < 1.0:
-		SIM.band(p, 0, 0, 5 + 22 * sqrt(kb), 0.18, maxf(1.0, 2.5 * (1.0 - kb)), 1.0 - kb, [P[3], P[4], P[5], P[6]], func(g: float) -> bool: return sin(g) >= 0)
-	p.glow(0, a.y + H * 0.45, 26, P[4], 0.14 + 0.2 * exp(-ph / 0.18))
+		SIM.band(p, 0, 0, 5 + 22 * sqrt(kb), 0.18, maxf(1.0, 2.5 * (1.0 - kb)), 1.0 - kb, [P[3], P[4], P[5], P[6]], func(g: float) -> bool: return M.sin(g) >= 0)
+	p.glow(0, a.y + H * 0.45, 26, P[4], 0.14 + 0.2 * M.exp(-ph / 0.18))

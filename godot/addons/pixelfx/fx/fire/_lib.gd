@@ -57,7 +57,7 @@ static func flame_tongue(p, x: float, y: float, h: float, w: float, sx: float, N
 		var r := 0.0
 		while r <= L:
 			var u := r / maxf(1.0, L)
-			var half: float = w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + N.call(9, n, r * 0.45) * jit
+			var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + N.call(9, n, r * 0.45) * jit
 			if half >= 0.3:
 				var cx: float = x + sx * u * u * lh + N.call(4, n + 7, r * 0.2) * u * wob
 				var Y := M.jround(y - r)
@@ -84,7 +84,7 @@ static func flame_blade(p, x: float, y: float, ux: float, uy: float, len: float,
 		var r := 0.0
 		while r <= L:
 			var u := r / maxf(1.0, L)
-			var half: float = w * lw * pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + N.call(9, n, r * 0.45) * jit
+			var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + N.call(9, n, r * 0.45) * jit
 			if half >= 0.3:
 				var off: float = bend * u * u * lh + N.call(4, n + 7, r * 0.2) * u * wob
 				var cx: float = x + ux * r + nx * off
@@ -142,7 +142,7 @@ static func soft(p, x: float, y: float, r: float, c, a: float) -> void:
 static func fire_puff(p, x: float, y: float, k: float, size: float, frac: float, H: Array, glowK := 0.18, tx := 0.0, ty := -1.0) -> void:
 	var age := 1.0 - k
 	var n := H.size()
-	var heat := minf(0.999, pow(age, 0.62) + frac * 0.1)
+	var heat := minf(0.999, M.pow(age, 0.62) + frac * 0.1)
 	var idx := mini(n - 2, int(floor(heat * (n - 1))))
 	var r: float = size * (0.55 + 0.45 * minf(1.0, age * 7.0)) * (1.0 - age * 0.55)
 	var c: int = H[idx]
@@ -180,7 +180,7 @@ static func smoke_puff(p, x: float, y: float, k: float, size: float, col := 0, b
 		soft(p, x - r * 0.22, y - r * 0.3, r * 0.5, C.mix(c, C.WHITE, 0.12), a * 0.4 * (1.0 - age * 2.0))
 
 static func ember(p, x: float, y: float, k: float, size: float, cols: Array, ph: float) -> void:
-	if k < 0.25 and sin(ph) < 0:
+	if k < 0.25 and M.sin(ph) < 0:
 		return
 	var c: int = cols[0] if k > 0.6 else (cols[1] if k > 0.3 else cols[2])
 	if size >= 2:
@@ -212,7 +212,7 @@ static func spark(p, x: float, y: float, vx: float, vy: float, k: float, cols: A
 static func along(x: float, v: float, a: float, k: float, t: float) -> Array:
 	if k <= 0:
 		return [x + v * t + 0.5 * a * t * t, v + a * t]
-	var e := exp(-k * t)
+	var e := M.exp(-k * t)
 	var vt := a / k
 	return [x + vt * t + ((v - vt) * (1.0 - e)) / k, vt + (v - vt) * e]
 
@@ -399,7 +399,7 @@ static func burn(p, t: float, T: Array, o: Dictionary) -> Dictionary:
 		return { x = x0, y = y0, vx = vx0, vy = vy0, life = life0, s = s0, a = a0, b = b0 }
 	var draw_ember := func(q: Dictionary, age: float, _i) -> void:
 		var xy := drift(q.x, q.y, q.vx, q.vy, age, 0.0, -30.0, 1.6, 1.6)
-		ember(p, X + xy[0] + 7.0 * (sin(age * 2.3 + q.a) - sin(q.a)), Y + xy[1] + 2.0 * (sin(age * 3.0 + q.b) - sin(q.b)), 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.a)
+		ember(p, X + xy[0] + 7.0 * (M.sin(age * 2.3 + q.a) - M.sin(q.a)), Y + xy[1] + 2.0 * (M.sin(age * 3.0 + q.b) - M.sin(q.b)), 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.a)
 	looped(t, D, count.call(o.get("embers", 8)), S + 500, make_ember, draw_ember)
 
 	if G > 0:

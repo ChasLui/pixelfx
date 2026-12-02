@@ -32,7 +32,7 @@ static func ghost_tongue(p, x: float, y: float, h: float, w: float, centre: Call
 		while r <= L:
 			var u := r / maxf(1.0, L)
 			var v := r / h
-			var half: float = w * lw * pow(1.0 - u, 0.75) * minf(1.0, (r + 1.5) / 4.0) + N.call(6, n, r * 0.4) * jit * u
+			var half: float = w * lw * M.pow(1.0 - u, 0.75) * minf(1.0, (r + 1.5) / 4.0) + N.call(6, n, r * 0.4) * jit * u
 			if half >= 0.3:
 				var cx: float = x + centre.call(v, r)
 				var Y := M.jround(y - r)
@@ -52,10 +52,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var N := func(rate: float, seed := 0, off := 0.0) -> float:
 		return NL.call(t, rate, seed, off)
 	var COLD := C.mix(H[3], C.WHITE, 0.15)
-	var bob := sin(ph * M.TAU) * 1.5
+	var bob := M.sin(ph * M.TAU) * 1.5
 	var lean: float = N.call(0.67, S + 2) * 3.0
 	var wave := func(v: float, r: float, k: float) -> float:
-		return (sin(r * 0.24 - ph * M.TAU * 2.0 + k) * 2.2 + sin(r * 0.11 - ph * M.TAU + k * 0.5) * 3.2) * v * v + lean * v * v
+		return (M.sin(r * 0.24 - ph * M.TAU * 2.0 + k) * 2.2 + M.sin(r * 0.11 - ph * M.TAU + k * 0.5) * 3.2) * v * v + lean * v * v
 	var H0: float = 44.0 * (0.92 + 0.08 * N.call(1.3, S + 3))
 	var y0 := bob
 
@@ -76,7 +76,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var draw_curl := func(q: Dictionary, age: float, _i) -> void:
 		var xy := LIB.drift(q.x + wave.call(0.9, 26.0, 0.0) * 0.5, q.y + y0, q.vx, q.vy, age, 0.0, -6.0, 1.2, 0.6)
 		var k: float = 1.0 - age / q.life
-		var cx: float = xy[0] + sin(age * q.w + q.a) * 3.0 * (age + 0.2)
+		var cx: float = xy[0] + M.sin(age * q.w + q.a) * 3.0 * (age + 0.2)
 		var a: float = minf(1.0, age * 5.0) * k
 		LIB.soft(p, cx, xy[1], q.s * (0.8 + age * 0.8), H[4], 0.35 * a)
 		LIB.soft(p, cx - 0.4, xy[1] - 0.6, q.s * 0.5 * (0.8 + age * 0.5), H[2], 0.4 * a * k)
@@ -87,11 +87,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var wr: float = maxf(0.0, 0.25 + 0.55 * N.call(1.7, S + 7))
 	if wl > 0.12:
 		var cl := func(v: float, r: float) -> float:
-			return wave.call(v, r, 2.1) - 6.0 * v * v + 3.0 * sin(v * 5.0 - ph * M.TAU * 2.0) * v
+			return wave.call(v, r, 2.1) - 6.0 * v * v + 3.0 * M.sin(v * 5.0 - ph * M.TAU * 2.0) * v
 		ghost_tongue(p, -4, y0 - 4, H0 * wl, 2.4, cl, N, S * 11 + 1, H, GHOST)
 	if wr > 0.12:
 		var cr := func(v: float, r: float) -> float:
-			return wave.call(v, r, -1.8) + 6.0 * v * v - 3.0 * sin(v * 5.0 - ph * M.TAU * 2.0 + 1.0) * v
+			return wave.call(v, r, -1.8) + 6.0 * v * v - 3.0 * M.sin(v * 5.0 - ph * M.TAU * 2.0 + 1.0) * v
 		ghost_tongue(p, 4.2, y0 - 4, H0 * wr, 2.4, cr, N, S * 11 + 2, H, GHOST)
 	var cb := func(v: float, r: float) -> float:
 		return wave.call(v, r, 0.0)
@@ -101,8 +101,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var r := 4.0
 		while r < H0 * 0.72:
 			var v := r / H0
-			var x: float = wave.call(v, r, 0.0) + sin(r * 0.35 - ph * M.TAU * 3.0 + k * PI) * 2.2 * (1.0 - v)
-			var on := sin(r * 0.2 - ph * M.TAU * 4.0 + k * 2.0) > 0.2
+			var x: float = wave.call(v, r, 0.0) + M.sin(r * 0.35 - ph * M.TAU * 3.0 + k * PI) * 2.2 * (1.0 - v)
+			var on := M.sin(r * 0.2 - ph * M.TAU * 4.0 + k * 2.0) > 0.2
 			if on:
 				p.px(x, y0 - r, H[2] if k != 0 else H[1])
 			r += 1.0
@@ -122,8 +122,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var draw_spark := func(q: Dictionary, age: float, _i) -> void:
 		var xy := LIB.drift(q.x, q.y + y0, q.vx, q.vy, age, 0.0, -10.0, 1.2, 1.2)
 		var k: float = 1.0 - age / q.life
-		var tw: float = 0.5 + 0.5 * sin(age * 14.0 + q.a)
-		var sx: float = xy[0] + sin(age * 3.0 + q.a) * 3.0
+		var tw: float = 0.5 + 0.5 * M.sin(age * 14.0 + q.a)
+		var sx: float = xy[0] + M.sin(age * 3.0 + q.a) * 3.0
 		if k * (0.4 + 0.6 * tw) < 0.2:
 			return
 		p.px(sx, xy[1], H[0] if (tw > 0.7 and k > 0.5) else (H[1] if k > 0.5 else H[3]))

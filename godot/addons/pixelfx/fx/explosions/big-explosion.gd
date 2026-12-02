@@ -117,30 +117,30 @@ class Inst extends RefCounted:
 			var a: float = R.range(-PI - down, down) if main else R.range(0.0, M.TAU)
 			var d: float = R.range(0.0, rad * 0.55)
 			var sp: float = R.range(40.0, 200.0) * power
-			ps.spawn(SIM.P.FIRE, x + cos(a) * d, y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.8 - 40.0, R.range(0.55, 1.15), 0, R.range(rad * 0.22, rad * 0.46), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.45) else 0)
+			ps.spawn(SIM.P.FIRE, x + M.cos(a) * d, y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.8 - 40.0, R.range(0.55, 1.15), 0, R.range(rad * 0.22, rad * 0.46), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.45) else 0)
 		for i in 5:
 			var a: float = R.range(-PI, 0.0)
 			var d: float = R.range(rad * 0.1, rad * 0.5)
-			ps.spawn(SIM.P.SMOKE, x + cos(a) * d, y + sin(a) * d, cos(a) * 30.0, sin(a) * 20.0 - 30.0, R.range(0.9, 1.5), CL.hex("#221d26"), R.range(rad * 0.15, rad * 0.26), R.range(0.06, 0.2), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, x + M.cos(a) * d, y + M.sin(a) * d, M.cos(a) * 30.0, M.sin(a) * 20.0 - 30.0, R.range(0.9, 1.5), CL.hex("#221d26"), R.range(rad * 0.15, rad * 0.26), R.range(0.06, 0.2), SIM.PF.BIG)
 		for i in int(M.jround(8.0 * power)):
 			var a: float = R.range(-PI, 0.0)
 			var d: float = R.range(0.0, rad * 0.7)
 			var sp: float = R.range(15.0, 90.0)
-			ps.spawn(SIM.P.SMOKE, x + cos(a) * d, y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.6 - 35.0, R.range(1.8, 2.8), 0, R.range(rad * 0.26, rad * 0.4), R.range(0.12, 0.45), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, x + M.cos(a) * d, y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.6 - 35.0, R.range(1.8, 2.8), 0, R.range(rad * 0.26, rad * 0.4), R.range(0.12, 0.45), SIM.PF.BIG)
 		for i in int(M.jround(80.0 * power)):
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(170.0, 470.0 if main else 380.0)
-			ps.spawn(SIM.P.SPARK, x, y, cos(a) * sp, sin(a) * sp - 70.0, R.range(0.2, 0.65))
+			ps.spawn(SIM.P.SPARK, x, y, M.cos(a) * sp, M.sin(a) * sp - 70.0, R.range(0.2, 0.65))
 		for i in int(M.jround(30.0 * power)):
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(30.0, 150.0)
-			ps.spawn(SIM.P.EMBER, x + cos(a) * rad * 0.4, y + sin(a) * rad * 0.4, cos(a) * sp, sin(a) * sp - 75.0, R.range(1.4, 3.0), F[3])
+			ps.spawn(SIM.P.EMBER, x + M.cos(a) * rad * 0.4, y + M.sin(a) * rad * 0.4, M.cos(a) * sp, M.sin(a) * sp - 75.0, R.range(1.4, 3.0), F[3])
 		if not main:
 			return
 		for i in 14:
 			var a: float = -PI / 2.0 + R.range(-1.3, 1.3)
 			var sp: float = R.range(160.0, 340.0)
-			ps.spawn(SIM.P.BRAND, x, y, cos(a) * sp, sin(a) * sp, R.range(0.8, 1.5))
+			ps.spawn(SIM.P.BRAND, x, y, M.cos(a) * sp, M.sin(a) * sp, R.range(0.8, 1.5))
 		for i in 18:
 			var s: int = R.sign_r()
 			ps.spawn(SIM.P.SMOKE, s * R.range(0.0, RAD * 0.6), -R.range(1.0, 6.0), s * R.range(3.0, 9.0) * RAD, -R.range(2.0, 15.0), R.range(1.3, 2.2), st.dust, R.range(8.0, 12.0), R.range(0.0, 0.06), SIM.PF.BIG)
@@ -150,7 +150,7 @@ class Inst extends RefCounted:
 			var u: float = R.range(-1.0, 1.0)
 			var a: float = -PI / 2.0 + u * 0.55
 			var sp: float = R.range(5.0, 15.0) * RAD * (1.0 - 0.45 * absf(u))
-			ps.spawn(SIM.P.GRIT, u * 0.25 * RAD, -1, cos(a) * sp, sin(a) * sp, R.range(1.4, 2.4), R.pick([st.light, st.body, st.body, st.shade]), 2.0 if R.chance(0.45) else 1.0)
+			ps.spawn(SIM.P.GRIT, u * 0.25 * RAD, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1.4, 2.4), R.pick([st.light, st.body, st.body, st.shade]), 2.0 if R.chance(0.45) else 1.0)
 		for i in 26:
 			var big: bool = i < 10
 			var hot: bool = R.chance(0.45)
@@ -176,7 +176,7 @@ class Inst extends RefCounted:
 				ps.spawn(SIM.P.SMOKE, s * R.range(40.0, 120.0), -R.range(1.0, 4.0), -s * R.range(10.0, 30.0), -R.range(0.0, 5.0), R.range(1.3, 1.9), st.dust, R.range(3.5, 5.5), 0, SIM.PF.BIG)
 		if t > 0.3 and t < 3.0 and R.chance(10.0 * plume.hot() * dt):
 			var a: float = R.range(0.0, M.TAU)
-			ps.spawn(SIM.P.EMBER, S.x + cos(a) * (S.ring + S.tube), S.y + sin(a) * S.tube * 0.5, cos(a) * R.range(40.0, 90.0), -R.range(10.0, 60.0), R.range(1.2, 2.4), F[3])
+			ps.spawn(SIM.P.EMBER, S.x + M.cos(a) * (S.ring + S.tube), S.y + M.sin(a) * S.tube * 0.5, M.cos(a) * R.range(40.0, 90.0), -R.range(10.0, 60.0), R.range(1.2, 2.4), F[3])
 		if t > 1.4 and t < 4.6 and R.chance(7.0 * dt):
 			ps.spawn(SIM.P.FLAKE, S.x + R.range(-1.0, 1.0) * (S.ring + S.tube), S.y + S.tube * 0.6, R.range(-6.0, 6.0), R.range(0.0, 10.0), R.range(2.0, 3.0), R.pick([SELF.SM[1], SELF.SM[2], F[2]]), R.range(0.6, 1.2))
 		column.update(dt, top(), 1.0 if (t > 0.22 and t < 2.5) else 0.0)
@@ -224,7 +224,7 @@ class Inst extends RefCounted:
 		LIB.scorch(p, HR, t, 52.0, 3.4, 1.0 - M.smooth(SELF.META.duration - 1.6, SELF.META.duration - 0.3, t), 3)
 		var k: float = t / 0.6
 		if k < 1.0:
-			SIM.band(p, 0, 0.5, 132.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 6.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g: float) -> bool: return sin(g) < 0.0)
+			SIM.band(p, 0, 0.5, 132.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 6.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		LIB.draw_ps(p, ps, "back", FR)
 		column.draw(p, top(), FR, SELF.SM, 1.0 - t / 1.4, plume.hot())
 		plume.draw(p, FR, SELF.SM)
@@ -233,7 +233,7 @@ class Inst extends RefCounted:
 	func draw(p, t2: float, o: Dictionary) -> void:
 		var k: float = t / 0.6
 		if k < 1.0:
-			SIM.band(p, 0, 0.5, 132.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 6.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g: float) -> bool: return sin(g) >= 0.0)
+			SIM.band(p, 0, 0.5, 132.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 6.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		if t < 0.04:
 			LIB.dome(p, F, 0, 44.0, 1.0)
 			p.glow(0, -30, 68, CL.WHITE, 0.6)
@@ -245,11 +245,11 @@ class Inst extends RefCounted:
 			LIB.rock(p, b, st, FR)
 		LIB.draw_ps(p, ps, "front", FR)
 		if t < 0.24:
-			SIM.flare(p, 0, -14, 70.0 * pow(1.0 - t / 0.24, 1.4), 1.0 - t / 0.24, F)
+			SIM.flare(p, 0, -14, 70.0 * M.pow(1.0 - t / 0.24, 1.4), 1.0 - t / 0.24, F)
 		if t < 0.5:
 			var u: float = t / 0.5
 			var r: float = 34.0 + 80.0 * M.ease("outCubic", u)
-			p.ring(0, 0, r, maxf(1.0, 3.0 * (1.0 - u) + 0.5), F[6] if u < 0.3 else (F[5] if u < 0.6 else F[3]), func(_v: float, a: float) -> float: return 0.0 if sin(a) > 0.0 else minf(1.0, (1.0 - u) * 1.6))
+			p.ring(0, 0, r, maxf(1.0, 3.0 * (1.0 - u) + 0.5), F[6] if u < 0.3 else (F[5] if u < 0.6 else F[3]), func(_v: float, a: float) -> float: return 0.0 if M.sin(a) > 0.0 else minf(1.0, (1.0 - u) * 1.6))
 			LIB.glow_dome(p, 0, 0, r, 6, F[4], 0.35 * (1.0 - u))
 		for f in flashes:
 			var k2: float = f.life / f.max
@@ -259,7 +259,7 @@ class Inst extends RefCounted:
 			p.circle(f.x, f.y, r * 0.6, CL.WHITE if k2 > 0.45 else F[6])
 		for r in rings:
 			var k2: float = r.life / r.max
-			var e: float = 1.0 - pow(k2, 3.0)
+			var e: float = 1.0 - M.pow(k2, 3.0)
 			p.ring(r.x, r.y, r.r0 + (r.r1 - r.r0) * e, maxf(1.0, r.thick * k2 + 0.4), r.c, minf(1.0, k2 * 1.6))
 		var hot: float = plume.hot()
 		var flash: float = maxf(0.0, 1.0 - t / 0.9)

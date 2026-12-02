@@ -66,7 +66,7 @@ static func lift(t0: float) -> float:
 		if wing(t - k * 0.02).down:
 			y -= 0.45
 	if t >= GLIDE:
-		y += 2.2 * sin(PI * ((t - GLIDE) / (D - GLIDE)))
+		y += 2.2 * M.sin(PI * ((t - GLIDE) / (D - GLIDE)))
 	return y + 1.2
 
 static func wing_pts(w: Dictionary, far: bool) -> Array:
@@ -78,13 +78,13 @@ static func wing_pts(w: Dictionary, far: bool) -> Array:
 static func paint(g, PAL: Array, Br: Array, t: float, w: Dictionary) -> void:
 	g.clear()
 	g.poly(wing_pts(w, true), PAL[1])
-	var tf: float = 0.25 + 0.35 * sin((t / D) * M.TAU * 2.0)
+	var tf: float = 0.25 + 0.35 * M.sin((t / D) * M.TAU * 2.0)
 	for i in 3:
 		var a: float = PI + (i - 1) * tf * 0.5 + 0.1
 		var L: float = 9.0 - abs(i - 1)
-		g.poly([[-7.0, -2.4], [-7.0 + cos(a) * L, -1.0 + sin(a) * L - 1.2], [-7.0 + cos(a) * L, -1.0 + sin(a) * L + 1.2], [-7.0, 0.6]], PAL[3] if i == 0 else PAL[2])
+		g.poly([[-7.0, -2.4], [-7.0 + M.cos(a) * L, -1.0 + M.sin(a) * L - 1.2], [-7.0 + M.cos(a) * L, -1.0 + M.sin(a) * L + 1.2], [-7.0, 0.6]], PAL[3] if i == 0 else PAL[2])
 	var in_body := func(x: float, y: float) -> bool:
-		return pow((x + 1.0) / 8.5, 2.0) + pow(y / 5.2, 2.0) <= 1.0 or pow(x - 6.5, 2.0) + pow(y + 3.0, 2.0) <= pow(4.6, 2.0)
+		return M.pow((x + 1.0) / 8.5, 2.0) + M.pow(y / 5.2, 2.0) <= 1.0 or M.pow(x - 6.5, 2.0) + M.pow(y + 3.0, 2.0) <= M.pow(4.6, 2.0)
 	g.shade(-10.0, -9.0, 12.0, 6.0, func(x: float, y: float, _out):
 		if not in_body.call(x, y):
 			return 0
@@ -145,11 +145,11 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	g.draw(p, 1.0, 0.0, M.jround(y))
 	var fa: float = LIB.js_wrap(t - 0.45, D)
 	if fa < 1.8:
-		var fx: float = -6.0 - 14.0 * fa - 3.0 * sin(fa * 5.0)
-		var fy: float = 4.0 + 9.0 * fa + 1.5 * cos(fa * 5.0) * fa
-		var rock: float = sin(fa * 5.0) * 0.8
+		var fx: float = -6.0 - 14.0 * fa - 3.0 * M.sin(fa * 5.0)
+		var fy: float = 4.0 + 9.0 * fa + 1.5 * M.cos(fa * 5.0) * fa
+		var rock: float = M.sin(fa * 5.0) * 0.8
 		var a: float = minf(1.0, (1.8 - fa) * 2.0)
 		for i in range(-2, 3):
-			p.dot(fx + i * cos(rock), fy + i * sin(rock) * 0.8, PAL[5] if i < 0 else PAL[4], a)
-		p.dot(fx + 2.6 * cos(rock), fy + 2.6 * sin(rock) * 0.8, PAL[3], a)
+			p.dot(fx + i * M.cos(rock), fy + i * M.sin(rock) * 0.8, PAL[5] if i < 0 else PAL[4], a)
+		p.dot(fx + 2.6 * M.cos(rock), fy + 2.6 * M.sin(rock) * 0.8, PAL[3], a)
 	p.glow(2.0, y - 6.0, 16.0, PAL[5], 0.12)

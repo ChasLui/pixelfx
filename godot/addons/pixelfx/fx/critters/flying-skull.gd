@@ -34,13 +34,13 @@ static var SWARM = null
 
 static func at(t: float, hover: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
-	return { x = 3.0 * sin(a), y = -hover + 3.0 * sin(2.0 * a + 0.5), vx = (3.0 * M.TAU * cos(a)) / D, vy = (6.0 * M.TAU * cos(2.0 * a + 0.5)) / D }
+	return { x = 3.0 * M.sin(a), y = -hover + 3.0 * M.sin(2.0 * a + 0.5), vx = (3.0 * M.TAU * M.cos(a)) / D, vy = (6.0 * M.TAU * M.cos(2.0 * a + 0.5)) / D }
 
 static func burst(t: float, a: float, b: float) -> float:
-	return 0.0 if (t <= a or t >= b) else pow(sin(PI * ((t - a) / (b - a))), 0.5)
+	return 0.0 if (t <= a or t >= b) else M.pow(M.sin(PI * ((t - a) / (b - a))), 0.5)
 
 static func jaw(t: float) -> float:
-	var ch: float = maxf(0.0, sin((t / D) * M.TAU * 22.0))
+	var ch: float = maxf(0.0, M.sin((t / D) * M.TAU * 22.0))
 	var b1 := burst(t, 0.15, 0.75)
 	var b2 := burst(t, 1.3, 1.95)
 	var gape := burst(t, 1.95, 2.3)
@@ -50,7 +50,7 @@ static func flick(t: float) -> float:
 	return 0.74 + 0.16 * LIB.lnoise(t, D, 18.0, 0.0, 1.0) + 0.1 * LIB.lnoise(t, D, 46.0, 0.0, 2.0)
 
 static func in_cranium(x: float, y: float) -> bool:
-	return pow(x / 11.0, 2.0) + pow((y + 6.0) / 10.5, 2.0) <= 1.0
+	return M.pow(x / 11.0, 2.0) + M.pow((y + 6.0) / 10.5, 2.0) <= 1.0
 
 static func in_face(x: float, y: float) -> bool:
 	return y >= -3.0 and y <= 6.5 and absf(x) <= M.lerp(10.2, 7.2, (y + 3.0) / 9.5)
@@ -62,10 +62,10 @@ static func brow_y(x: float) -> float:
 	return -6.6 + (8.5 - absf(x)) * 0.3
 
 static func in_socket(x: float, y: float) -> bool:
-	return pow((absf(x) - 5.1) / 3.3, 2.0) + pow((y + 2.9) / 3.3, 2.0) <= 1.0 and y > brow_y(x)
+	return M.pow((absf(x) - 5.1) / 3.3, 2.0) + M.pow((y + 2.9) / 3.3, 2.0) <= 1.0 and y > brow_y(x)
 
 static func top_y(x: float) -> float:
-	return -6.0 - 10.5 * sqrt(maxf(0.0, 1.0 - pow(x / 11.0, 2.0)))
+	return -6.0 - 10.5 * sqrt(maxf(0.0, 1.0 - M.pow(x / 11.0, 2.0)))
 
 static func in_jaw(x: float, y: float, jy: float) -> bool:
 	var v: float = y - jy
@@ -159,7 +159,7 @@ static func crown(seed) -> Array:
 	var out := []
 	var x := -10.0
 	while x <= 10.0:
-		out.append({ x = x, h = 13.0 + 13.0 * (1.0 - pow(x / 11.0, 2.0)), w = 2.3 + RNG.rand(x + 20.0, seed, 3.0) * 0.8, n = 37.0 + x * 3.0 + seed * 11.0, front = false })
+		out.append({ x = x, h = 13.0 + 13.0 * (1.0 - M.pow(x / 11.0, 2.0)), w = 2.3 + RNG.rand(x + 20.0, seed, 3.0) * 0.8, n = 37.0 + x * 3.0 + seed * 11.0, front = false })
 		x += 2.0
 	for s in [-1.0, 1.0]:
 		out.append({ x = s * 11.0, y = -5.0, h = 10.0, w = 1.8, n = 61.0 + s * 13.0 + seed * 5.0, front = false })
@@ -182,17 +182,17 @@ static func particles(p, t: float, o: Dictionary, heat: Array, F: Array, back: b
 			var x0: float = S0.x + r.range(-6.0, 6.0)
 			var y0: float = S0.y - 22.0 - r.range(0.0, 8.0)
 			var xy: Array = FLY.fly(x0, y0, r.range(-5.0, 5.0), -r.range(16.0, 26.0), age, -12.0, 1.2)
-			sw.add(SIM.P.SMOKE, xy[0] + sin(age * 1.3 + r.next() * 6.0) * 3.0 * age, xy[1], 0.0, 0.0, age, L, C.mix(C.hex("#5b5566"), F[2], 0.3), r.range(2.8, 4.4), SIM.PF.BIG))
+			sw.add(SIM.P.SMOKE, xy[0] + M.sin(age * 1.3 + r.next() * 6.0) * 3.0 * age, xy[1], 0.0, 0.0, age, L, C.mix(C.hex("#5b5566"), F[2], 0.3), r.range(2.8, 4.4), SIM.PF.BIG))
 		sw.draw(p)
 		return
 	FLY.cycle(t, D, 40, o.seed * 7 + 2, func(r) -> float: return r.range(0.18, 0.36), func(age: float, L: float, r, _i: int) -> void:
 		var S0 := at(LIB.js_wrap(t - age, D), o.hover)
 		var side: bool = r.chance(0.3)
 		var a: float = r.sign_r() * r.range(0.9, 1.45) if side else r.range(-0.8, 0.8)
-		var x0: float = S0.x + sin(a) * 10.5
-		var y0: float = S0.y - 6.0 - cos(a) * 10.0 - (0.0 if side else r.range(2.0, 10.0))
-		var xy: Array = FLY.fly(x0, y0, r.range(-6.0, 6.0) + sin(a) * 6.0, -r.range(18.0, 34.0), age, -95.0, 3.2)
-		LIB.fire_puff(p, xy[0] + sin(age * 17.0 + r.next() * 6.0) * 0.8, xy[1], 1.0 - age / L, r.range(1.0, 2.2), r.next() * 100.0, heat))
+		var x0: float = S0.x + M.sin(a) * 10.5
+		var y0: float = S0.y - 6.0 - M.cos(a) * 10.0 - (0.0 if side else r.range(2.0, 10.0))
+		var xy: Array = FLY.fly(x0, y0, r.range(-6.0, 6.0) + M.sin(a) * 6.0, -r.range(18.0, 34.0), age, -95.0, 3.2)
+		LIB.fire_puff(p, xy[0] + M.sin(age * 17.0 + r.next() * 6.0) * 0.8, xy[1], 1.0 - age / L, r.range(1.0, 2.2), r.next() * 100.0, heat))
 	FLY.cycle(t, D, 18, o.seed * 7 + 3, 0.26, func(age: float, L: float, r, _i: int) -> void:
 		var S0 := at(LIB.js_wrap(t - age, D), o.hover)
 		var fx: float = r.range(-10.0, 10.0)
@@ -211,7 +211,7 @@ static func particles(p, t: float, o: Dictionary, heat: Array, F: Array, back: b
 		var y0: float = S0.y - r.range(6.0, 24.0)
 		var s: float = r.next() * 100.0
 		var xy: Array = FLY.fly(x0, y0, r.range(-22.0, 22.0), -r.range(25.0, 70.0), age, -20.0, 1.6)
-		sw.add(SIM.P.EMBER, xy[0] + sin(age * 2.3 + s) * 4.0 * minf(1.0, age), xy[1], 0.0, 0.0, age, L, F[4], 2.0 if r.chance(0.3) else 1.0, 0, s))
+		sw.add(SIM.P.EMBER, xy[0] + M.sin(age * 2.3 + s) * 4.0 * minf(1.0, age), xy[1], 0.0, 0.0, age, L, F[4], 2.0 if r.chance(0.3) else 1.0, 0, s))
 	if o.floor:
 		FLY.cycle(t, D, 5, o.seed * 7 + 5, func(r) -> float: return r.range(0.9, 1.4), func(age: float, L: float, r, _i: int) -> void:
 			var S0 := at(LIB.js_wrap(t - age, D), o.hover)
@@ -277,7 +277,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			if f.front:
 				LIB.tongue(p, X + f.x, Y + top_y(f.x) + 1.5, height(f, t, k) * (1.0 + stretch), f.w, lick.call(f) * 0.6, t, D, f.n, heat, li)
 	particles(p, t, o, heat, F, false)
-	var br: float = 0.92 + 0.08 * sin((t / D) * M.TAU * 2.0)
+	var br: float = 0.92 + 0.08 * M.sin((t / D) * M.TAU * 2.0)
 	p.glow(X + lean * 4.0, Y - 20.0, 74.0 * br * (0.9 + 0.1 * k), C.mix(F[4], F[5], 0.5), 0.48 * k)
 	p.glow(X, Y - 21.0, 24.0, F[6], 0.3 * k)
 	p.glow(X, Y - 15.0, 9.0, F[8], 0.16 * k)

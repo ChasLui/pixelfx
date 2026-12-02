@@ -88,8 +88,8 @@ class Inst extends RefCounted:
 			segs.append({
 				a = a,
 				gap = R.range(0.55, 0.85),
-				dr = R.range(0.08, 0.4) + 0.15 * maxf(0.0, cos(a - A)),
-				w = 0.7 + 0.5 * maxf(0.0, cos(a - A)),
+				dr = R.range(0.08, 0.4) + 0.15 * maxf(0.0, M.cos(a - A)),
+				w = 0.7 + 0.5 * maxf(0.0, M.cos(a - A)),
 			})
 		lights.add(X, Y, 84, C_[5], 0.6, 0.5)
 		lights.add(X, Y, 30, C.WHITE, 0.7, 0.1)
@@ -98,7 +98,7 @@ class Inst extends RefCounted:
 			var back: bool = R.chance(0.22)
 			var a: float = (A + PI if back else A) + R.range(-1, 1) * (0.6 if back else 0.8)
 			var v: float = R.range(170, 430) * (0.6 if back else 1.0)
-			ps.spawn(SIM.P.SPARK, X, Y, cos(a) * v, sin(a) * v - 50, R.range(0.15, 0.5), C.WHITE, 1, R.range(0, 0.04) if R.chance(0.3) else 0)
+			ps.spawn(SIM.P.SPARK, X, Y, M.cos(a) * v, M.sin(a) * v - 50, R.range(0.15, 0.5), C.WHITE, 1, R.range(0, 0.04) if R.chance(0.3) else 0)
 		for i in 10:
 			var a: float = A + R.range(-1, 1) * 1.1 - 0.35
 			var v: float = R.range(110, 280)
@@ -106,8 +106,8 @@ class Inst extends RefCounted:
 				kind = SIM.B.SHARD,
 				x = X,
 				y = Y,
-				vx = cos(a) * v,
-				vy = sin(a) * v - 40,
+				vx = M.cos(a) * v,
+				vy = M.sin(a) * v - 40,
 				g = 0.8,
 				drag = 0.7,
 				bounce = 0.35,
@@ -120,11 +120,11 @@ class Inst extends RefCounted:
 		for i in 12:
 			var a: float = A - PI / 2 + R.range(-1.4, 1.4)
 			var v: float = R.range(35, 110)
-			ps.spawn(SIM.P.MOTE, X + cos(a) * 4, Y + sin(a) * 4, cos(a) * v, sin(a) * v - 15, R.range(0.35, 0.7), R.pick([C_[6], C_[5], C_[5]]), 0.6, R.range(0, 0.05))
+			ps.spawn(SIM.P.MOTE, X + M.cos(a) * 4, Y + M.sin(a) * 4, M.cos(a) * v, M.sin(a) * v - 15, R.range(0.35, 0.7), R.pick([C_[6], C_[5], C_[5]]), 0.6, R.range(0, 0.05))
 		for i in 5:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(14, 34)
-			ps.spawn(SIM.P.STAR, X + cos(a) * d, Y + sin(a) * d * 0.8, 0, -4, R.range(0.22, 0.38), C_[6] if R.chance(0.5) else C.WHITE, R.range(1.6, 3), R.range(0.08, 0.32))
+			ps.spawn(SIM.P.STAR, X + M.cos(a) * d, Y + M.sin(a) * d * 0.8, 0, -4, R.range(0.22, 0.38), C_[6] if R.chance(0.5) else C.WHITE, R.range(1.6, 3), R.range(0.08, 0.32))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -137,16 +137,16 @@ class Inst extends RefCounted:
 		if t >= 0.03 and u < 1:
 			var r: float = 10 + 30 * M.ease("outCubic", u)
 			var brk: float = M.smooth(0.12, 0.6, u)
-			var th: float = maxf(1.0, 3.6 * pow(1 - u, 1.2))
+			var th: float = maxf(1.0, 3.6 * M.pow(1 - u, 1.2))
 			var i: int = 7 if u < 0.12 else (6 if u < 0.3 else (5 if u < 0.5 else (4 if u < 0.75 else 3)))
 			LIB.brokenRing(p, X, Y, r, th, segs, brk, C_[i], C_[maxi(2, i - 2)], 1.0 if u < 0.6 else (1 - u) / 0.4, 1, 0)
 			if u < 0.6:
-				p.glow_ring(X, Y, r, 6, C_[5], 0.35 * pow(1 - u / 0.6, 2.0))
+				p.glow_ring(X, Y, r, 6, C_[5], 0.35 * M.pow(1 - u / 0.6, 2.0))
 		bits.draw(p)
 		ps.draw(p)
 		var f: float = (t - 0.04) / 0.28
 		if f > 0 and f < 1:
-			SELF.flare(p, X, Y, 64 * pow(1 - f, 1.3), 1 - f, C_)
+			SELF.flare(p, X, Y, 64 * M.pow(1 - f, 1.3), 1 - f, C_)
 			p.glow(X, Y, 56, C_[5], 0.4 * (1 - f))
 		for i in SELF.KEYS.size() - 1:
 			if t >= SELF.KEYS[i][0] and t < SELF.KEYS[i + 1][0]:
@@ -157,7 +157,7 @@ class Inst extends RefCounted:
 				for j in SELF.KEYS[i][4]:
 					cols.append(C_[j])
 				LIB.star(p, X, Y, sp, sc, th2, cols, a, 2.6)
-		var pop: float = exp(-t / 0.05)
+		var pop: float = M.exp(-t / 0.05)
 		if pop > 0.02:
 			p.glow(X, Y, 44, C_[5], 0.4 * pop)
 			p.glow(X, Y, 12, C.WHITE, 0.6 * pop)

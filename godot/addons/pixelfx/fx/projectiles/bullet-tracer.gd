@@ -25,10 +25,10 @@ const META := {
 const SLUG := ["..oyyp..", ".ypwwwwp", "ywwwwwww", ".ypwwwwp", "..oyyp.."]
 
 static func _heat(d: float, L: float, t: float, ph: float, S) -> float:
-	return 1.0 - pow(d / L, 0.8) + M.noise(d * 0.12 - t * 40.0, S) * 0.12 + 0.08 * sin(d * 0.35 - ph * 9.0)
+	return 1.0 - M.pow(d / L, 0.8) + M.noise(d * 0.12 - t * 40.0, S) * 0.12 + 0.08 * M.sin(d * 0.35 - ph * 9.0)
 
 static func _y_at(d: float, L: float, ph: float) -> float:
-	return 0.5 + sin(d * 0.09 + ph * 2.0) * (d / L) * 0.8
+	return 0.5 + M.sin(d * 0.09 + ph * 2.0) * (d / L) * 0.8
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var F: Array = C.fit(o.palette, 9)
@@ -44,7 +44,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	LIB.beat(t, D, 18, S + 7, func(r) -> float: return r.range(0.5, 0.7), func(age: float, life: float, r, _i) -> void:
 		var k := age / life
 		var x: float = -L * r.range(0.45, 0.8) - age * 90.0
-		var y: float = 0.5 + sin(age * 6.0 + r.range(0.0, M.TAU)) * age * 3.0 - age * age * 8.0
+		var y: float = 0.5 + M.sin(age * 6.0 + r.range(0.0, M.TAU)) * age * 3.0 - age * age * 8.0
 		if x < left + 6:
 			return
 		puffs.append({ x = x, y = y, r = 1.2 + age * 4.0, a = 0.55 * (1.0 - k) * minf(1.0, age * 8.0) * M.smooth(left, left + 30, x), b = 0.95 - k * 0.4, w = 0.0 })
@@ -56,7 +56,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u := d / HOT
 		if u < 0 or u > 1:
 			return null
-		var w: float = 0.7 + 2.3 * pow(1.0 - u, 1.4) * (0.9 + 0.1 * sin(d * 0.8 - ph * 12.0))
+		var w: float = 0.7 + 2.3 * M.pow(1.0 - u, 1.4) * (0.9 + 0.1 * M.sin(d * 0.8 - ph * 12.0))
 		var v: float = absf(y - _y_at(d, L, ph)) / w
 		if v > 1:
 			return null

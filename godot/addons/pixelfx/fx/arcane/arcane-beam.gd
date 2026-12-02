@@ -55,7 +55,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var d := 0.0
 	while d <= L:
 		var x := HX + d
-		var w: float = W * (1.0 + 0.12 * sin(d * 0.35 - ph * M.TAU * 8.0)) * minf(1.0, (d + 3.0) / 7.0)
+		var w: float = W * (1.0 + 0.12 * M.sin(d * 0.35 - ph * M.TAU * 8.0)) * minf(1.0, (d + 3.0) / 7.0)
 		var pulse := 1 if M.fract(d * 0.025 - ph * 4.0) < 0.07 else 0
 		var q0 := -w * 1.3
 		while q0 <= w * 1.3:
@@ -70,18 +70,18 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			q0 += 0.5
 		for s in 3:
 			var a := d * 0.17 - ph * M.TAU * 6.0 + (s * M.TAU) / 3.0
-			var off := sin(a) * w * 1.05
-			if cos(a) > -0.15:
-				p.dot(x, HY + off, C.WHITE if cos(a) > 0.55 else F[6])
+			var off := M.sin(a) * w * 1.05
+			if M.cos(a) > -0.15:
+				p.dot(x, HY + off, C.WHITE if M.cos(a) > 0.55 else F[6])
 		if (int(M.jround(d * 2.0)) & 11) == 0:
 			p.glow(x, HY, w * 2.2 + 4.0, F[5], 0.2)
 		d += 0.5
 
-	var fr := 4.2 + sin(ph * M.TAU * 10.0) * 0.6
+	var fr := 4.2 + M.sin(ph * M.TAU * 10.0) * 0.6
 	for i in 4:
 		var a := ph * M.TAU * 2.5 + (i * M.TAU) / 4.0
-		var l := 7.0 + 3.0 * sin(ph * M.TAU * 6.0 + i)
-		p.line(HX, HY, HX + cos(a) * l, HY + sin(a) * l, func(u: float, _v: float) -> int: return C.WHITE if u < 0.5 else F[6], func(u: float, _v: float) -> float: return 1.0 if u < 0.6 else 1.6 - u)
+		var l := 7.0 + 3.0 * M.sin(ph * M.TAU * 6.0 + i)
+		p.line(HX, HY, HX + M.cos(a) * l, HY + M.sin(a) * l, func(u: float, _v: float) -> int: return C.WHITE if u < 0.5 else F[6], func(u: float, _v: float) -> float: return 1.0 if u < 0.6 else 1.6 - u)
 	p.circle(HX, HY, fr + 1.5, F[4])
 	p.circle(HX, HY, fr, F[6])
 	p.circle(HX, HY, fr * 0.6, C.WHITE)
@@ -89,13 +89,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 10, S * 3 + 1, 0.18, func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var a := r.range(0, M.TAU)
 		var dd := 16.0 * (1.0 - age / life) + 3.0
-		p.dot(HX + cos(a) * dd, HY + sin(a) * dd, C.WHITE if age / life > 0.6 else F[6]))
+		p.dot(HX + M.cos(a) * dd, HY + M.sin(a) * dd, C.WHITE if age / life > 0.6 else F[6]))
 
-	var ir := 5.0 + sin(ph * M.TAU * 12.0) * 0.8
+	var ir := 5.0 + M.sin(ph * M.TAU * 12.0) * 0.8
 	for i in 7:
 		var a := PI + (i - 3) * 0.36
 		var l := 8.0 + 8.0 * absf(M.loop_noise(ph, 4.0, S * 7 + i))
-		p.line(EX, HY, EX + cos(a) * l, HY + sin(a) * l, func(u: float, _v: float) -> int: return C.WHITE if u < 0.4 else (F[5] if i % 2 else F[6]), func(u: float, _v: float) -> float: return 1.0 if u < 0.6 else 1.6 - u)
+		p.line(EX, HY, EX + M.cos(a) * l, HY + M.sin(a) * l, func(u: float, _v: float) -> int: return C.WHITE if u < 0.4 else (F[5] if i % 2 else F[6]), func(u: float, _v: float) -> float: return 1.0 if u < 0.6 else 1.6 - u)
 	for k in 3:
 		var q := M.fract(ph * 3.0 + k / 3.0)
 		p.ring(EX, HY, 3.0 + 15.0 * M.ease("outCubic", q), maxf(1.0, 2.0 * (1.0 - q)), C.WHITE if q < 0.25 else F[5], 1.1 - q)
@@ -107,8 +107,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 220, S * 3 + 2, func(g: RNG.Rng) -> float: return g.range(0.18, 0.5), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var a := PI * 1.5 + r.range(-1.7, 0.45)
 		var sp := r.range(70, 260)
-		var vx := cos(a) * sp
-		var vy := sin(a) * sp - 30.0
+		var vx := M.cos(a) * sp
+		var vy := M.sin(a) * sp - 30.0
 		var xy := FLY.fly(EX, HY, vx, vy, age, 480.0, 2.2)
 		var uv := FLY.flyV(vx, vy, age, 480.0, 2.2)
 		var kk := 1.0 - age / life
@@ -126,14 +126,14 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.line(x - (ux / sp2) * ln, y - (uy / sp2) * ln, x, y, func(u: float, _v: float) -> int: return head if u > 0.5 else F[4])
 		p.glow(x, y, 3.0, head, 0.45 * kk))
 	FLY.cycle(t, D, 6, S * 3 + 3, 0.3, func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
-		var kk := sin((age / life) * PI)
+		var kk := M.sin((age / life) * PI)
 		SIM.sparkle(p, EX + r.range(-12, 4), HY + r.range(-12, 12), 1.0 + 2.5 * kk, F[6], F[5], 0.4 * kk))
 	FLY.cycle(t, D, 7, S * 3 + 5, func(g: RNG.Rng) -> float: return g.range(0.8, 1.2), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var q := age / life
 		var x := EX + r.range(-8, 4) - q * 6.0
 		var y := HY - 4.0 - q * r.range(14, 24)
 		var rad := r.range(3, 5) * (0.7 + 0.8 * q)
-		p.disc(x, y, rad, F[4], func(dd: float, _ang: float) -> float: return 0.28 * sin(q * PI) * (1.0 - dd * dd)))
+		p.disc(x, y, rad, F[4], func(dd: float, _ang: float) -> float: return 0.28 * M.sin(q * PI) * (1.0 - dd * dd)))
 	FLY.cycle(t, D, 16, S * 3 + 4, func(g: RNG.Rng) -> float: return g.range(0.3, 0.6), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var q := age / life
 		var x := HX + r.range(10, L - 10) + q * 20.0

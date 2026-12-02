@@ -55,7 +55,7 @@ static func _buffers() -> void:
 	PROF.resize(201)
 	for i in 201:
 		var v := i / 200.0
-		PROF[i] = 2.6 if v < 0.035 else (1.15 - v if v < 0.22 else pow(1.0 - v, 1.5) * 0.9)
+		PROF[i] = 2.6 if v < 0.035 else (1.15 - v if v < 0.22 else M.pow(1.0 - v, 1.5) * 0.9)
 
 static func blur(src: PackedFloat64Array, dst: PackedFloat64Array, r: int) -> void:
 	var n := 2 * r + 1
@@ -93,7 +93,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	I.fill(0.0)
 	HV.fill(0.0)
 	var F := L.field(S * 5 + 1, 256, 128, [8, 16, 32])
-	var breath := 0.75 + 0.25 * sin(cyc(t, 1.0, -1.2))
+	var breath := 0.75 + 0.25 * M.sin(cyc(t, 1.0, -1.2))
 	var rays := []
 	for n in CURTAINS.size():
 		curtain(q, CURTAINS[n], n, t, F, breath, rays, G)
@@ -135,7 +135,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		for j in range(1, n2):
 			var u := j / float(n2)
 			var col: int = G[5] if u < 0.35 else (C.mix(G[5], U[5], 0.5) if u < 0.6 else U[5])
-			q.blend(r.x, r.hem - j, col, r.k * pow(1.0 - u, 1.3))
+			q.blend(r.x, r.hem - j, col, r.k * M.pow(1.0 - u, 1.3))
 		q.px(r.x, r.hem, G[6])
 
 static func curtain(q, c: Dictionary, n: int, t: float, F: Dictionary, breath: float, rays: Array, G: Array) -> void:
@@ -148,9 +148,9 @@ static func curtain(q, c: Dictionary, n: int, t: float, F: Dictionary, breath: f
 	var last_x := -999.0
 	var s: float = c.s0
 	while s < c.s1:
-		var x: float = s + c.fold * sin((M.TAU * s) / c.flam + cyc(t, c.c[0], n * 2.0)) + 5.0 * sin((M.TAU * s) / 64.0 + cyc(t, c.c[2], n))
+		var x: float = s + c.fold * M.sin((M.TAU * s) / c.flam + cyc(t, c.c[0], n * 2.0)) + 5.0 * M.sin((M.TAU * s) / 64.0 + cyc(t, c.c[2], n))
 		if not (x < X0 - 2.0 or x >= X0 + W + 1.0):
-			var hem: float = c.y + c.slope * s + c.amp * sin((M.TAU * s) / c.lam + cyc(t, c.c[1], n * 1.7)) + c.rip * sin((M.TAU * s) / 23.0 - cyc(t, 7.0, n))
+			var hem: float = c.y + c.slope * s + c.amp * M.sin((M.TAU * s) / c.lam + cyc(t, c.c[1], n * 1.7)) + c.rip * M.sin((M.TAU * s) / 23.0 - cyc(t, 7.0, n))
 			var env: float = M.smooth(c.s0, c.s0 + 60.0, s) * (1.0 - M.smooth(c.s1 - 70.0, c.s1, s))
 			var r1: float = M.clamp((L.sample(F, s * 5.0 - fast + n * 40.0, 10.0 + n * 30.0) - 0.38) * 3.2)
 			var r2: float = M.clamp((L.sample(F, s * 4.3 + fast * 0.7 + n * 90.0, 50.0 + n * 13.0) - 0.35) * 3.0)
@@ -198,7 +198,7 @@ static func stars(q, t: float, S, G: Array, U: Array) -> void:
 		var y: float = -180.0 + RNG.rand(S, i, 2) * 175.0
 		var r := RNG.rand(S, i, 3)
 		var c := 1 + int(floor(RNG.rand(S, i, 4) * 4.0))
-		var tw: float = 0.5 + 0.5 * sin(cyc(t, c, RNG.rand(S, i, 5) * M.TAU))
+		var tw: float = 0.5 + 0.5 * M.sin(cyc(t, c, RNG.rand(S, i, 5) * M.TAU))
 		var col: int = C.mix(U[3], C.WHITE, 0.2) if r < 0.6 else (C.mix(U[5], C.WHITE, 0.5) if r < 0.9 else C.WHITE)
 		if r < 0.6:
 			q.dot(x, y, col, 0.35 + 0.5 * tw)

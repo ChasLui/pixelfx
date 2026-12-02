@@ -101,19 +101,19 @@ static func pillow(L, x0: float, y0: float, x1: float, y1: float, sdf: Callable,
 		gx /= gl
 		gy /= gl
 		var k: float = maxf(0.0, 1.0 - e / bevel) * 1.25
-		var sn := sin(k)
-		var cs := cos(k)
+		var sn := M.sin(k)
+		var cs := M.cos(k)
 		return color.call(gx * sn * light[0] + gy * sn * light[1] + cs * light[2], e, x, y))
 
 static func coin(L, p, x: float, y: float, r: float, ax: float, spin: float, C8: Array, white := false, a := 1.0, snap := true) -> void:
 	var X: float = M.jround(x) if snap else x
 	var Y: float = M.jround(y) if snap else y
-	var cs := cos(spin)
-	var sn := sin(spin)
+	var cs := M.cos(spin)
+	var sn := M.sin(spin)
 	var b: float = maxf(0.5, r * absf(cs))
 	var th: float = 1.2 * sn * (-1.0 if cs < 0.0 else 1.0)
-	var ca := cos(ax)
-	var sa := sin(ax)
+	var ca := M.cos(ax)
+	var sa := M.sin(ax)
 	var face: float = absf(cs)
 	var R := int(ceil(r)) + 2
 	var fx0 := int(floor(X)) - R
@@ -148,8 +148,8 @@ static func coin(L, p, x: float, y: float, r: float, ax: float, spin: float, C8:
 static func gemlet(L, p, x: float, y: float, r: float, ang: float, G: Array, white := false, a := 1.0) -> void:
 	var X := int(M.jround(x))
 	var Y := int(M.jround(y))
-	var ca := cos(ang)
-	var sa := sin(ang)
+	var ca := M.cos(ang)
+	var sa := M.sin(ang)
 	var n: int = G.size()
 	var R := int(ceil(r * 1.4)) + 2
 	var ct: float = r * 0.75
@@ -192,23 +192,23 @@ static func gemlet(L, p, x: float, y: float, r: float, ang: float, G: Array, whi
 
 static func brilliant(r := 7.5, crown := 3.6, table := 0.52, pavilion := 8.0, girdle := 0.8, n := 8) -> Dictionary:
 	var planes := [{ n = [0.0, 1.0, 0.0], d = crown + girdle / 2.0, kind = 0 }]
-	var cs := atan2(crown, r * (1.0 - table))
-	var ps := atan2(pavilion, r)
+	var cs := M.atan2(crown, r * (1.0 - table))
+	var ps := M.atan2(pavilion, r)
 	for i in n * 2:
 		var a: float = (i * PI) / n
 		var half := i % 2
 		var cc: float = minf(1.45, cs + 0.22) if half else cs
 		var pv: float = ps - 0.1 if half else ps
-		planes.append({ n = [sin(cc) * cos(a), cos(cc), sin(cc) * sin(a)], d = r * sin(cc) * (1.012 if half else 1.0) + (girdle / 2.0) * cos(cc), kind = 2 if half else 1 })
-		planes.append({ n = [cos(a), 0.0, sin(a)], d = r, kind = 3 })
-		planes.append({ n = [sin(pv) * cos(a), -cos(pv), sin(pv) * sin(a)], d = r * sin(pv) * (1.03 if half else 1.0) + (girdle / 2.0) * cos(pv), kind = 5 if half else 4 })
+		planes.append({ n = [M.sin(cc) * M.cos(a), M.cos(cc), M.sin(cc) * M.sin(a)], d = r * M.sin(cc) * (1.012 if half else 1.0) + (girdle / 2.0) * M.cos(cc), kind = 2 if half else 1 })
+		planes.append({ n = [M.cos(a), 0.0, M.sin(a)], d = r, kind = 3 })
+		planes.append({ n = [M.sin(pv) * M.cos(a), -M.cos(pv), M.sin(pv) * M.sin(a)], d = r * M.sin(pv) * (1.03 if half else 1.0) + (girdle / 2.0) * M.cos(pv), kind = 5 if half else 4 })
 	return { planes = planes, r = r, top = crown + girdle / 2.0, bottom = pavilion + girdle / 2.0 }
 
 static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Array, tilt := 0.32, white := false, a := 1.0, edges := true, gain := 1.0) -> Dictionary:
-	var cs := cos(spin)
-	var sn := sin(spin)
-	var ct := cos(tilt)
-	var st := sin(tilt)
+	var cs := M.cos(spin)
+	var sn := M.sin(spin)
+	var ct := M.cos(tilt)
+	var st := M.sin(tilt)
 	var P := []
 	for q in g.planes:
 		var qn: Array = q.n
@@ -262,18 +262,18 @@ static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Ar
 		var m := [n[0], -n[1] * 0.6, n[2]] if pav else n
 		var ml: float = sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
 		var lam: float = maxf(0.0, (m[0] * Lx + m[1] * Ly + m[2] * Lz) / ml)
-		var spec: float = pow(maxf(0.0, (m[0] * H[0] + m[1] * H[1] + m[2] * H[2]) / ml), 18.0)
+		var spec: float = M.pow(maxf(0.0, (m[0] * H[0] + m[1] * H[1] + m[2] * H[2]) / ml), 18.0)
 		var b: float
 		if pav:
-			b = 0.02 + 0.72 * pow(lam, 2.4)
+			b = 0.02 + 0.72 * M.pow(lam, 2.4)
 		elif hit.kind == 3:
 			b = 0.12 + 0.4 * lam
 		else:
-			b = 0.04 + 0.66 * pow(lam, 1.8)
+			b = 0.04 + 0.66 * M.pow(lam, 1.8)
 		if hit.kind == 6:
-			b = 0.16 + 0.66 * pow(maxf(0.0, (n[0] * Lx + n[2] * Lz) / sqrt(Lx * Lx + Lz * Lz)), 1.3)
+			b = 0.16 + 0.66 * M.pow(maxf(0.0, (n[0] * Lx + n[2] * Lz) / sqrt(Lx * Lx + Lz * Lz)), 1.3)
 		elif hit.kind == 7:
-			b = 0.22 + 0.62 * pow(lam, 1.2)
+			b = 0.22 + 0.62 * M.pow(lam, 1.2)
 		elif hit.kind == 9:
 			b = 0.62 + 0.25 * lam
 		elif hit.kind == 10:
@@ -312,8 +312,8 @@ static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Ar
 	return { x = bxy[0], y = bxy[1], k = best[0] }
 
 static func coin3d(L, p, x: float, y: float, r: float, th: float, theta: float, C8: Array, a := 1.0, white := false) -> float:
-	var ct := cos(theta)
-	var st := sin(theta)
+	var ct := M.cos(theta)
+	var st := M.sin(theta)
 	var sg := -1.0 if ct < 0.0 else 1.0
 	var act := absf(ct)
 	var ast := absf(st)
@@ -349,7 +349,7 @@ static func coin3d(L, p, x: float, y: float, r: float, th: float, theta: float, 
 			var fy: float = sy
 			var d: float = sqrt(fx * fx + fy * fy) / r
 			var tx: float = nfx + (fx / r) * 0.3 * act
-			var sp: float = pow(maxf(0.0, (tx * Hx + act * Hz) / Hn / sqrt(tx * tx + act * act)), 130.0)
+			var sp: float = M.pow(maxf(0.0, (tx * Hx + act * Hz) / Hn / sqrt(tx * tx + act * act)), 130.0)
 			flash[0] = maxf(flash[0], sp)
 			var lit: float = (-fx * 0.6 + fy * 0.8) / maxf(0.5, sqrt(fx * fx + fy * fy))
 			var k: int
@@ -367,7 +367,7 @@ static func coin3d(L, p, x: float, y: float, r: float, th: float, theta: float, 
 			var ny: float = sy / r
 			var nz: float = -cphi * st
 			var l: float = (nx * Lx + ny * Ly + nz * Lz) / Ln
-			var groove := int(floor((asin(sy / r) + PI) * 9.0)) % 2
+			var groove := int(floor((M.asin(sy / r) + PI) * 9.0)) % 2
 			var edge: bool = absf(sx - xr) > rw - 0.6 and signf(sx - xr) == signf(xc - xr)
 			return C8[maxi(1, mini(6, int(M.jround(2.6 + l * 2.6)) - groove + (1 if edge else 0)))]
 		return 0)

@@ -105,16 +105,16 @@ class Inst extends RefCounted:
 			var y: float
 			if s <= l:
 				x = HX + s
-				y = HY - sin((PI * s) / maxf(l, 1.0)) * 2.5 * (1.0 - l / L)
+				y = HY - M.sin((PI * s) / maxf(l, 1.0)) * 2.5 * (1.0 - l / L)
 			elif s <= l + PI * r:
 				var th: float = (s - l) / r
-				x = HX + l + sin(th) * r
-				y = HY + r - cos(th) * r
+				x = HX + l + M.sin(th) * r
+				y = HY + r - M.cos(th) * r
 			else:
 				x = HX + l - (s - l - PI * r)
 				y = HY + 2.0 * r
 			if recoil > 0.0:
-				y += sin((PI * s) / L) * 6.0 * recoil
+				y += M.sin((PI * s) / L) * 6.0 * recoil
 			pts.append([x, y])
 			s += 1.0
 		return pts
@@ -136,7 +136,7 @@ class Inst extends RefCounted:
 			for j in 16:
 				var a: float = Rg.range(-1.3, 1.2)
 				var sp: float = Rg.range(130.0, 300.0)
-				ps.spawn(SIM.P.SPARK, TIP[0], TIP[1], cos(a) * sp, sin(a) * sp - 40.0, Rg.range(0.12, 0.36))
+				ps.spawn(SIM.P.SPARK, TIP[0], TIP[1], M.cos(a) * sp, M.sin(a) * sp - 40.0, Rg.range(0.12, 0.36))
 			for j in 3:
 				ps.spawn(SIM.P.SMOKE, TIP[0] + Rg.range(-2.0, 3.0), TIP[1] + Rg.range(-2.0, 2.0), Rg.range(10.0, 40.0), -Rg.range(6.0, 18.0), Rg.range(0.5, 0.8), PAL[2], Rg.range(2.5, 4.0), Rg.range(0.02, 0.06))
 			for j in 4:
@@ -196,7 +196,7 @@ class Inst extends RefCounted:
 			while a < M.TAU:
 				var o := 0.0
 				while o < th:
-					p.dot(TIP[0] + cos(a) * (r - o), TIP[1] + sin(a) * (r - o) * 0.8, col, 1.15 - k)
+					p.dot(TIP[0] + M.cos(a) * (r - o), TIP[1] + M.sin(a) * (r - o) * 0.8, col, 1.15 - k)
 					o += 0.5
 				a += 0.6 / r
 			p.glow(TIP[0], TIP[1], r + 6.0, PAL[4], 0.25 * (1.0 - k))
@@ -205,6 +205,6 @@ class Inst extends RefCounted:
 			for s in slivers:
 				LIB.sliver(p, TIP[0], TIP[1], s.a, s.r + s.v * (q - 0.04), s.arc * (1.0 - 0.4 * k2), PAL[6] if k2 < 0.4 else PAL[5], 1.0 - k2)
 		if q >= 0.0 and q < 0.15:
-			p.glow(TIP[0], TIP[1], 26.0, PAL[5], 0.7 * exp(-q / 0.04))
+			p.glow(TIP[0], TIP[1], 26.0, PAL[5], 0.7 * M.exp(-q / 0.04))
 		ps.draw(p)
 		lights.draw(p)

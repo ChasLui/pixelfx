@@ -117,12 +117,12 @@ class Inst extends RefCounted:
 	func _petal(p, k: int, back: bool) -> void:
 		var pe: Dictionary = petals[k]
 		var g: float = pe.a + t * 0.4
-		var near := sin(g) >= 0.0
+		var near := M.sin(g) >= 0.0
 		var b := _bloom(k, t)
 		if near == back or b <= 0.02:
 			return
-		var ca := cos(g)
-		var sa := sin(g)
+		var ca := M.cos(g)
+		var sa := M.sin(g)
 		var rb := 6.0
 		var rt: float = rb + 9.0 * minf(1.2, b)
 		var h: float = (7.0 if k % 2 else 9.0) * b
@@ -143,7 +143,7 @@ class Inst extends RefCounted:
 			var u := (dx * ux + dy * uy) / L
 			if u < 0.0 or u > 1.0:
 				return
-			var hw := W * pow(sin(PI * pow(u, 0.6)), 0.7) + 0.2
+			var hw := W * M.pow(M.sin(PI * M.pow(u, 0.6)), 0.7) + 0.2
 			var v := absf(-dx * uy + dy * ux) / hw
 			if v > 1.0:
 				return
@@ -164,8 +164,8 @@ class Inst extends RefCounted:
 			return
 		var y := _hoop_y(t)
 		var r: float = _hoop_r(t) * (1.0 - (t - LIFT1) / 0.12 if t > LIFT1 else 1.0)
-		var keep = (func(g: float) -> bool: return sin(g) < 0.0) if back else (func(g: float) -> bool: return sin(g) >= 0.0)
-		LIB.oval(p, 0.0, y, r, r * SY, func(g: float) -> int: return C.WHITE if sin(g) > 0.5 else PAL[6], 0.8 if back else 1.0, keep)
+		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
+		LIB.oval(p, 0.0, y, r, r * SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.5 else PAL[6], 0.8 if back else 1.0, keep)
 		if not back:
 			LIB.oval(p, 0.0, y + 1.0, r - 0.5, r * SY, PAL[4], 1.0, keep)
 			for i in range(-2, 3):
@@ -179,9 +179,9 @@ class Inst extends RefCounted:
 			if a < m.life:
 				var th: float = m.th0 + m.w * a
 				var r: float = m.r0 * (1.0 - 0.45 * (a / m.life))
-				var x := cos(th) * r
+				var x := M.cos(th) * r
 				var y: float = m.y0 - m.v * a
-				var z := sin(th)
+				var z := M.sin(th)
 				if (z < 0.0) != back:
 					continue
 				for j in 7:
@@ -190,10 +190,10 @@ class Inst extends RefCounted:
 						break
 					var thj: float = m.th0 + m.w * aj
 					var rj: float = m.r0 * (1.0 - 0.45 * (aj / m.life))
-					var tz := sin(thj)
+					var tz := M.sin(thj)
 					if (tz < 0.0) != back:
 						continue
-					p.dot(cos(thj) * rj, m.y0 - m.v * aj, C.WHITE if j == 0 else (PAL[6] if j < 3 else PAL[5]), (1.0 - j / 7.0) * (0.6 if back else 1.0))
+					p.dot(M.cos(thj) * rj, m.y0 - m.v * aj, C.WHITE if j == 0 else (PAL[6] if j < 3 else PAL[5]), (1.0 - j / 7.0) * (0.6 if back else 1.0))
 				p.glow(x, y, 4.0, PAL[5], 0.2 if back else 0.4)
 				continue
 			var u: float = (a - m.life) / 0.36
@@ -201,7 +201,7 @@ class Inst extends RefCounted:
 				continue
 			var th2: float = m.th0 + m.w * m.life
 			var r2: float = m.r0 * (1.0 - 0.45)
-			var x2 := cos(th2) * r2
+			var x2 := M.cos(th2) * r2
 			var y2: float = m.y0 - m.v * m.life
 			var k := 1.0 - M.smooth(0.5, 1.0, u)
 			if u < 0.12:
@@ -209,7 +209,7 @@ class Inst extends RefCounted:
 			elif m.kind:
 				SELF.heart(p, x2, y2 - u * 6.0, PAL, k)
 			else:
-				SIM.sparkle(p, x2, y2 - u * 5.0, 1.0 + 2.0 * k * (0.7 + 0.3 * sin(a * 30.0)), C.WHITE, PAL[5], 0.45 * k)
+				SIM.sparkle(p, x2, y2 - u * 5.0, 1.0 + 2.0 * k * (0.7 + 0.3 * M.sin(a * 30.0)), C.WHITE, PAL[5], 0.45 * k)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -258,7 +258,7 @@ class Inst extends RefCounted:
 					return C.WHITE
 				if not done and d < 2.5:
 					return PAL[6]
-				var k: float = (0.45 * (1.0 - M.seg(t, LIFT1, LIFT1 + 0.35))) if done else (0.5 * exp(-(d - 2.5) / 5.0))
+				var k: float = (0.45 * (1.0 - M.seg(t, LIFT1, LIFT1 + 0.35))) if done else (0.5 * M.exp(-(d - 2.5) / 5.0))
 				return C.mix(c, PAL[5], k) if k > 0.05 else 0)
 			if t > LIFT0 and not done:
 				p.glow(0.0, Y, 18.0, PAL[5], 0.35)

@@ -49,14 +49,14 @@ static func draw_barrel(p, PAL: Array, x: float, y: float, k: float) -> void:
 		elif rib_lit:
 			i = mini(5, i + 1)
 		out.c = PAL[i])
-	p.ellipse(x, y - BH - bulge * 0.5, BW - 0.5, 2.2 + bulge * 0.4, func(d: float, a: float) -> int: return (PAL[4] if sin(a) < 0.0 else PAL[2]) if d > 0.7 else PAL[1])
+	p.ellipse(x, y - BH - bulge * 0.5, BW - 0.5, 2.2 + bulge * 0.4, func(d: float, a: float) -> int: return (PAL[4] if M.sin(a) < 0.0 else PAL[2]) if d > 0.7 else PAL[1])
 
 static func stave(p, b: Dictionary, PAL: Array, FR: Array) -> void:
 	var fade: float = minf(1.0, b.life / 0.5)
-	var ca: float = cos(b.a)
-	var sa: float = sin(b.a)
+	var ca: float = M.cos(b.a)
+	var sa: float = M.sin(b.a)
 	var L: float = b.s
-	var face: bool = cos(b.a * 1.7) > 0.0
+	var face: bool = M.cos(b.a * 1.7) > 0.0
 	var d := -L / 2.0
 	while d <= L / 2.0:
 		var bow: float = (1.0 - (2.0 * d / L) * (2.0 * d / L)) * 1.2
@@ -71,13 +71,13 @@ static func stave(p, b: Dictionary, PAL: Array, FR: Array) -> void:
 		p.glow(b.x, b.y, 6, FR[4], 0.25 * b.heat * fade)
 
 static func draw_lid(p, PAL: Array, lid: Dictionary, a: float) -> void:
-	var w: float = maxf(0.8, absf(cos(lid.a)) * 7.5)
-	var h: float = maxf(1.2, absf(sin(lid.a)) * 7.5)
+	var w: float = maxf(0.8, absf(M.cos(lid.a)) * 7.5)
+	var h: float = maxf(1.2, absf(M.sin(lid.a)) * 7.5)
 	var rx: float = 7.5 if lid.rest else w
 	var ry: float = 1.6 if lid.rest else h
 	var yoff: float = 0.5 if lid.rest else 0.0
 	p.ellipse(lid.x, lid.y - yoff, rx + 0.8, ry + 0.8, LIB.OUTLINE, a)
-	p.ellipse(lid.x, lid.y - yoff, rx, ry, func(d: float, an: float) -> int: return (PAL[4] if sin(an) < 0.0 else PAL[2]) if d > 0.65 else PAL[3], a)
+	p.ellipse(lid.x, lid.y - yoff, rx, ry, func(d: float, an: float) -> int: return (PAL[4] if M.sin(an) < 0.0 else PAL[2]) if d > 0.65 else PAL[3], a)
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -146,30 +146,30 @@ class Inst extends RefCounted:
 			var a: float = R.range(-PI - 0.15, 0.15)
 			var d: float = R.range(0.0, 8.0)
 			var sp: float = R.range(50.0, 190.0)
-			ps.spawn(SIM.P.FIRE, cos(a) * d, y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.8 - 40.0, R.range(0.55, 1.05), 0, R.range(5.0, 10.0), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.5) else 0)
+			ps.spawn(SIM.P.FIRE, M.cos(a) * d, y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.8 - 40.0, R.range(0.55, 1.05), 0, R.range(5.0, 10.0), 0, (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.5) else 0)
 		for i in 12:
 			ps.spawn(SIM.P.FIRE, R.range(-6.0, 6.0), y - R.range(0.0, 10.0), R.range(-14.0, 14.0), -R.range(170.0, 300.0), R.range(0.7, 1.15), 0, R.range(6.0, 10.0), R.range(0.0, 0.12), (SIM.PF.SMOKES | SIM.PF.BIG) if R.chance(0.7) else 0)
 		for i in 12:
 			var a: float = R.range(-PI, 0.0)
 			var d: float = R.range(4.0, 16.0)
-			ps.spawn(SIM.P.SMOKE, cos(a) * d, y + sin(a) * d, cos(a) * 30.0, -R.range(30.0, 90.0), R.range(1.6, 2.6), SOOT, R.range(8.0, 13.0), R.range(0.1, 0.4), SIM.PF.BIG)
+			ps.spawn(SIM.P.SMOKE, M.cos(a) * d, y + M.sin(a) * d, M.cos(a) * 30.0, -R.range(30.0, 90.0), R.range(1.6, 2.6), SOOT, R.range(8.0, 13.0), R.range(0.1, 0.4), SIM.PF.BIG)
 		for i in 90:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(160.0, 400.0)
-			ps.spawn(SIM.P.SPARK, 0, y, cos(a) * sp, sin(a) * sp - 70.0, R.range(0.2, 0.6))
+			ps.spawn(SIM.P.SPARK, 0, y, M.cos(a) * sp, M.sin(a) * sp - 70.0, R.range(0.2, 0.6))
 		for i in 40:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(30.0, 140.0)
-			ps.spawn(SIM.P.EMBER, cos(a) * 8.0, y + sin(a) * 8.0, cos(a) * sp, sin(a) * sp - 70.0, R.range(1.2, 2.6), F[3])
+			ps.spawn(SIM.P.EMBER, M.cos(a) * 8.0, y + M.sin(a) * 8.0, M.cos(a) * sp, M.sin(a) * sp - 70.0, R.range(1.2, 2.6), F[3])
 		for i in 14:
 			var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 			var sp: float = R.range(120.0, 300.0)
-			ps.spawn(SIM.P.BRAND, R.range(-4.0, 4.0), y, cos(a) * sp, sin(a) * sp, R.range(0.8, 1.4))
+			ps.spawn(SIM.P.BRAND, R.range(-4.0, 4.0), y, M.cos(a) * sp, M.sin(a) * sp, R.range(0.8, 1.4))
 		for i in 9:
 			var side: int = 1 if i % 2 != 0 else -1
 			var a: float = -PI / 2.0 + side * R.range(0.25, 1.15)
 			var sp: float = R.range(170.0, 330.0)
-			staves.add({ kind = SIM.B.CHUNK, x = side * R.range(2.0, 6.0), y = -R.range(4.0, BH - 4.0), vx = cos(a) * sp, vy = sin(a) * sp, g = 1, drag = 0.5, bounce = 0.35, life = R.range(3.0, 3.8), a = R.range(0.0, M.TAU), va = R.range(-16.0, 16.0), s = R.range(9.0, 13.0), heat = R.range(0.4, 0.9) })
+			staves.add({ kind = SIM.B.CHUNK, x = side * R.range(2.0, 6.0), y = -R.range(4.0, BH - 4.0), vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 1, drag = 0.5, bounce = 0.35, life = R.range(3.0, 3.8), a = R.range(0.0, M.TAU), va = R.range(-16.0, 16.0), s = R.range(9.0, 13.0), heat = R.range(0.4, 0.9) })
 		lid.on = true
 		lid.x = 0.0
 		lid.y = -BH
@@ -188,7 +188,7 @@ class Inst extends RefCounted:
 			var u: float = R.range(-1.0, 1.0)
 			var a: float = -PI / 2.0 + u * 0.7
 			var sp: float = R.range(120.0, 330.0) * (1.0 - 0.4 * absf(u))
-			ps.spawn(SIM.P.GRIT, u * 6.0, -1, cos(a) * sp, sin(a) * sp, R.range(1.1, 1.9), R.pick([CL.hex("#5a4f6b"), CL.hex("#3e3650"), CL.hex("#776c88")]), 2.0 if R.chance(0.4) else 1.0)
+			ps.spawn(SIM.P.GRIT, u * 6.0, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1.1, 1.9), R.pick([CL.hex("#5a4f6b"), CL.hex("#3e3650"), CL.hex("#776c88")]), 2.0 if R.chance(0.4) else 1.0)
 
 	func update(dt: float) -> void:
 		t += dt
@@ -249,22 +249,22 @@ class Inst extends RefCounted:
 							p.dot(q.x + x, 2, OIL, out * 0.8)
 			var k: float = u / 0.45
 			if k < 1.0:
-				SIM.band(p, 0, 0.5, 100.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 4.5 * (1.0 - k)), 1.15 - k, [CL.hex("#4a3f69"), CL.hex("#6e6390"), F[3], F[6]], func(g: float) -> bool: return sin(g) < 0.0)
+				SIM.band(p, 0, 0.5, 100.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 4.5 * (1.0 - k)), 1.15 - k, [CL.hex("#4a3f69"), CL.hex("#6e6390"), F[3], F[6]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		LIB.draw_ps(p, ps, "back", FR)
 		blazes.drawBack(p)
 
 	func draw(p, t2: float, o: Dictionary) -> void:
 		if not blown:
 			var k: float = t / BLOW
-			var jx: float = sin(t * 70.0) * k * k * 1.4
-			var jy: float = absf(sin(t * 53.0)) * k * k * 0.8
+			var jx: float = M.sin(t * 70.0) * k * k * 1.4
+			var jy: float = absf(M.sin(t * 53.0)) * k * k * 0.8
 			SELF.draw_barrel(p, PAL, jx, -jy, k)
-			p.glow(0, -BH, 10.0 + 8.0 * k, F[4], 0.25 + 0.35 * k * k * (0.6 + 0.4 * sin(t * 40.0)))
+			p.glow(0, -BH, 10.0 + 8.0 * k, F[4], 0.25 + 0.35 * k * k * (0.6 + 0.4 * M.sin(t * 40.0)))
 		else:
 			var u: float = t - BLOW
 			var k: float = u / 0.45
 			if k < 1.0:
-				SIM.band(p, 0, 0.5, 100.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 4.5 * (1.0 - k)), 1.15 - k, [CL.hex("#4a3f69"), CL.hex("#6e6390"), F[3], F[6]], func(g: float) -> bool: return sin(g) >= 0.0)
+				SIM.band(p, 0, 0.5, 100.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 4.5 * (1.0 - k)), 1.15 - k, [CL.hex("#4a3f69"), CL.hex("#6e6390"), F[3], F[6]], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		LIB.draw_ps(p, ps, "front", FR)
 		for b in staves.list:
 			SELF.stave(p, b, PAL, FR)
@@ -280,6 +280,6 @@ class Inst extends RefCounted:
 				p.circle(0, y, r, F[6] if k2 > 0.45 else F[5])
 				p.circle(0, y, r * 0.6, CL.WHITE if k2 > 0.45 else F[6])
 			if u < 0.22:
-				SIM.flare(p, 0, -BH * 0.5, 54.0 * pow(1.0 - u / 0.22, 1.4), 1.0 - u / 0.22, F)
+				SIM.flare(p, 0, -BH * 0.5, 54.0 * M.pow(1.0 - u / 0.22, 1.4), 1.0 - u / 0.22, F)
 			LIB.pool(p, 0, 1, 90.0, 14.0, F[3], 0.5 * maxf(0.0, 1.0 - u / 0.7) + 0.22 * (1.0 - M.smooth(1.6, 3.4, u)))
 		lights.draw(p)

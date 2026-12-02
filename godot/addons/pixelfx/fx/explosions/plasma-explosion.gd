@@ -31,7 +31,7 @@ static func tilted(p, t: float, PAL: Array, V: Array, back: bool) -> void:
 	var u: float = (t - 0.03) / 0.5
 	if u <= 0.0 or u >= 1.0:
 		return
-	SIM.band(p, 0, 4, 12.0 + 86.0 * M.ease("outCubic", u), 0.28, maxf(1.0, 4.0 * (1.0 - u)), 1.15 - u, [V[1], V[2], PAL[4], PAL[5]], func(g: float) -> bool: return (sin(g) < 0.0) == back, u < 0.15)
+	SIM.band(p, 0, 4, 12.0 + 86.0 * M.ease("outCubic", u), 0.28, maxf(1.0, 4.0 * (1.0 - u)), 1.15 - u, [V[1], V[2], PAL[4], PAL[5]], func(g: float) -> bool: return (M.sin(g) < 0.0) == back, u < 0.15)
 
 static func arc(p, path: Array, PAL: Array, V: Array, k: float) -> void:
 	if k <= 0.05:
@@ -78,18 +78,18 @@ class Inst extends RefCounted:
 		for i in 46:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(140.0, 360.0)
-			ps.spawn(SIM.P.MOTE, cos(a) * 4.0, sin(a) * 4.0, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.42), R.pick([PAL[6], PAL[5], PAL[4], V[3]]), R.range(0.7, 1.1))
+			ps.spawn(SIM.P.MOTE, M.cos(a) * 4.0, M.sin(a) * 4.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.42), R.pick([PAL[6], PAL[5], PAL[4], V[3]]), R.range(0.7, 1.1))
 		for i in 26:
 			var a: float = R.range(0.0, M.TAU)
 			var sp: float = R.range(40.0, 140.0)
-			ps.spawn(SIM.P.FLAKE, cos(a) * 10.0, sin(a) * 10.0, cos(a) * sp, sin(a) * sp, R.range(0.8, 1.5), R.pick([PAL[5], V[3], V[4]]), R.range(0.6, 1.6))
+			ps.spawn(SIM.P.FLAKE, M.cos(a) * 10.0, M.sin(a) * 10.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.8, 1.5), R.pick([PAL[5], V[3], V[4]]), R.range(0.6, 1.6))
 
 	func update(dt: float) -> void:
 		t += dt
 		if t > 0.12 and t < 0.9 and R.chance(30.0 * dt):
 			var a: float = R.range(0.0, M.TAU)
 			var r: float = SELF.shell(t)
-			ps.spawn(SIM.P.STAR, cos(a) * r, sin(a) * r, cos(a) * R.range(10.0, 40.0), sin(a) * R.range(10.0, 40.0), R.range(0.3, 0.6), PAL[5] if R.chance(0.5) else V[4], R.range(0.5, 1.8))
+			ps.spawn(SIM.P.STAR, M.cos(a) * r, M.sin(a) * r, M.cos(a) * R.range(10.0, 40.0), M.sin(a) * R.range(10.0, 40.0), R.range(0.3, 0.6), PAL[5] if R.chance(0.5) else V[4], R.range(0.5, 1.8))
 		ps.update(dt)
 		LIB.cull(ps, -SELF.META.origin[0] + 3, -SELF.META.origin[1] + 3, SELF.META.size[0] - SELF.META.origin[0] - 3, SELF.META.size[1] - SELF.META.origin[1] - 3)
 		lights.update(dt)
@@ -105,7 +105,7 @@ class Inst extends RefCounted:
 			var boil: int = int(floor(t * 20.0))
 			p.shade(-r - 3.0, -r - 3.0, r + 3.0, r + 3.0, func(x: float, y: float, out) -> void:
 				var d: float = sqrt(x * x + y * y)
-				var a: float = atan2(y, x)
+				var a: float = M.atan2(y, x)
 				var edge: float = r * (1.0 + 0.1 * M.noise(a * 3.0 + boil * 0.7, 3))
 				if d > edge:
 					return
@@ -114,7 +114,7 @@ class Inst extends RefCounted:
 					return
 				var n: float = M.noise(a * 4.0 + d * 0.25 + boil * 0.5, 5)
 				var w: float = v + n * 0.14
-				var fil: bool = absf(sin(a * 5.0 + d * 0.32 - t * 14.0 + n * 2.5)) < 0.1
+				var fil: bool = absf(M.sin(a * 5.0 + d * 0.32 - t * 14.0 + n * 2.5)) < 0.1
 				out.k = 0.25 * (1.0 - u)
 				if v > 0.9:
 					out.c = V[2]
@@ -136,7 +136,7 @@ class Inst extends RefCounted:
 		if t < 0.07:
 			p.circle(0, 0, 9.0 - t * 60.0, CL.WHITE)
 		if t < 0.25:
-			SIM.flare(p, 0, 0, 52.0 * pow(1.0 - t / 0.25, 1.3), 1.0 - t / 0.25, PAL)
+			SIM.flare(p, 0, 0, 52.0 * M.pow(1.0 - t / 0.25, 1.3), 1.0 - t / 0.25, PAL)
 		var u1: float = t / 0.42
 		if u1 < 1.0:
 			p.ring(0, 0, 8.0 + 84.0 * M.ease("outCubic", u1), maxf(1.0, 3.0 * (1.0 - u1)), CL.WHITE if u1 < 0.25 else PAL[5], 1.15 - u1)
@@ -152,7 +152,7 @@ class Inst extends RefCounted:
 			for i in n:
 				var a: float = r.range(0.0, M.TAU)
 				var L: float = r.range(26.0, 58.0) * (0.45 + 0.55 * left)
-				var path: Array = SH.bolt(r, 0, 0, cos(a) * L, sin(a) * L, { jag = 0.28, depth = 4 })
+				var path: Array = SH.bolt(r, 0, 0, M.cos(a) * L, M.sin(a) * L, { jag = 0.28, depth = 4 })
 				SELF.arc(p, path, PAL, V, 0.8 * left)
 				if r.chance(0.5):
 					for f in SH.forks(r, path, { count = 1, len = 14.0, jag = 0.35 }):
@@ -161,7 +161,7 @@ class Inst extends RefCounted:
 			for i in 3:
 				var a: float = r.range(0.0, M.TAU)
 				var b: float = a + r.range(0.3, 0.6)
-				SELF.arc(p, SH.bolt(r, cos(a) * rs, sin(a) * rs, cos(b) * rs, sin(b) * rs, { jag = 0.4, depth = 3 }), PAL, V, 0.6 * left)
+				SELF.arc(p, SH.bolt(r, M.cos(a) * rs, M.sin(a) * rs, M.cos(b) * rs, M.sin(b) * rs, { jag = 0.4, depth = 3 }), PAL, V, 0.6 * left)
 		SELF.tilted(p, t, PAL, V, false)
 		ps.draw(p)
 		lights.draw(p)

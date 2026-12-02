@@ -238,8 +238,8 @@ static func glint(p, x: float, y: float, L: float, ang: float, c1: int, c2: int,
 		var diag := i % 2 == 1
 		var an := ang + (i * M.TAU) / 8.0
 		var ln := L * 0.42 if diag else L
-		var ca := cos(an)
-		var sa := sin(an)
+		var ca := M.cos(an)
+		var sa := M.sin(an)
 		var d := 0.0
 		while d <= ln:
 			var u := d / ln

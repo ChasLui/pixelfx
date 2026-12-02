@@ -38,10 +38,10 @@ const FLOOR_SY := 0.26
 const T := 2.4
 
 static func on_sphere(r: float, lat: float, lon: float) -> Array:
-	var X := r * cos(lat) * sin(lon)
-	var Y := r * sin(lat)
-	var Z := r * cos(lat) * cos(lon)
-	return [X, CY - (Y * cos(TILT) - Z * sin(TILT)), Y * sin(TILT) + Z * cos(TILT)]
+	var X := r * M.cos(lat) * M.sin(lon)
+	var Y := r * M.sin(lat)
+	var Z := r * M.cos(lat) * M.cos(lon)
+	return [X, CY - (Y * M.cos(TILT) - Z * M.sin(TILT)), Y * M.sin(TILT) + Z * M.cos(TILT)]
 
 static func sheen(t: float) -> float:
 	return -1.7 + 3.4 * M.clamp(fposmod(t / T, 1.0) / 0.55)
@@ -101,7 +101,7 @@ static func film(p, t: float, o: Dictionary, back: bool) -> void:
 			return
 		var q := (x - (y - CY)) / (r * 1.414)
 		var hot := maxf(0.0, 1.0 - absf(q - sw) / 0.22)
-		var a := (0.07 if back else 0.03) + 0.26 * pow(d, 6.0) + 0.2 * hot * (0.3 if back else 1.0)
+		var a := (0.07 if back else 0.03) + 0.26 * M.pow(d, 6.0) + 0.2 * hot * (0.3 if back else 1.0)
 		p.blend_px(sx, sy, PAL[6] if (hot > 0.5 and not back) else PAL[5], a))
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
@@ -110,7 +110,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var rf := sqrt(r * r - CY * CY)
 	film(p, t, o, true)
 	lattice(p, t, o, true)
-	LIB.oval(p, 0.0, 0.0, rf, rf * FLOOR_SY, PAL[5], 0.8, func(g: float) -> bool: return sin(g) < 0.0)
+	LIB.oval(p, 0.0, 0.0, rf, rf * FLOOR_SY, PAL[5], 0.8, func(g: float) -> bool: return M.sin(g) < 0.0)
 	p.glow(0.0, CY, r * 1.1, PAL[4], 0.14)
 
 static func draw(p, t: float, o: Dictionary) -> void:
@@ -127,13 +127,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var n := int(ceil(r * M.TAU * 1.4))
 	for j in n:
 		var g := (float(j) / n) * M.TAU
-		var x := cos(g) * r
-		var y := CY + sin(g) * r
+		var x := M.cos(g) * r
+		var y := CY + M.sin(g) * r
 		var q := (x - (y - CY)) / (r * 1.414)
-		var lit := cos(g + 2.36)
+		var lit := M.cos(g + 2.36)
 		var hot := absf(q - sw) < 0.15
 		p.dot(x, y, C.WHITE if (hot or lit > 0.75) else (PAL[6] if lit > -0.2 else PAL[5]), 1.0)
-		p.dot(cos(g) * (r - 1.0), CY + sin(g) * (r - 1.0), PAL[4], 0.35 + 0.3 * lit)
+		p.dot(M.cos(g) * (r - 1.0), CY + M.sin(g) * (r - 1.0), PAL[4], 0.35 + 0.3 * lit)
 	p.glow_ring(0.0, CY, r, 6.0, PAL[4], 0.32)
 	var phi := (t / T) * (PI / NN)
 	for k in 2 * NN:
@@ -149,36 +149,36 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				p.blend(x + e[0], y + e[1], PAL[6], 0.7)
 		p.glow(x, y, 4.0, PAL[5], 0.3)
 	var pole: Array = on_sphere(r, PI / 2.0, 0.0)
-	SIM.sparkle(p, pole[0], pole[1], 2.0 + M.jround(1.5 + 1.5 * sin((t / T) * M.TAU * 2.0)), C.WHITE, PAL[6], 0.45)
+	SIM.sparkle(p, pole[0], pole[1], 2.0 + M.jround(1.5 + 1.5 * M.sin((t / T) * M.TAU * 2.0)), C.WHITE, PAL[6], 0.45)
 	for off in [0.0, PI]:
 		var g: float = (t / T) * M.TAU + off + 0.8
-		SIM.sparkle(p, cos(g) * r, CY + sin(g) * r, 2.0, C.WHITE, PAL[6], 0.4)
+		SIM.sparkle(p, M.cos(g) * r, CY + M.sin(g) * r, 2.0, C.WHITE, PAL[6], 0.4)
 	var g3 := 3.55
 	while g3 < 4.2:
-		p.px(cos(g3) * r * 0.74, CY + sin(g3) * r * 0.74, C.WHITE if (g3 > 3.7 and g3 < 4.05) else PAL[6])
+		p.px(M.cos(g3) * r * 0.74, CY + M.sin(g3) * r * 0.74, C.WHITE if (g3 > 3.7 and g3 < 4.05) else PAL[6])
 		g3 += 0.04
-	p.px(cos(3.4) * r * 0.62, CY + sin(3.4) * r * 0.62, C.WHITE)
+	p.px(M.cos(3.4) * r * 0.62, CY + M.sin(3.4) * r * 0.62, C.WHITE)
 	var g4 := 0.45
 	while g4 < 0.8:
-		p.dot(cos(g4) * r * 0.8, CY + sin(g4) * r * 0.8, PAL[5], 0.6)
+		p.dot(M.cos(g4) * r * 0.8, CY + M.sin(g4) * r * 0.8, PAL[5], 0.6)
 		g4 += 0.05
-	LIB.oval(p, 0.0, 0.0, rf, rf * FLOOR_SY, func(g: float) -> int: return C.WHITE if sin(g) > 0.6 else PAL[6], 1.0, func(g: float) -> bool: return sin(g) >= 0.0)
+	LIB.oval(p, 0.0, 0.0, rf, rf * FLOOR_SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.6 else PAL[6], 1.0, func(g: float) -> bool: return M.sin(g) >= 0.0)
 	for i in range(-2, 3):
 		p.glow(i * rf * 0.5, 0.0, 12.0, PAL[4], 0.18)
 	FLY.cycle(t, T, 9, o.seed, func(g) -> float: return g.range(0.35, 0.6), func(age: float, life: float, R, _i: int) -> void:
 		var lat: float = R.range(-1.2, 1.3)
 		var lon: float = R.range(0.0, M.TAU) + phi
 		var pt: Array = on_sphere(r, lat, lon)
-		var k := sin((age / life) * PI)
+		var k := M.sin((age / life) * PI)
 		if pt[2] < 0.0:
 			return
 		SIM.sparkle(p, pt[0], pt[1], 1.0 + 2.5 * k * R.range(0.6, 1.0), C.WHITE, PAL[6], 0.45 * k))
 	FLY.cycle(t, T, 12, o.seed + 1, func(g) -> float: return g.range(1.2, 2.2), func(age: float, life: float, R, _i: int) -> void:
 		var x0: float = R.range(-0.7, 0.7) * r
 		var u := age / life
-		var x := x0 + sin(u * 6.0 + R.range(0.0, 6.0)) * 2.0
+		var x := x0 + M.sin(u * 6.0 + R.range(0.0, 6.0)) * 2.0
 		var y := CY + r * 0.75 - u * r * 1.4
 		if sqrt(x * x + (y - CY) * (y - CY)) > r - 2.0:
 			return
-		p.dot(x, y, PAL[6] if u < 0.5 else PAL[5], sin(u * PI))
-		p.light(x, y, PAL[5], 0.4 * sin(u * PI)))
+		p.dot(x, y, PAL[6] if u < 0.5 else PAL[5], M.sin(u * PI))
+		p.light(x, y, PAL[5], 0.4 * M.sin(u * PI)))

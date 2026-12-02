@@ -69,11 +69,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph := t / D
 	p.each(-L - 100.0, -12.0, -L + 4.0, 12.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var u := (-L + 4.0 - x) / 104.0
-		var w := 4.5 * pow(1.0 - u, 0.7) + 0.5 + 1.5 * sin(u * 9.0 - ph * M.TAU * 2.0) * u
+		var w := 4.5 * M.pow(1.0 - u, 0.7) + 0.5 + 1.5 * M.sin(u * 9.0 - ph * M.TAU * 2.0) * u
 		var v := absf(y) / w
 		if v >= 1.0:
 			return
-		var a := (1.0 - v * v) * pow(1.0 - u, 1.4)
+		var a := (1.0 - v * v) * M.pow(1.0 - u, 1.4)
 		if a < 0.04:
 			return
 		p.blend_px(sx, sy, col[6] if (v < 0.25 and u < 0.4) else (col[5] if v < 0.6 else col[4]), a * 0.7)
@@ -85,7 +85,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var xy: Array = PTC.fly(x0, r.range(-2.5, 2.5), -r.range(150.0, 230.0), r.sign_r() * r.range(8.0, 30.0), age, 0.0, 2.2)
 		var k := age / life
 		var rad := 1.2 + 5.5 * k
-		var a := 0.5 * pow(1.0 - k, 1.3)
+		var a := 0.5 * M.pow(1.0 - k, 1.3)
 		p.disc(xy[0], xy[1], rad, col[6] if k < 0.3 else col[5], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
 		p.glow(xy[0], xy[1], rad * 1.6, col[4], 0.1 * (1.0 - k)))
 	PTC.cycle(t, D, 9, S + 1, func(g: RNG.Rng) -> float: return g.range(0.4, 0.6), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
@@ -93,13 +93,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := age / life
 		var a: float = r.range(0.0, M.TAU) + age * r.range(10.0, 18.0) * r.sign_r()
 		var l := r.range(1.2, 2.2)
-		var ca := cos(a)
-		var sa := sin(a)
+		var ca := M.cos(a)
+		var sa := M.sin(a)
 		if k > 0.85 and fmod(age * 30.0, 2.0) < 1.0:
 			return
 		p.line(xy[0] - ca * l, xy[1] - sa * l, xy[0] + ca * l, xy[1] + sa * l, col[5])
 		p.px(xy[0] + ca * l, xy[1] + sa * l, C.WHITE)
-		if cos(a * 2.0) > 0.9:
+		if M.cos(a * 2.0) > 0.9:
 			for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 				p.px(xy[0] + e[0], xy[1] + e[1], col[6])
 			p.glow(xy[0], xy[1], 6.0, col[5], 0.45))
@@ -118,11 +118,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			continue
 		for k in 40:
 			var an := (float(k) / 40.0) * M.TAU
-			var px := x + cos(an) * rx
-			var py := sin(an) * ry
+			var px := x + M.cos(an) * rx
+			var py := M.sin(an) * ry
 			if absf(py) < 4.6 and px > -L - 2.0:
 				continue
-			p.px(px, py, (C.WHITE if q < 0.35 else col[6]) if cos(an) > 0.0 else (col[5] if q < 0.4 else col[4]))
+			p.px(px, py, (C.WHITE if q < 0.35 else col[6]) if M.cos(an) > 0.0 else (col[5] if q < 0.4 else col[4]))
 		p.glow_ring(x, 0.0, ry * 0.75, 3.0, col[5], 0.14 * (1.0 - q))
 	for wing in [[-1.0, 10.0, 4.0], [1.0, 9.0, 4.0], [-0.2, 6.0, 3.0]]:
 		LIB.blade(p, -L + 3.0, wing[0] * 1.5, -L + 3.0 - wing[1], wing[0] * (2.0 + wing[1] * 0.5), wing[2], col)

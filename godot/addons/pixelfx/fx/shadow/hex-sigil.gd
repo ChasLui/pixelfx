@@ -34,13 +34,13 @@ static func strokes(_seed) -> Dictionary:
 		var out := []
 		for i in range(0, cnt + 1):
 			var a: float = a0 + (float(i) / cnt) * M.TAU
-			out.append([cos(a) * r, CY + sin(a) * r])
+			out.append([M.cos(a) * r, CY + M.sin(a) * r])
 		return out
 	paths.append(circle.call(RO, -PI / 2.0, 0))
 	var star := []
 	for i in range(0, 8):
 		var a: float = -PI / 2.0 + float((i * 3) % 7) * (M.TAU / 7.0)
-		star.append([cos(a) * RI, CY + sin(a) * RI])
+		star.append([M.cos(a) * RI, CY + M.sin(a) * RI])
 	paths.append(star)
 	paths.append(circle.call(RI, -PI / 2.0, 0))
 	paths.append(circle.call(RC, PI / 2.0, 0))
@@ -55,7 +55,7 @@ static func strokes(_seed) -> Dictionary:
 			var y0: float = path[i - 1][1]
 			var x1: float = path[i][0]
 			var y1: float = path[i][1]
-			var L: float = sqrt(pow(x1 - x0, 2.0) + pow(y1 - y0, 2.0))
+			var L: float = sqrt(M.pow(x1 - x0, 2.0) + M.pow(y1 - y0, 2.0))
 			var d := 0.0
 			while d < L:
 				pts.append({ x = x0 + ((x1 - x0) * d) / L, y = y0 + ((y1 - y0) * d) / L, t = tt + d / speeds[k] })
@@ -78,7 +78,7 @@ static func glyphs(seed) -> Array:
 			k += 1
 		var ang: float = -PI / 2.0 + (i * M.TAU) / 7.0 + PI / 7.0
 		var rr: float = (RO + RI) / 2.0
-		out.append({ x = cos(ang) * rr, y = CY + sin(ang) * rr, segs = segs, t = GLYPH + i * 0.07, popped = false })
+		out.append({ x = M.cos(ang) * rr, y = CY + M.sin(ang) * rr, segs = segs, t = GLYPH + i * 0.07, popped = false })
 	return out
 
 static func create(o: Dictionary) -> Inst:
@@ -132,8 +132,8 @@ class Inst extends RefCounted:
 			var a: float = R.range(0, M.TAU)
 			var D0: float = R.range(40, 60)
 			var T: float = R.range(0.22, 0.32)
-			var v: float = (D0 * 3.0) / (exp(3.0 * T) - 1.0)
-			ps.spawn(SIM.P.STREAK, cos(a) * D0, SELF.CY + sin(a) * D0, -cos(a) * v, -sin(a) * v, T, C[7] if R.chance(0.5) else C[6])
+			var v: float = (D0 * 3.0) / (M.exp(3.0 * T) - 1.0)
+			ps.spawn(SIM.P.STREAK, M.cos(a) * D0, SELF.CY + M.sin(a) * D0, -M.cos(a) * v, -M.sin(a) * v, T, C[7] if R.chance(0.5) else C[6])
 		for g in G:
 			if not g.popped and t >= g.t:
 				g.popped = true
@@ -147,14 +147,14 @@ class Inst extends RefCounted:
 			for i in 24:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(60, 130)
-				ps.spawn(SIM.P.SPARK, cos(a) * 13.0, SELF.CY + sin(a) * 13.0, cos(a) * sp, sin(a) * sp - 30.0, R.range(0.2, 0.45))
+				ps.spawn(SIM.P.SPARK, M.cos(a) * 13.0, SELF.CY + M.sin(a) * 13.0, M.cos(a) * sp, M.sin(a) * sp - 30.0, R.range(0.2, 0.45))
 		if t >= SELF.BREAK and not broke:
 			broke = true
 			var i := 0
 			while i < S.pts.size() - 1:
 				var q: Dictionary = S.pts[i]
 				var nq: Dictionary = S.pts[i + 1]
-				var a: float = atan2(nq.y - q.y, nq.x - q.x)
+				var a: float = M.atan2(nq.y - q.y, nq.x - q.x)
 				bits.add({ kind = SIM.B.SHARD, x = q.x, y = q.y, vx = R.range(-8, 8), vy = R.range(-12, 6), g = R.range(0.22, 0.45), drag = 0.6, bounce = 0.25, life = R.range(0.8, 1.2), a = a, va = R.range(-3, 3), s = R.range(2.5, 3.5), c = R.pick([C[7], C[6], C[6], C[5]]) })
 				if i % 27 == 0:
 					embers.spawn(SIM.P.EMBER, q.x, q.y, R.range(-10, 10), -R.range(10, 40), R.range(0.6, 1.1))
@@ -180,7 +180,7 @@ class Inst extends RefCounted:
 
 	func draw(p, t2: float, o: Dictionary) -> void:
 		if not broke:
-			var hold: float = (0.5 + 0.5 * sin((t - S.end) * 9.0)) if t > S.end else 0.0
+			var hold: float = (0.5 + 0.5 * M.sin((t - S.end) * 9.0)) if t > S.end else 0.0
 			var white: bool = t >= SELF.FLARE
 			for q in S.pts:
 				if q.t > t:
@@ -205,7 +205,7 @@ class Inst extends RefCounted:
 				p.glow(g.x, g.y, 6, C[5], 0.25)
 			if t > 0.12 and t < S.end + 0.05:
 				var q: Dictionary = pen()
-				SIM.sparkle(p, q.x, q.y, 3.0 + sin(t * 60.0), C[7], C[6], 0.6)
+				SIM.sparkle(p, q.x, q.y, 3.0 + M.sin(t * 60.0), C[7], C[6], 0.6)
 				p.glow(q.x, q.y, 16, C[6], 0.55)
 		var fu: float = (t - SELF.FLARE) / 0.35
 		var bu: float = (t - SELF.FLARE) / 0.22

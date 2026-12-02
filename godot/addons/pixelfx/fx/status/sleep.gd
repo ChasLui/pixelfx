@@ -45,8 +45,8 @@ static func z_at(a: Dictionary, i: int, u: float) -> Dictionary:
 	var side := 1.0 if i % 2 else 0.6
 	var x0: float = a.x + a.w * 0.78
 	var y0: float = a.y + 7
-	var x: float = x0 + 13.0 * side * u + 2.5 * sin(M.TAU * 1.1 * u + i * 2.1)
-	var y: float = y0 - 32.0 * (1.0 - pow(1.0 - u, 1.35))
+	var x: float = x0 + 13.0 * side * u + 2.5 * M.sin(M.TAU * 1.1 * u + i * 2.1)
+	var y: float = y0 - 32.0 * (1.0 - M.pow(1.0 - u, 1.35))
 	var size := 0 if u < 0.18 else (1 if u < 0.42 else (2 if u < 0.68 else 3))
 	return { x = x, y = y, size = size, k = minf(1.0, u / 0.06) }
 
@@ -63,21 +63,21 @@ static func shut(p, a: Dictionary) -> void:
 static func draw(p, t: float, o: Dictionary) -> void:
 	var F := C.fit(o.palette, 6)
 	var a: Dictionary = o.actor
-	var breath := 0.5 + 0.5 * sin((t / D) * M.TAU * 2.0)
+	var breath := 0.5 + 0.5 * M.sin((t / D) * M.TAU * 2.0)
 	shut(p, a)
 	p.glow(0, a.y + 10, 24, F[3], 0.1 + 0.1 * breath)
 	FLY.cycle(t, D, 5, o.seed + 6, D, func(age: float, life: float, r, _i: int) -> void:
 		var u := age / life
-		var x: float = a.x + a.w * r.range(0.3, 1.1) + sin(u * M.TAU + r.next() * M.TAU) * 3.0
+		var x: float = a.x + a.w * r.range(0.3, 1.1) + M.sin(u * M.TAU + r.next() * M.TAU) * 3.0
 		var y: float = a.y + r.range(-6, 8) - u * 10.0
 		var rad: float = r.range(3, 5) * (0.8 + 0.4 * u)
-		var k := sin(PI * u)
+		var k := M.sin(PI * u)
 		p.glow(x, y, rad * 2.4, F[3], 0.1 * k))
 	FLY.cycle(t, D, 14, o.seed + 4, func(r) -> float: return r.range(1.2, 2), func(age: float, life: float, r, _i: int) -> void:
 		var u := age / life
-		var x: float = a.x + a.w * r.range(0.4, 1.1) + sin(age * 2.0 + r.next() * M.TAU) * 2.0
+		var x: float = a.x + a.w * r.range(0.4, 1.1) + M.sin(age * 2.0 + r.next() * M.TAU) * 2.0
 		var y: float = a.y + r.range(0, 10) - age * r.range(10, 18)
-		var tw := sin(PI * u) * (0.6 + 0.4 * sin(age * 9.0 + r.next() * M.TAU))
+		var tw := M.sin(PI * u) * (0.6 + 0.4 * M.sin(age * 9.0 + r.next() * M.TAU))
 		if tw < 0.15:
 			return
 		SIM.sparkle(p, x, y, 1 if (tw > 0.7 and r.next() < 0.4) else 0, F[4], F[3], 0.3 * tw)
@@ -98,7 +98,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			for j in 7:
 				var an := (j / 7.0) * M.TAU + i
 				var d := 3.0 + 6.0 * sqrt(k)
-				p.dot(g.x + cos(an) * d, g.y + sin(an) * d * 0.8, F[4] if j % 2 else F[5], 1.2 - k)
+				p.dot(g.x + M.cos(an) * d, g.y + M.sin(an) * d * 0.8, F[4] if j % 2 else F[5], 1.2 - k)
 			p.glow(g.x, g.y, 10, F[3], 0.25 * (1.0 - k))
 			continue
 		for j in range(1, 7):

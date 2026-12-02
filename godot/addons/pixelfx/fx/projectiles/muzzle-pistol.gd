@@ -62,11 +62,11 @@ class Inst extends RefCounted:
 		for i in 6:
 			var a: float = R.range(-0.3, 0.3)
 			var sp: float = R.range(180, 400)
-			ps.spawn(SIM.P.SPARK, 3, MY, cos(a) * sp, sin(a) * sp, R.range(0.06, 0.16))
+			ps.spawn(SIM.P.SPARK, 3, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.06, 0.16))
 		for i in 5:
 			var a: float = R.range(-0.35, 0.25)
 			var sp: float = R.range(60, 160)
-			ps.spawn(SIM.P.EMBER, 3, MY, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.5), F[5])
+			ps.spawn(SIM.P.EMBER, 3, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.5), F[5])
 		for i in 3:
 			smoke.add({ x = 3, y = MY, vx = R.range(70, 120), vy = R.range(-12, 6), r0 = 1.6, r1 = R.range(4.5, 6), life = R.range(0.8, 1.05), a = 0.55, drag = 3.5, rise = 10, warm = 0.9, delay = i * 0.012 })
 		for i in 14:
@@ -81,7 +81,7 @@ class Inst extends RefCounted:
 		smoke.update(dt)
 
 	func draw(p, _t: float, o: Dictionary) -> void:
-		var pop := exp(-(t + 0.008) / 0.035)
+		var pop := M.exp(-(t + 0.008) / 0.035)
 		var list: Array = smoke.puffs()
 		for q in list:
 			q.w *= 0.4 + pop

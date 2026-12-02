@@ -83,15 +83,15 @@ class Inst extends RefCounted:
 		for i in 16:
 			var a: float = R.range(-0.55, 0.55)
 			var sp: float = R.range(180, 460)
-			ps.spawn(SIM.P.SPARK, 4, MY, cos(a) * sp, sin(a) * sp - 20, R.range(0.08, 0.3))
+			ps.spawn(SIM.P.SPARK, 4, MY, M.cos(a) * sp, M.sin(a) * sp - 20, R.range(0.08, 0.3))
 		for i in 7:
 			var a: float = R.range(-0.5, 0.3)
 			var sp: float = R.range(70, 200)
-			ps.spawn(SIM.P.EMBER, 4, MY, cos(a) * sp, sin(a) * sp, R.range(0.4, 0.9), F[5])
+			ps.spawn(SIM.P.EMBER, 4, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.4, 0.9), F[5])
 		for i in 26:
 			var a: float = R.range(-0.45, 0.35)
 			var sp: float = R.range(60, 230) * (1.15 if i < 8 else 0.8)
-			smoke.add({ x = 4 + R.range(0, 4), y = MY + R.range(-1.5, 1.5), vx = cos(a) * sp, vy = sin(a) * sp, r0 = R.range(2.5, 3.5), r1 = R.range(7, 12.5), life = R.range(2.1, 2.9), a = R.range(0.55, 0.72), b = R.range(0.9, 1), drag = R.range(2.6, 3.6), rise = R.range(9, 15), grow = R.range(1.8, 2.8), warm = 1, delay = R.range(0, 0.04) })
+			smoke.add({ x = 4 + R.range(0, 4), y = MY + R.range(-1.5, 1.5), vx = M.cos(a) * sp, vy = M.sin(a) * sp, r0 = R.range(2.5, 3.5), r1 = R.range(7, 12.5), life = R.range(2.1, 2.9), a = R.range(0.55, 0.72), b = R.range(0.9, 1), drag = R.range(2.6, 3.6), rise = R.range(9, 15), grow = R.range(1.8, 2.8), warm = 1, delay = R.range(0, 0.04) })
 		for i in 6:
 			smoke.add({ x = 2, y = MY, vx = R.range(15, 50), vy = -R.range(10, 25), r0 = 1.5, r1 = R.range(4, 6), life = R.range(1.8, 2.4), a = 0.5, b = 1, drag = 2, rise = 10, curl = -R.range(1.5, 3), warm = 0.6, delay = 0.08 + i * 0.05 })
 		shell = { t0 = 0.42, vx = -R.range(30, 55), vy = -R.range(110, 150), va = R.sign_r() * R.range(16, 24), a0 = R.range(0, 6.28) }
@@ -102,15 +102,15 @@ class Inst extends RefCounted:
 		smoke.update(dt)
 
 	func draw(p, _t: float, _o: Dictionary) -> void:
-		var pop := exp(-(t + 0.008) / 0.05)
+		var pop := M.exp(-(t + 0.008) / 0.05)
 		var list: Array = smoke.puffs()
 		for q in list:
 			q.w *= 0.25 + pop * 1.2
 		LIB.cloud(p, list, SM, [SM[0], CL.mix(F[1], SM[1], 0.5), CL.mix(F[2], SM[2], 0.4), F[3], F[4], F[5], F[7]], { dens = 1.4, max = 0.86, lit = 1.4 })
 		if t > shell.t0 and t < SELF.META.duration - 0.05:
 			var k := LIB.casing(-9, MY, shell.vx, shell.vy, shell.va, t - shell.t0, 850.0, -1.0, 0.35, shell.a0)
-			var ca: float = cos(k.a)
-			var sa: float = sin(k.a)
+			var ca: float = M.cos(k.a)
+			var sa: float = M.sin(k.a)
 			var fade: float = M.clamp((SELF.META.duration - 0.05 - t) / 0.3)
 			var d := -1.5
 			while d <= 1.5:
@@ -137,8 +137,8 @@ class Inst extends RefCounted:
 			for q in pellets:
 				var head: float = 6 + q.d0 + q.v * t
 				var tail: float = maxf(4, head - 26)
-				var ca := cos(q.a)
-				var sa := sin(q.a)
+				var ca := M.cos(q.a)
+				var sa := M.sin(q.a)
 				var d := tail
 				while d <= head:
 					var x: float = ca * d

@@ -64,20 +64,20 @@ static func oval(p, cx: float, cy: float, rx: float, ry: float, c, a = 1.0, keep
 		var g := (float(j) / n) * M.TAU
 		if keep != null and not bool(keep.call(g)):
 			continue
-		p.dot(cx + cos(g) * rx, cy + sin(g) * ry, c.call(g) if fc else c, a.call(g) if fa else a)
+		p.dot(cx + M.cos(g) * rx, cy + M.sin(g) * ry, c.call(g) if fc else c, a.call(g) if fa else a)
 
 static func far(g: float) -> bool:
-	return sin(g) < 0.0
+	return M.sin(g) < 0.0
 
 static func near(g: float) -> bool:
-	return sin(g) >= 0.0
+	return M.sin(g) >= 0.0
 
 static func feather(p, x: float, y: float, ang: float, ln: float, wid: float, R: Array, a := 1.0, side := 1, hot := 0.0, quill := 0.02) -> void:
 	if ln < 1.5 or a <= 0.02:
 		return
 	var n := R.size()
-	var ca := cos(ang)
-	var sa := sin(ang)
+	var ca := M.cos(ang)
+	var sa := M.sin(ang)
 	var x1 := x + ca * ln
 	var y1 := y + sa * ln
 	var pad := wid + 1.2
@@ -93,7 +93,7 @@ static func feather(p, x: float, y: float, ang: float, ln: float, wid: float, R:
 			return
 		var v := (-dx * sa + dy * ca) * side
 		var av := absf(v)
-		var w := wid * sqrt(M.clamp((u - quill) / 0.22)) * sqrt(maxf(0.0, 1.0 - pow(maxf(0.0, (u - 0.55) / 0.47), 2.0)))
+		var w := wid * sqrt(M.clamp((u - quill) / 0.22)) * sqrt(maxf(0.0, 1.0 - M.pow(maxf(0.0, (u - 0.55) / 0.47), 2.0)))
 		var lim := w * 0.42 if v < 0.0 else w
 		var fade := 1.0 if u < 0.72 else 1.0 - (u - 0.72) * 1.6
 		if av < 0.5 and u < 0.9:
@@ -195,10 +195,10 @@ class Feathers extends RefCounted:
 			f.vy -= f.vy * 3.4 * dt
 			var s := M.smooth(0.1, 0.6, f.age)
 			var ph: float = f.age * f.w + f.ph
-			var c := cos(ph)
-			f.x += (f.vx + sin(ph) * f.amp * s * 0.9) * dt
+			var c := M.cos(ph)
+			f.x += (f.vx + M.sin(ph) * f.amp * s * 0.9) * dt
 			f.y += (f.vy + f.sink * s * (c * c * 1.5 - 0.2)) * dt
-			var rest: float = M.jround(f.a / PI) * PI + f.tilt + sin(ph) * 0.6
+			var rest: float = M.jround(f.a / PI) * PI + f.tilt + M.sin(ph) * 0.6
 			f.a += f.va * dt * (1.0 - s) + (rest - f.a) * minf(1.0, dt * 5.0 * s)
 			if f.y >= floor_y - 0.5:
 				f.y = floor_y - 0.5
@@ -211,7 +211,7 @@ class Feathers extends RefCounted:
 				continue
 			var k: float = f.life / f.max
 			var a := minf(1.0, minf(f.life / 0.45, f.age / 0.06))
-			var ca := cos(f.a)
-			var sa := sin(f.a)
+			var ca := M.cos(f.a)
+			var sa := M.sin(f.a)
 			SELF.feather(p, f.x - (ca * f.len) / 2.0, f.y - (sa * f.len) / 2.0, f.a, f.len, f.wid, RAMP, a, f.side, 1.0 if f.age < 0.06 else 0.0, 0.2)
 			p.glow(f.x, f.y, 4.0 + f.len * 0.5, RAMP[RAMP.size() - 3], 0.22 * a * (0.4 + 0.6 * k))

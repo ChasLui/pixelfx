@@ -43,7 +43,7 @@ static func actor_alpha(t: float, _o: Dictionary) -> float:
 static func level(t: float) -> float:
 	if t >= CREEP:
 		return 1.2
-	return 1.2 * M.smooth(0.0, CREEP, t) + 0.025 * sin((t / CREEP) * M.TAU * 3.0)
+	return 1.2 * M.smooth(0.0, CREEP, t) + 0.025 * M.sin((t / CREEP) * M.TAU * 3.0)
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -108,8 +108,8 @@ class Inst extends RefCounted:
 		var pts: Array = [[x, y]]
 		for s in range(0, int(ceil(ln))):
 			ang += R.range(-0.55, 0.55)
-			x += cos(ang) * R.range(1.4, 2.4)
-			y += sin(ang) * R.range(1.4, 2.4)
+			x += M.cos(ang) * R.range(1.4, 2.4)
+			y += M.sin(ang) * R.range(1.4, 2.4)
 			if not S.on.call(int(floor(x)), int(floor(y))):
 				break
 			pts.append([x, y])
@@ -187,7 +187,7 @@ class Inst extends RefCounted:
 			for i in 16:
 				var an := -PI / 2.0 + R.range(-1.4, 1.4)
 				var sp: float = R.range(50, 120)
-				bits.add({ kind = SIM.B.SHARD, x = cx + R.range(-5, 5), y = cy + R.range(-8, 8), vx = cos(an) * sp, vy = sin(an) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.4), a = R.range(0, M.TAU), va = R.range(-18, 18), s = R.range(1.5, 3.0), c = R.pick([F[5], F[6], F[7]]) })
+				bits.add({ kind = SIM.B.SHARD, x = cx + R.range(-5, 5), y = cy + R.range(-8, 8), vx = M.cos(an) * sp, vy = M.sin(an) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.4), a = R.range(0, M.TAU), va = R.range(-18, 18), s = R.range(1.5, 3.0), c = R.pick([F[5], F[6], F[7]]) })
 			for i in 6:
 				ps.spawn(SIM.P.STAR, cx + R.range(-12, 12), cy + R.range(-10, 14), R.range(-10, 10), -R.range(5, 20), R.range(0.4, 0.9), F[6], R.range(1, 2.2), R.range(0.05, 0.4))
 			for i in 12:
@@ -208,7 +208,7 @@ class Inst extends RefCounted:
 
 	func draw(p, _t: float, _o: Dictionary) -> void:
 		if t < SHATTER:
-			var sh := int(M.jround(sin(t * 90.0) * minf(1.0, (t - CRACK) / (SHATTER - CRACK)) * 1.2)) if t >= CRACK else 0
+			var sh := int(M.jround(M.sin(t * 90.0) * minf(1.0, (t - CRACK) / (SHATTER - CRACK)) * 1.2)) if t >= CRACK else 0
 			var white := t > SHATTER - 0.035
 			for q in stone:
 				var f := _front(q.x)

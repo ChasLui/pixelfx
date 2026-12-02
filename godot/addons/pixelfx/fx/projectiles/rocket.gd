@@ -65,7 +65,7 @@ static func _build_ship() -> Dictionary:
 static var SHIP: Dictionary = _build_ship()
 
 static func _bob(tt: float, D: float) -> float:
-	return M.jround(sin((tt / D) * M.TAU) * 0.62)
+	return M.jround(M.sin((tt / D) * M.TAU) * 0.62)
 
 static func _jet(p, F: Array, x0: float, y0: float, J: float, wob: float, fr) -> void:
 	var dia := []
@@ -80,7 +80,7 @@ static func _jet(p, F: Array, x0: float, y0: float, J: float, wob: float, fr) ->
 			return null
 		var ady: float = absf(y - y0)
 		var qq: float = minf(q, 1.0)
-		var w: float = (2.6 + 2.4 * pow(qq, 0.7)) * (1.0 - qq * qq) * wob
+		var w: float = (2.6 + 2.4 * M.pow(qq, 0.7)) * (1.0 - qq * qq) * wob
 		var m: float = w - ady + (RNG.rand(int(floor(x)) * 7 + int(floor(y)) * 131, fr) - 0.5) * 0.9 * minf(1.0, 0.25 + q * 2.0)
 		if m < -0.5:
 			return null
@@ -94,7 +94,7 @@ static func _jet(p, F: Array, x0: float, y0: float, J: float, wob: float, fr) ->
 				return F[8] if (d < 0.55 and i < 3) else F[7]
 		if u < 1.6 and ady < 1.6:
 			return F[8]
-		var lvl: float = (1.0 - ady / maxf(0.6, w)) * (1.0 - pow(qq, 1.5))
+		var lvl: float = (1.0 - ady / maxf(0.6, w)) * (1.0 - M.pow(qq, 1.5))
 		return (F[7] if u < 3.0 else F[5]) if lvl > 0.62 else (F[5] if lvl > 0.38 else (F[4] if lvl > 0.16 else F[3])))
 
 static func draw(p, t: float, o: Dictionary) -> void:
@@ -117,12 +117,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var w := LIB.wake(NOZZLE - J0 * r.range(0.62, 0.8), _bob(t - age, D) + r.range(-1.0, 1.0), -r.range(75.0, 105.0), r.range(-20.0, 20.0), age, V, 3.0, 0.0)
 		var k := age / life
 		var rise: float = 0.5 * r.range(6.0, 16.0) * age * age
-		var sway: float = sin(age * 2.3 + r.range(0.0, M.TAU)) * age * 2.0
-		var rad: float = r.range(2.2, 3.0) + ((r.range(14.0, 19.0) if r.chance(0.25) else r.range(8.0, 13.0)) - 2.6) * (1.0 - exp(-2.2 * age))
+		var sway: float = M.sin(age * 2.3 + r.range(0.0, M.TAU)) * age * 2.0
+		var rad: float = r.range(2.2, 3.0) + ((r.range(14.0, 19.0) if r.chance(0.25) else r.range(8.0, 13.0)) - 2.6) * (1.0 - M.exp(-2.2 * age))
 		if w[0] - rad < left + 1:
 			return
-		var a: float = minf(1.0, age * 16.0) * pow(1.0 - k, 1.25) * 0.68 * M.smooth(left, left + 40, w[0] - rad)
-		list.append({ x = w[0], y = w[1] - rise + sway, r = rad, a = a, b = M.clamp(0.95 - k * 0.75 + r.range(-0.08, 0.08)), w = exp(-age * r.range(3.5, 6.0)) })
+		var a: float = minf(1.0, age * 16.0) * M.pow(1.0 - k, 1.25) * 0.68 * M.smooth(left, left + 40, w[0] - rad)
+		list.append({ x = w[0], y = w[1] - rise + sway, r = rad, a = a, b = M.clamp(0.95 - k * 0.75 + r.range(-0.08, 0.08)), w = M.exp(-age * r.range(3.5, 6.0)) })
 	)
 	LIB.cloud(p, list, SM, [C.mix(F[0], SM[0], 0.5), C.mix(F[1], SM[1], 0.45), C.mix(F[2], SM[2], 0.35), F[3], F[4], F[6], F[7]], { dens = 1.3, lit = 1.5 })
 	p.glow(NOZZLE - J0 - 6, by, 26, F[4], 0.24 * fl)
@@ -138,7 +138,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	LIB.beat(t, D, 30, S + 3, func(r) -> float: return r.range(0.08, 0.16), func(age: float, life: float, r, _i) -> void:
 		var k := age / life
 		var w := LIB.wake(NOZZLE - J0 * r.range(0.6, 0.9), _bob(t - age, D) + r.range(-1.5, 1.5), -r.range(10.0, 50.0), r.range(-12.0, 12.0), age, V, 4.0, -30.0)
-		var idx := 7 - int(floor(pow(k, 0.7) * 4.0))
+		var idx := 7 - int(floor(M.pow(k, 0.7) * 4.0))
 		var rad: float = r.range(1.2, 2.2) * (1.0 - k * 0.6)
 		p.circle(w[0], w[1], rad, F[idx - 2])
 		p.circle(w[0] + rad * 0.25, w[1] - rad * 0.1, rad * 0.65, F[idx])

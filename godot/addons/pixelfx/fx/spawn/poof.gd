@@ -52,30 +52,30 @@ class Inst extends RefCounted:
 			var a: float = (float(i) / ring) * M.TAU + R.range(-0.2, 0.2)
 			var sp: float = R.range(95, 140)
 			var r: float = R.range(5, 7)
-			balls.append({ x = cos(a) * 3, y = CY + sin(a) * 3, vx = cos(a) * sp, vy = sin(a) * sp * 0.8 - 12.0, r0 = r * 0.5, r1 = r, life = R.range(0.7, 1.05), delay = R.range(0, 0.03) })
+			balls.append({ x = M.cos(a) * 3, y = CY + M.sin(a) * 3, vx = M.cos(a) * sp, vy = M.sin(a) * sp * 0.8 - 12.0, r0 = r * 0.5, r1 = r, life = R.range(0.7, 1.05), delay = R.range(0, 0.03) })
 		for i in 5:
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(20, 60)
-			balls.append({ x = cos(a) * 2, y = CY + sin(a) * 2, vx = cos(a) * sp, vy = sin(a) * sp - 16.0, r0 = 4.0, r1 = R.range(6.5, 8.5), life = R.range(0.85, 1.2), delay = R.range(0.02, 0.06) })
+			balls.append({ x = M.cos(a) * 2, y = CY + M.sin(a) * 2, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 16.0, r0 = 4.0, r1 = R.range(6.5, 8.5), life = R.range(0.85, 1.2), delay = R.range(0.02, 0.06) })
 		for i in 7:
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(170, 240)
 			var r: float = R.range(2.2, 3.6)
-			balls.append({ x = cos(a) * 4, y = CY + sin(a) * 4, vx = cos(a) * sp, vy = sin(a) * sp * 0.75 - 10.0, r0 = r * 0.6, r1 = r, life = R.range(0.32, 0.5), delay = R.range(0.01, 0.04) })
+			balls.append({ x = M.cos(a) * 4, y = CY + M.sin(a) * 4, vx = M.cos(a) * sp, vy = M.sin(a) * sp * 0.75 - 10.0, r0 = r * 0.6, r1 = r, life = R.range(0.32, 0.5), delay = R.range(0.01, 0.04) })
 		for b in balls:
 			b.max = b.life
 		for i in 12:
 			var a: float = (float(i) / 12.0) * M.TAU + R.range(-0.12, 0.12) + 0.13
-			var sa: float = sin(a)
+			var sa: float = M.sin(a)
 			lines.append({ a = a, r1 = minf(R.range(24, 34), (-2 - CY) / sa if sa > 0.1 else 99.0), d = R.range(0, 0.04) })
 		for i in 7:
 			var a: float = R.range(-PI, 0.3)
 			var sp: float = R.range(70, 125)
-			ps.spawn(SIM.P.STAR, cos(a) * 6, CY + sin(a) * 6, cos(a) * sp, sin(a) * sp - 30.0, R.range(0.55, 0.95), R.pick([S[2], S[1], S[1], S[0]]), R.range(1.3, 2.4), R.range(0.02, 0.1))
+			ps.spawn(SIM.P.STAR, M.cos(a) * 6, CY + M.sin(a) * 6, M.cos(a) * sp, M.sin(a) * sp - 30.0, R.range(0.55, 0.95), R.pick([S[2], S[1], S[1], S[0]]), R.range(1.3, 2.4), R.range(0.02, 0.1))
 		for i in 10:
 			var a: float = R.range(0, M.TAU)
 			var sp: float = R.range(40, 110)
-			ps.spawn(SIM.P.STAR, cos(a) * 5, CY + sin(a) * 5, cos(a) * sp, sin(a) * sp - 20.0, R.range(0.3, 0.6), R.pick([C.WHITE, S[1]]), 0.6, R.range(0, 0.08))
+			ps.spawn(SIM.P.STAR, M.cos(a) * 5, CY + M.sin(a) * 5, M.cos(a) * sp, M.sin(a) * sp - 20.0, R.range(0.3, 0.6), R.pick([C.WHITE, S[1]]), 0.6, R.range(0, 0.08))
 		for i in 6:
 			var s: int = R.sign_r()
 			ps.spawn(SIM.P.DUST, s * R.range(1, 6), -1, s * R.range(25, 70), -R.range(2, 10), R.range(0.4, 0.7), F[2], R.range(1.6, 3), R.range(0.02, 0.08))
@@ -86,7 +86,7 @@ class Inst extends RefCounted:
 		var age: float = b.max - b.life
 		var u: float = age / b.max
 		var grow: float = b.r0 + (b.r1 - b.r0) * M.ease("outBack", M.clamp(age / 0.22), 2)
-		var breathe: float = 1.0 + 0.06 * sin(age * 14.0 + b.r1)
+		var breathe: float = 1.0 + 0.06 * M.sin(age * 14.0 + b.r1)
 		return grow * breathe * (1.0 if u < 0.62 else 1.0 - M.ease("inBack", M.clamp((u - 0.62) / 0.38), 1.4))
 
 	func _draw_ball(p, b: Dictionary, layer: String) -> void:
@@ -156,8 +156,8 @@ class Inst extends RefCounted:
 				continue
 			var head: float = 8.0 + (l.r1 - 8.0) * M.ease("outExpo", M.clamp(u / 0.6))
 			var tail: float = 8.0 + (l.r1 - 8.0) * M.ease("inCubic", u)
-			var ca: float = cos(l.a)
-			var sa: float = sin(l.a)
+			var ca: float = M.cos(l.a)
+			var sa: float = M.sin(l.a)
 			p.line(ca * tail, CY + sa * tail, ca * head, CY + sa * head, func(v: float, _w: float) -> int: return C.WHITE if v > 0.6 else F[4])
 			p.glow_line(ca * tail, CY + sa * tail, ca * head, CY + sa * head, 3, F[4], 0.25)
 		ps.draw(p, "front")

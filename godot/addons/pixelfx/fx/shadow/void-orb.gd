@@ -48,7 +48,7 @@ static func gulp(t: float) -> float:
 	var s := 0.0
 	for g in GULPS:
 		var q: float = ((wrapd(t / D - g + 0.5) - 0.5) * D) / 0.07
-		s += exp(-(q * q))
+		s += M.exp(-(q * q))
 	return s
 
 static func tables() -> Dictionary:
@@ -68,13 +68,13 @@ static func tables() -> Dictionary:
 			var x: float = i - VR + 0.5
 			var y: float = j - VR + 0.5
 			var k: int = j * n + i
-			var a: float = atan2(y, x)
+			var a: float = M.atan2(y, x)
 			var d: float = sqrt(x * x + y * y)
-			var l: float = log(maxf(1.0, d))
+			var l: float = M.log(maxf(1.0, d))
 			rr[k] = d
 			th[k] = a
 			ln[k] = l
-			nz[k] = M.fbm(cos(a) * 2.5 + l * 2.4, sin(a) * 2.5 + l * 2.4, 17, 3)
+			nz[k] = M.fbm(M.cos(a) * 2.5 + l * 2.4, M.sin(a) * 2.5 + l * 2.4, 17, 3)
 	TAB = { n = n, r = rr, th = th, ln = ln, nz = nz }
 	return TAB
 
@@ -90,21 +90,21 @@ static func vortex(p, pal: Array, t: float, g: float) -> void:
 				continue
 			var env: float = M.smooth(VR, VR * 0.42, r) * M.smooth(GAP, GAP + 4.0, r)
 			var ph: float = ARMS * T.th[k] + K * T.ln[k] + WIND * t + T.nz[k] * 2.6
-			var cs: float = cos(ph)
+			var cs: float = M.cos(ph)
 			var A: float = (0.5 + 0.5 * cs) * env * (1.0 + 0.4 * g)
 			if A < 0.16:
 				continue
 			var x: float = i - VR + 0.5
 			var y: float = Y + j - VR + 0.5
 			var hot: float = 1.0 - M.smooth(GAP, GAP + 16.0, r)
-			var fil: float = cos(12.0 * T.th[k] + 28.0 * T.ln[k] + wf * t + T.nz[k] * 1.6)
-			var dash: float = cos(9.0 * T.ln[k] * 2.2 + 2.2 * T.th[k] + wf * 0.75 * t)
+			var fil: float = M.cos(12.0 * T.th[k] + 28.0 * T.ln[k] + wf * t + T.nz[k] * 1.6)
+			var dash: float = M.cos(9.0 * T.ln[k] * 2.2 + 2.2 * T.th[k] + wf * 0.75 * t)
 			if fil > 0.86 and A > 0.3 and dash > -0.55:
 				var c: int = pal[7] if hot > 0.6 else (pal[6] if ((hot > 0.25 or fil > 0.97) and dash > 0.0) else pal[5])
 				p.px(x, y, c)
 				p.light(x, y, c, 0.1 + 0.2 * hot)
 				continue
-			if A > 0.36 and A < 0.46 and sin(ph) > 0.0:
+			if A > 0.36 and A < 0.46 and M.sin(ph) > 0.0:
 				p.px(x, y, pal[6] if hot > 0.4 else pal[4])
 				continue
 			p.blend(x, y, pal[3] if A > 0.6 else pal[2], minf(0.75, (A - 0.16) * 1.4))
@@ -113,15 +113,15 @@ static func lensing(p, pal: Array, t: float, g: float) -> void:
 	var a := 0.0
 	var st: float = 0.7 / E
 	while a < M.TAU:
-		var f: float = 0.5 + 0.5 * cos(5.0 * a - (M.TAU * 2.0 * t) / D) + 0.5 * g
-		p.px(cos(a) * E, Y + sin(a) * E, pal[5] if f > 0.85 else (pal[4] if f > 0.45 else pal[3]))
+		var f: float = 0.5 + 0.5 * M.cos(5.0 * a - (M.TAU * 2.0 * t) / D) + 0.5 * g
+		p.px(M.cos(a) * E, Y + M.sin(a) * E, pal[5] if f > 0.85 else (pal[4] if f > 0.45 else pal[3]))
 		a += st
 	for s in SOURCES:
 		var q: float = (M.TAU * s.n * t) / D + s.ph
-		var sx: float = s.cx + s.rho * cos(q)
-		var sy: float = s.cy + s.rho * sin(q) * s.sy
+		var sx: float = s.cx + s.rho * M.cos(q)
+		var sy: float = s.cy + s.rho * M.sin(q) * s.sy
 		var b: float = maxf(0.3, sqrt(sx * sx + sy * sy))
-		var al: float = atan2(sy, sx)
+		var al: float = M.atan2(sy, sx)
 		var root: float = sqrt(b * b + 4.0 * E * E)
 		var images := [[(b + root) / 2.0, al, 1.0], [(root - b) / 2.0, al + PI, 0.55]]
 		for img in images:
@@ -134,13 +134,13 @@ static func lensing(p, pal: Array, t: float, g: float) -> void:
 			var a2: float = img[1] - hw
 			while a2 <= img[1] + hw + 1e-6:
 				var u: float = absf(a2 - img[1]) / hw if hw > 0.0 else 0.0
-				var x: float = cos(a2) * r
-				var y: float = Y + sin(a2) * r
+				var x: float = M.cos(a2) * r
+				var y: float = Y + M.sin(a2) * r
 				p.dot(x, y, C.WHITE if (u < 0.3 and mag > 0.8) else (pal[7] if u < 0.65 else pal[5]), minf(1.0, mag * 1.4) * (1.15 - u))
 				if mag > 1.2 and u < 0.6:
-					p.dot(x + cos(a2), y + sin(a2), pal[6], 0.8)
+					p.dot(x + M.cos(a2), y + M.sin(a2), pal[6], 0.8)
 				a2 += step
-			p.glow(cos(img[1]) * r, Y + sin(img[1]) * r, 4.0 + minf(10.0, hw * r), pal[6], minf(0.5, 0.18 * mag))
+			p.glow(M.cos(img[1]) * r, Y + M.sin(img[1]) * r, 4.0 + minf(10.0, hw * r), pal[6], minf(0.5, 0.18 * mag))
 
 static func orb(p, pal: Array, t: float, g: float) -> void:
 	p.shade(-R - 1.0, Y - R - 1.0, R + 1.0, Y + R + 1.0, func(x: float, y: float, out) -> void:
@@ -149,15 +149,15 @@ static func orb(p, pal: Array, t: float, g: float) -> void:
 		var d: float = sqrt(dx * dx + dy * dy)
 		if d > R + 0.5:
 			return
-		var a: float = atan2(dy, dx)
+		var a: float = M.atan2(dy, dx)
 		if d > R - 0.6:
-			var f: float = 0.5 * cos(3.0 * a - (M.TAU * 2.0 * t) / D) + 0.3 * cos(7.0 * a + (M.TAU * 3.0 * t) / D + 1.0) + 0.25 * cos(13.0 * a - (M.TAU * 5.0 * t) / D + 2.0) + g
+			var f: float = 0.5 * M.cos(3.0 * a - (M.TAU * 2.0 * t) / D) + 0.3 * M.cos(7.0 * a + (M.TAU * 3.0 * t) / D + 1.0) + 0.25 * M.cos(13.0 * a - (M.TAU * 5.0 * t) / D + 2.0) + g
 			out.c = C.WHITE if f > 0.5 else (pal[6] if f > 0.05 else (pal[5] if f > -0.4 else pal[4]))
 			return
-		if R - d < 1.4 and cos(a - 0.8) > 0.6:
+		if R - d < 1.4 and M.cos(a - 0.8) > 0.6:
 			out.c = pal[2]
 			return
-		if pow(dx + R * 0.42, 2.0) + pow(dy + R * 0.45, 2.0) < 1.6:
+		if M.pow(dx + R * 0.42, 2.0) + M.pow(dy + R * 0.45, 2.0) < 1.6:
 			out.c = pal[3]
 			return
 		out.c = pal[0])
@@ -175,13 +175,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	FLY.cycle(t, D, 14, S + 2, func(r) -> float: return r.range(1.6, 2.4), func(age: float, L: float, r, _i: int) -> void:
 		var x0: float = r.range(-44, 44)
-		var u: float = pow(age / L, 1.7)
+		var u: float = M.pow(age / L, 1.7)
 		var side: float = sign(x0)
 		if side == 0.0:
 			side = 1.0
 		var ea: float = PI / 2.0 + side * r.range(0.3, 1)
-		var ex: float = cos(ea) * R
-		var ey: float = Y + sin(ea) * R
+		var ex: float = M.cos(ea) * R
+		var ey: float = Y + M.sin(ea) * R
 		var mx: float = x0 * 0.2
 		var my: float = -18.0 - r.range(0, 12)
 		var x: float = (1.0 - u) * (1.0 - u) * x0 + 2.0 * (1.0 - u) * u * mx + u * u * ex
@@ -193,17 +193,17 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			p.glow(x, y, 3, C8[5], 0.25))
 	FLY.cycle(t, D, 30, S, func(r) -> float: return r.range(1.1, 1.8), func(age: float, L: float, r, _i: int) -> void:
 		var th0: float = r.range(0, M.TAU)
-		if sin(th0) > 0.75:
+		if M.sin(th0) > 0.75:
 			th0 = -th0
 		var r0: float = r.range(30, 64)
 		var sw: float = r.range(1.4, 2.6)
 		var col = r.pick([C.WHITE, C8[7], C8[6], C8[6], C8[5]])
 		var pos := func(aa: float) -> Array:
 			var u: float = M.clamp(aa / L)
-			var kk: float = pow(u, 1.8)
+			var kk: float = M.pow(u, 1.8)
 			var rr: float = R + 1.0 + (r0 - R - 1.0) * (1.0 - kk)
 			var th: float = th0 - sw * (kk + 0.5 * u)
-			return [cos(th) * rr, Y + sin(th) * rr, rr]
+			return [M.cos(th) * rr, Y + M.sin(th) * rr, rr]
 		var pq: Array = pos.call(age)
 		var tq: Array = pos.call(age - 0.05)
 		var x: float = pq[0]
@@ -219,15 +219,15 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.glow(x, y, 3, col, 0.3 * a))
 	FLY.cycle(t, D, 9, S + 1, 0.42, func(age: float, L: float, r, _i: int) -> void:
 		var th: float = r.range(0, M.TAU)
-		if sin(th) > 0.45:
+		if M.sin(th) > 0.45:
 			th = -th
 		var r0: float = r.range(56, 74)
 		var u: float = age / L
-		var k: float = (exp(3.0 * u) - 1.0) / (exp(3.0) - 1.0)
+		var k: float = (M.exp(3.0 * u) - 1.0) / (M.exp(3.0) - 1.0)
 		var rr: float = r0 - (r0 - R - 1.0) * k
 		var ln: float = 2.0 + 10.0 * k
-		var ca: float = cos(th)
-		var sa: float = sin(th)
+		var ca: float = M.cos(th)
+		var sa: float = M.sin(th)
 		var d := 0.0
 		while d <= ln:
 			p.dot(ca * (rr + d), Y + sa * (rr + d), C.WHITE if d < 1.0 else (C8[6] if d < ln * 0.5 else C8[4]), 1.0 if d < ln * 0.5 else 1.2 - d / ln)
@@ -243,4 +243,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	orb(p, C8, t, g)
 	LIB.halo(p, 0, Y, R - 0.5, R + 7.0, C8[6], 0.6 + 0.3 * g)
 	LIB.halo(p, 0, Y, R - 0.5, R + 46.0, C8[4], 0.38 + 0.15 * g)
-	LIB.unlight(p, -R, Y - R, R, Y + R, func(x: float, y: float) -> bool: return x * x + pow(y - Y, 2.0) < pow(R - 0.6, 2.0))
+	LIB.unlight(p, -R, Y - R, R, Y + R, func(x: float, y: float) -> bool: return x * x + M.pow(y - Y, 2.0) < M.pow(R - 0.6, 2.0))

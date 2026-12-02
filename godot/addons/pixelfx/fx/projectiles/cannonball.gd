@@ -63,8 +63,8 @@ class Inst extends RefCounted:
 		ps = SIM.Particles.new({ rng = R, ground = func(_x) -> float: return 0.0, sparks = [F[7], F[6], F[4], F[3]] })
 		smoke = LIB.Smoke.new(R)
 		lights = SIM.Lights.new()
-		var ca := cos(ANG)
-		var sa := sin(ANG)
+		var ca := M.cos(ANG)
+		var sa := M.sin(ANG)
 		right = SELF.META.size[0] - SELF.META.origin[0] - 3
 		top = -SELF.META.origin[1] + 3
 		ball = { x = 4.0, y = MY, vx = ca * 330.0, vy = sa * 330.0, out = false }
@@ -76,19 +76,19 @@ class Inst extends RefCounted:
 		for i in 22:
 			var a: float = ANG + R.range(-0.45, 0.45)
 			var sp: float = R.range(140, 380)
-			ps.spawn(SIM.P.SPARK, 6, MY, cos(a) * sp, sin(a) * sp, R.range(0.1, 0.4))
+			ps.spawn(SIM.P.SPARK, 6, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.1, 0.4))
 		for i in 10:
 			var a: float = ANG + R.range(-0.3, 0.3)
 			var sp: float = R.range(70, 170)
-			ps.spawn(SIM.P.SPARK, 6, MY, cos(a) * sp, sin(a) * sp, R.range(0.5, 0.9))
+			ps.spawn(SIM.P.SPARK, 6, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.5, 0.9))
 		for i in 8:
 			var a: float = ANG + R.range(-0.5, 0.3)
 			var sp: float = R.range(40, 110)
-			ps.spawn(SIM.P.EMBER, 8, MY, cos(a) * sp, sin(a) * sp, R.range(0.7, 1.4), F[5], 2)
+			ps.spawn(SIM.P.EMBER, 8, MY, M.cos(a) * sp, M.sin(a) * sp, R.range(0.7, 1.4), F[5], 2)
 		for i in 34:
 			var a: float = ANG + R.range(-0.4, 0.35)
 			var sp: float = R.range(40, 260) * (1.1 if i < 12 else 0.75)
-			smoke.add({ x = 6 + R.range(0, 6), y = MY + R.range(-2, 2), vx = cos(a) * sp, vy = sin(a) * sp, r0 = R.range(3, 4.5), r1 = R.range(9, 16), life = R.range(2.7, 3.5), a = R.range(0.6, 0.75), b = R.range(0.9, 1), drag = R.range(2.2, 3.2), rise = R.range(7, 13), grow = R.range(1.5, 2.4), curl = R.range(-1.2, 0.4), warm = 1, delay = R.range(0, 0.05) })
+			smoke.add({ x = 6 + R.range(0, 6), y = MY + R.range(-2, 2), vx = M.cos(a) * sp, vy = M.sin(a) * sp, r0 = R.range(3, 4.5), r1 = R.range(9, 16), life = R.range(2.7, 3.5), a = R.range(0.6, 0.75), b = R.range(0.9, 1), drag = R.range(2.2, 3.2), rise = R.range(7, 13), grow = R.range(1.5, 2.4), curl = R.range(-1.2, 0.4), warm = 1, delay = R.range(0, 0.05) })
 
 	func update(dt: float) -> void:
 		t += dt
@@ -115,7 +115,7 @@ class Inst extends RefCounted:
 		lights.update(dt)
 
 	func draw(p, _t: float, _o: Dictionary) -> void:
-		var pop := exp(-(t + 0.008) / 0.06)
+		var pop := M.exp(-(t + 0.008) / 0.06)
 		var list: Array = smoke.puffs()
 		for q in list:
 			q.w *= 0.2 + pop * 1.3
@@ -137,7 +137,7 @@ class Inst extends RefCounted:
 			var L := [{ off = 0.0, a = 0.0, len = 12 * k, wid = 5 * k, core = 0.55 }, { off = 2.0, a = 0.0, len = (24 + jit[0] * 8) * k, wid = 2.2 * k, core = 0.4 }]
 			for i in 6:
 				var a: float = (-1.0 if i < 3 else 1.0) * (0.4 + (i % 3) * 0.45 + jit[i + 1] * 0.2)
-				var down := sin(ANG + a)
+				var down := M.sin(ANG + a)
 				var ln: float = (8 + jit[i + 7] * 7) * k * (0.7 if f == 3 else 1.0)
 				if down > 0.1:
 					ln = minf(ln, (H - 3) / down)

@@ -41,7 +41,7 @@ static func ghosts(o: Dictionary, PAL: Array):
 		var a: float = rn.range(0, M.TAU)
 		var r: float = sqrt(rn.next()) * RX * IN * 0.9
 		var star: bool = i % 3 == 0
-		gh.add(rn.range(0, D), SIM.P.STAR if star else SIM.P.MOTE, cos(a) * r, PY + sin(a) * r * (RY / RX), rn.range(-4, 4), -rn.range(30, 75), rn.range(0.7, 1.3), rn.pick([C.WHITE, PAL[6], PAL[5]]), rn.range(1.8, 3.4) if star else rn.range(0.6, 1.2))
+		gh.add(rn.range(0, D), SIM.P.STAR if star else SIM.P.MOTE, M.cos(a) * r, PY + M.sin(a) * r * (RY / RX), rn.range(-4, 4), -rn.range(30, 75), rn.range(0.7, 1.3), rn.pick([C.WHITE, PAL[6], PAL[5]]), rn.range(1.8, 3.4) if star else rn.range(0.6, 1.2))
 	_cache[key] = gh
 	return gh
 
@@ -52,7 +52,7 @@ static func pad(p, t: float, PAL: Array, H: Array) -> void:
 		var v: float = (y - PY) / RY
 		var d: float = sqrt(u * u + v * v)
 		if d > 1.0:
-			if absf(x) <= RX and y > PY and y <= 1.0 and sqrt(u * u + pow((y - 3.0 - PY) / RY, 2.0)) <= 1.0:
+			if absf(x) <= RX and y > PY and y <= 1.0 and sqrt(u * u + M.pow((y - 3.0 - PY) / RY, 2.0)) <= 1.0:
 				out.c = H[0] if y == 1.0 or absf(x) > RX - 1.0 else (H[3] if x < -RX * 0.4 else (H[1] if x > RX * 0.4 else H[2]))
 			return
 		if d > 0.97:
@@ -63,14 +63,14 @@ static func pad(p, t: float, PAL: Array, H: Array) -> void:
 			return
 		var r: float = d / IN
 		var ring: bool = LIB.jmod(r * 3.0 - ph * 3.0, 1.0) < 0.16
-		var heat: float = pow(1.0 - r, 1.5)
+		var heat: float = M.pow(1.0 - r, 1.5)
 		out.c = PAL[3] if r > 0.94 else (C.WHITE if heat > 0.3 else PAL[6]) if ring else (PAL[6] if heat > 0.55 else (PAL[5] if heat > 0.25 else (PAL[3] if r > 0.8 else PAL[4])))
 	)
 	for i in 10:
 		var a := (i / 10.0) * M.TAU + 0.15
-		var x: float = cos(a) * RX * 0.885
-		var y: float = PY + sin(a) * RY * 0.885
-		var kk := 0.5 + 0.5 * cos(M.TAU * (2.0 * ph - i / 10.0))
+		var x: float = M.cos(a) * RX * 0.885
+		var y: float = PY + M.sin(a) * RY * 0.885
+		var kk := 0.5 + 0.5 * M.cos(M.TAU * (2.0 * ph - i / 10.0))
 		p.px(x, y, C.WHITE if kk > 0.7 else (PAL[5] if kk > 0.4 else PAL[2]))
 		if kk > 0.5:
 			p.glow(x, y, 4, PAL[4], 0.35 * kk)
@@ -80,7 +80,7 @@ static func lift(p, t: float, PAL: Array, near: bool) -> void:
 		var k: float = LIB.since(t, (i / 4.0) * D, D) / 1.25
 		if k >= 1.0:
 			continue
-		var y: float = M.lerp(PY, HIGH + 12.0, pow(k, 0.85))
+		var y: float = M.lerp(PY, HIGH + 12.0, M.pow(k, 0.85))
 		var rx: float = RX * IN * (1.0 + 0.08 * k)
 		var ry: float = rx * (RY / RX)
 		var c: int = C.WHITE if k < 0.12 else (PAL[6] if k < 0.4 else (PAL[5] if k < 0.65 else (PAL[4] if k < 0.85 else PAL[3])))
@@ -88,10 +88,10 @@ static func lift(p, t: float, PAL: Array, near: bool) -> void:
 		var n := int(ceil(rx * 7.0))
 		for j in n:
 			var g := (j / float(n)) * M.TAU
-			var sg: float = sin(g)
+			var sg: float = M.sin(g)
 			if (sg >= 0.0) != near:
 				continue
-			var x: float = cos(g) * rx
+			var x: float = M.cos(g) * rx
 			var yy: float = y + sg * ry
 			var hot: bool = absf(fmod(g - glint + PI * 3.0, M.TAU) - PI) < 0.25
 			if k > 0.85 and (j & 1) != 0:
@@ -109,12 +109,12 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var W: float = RX * IN
 	for y in range(int(HIGH), int(PY)):
 		var v: float = (y - PY) / (HIGH - PY)
-		var fade: float = pow(1.0 - v, 1.6)
+		var fade: float = M.pow(1.0 - v, 1.6)
 		for x in range(int(floor(-W)), int(ceil(W)) + 1):
 			var q: float = absf(x + 0.5) / W
 			if q > 1.0:
 				continue
-			p.blend(x + 0.5, y + 0.5, PAL[6] if q > 0.9 else PAL[5], fade * (0.07 + 0.26 * pow(q, 4.0) + 0.12 * pow(1.0 - v, 4.0)))
+			p.blend(x + 0.5, y + 0.5, PAL[6] if q > 0.9 else PAL[5], fade * (0.07 + 0.26 * M.pow(q, 4.0) + 0.12 * M.pow(1.0 - v, 4.0)))
 	FLY.cycle(t, D, 30, o.seed + 3, func(r) -> float: return r.range(0.6, 1.1), func(age: float, life: float, r, _i) -> void:
 		var k: float = age / life
 		var x: float = r.range(-0.9, 0.9) * W
@@ -132,7 +132,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph: float = t / D
 	lift(p, t, PAL, true)
 	ghosts(o, PAL).at(t).draw(p)
-	var kk := 0.85 + 0.15 * sin(M.TAU * 2.0 * ph)
+	var kk := 0.85 + 0.15 * M.sin(M.TAU * 2.0 * ph)
 	for x in [-RX * 0.6, 0.0, RX * 0.6]:
 		p.glow(x, PY, 20, PAL[4], 0.25 * kk)
 	p.glow(0, PY, 10, C.WHITE, 0.3 * kk)

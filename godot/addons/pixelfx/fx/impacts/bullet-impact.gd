@@ -60,11 +60,11 @@ class Inst extends RefCounted:
 		var B: float = PI - IN
 		sp = LIB.spikes(R, 9, B, { len = [7.0, 10.5], w = [1.6, 2.1], fwd = 1.8, back = 0.4 })
 		for s in sp:
-			if cos(s.a - N) < -0.2:
+			if M.cos(s.a - N) < -0.2:
 				s.len *= 0.3
 		for y in range(-2, 3):
 			for x in range(0, 4):
-				var d: float = sqrt(pow((x - 1) / 1.6, 2.0) + pow(float(y) / 2.1, 2.0)) + RNG.rand(x, y, o.seed) * 0.35
+				var d: float = sqrt(M.pow((x - 1) / 1.6, 2.0) + M.pow(float(y) / 2.1, 2.0)) + RNG.rand(x, y, o.seed) * 0.35
 				if d < 0.75:
 					rim.append([x, y, 0])
 				elif d < 1.25:
@@ -72,21 +72,21 @@ class Inst extends RefCounted:
 		for i in 3:
 			var a: float = R.range(-1.2, 1.2)
 			var L: float = R.range(2, 4.5)
-			cracks.append([cos(a) * 2.2 + 1, sin(a) * 2.2, cos(a) * (2.2 + L) + 1, sin(a) * (2.2 + L)])
+			cracks.append([M.cos(a) * 2.2 + 1, M.sin(a) * 2.2, M.cos(a) * (2.2 + L) + 1, M.sin(a) * (2.2 + L)])
 		lights.add(X - 4, Y, 40, C_[4], 0.6, 0.22)
 		lights.add(X - 2, Y, 14, C.WHITE, 0.6, 0.06)
 		for i in 18:
 			var a: float = B + R.range(-1, 1) * 0.8
 			var v: float = R.range(170, 450)
-			ps.spawn(SIM.P.SPARK, X - 1, Y, cos(a) * v, sin(a) * v - 30, R.range(0.12, 0.4), C.WHITE, 1, R.range(0.01, 0.04) if i > 13 else 0)
+			ps.spawn(SIM.P.SPARK, X - 1, Y, M.cos(a) * v, M.sin(a) * v - 30, R.range(0.12, 0.4), C.WHITE, 1, R.range(0.01, 0.04) if i > 13 else 0)
 		for i in 8:
 			var a: float = N + R.range(-0.8, 0.6)
 			var v: float = R.range(60, 190)
-			ps.spawn(SIM.P.GRIT, X - 1, Y + R.range(-1, 1), cos(a) * v, sin(a) * v - R.range(20, 70), R.range(0.9, 1.3), R.pick([st.light, st.body, st.body, st.lip]), 2 if i < 3 else 1)
+			ps.spawn(SIM.P.GRIT, X - 1, Y + R.range(-1, 1), M.cos(a) * v, M.sin(a) * v - R.range(20, 70), R.range(0.9, 1.3), R.pick([st.light, st.body, st.body, st.lip]), 2 if i < 3 else 1)
 		for i in 9:
 			var a: float = N + R.range(-1.1, 1.1)
 			var v: float = R.range(15, 60)
-			ps.spawn(SIM.P.DUST, X - 2, Y + R.range(-1.5, 1.5), cos(a) * v, sin(a) * v, R.range(0.3, 0.55), st.dust if R.chance(0.5) else C.mix(st.dust, C.WHITE, 0.25), R.range(1.2, 2.3))
+			ps.spawn(SIM.P.DUST, X - 2, Y + R.range(-1.5, 1.5), M.cos(a) * v, M.sin(a) * v, R.range(0.3, 0.55), st.dust if R.chance(0.5) else C.mix(st.dust, C.WHITE, 0.25), R.range(1.2, 2.3))
 		ps.spawn(SIM.P.SMOKE, X - 4, Y, R.range(-10, -4), R.range(-16, -8), R.range(0.8, 1.2), st.dust, R.range(1.8, 2.4), 0.05)
 
 	func update(dt: float) -> void:
@@ -98,7 +98,7 @@ class Inst extends RefCounted:
 		ps.draw(p, "back")
 
 	func draw(p, _tt: float, _o: Dictionary) -> void:
-		var heat: float = pow(M.clamp(1 - t / 0.9), 1.3)
+		var heat: float = M.pow(M.clamp(1 - t / 0.9), 1.3)
 		var fade: float = 1 - M.smooth(D - 0.45, D - 0.1, t)
 		if fade > 0:
 			for c in cracks:
@@ -130,14 +130,14 @@ class Inst extends RefCounted:
 			var c: int = C_[5] if u < 0.3 else (C_[4] if u < 0.6 else C_[3])
 			for j in int(ceil(r * M.TAU * 1.3)):
 				var g: float = (float(j) / int(ceil(r * M.TAU * 1.3))) * M.TAU
-				if cos(g - PI) > -0.25:
-					p.dot(X + cos(g) * r, Y + sin(g) * r, c, 1.15 - u)
+				if M.cos(g - PI) > -0.25:
+					p.dot(X + M.cos(g) * r, Y + M.sin(g) * r, c, 1.15 - u)
 		ps.draw(p, "front")
 		if t < 0.03:
 			LIB.star(p, X, Y, sp, 1, 1, [C_[2], C_[5], C_[4], C.WHITE], 1, 2.2)
 		elif t < 0.06:
 			LIB.star(p, X, Y, sp, 1.25, 0.55, [C_[1], C_[4], C_[3], C_[5]], 1, 2.2)
-		var pop: float = exp(-t / 0.045)
+		var pop: float = M.exp(-t / 0.045)
 		if pop > 0.02:
 			p.glow(X - 2, Y, 22, C_[3], 0.6 * pop)
 			p.glow(X - 1, Y, 8, C.WHITE, 0.5 * pop)

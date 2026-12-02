@@ -78,7 +78,7 @@ class Inst extends RefCounted:
 			return
 		var k: float = t / SELF.POP
 		var r: float = 1.0 + 3.2 * k * k
-		var tick: bool = sin(M.TAU * (2.0 * t + 10.0 * t * t)) > 0.0
+		var tick: bool = M.sin(M.TAU * (2.0 * t + 10.0 * t * t)) > 0.0
 		p.circle(0, -7, r + 1, PAL[4])
 		p.circle(0, -7, r, C.WHITE if tick else PAL[6])
 		var f := int(floor(t * 30.0))
@@ -87,7 +87,7 @@ class Inst extends RefCounted:
 		while i < 1 + int(floor(k * 3.0)):
 			var a: float = rr.range(0, M.TAU)
 			var l: float = r + 2.0 + (rr.range(2, 6) * k)
-			LIB.stroke_arc(p, SH.bolt(rr, cos(a) * r, -7.0 + sin(a) * r, cos(a) * l, -7.0 + sin(a) * l, { jag = 0.4, depth = 2 }), [PAL[2], PAL[5], PAL[4]], 0.7, 0.5)
+			LIB.stroke_arc(p, SH.bolt(rr, M.cos(a) * r, -7.0 + M.sin(a) * r, M.cos(a) * l, -7.0 + M.sin(a) * l, { jag = 0.4, depth = 2 }), [PAL[2], PAL[5], PAL[4]], 0.7, 0.5)
 			i += 1
 		p.glow(0, -7, 8 + 16 * k, PAL[4], 0.4 + 0.5 * k * (1.0 if tick else 0.6))
 
@@ -110,14 +110,14 @@ class Inst extends RefCounted:
 			var x := int(floor(-r))
 			while x <= int(ceil(r)):
 				var sx: float = x - shift
-				var d: float = sqrt(pow(sx + 0.5, 2.0) + pow((y + 0.5) if y < 0 else 0.0, 2.0)) / r
+				var d: float = sqrt(M.pow(sx + 0.5, 2.0) + M.pow((y + 0.5) if y < 0 else 0.0, 2.0)) / r
 				if d > 1.0:
 					if near and y < 0 and d < 1.0 + 1.4 / r and (x + y) % 2 == 0:
 						p.px(x, y, F)
 					x += 1
 					continue
 				if y >= 0:
-					var e: float = sqrt(pow((sx + 0.5) / r, 2.0) + pow((y + 0.5) / ry, 2.0))
+					var e: float = sqrt(M.pow((sx + 0.5) / r, 2.0) + M.pow((y + 0.5) / ry, 2.0))
 					if e > 1.0 or e < 0.92 or (y > 0) != near:
 						x += 1
 						continue
@@ -127,7 +127,7 @@ class Inst extends RefCounted:
 				if not near:
 					x += 1
 					continue
-				var rim: float = pow(d, 6.0)
+				var rim: float = M.pow(d, 6.0)
 				var line: bool = LIB.jmod(y - roll, 4.0) < 1.0
 				var band: bool = LIB.jmod(y - roll * 0.5, 22.0) < 4.0
 				if d > 0.965:
@@ -145,7 +145,7 @@ class Inst extends RefCounted:
 		if near:
 			var a := 0.15
 			while a < PI - 0.1:
-				p.glow(cos(a) * r, -sin(a) * r, 8, PAL[4], 0.12)
+				p.glow(M.cos(a) * r, -M.sin(a) * r, 8, PAL[4], 0.12)
 				a += 0.35
 			var i2 := 0
 			while i2 < 3:
@@ -155,8 +155,8 @@ class Inst extends RefCounted:
 					continue
 				var aa: float = RNG.rand(SEED, slot, i2, 8.0) * PI
 				var dd: float = RNG.rand(SEED, slot, i2, 9.0) * r * 0.85
-				var bx := int(M.jround(cos(aa) * dd))
-				var by := int(M.jround(-sin(aa) * dd))
+				var bx := int(M.jround(M.cos(aa) * dd))
+				var by := int(M.jround(-M.sin(aa) * dd))
 				p.rect(bx, by, 2 + int(floor(kk * 8.0)), 1 + int(floor(kk * 4.0)), C.WHITE if kk < 0.2 else PAL[5])
 				i2 += 1
 
@@ -166,8 +166,8 @@ class Inst extends RefCounted:
 			var a: float = R.range(-PI, 0)
 			var dist: float = R.range(16, 40)
 			var T: float = R.range(0.14, 0.22)
-			var v: float = (dist * 3.0) / (exp(3.0 * T) - 1.0)
-			ps.spawn(SIM.P.STREAK, cos(a) * dist, -5.0 + sin(a) * dist * 0.7, -cos(a) * v, -sin(a) * v * 0.7, T, PAL[6] if R.chance(0.5) else PAL[5])
+			var v: float = (dist * 3.0) / (M.exp(3.0 * T) - 1.0)
+			ps.spawn(SIM.P.STREAK, M.cos(a) * dist, -5.0 + M.sin(a) * dist * 0.7, -M.cos(a) * v, -M.sin(a) * v * 0.7, T, PAL[6] if R.chance(0.5) else PAL[5])
 		var sa: float = t - SELF.POP
 		var sf := int(floor(t * 30.0))
 		if sa >= 0.0 and sa < 0.26 and sf != star_at:
@@ -177,7 +177,7 @@ class Inst extends RefCounted:
 			for i in 7:
 				var a: float = -PI + (i / 6.0) * PI + RNG.rand(SEED, i, 3) * 0.3 - 0.15 + R.range(-0.1, 0.1)
 				var L: float = (20.0 + 16.0 * RNG.rand(SEED, i, 5)) * maxf(0.15, ln)
-				star.append(SH.bolt(R, 0, -7, cos(a) * L, minf(-1.0, -7.0 + sin(a) * L), { jag = 0.28, depth = 4 }))
+				star.append(SH.bolt(R, 0, -7, M.cos(a) * L, minf(-1.0, -7.0 + M.sin(a) * L), { jag = 0.28, depth = 4 }))
 		if sa >= 0.26:
 			star = []
 		if t >= SELF.POP and not popped:
@@ -185,13 +185,13 @@ class Inst extends RefCounted:
 			for i in 16:
 				var a: float = R.range(-PI, 0)
 				var sp: float = R.range(50, 150)
-				ps.spawn(SIM.P.MOTE, 0, -7, cos(a) * sp, sin(a) * sp, R.range(0.3, 0.6), R.pick([C.WHITE, PAL[6], PAL[5]]), 0.8)
+				ps.spawn(SIM.P.MOTE, 0, -7, M.cos(a) * sp, M.sin(a) * sp, R.range(0.3, 0.6), R.pick([C.WHITE, PAL[6], PAL[5]]), 0.8)
 			lights.add(0, -20, 72, PAL[4], 0.9, 0.5)
 			lights.add(0, -7, 30, C.WHITE, 0.9, 0.12)
 			for i in 60:
 				var a: float = R.range(-PI, 0)
 				var sp: float = R.range(90, 220)
-				ps.spawn(SIM.P.SPARK, 0, -7, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.6))
+				ps.spawn(SIM.P.SPARK, 0, -7, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.6))
 			for i in 6:
 				ps.spawn(SIM.P.SMOKE, R.range(-3, 3), -4, R.range(-12, 12), -R.range(10, 24), R.range(1, 1.6), C.hex("#3c3a52"), R.range(2.5, 4), R.range(0.05, 0.3))
 		if popped and not broke and t >= next_arc:
@@ -200,9 +200,9 @@ class Inst extends RefCounted:
 			var a0: float = R.range(0.1, PI - 0.1)
 			var a1: float = a0 + R.sign_r() * R.range(0.25, 0.6)
 			var rr: float = r * R.range(0.92, 1)
-			arcs.append({ t = t, pts = SH.bolt(R, cos(a0) * rr, -sin(a0) * rr, cos(a1) * rr, -maxf(0.05, sin(a1)) * rr, { jag = 0.3, depth = 4 }), life = R.range(0.05, 0.1) })
+			arcs.append({ t = t, pts = SH.bolt(R, M.cos(a0) * rr, -M.sin(a0) * rr, M.cos(a1) * rr, -maxf(0.05, M.sin(a1)) * rr, { jag = 0.3, depth = 4 }), life = R.range(0.05, 0.1) })
 			if R.chance(0.35):
-				ps.spawn(SIM.P.SPARK, cos(a1) * rr, -maxf(0.05, sin(a1)) * rr, R.range(-80, 80), R.range(-90, 10), R.range(0.15, 0.3))
+				ps.spawn(SIM.P.SPARK, M.cos(a1) * rr, -maxf(0.05, M.sin(a1)) * rr, R.range(-80, 80), R.range(-90, 10), R.range(0.15, 0.3))
 		if t >= SELF.BREAK and not broke:
 			broke = true
 			var r: float = radius()
@@ -210,11 +210,11 @@ class Inst extends RefCounted:
 			for i in 70:
 				var a: float = R.range(0.05, PI - 0.05)
 				var dist: float = r * R.range(0.6, 1)
-				dead.append({ x = cos(a) * dist, y = -sin(a) * dist, vx = cos(a) * R.range(5, 25), vy = -R.range(0, 20), life = R.range(0.4, 1), max = 1.0, s = 2 if R.chance(0.3) else 1, c = R.pick([C.WHITE, PAL[6], PAL[5], PAL[4]]), ph = R.range(0, 9) })
+				dead.append({ x = M.cos(a) * dist, y = -M.sin(a) * dist, vx = M.cos(a) * R.range(5, 25), vy = -R.range(0, 20), life = R.range(0.4, 1), max = 1.0, s = 2 if R.chance(0.3) else 1, c = R.pick([C.WHITE, PAL[6], PAL[5], PAL[4]]), ph = R.range(0, 9) })
 			for i in 6:
 				var a0: float = R.range(0.1, PI - 0.1)
 				var a1: float = a0 + R.range(-0.5, 0.5)
-				arcs.append({ t = t, pts = SH.bolt(R, cos(a0) * r, -sin(a0) * r, cos(a1) * r * 0.6, -maxf(0.05, sin(a1)) * r * 0.6, { jag = 0.35, depth = 4 }), life = 0.1 })
+				arcs.append({ t = t, pts = SH.bolt(R, M.cos(a0) * r, -M.sin(a0) * r, M.cos(a1) * r * 0.6, -maxf(0.05, M.sin(a1)) * r * 0.6, { jag = 0.35, depth = 4 }), life = 0.1 })
 			for i in 8:
 				ps.spawn(SIM.P.SMOKE, R.range(-3, 3), -4, R.range(-6, 6), -R.range(8, 18), R.range(0.8, 1.2), C.hex("#2f2c3c"), R.range(2, 3.4), R.range(0, 0.35))
 		if broke and t < SELF.META.duration - 0.8 and R.chance(0.05):
@@ -260,7 +260,7 @@ class Inst extends RefCounted:
 		for c in arcs:
 			LIB.stroke_arc(p, c.pts, [PAL[2], PAL[5], PAL[4]], 1.0 - (t - c.t) / (c.life + 0.03), 0.8)
 		for d in dead:
-			if sin(t * 40.0 + d.ph) < -0.3 and d.life < 0.6:
+			if M.sin(t * 40.0 + d.ph) < -0.3 and d.life < 0.6:
 				continue
 			p.rect(d.x, d.y, d.s, d.s, d.c if d.life > 0.5 else PAL[3])
 		ps.draw(p, "front")

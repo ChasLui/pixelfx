@@ -39,27 +39,27 @@ static func half(y: float) -> float:
 	return M.lerp(BOTW, TOPW, M.clamp(y / LENS))
 
 static func haul(r0: float, th0: float, dir: int, turns: float, k: float) -> Array:
-	var s: float = pow(M.clamp(k), 1.8)
+	var s: float = M.pow(M.clamp(k), 1.8)
 	var y: float = M.lerp(-2.0, LENS + 5.0, s)
 	var th: float = th0 + dir * M.TAU * turns * s
 	var rr: float = r0 * (half(y) / BOTW) * (1.0 - 0.5 * s)
-	return [cos(th) * rr, y, sin(th)]
+	return [M.cos(th) * rr, y, M.sin(th)]
 
 static func rock_at(r: Dictionary, age: float) -> Dictionary:
 	var lift: float = M.clamp((age - POP - HOVER) / RISE)
 	if lift > 0.0:
 		var h0 := haul(r.r0, r.th0, r.dir, 1.3, lift)
 		var h1 := haul(r.r0, r.th0, r.dir, 1.3, lift - 0.07)
-		return { x = h0[0], y = h0[1], z = h0[2], px = h1[0], py = h1[1], size = r.s * (1.0 - 0.6 * pow(lift, 2.5)), a = r.a0 + r.va * age * (0.3 + lift * 2.0), lift = lift }
+		return { x = h0[0], y = h0[1], z = h0[2], px = h1[0], py = h1[1], size = r.s * (1.0 - 0.6 * M.pow(lift, 2.5)), a = r.a0 + r.va * age * (0.3 + lift * 2.0), lift = lift }
 	var y: float = M.lerp(3.0, -2.0, age / POP) if age < POP else -2.0 - 2.0 * M.smooth(0.0, HOVER, age - POP)
-	var wob: float = sin(age * 55.0 + r.th0 * 9.0) * 0.7 if age > POP else 0.0
-	return { x = cos(r.th0) * r.r0 + wob, y = y, z = 1.0, size = r.s, a = r.a0 + r.va * age * 0.3, lift = 0.0 }
+	var wob: float = M.sin(age * 55.0 + r.th0 * 9.0) * 0.7 if age > POP else 0.0
+	return { x = M.cos(r.th0) * r.r0 + wob, y = y, z = 1.0, size = r.s, a = r.a0 + r.va * age * 0.3, lift = 0.0 }
 
 static func rock(p, q: Dictionary, rr: Dictionary, ST: Array, PAL: Array, back: bool) -> void:
 	var n := 6
 	var R: float = maxf(0.9, q.size)
-	var ca := cos(q.a)
-	var sa := sin(q.a)
+	var ca := M.cos(q.a)
+	var sa := M.sin(q.a)
 	var lit: int = C.mix(ST[4], PAL[6], 0.3 + 0.6 * q.lift)
 	var rad := func(ang: float) -> float:
 		var f: float = LIB.jmod((ang / M.TAU) * n, float(n))
@@ -76,7 +76,7 @@ static func rock(p, q: Dictionary, rr: Dictionary, ST: Array, PAL: Array, back: 
 		var u: float = dx * ca + dy * sa
 		var v: float = -dx * sa + dy * ca
 		var d: float = sqrt(u * u + v * v)
-		var e: float = rad.call(atan2(v, u))
+		var e: float = rad.call(M.atan2(v, u))
 		if d > e + 0.8:
 			return
 		if d > e:
@@ -119,7 +119,7 @@ static func pod(p, t: float, PAL: Array, H: Array, y0: float) -> void:
 	)
 	for i in 6:
 		var lx := -15.0 + i * 6.0
-		var kk := 0.5 + 0.5 * cos(M.TAU * (4.0 * (t / D) - i / 6.0))
+		var kk := 0.5 + 0.5 * M.cos(M.TAU * (4.0 * (t / D) - i / 6.0))
 		p.px(lx, y + 1.0, C.WHITE if kk > 0.7 else (PAL[5] if kk > 0.35 else PAL[2]))
 		if kk > 0.5:
 			p.glow(lx, y + 1.0, 5, PAL[5], 0.35 * kk)
@@ -131,10 +131,10 @@ static func hoop(p, y: float, rx: float, c, back: bool) -> void:
 	var n := int(ceil(rx * 7.0))
 	for i in n:
 		var g := (i / float(n)) * M.TAU
-		var s := sin(g)
+		var s := M.sin(g)
 		if (s >= 0.0) == back:
 			continue
-		p.px(cos(g) * rx, y + s * ry, c)
+		p.px(M.cos(g) * rx, y + s * ry, c)
 
 static func setup(o: Dictionary):
 	var key := "%s:%s:%s" % [o.seed, str(o.palette), str(o.stone)]
@@ -148,7 +148,7 @@ static func setup(o: Dictionary):
 		rocks.append({ id = i + o.seed * 31, born = (i / 7.0) * D + rn.range(-0.06, 0.06), r0 = rn.range(8, 25), th0 = (PI if i % 2 == 0 else 0.0) + rn.range(-0.45, 0.45), dir = rn.sign_r(), s = rn.range(2.4, 4.4), a0 = rn.range(0, M.TAU), va = rn.range(-7, 7) })
 	var gh = LIB.Ghosts.new(D, { ground = func(_x: float) -> float: return 0.0, box = [-58, -112, 58, 14] })
 	for r in rocks:
-		var x: float = cos(r.th0) * r.r0
+		var x: float = M.cos(r.th0) * r.r0
 		for i in 5:
 			gh.add(r.born + 0.02, SIM.P.DUST, x + rn.range(-3, 3), -1, rn.range(-34, 34), -rn.range(8, 26), rn.range(0.5, 0.9), C.mix(ST[3], PAL[4], 0.3), rn.range(2.2, 3.6))
 		for i in 6:
@@ -167,9 +167,9 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var gh = su.g
 	for y in range(-6, 7):
 		for x in range(-int(BOTW), int(BOTW) + 1):
-			var d: float = sqrt(pow((x + 0.5) / BOTW, 2.0) + pow((y + 0.5) / 5.5, 2.0))
+			var d: float = sqrt(M.pow((x + 0.5) / BOTW, 2.0) + M.pow((y + 0.5) / 5.5, 2.0))
 			if d <= 1.0:
-				p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], 0.2 + 0.55 * pow(1.0 - d, 1.5))
+				p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], 0.2 + 0.55 * M.pow(1.0 - d, 1.5))
 	hoop(p, 0, BOTW + 1.0, PAL[5], true)
 	gh.at(t).draw(p, "back")
 	for r in rocks:
@@ -188,7 +188,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var gh = su.g
 	var H: Array = C.fit(o.hull, 6)
 	var ph: float = t / D
-	var pod_y: float = LENS - 5.0 + 1.5 * sin(M.TAU * 2.0 * ph)
+	var pod_y: float = LENS - 5.0 + 1.5 * M.sin(M.TAU * 2.0 * ph)
 	for y in range(int(ceil(LENS + 3.0)), 0):
 		var w: float = half(y)
 		var v: float = (y - LENS) / -LENS
@@ -204,10 +204,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			else:
 				var curtain := false
 				for s in 4:
-					if absf((x + 0.5) / w - (RNG.rand(o.seed, s, 7) - 0.5) * 1.4 - 0.12 * sin(M.TAU * ph + s * 1.7)) < 0.045:
+					if absf((x + 0.5) / w - (RNG.rand(o.seed, s, 7) - 0.5) * 1.4 - 0.12 * M.sin(M.TAU * ph + s * 1.7)) < 0.045:
 						curtain = true
-				var core: float = pow(1.0 - q, 2.0) * pow(1.0 - v, 1.6)
-				var a: float = 0.08 + 0.22 * pow(q, 4.0) + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
+				var core: float = M.pow(1.0 - q, 2.0) * M.pow(1.0 - v, 1.6)
+				var a: float = 0.08 + 0.22 * M.pow(q, 4.0) + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
 				p.blend(x + 0.5, y + 0.5, C.WHITE if core > 0.45 else (PAL[5] if curtain or pulse or v < 0.35 else PAL[4]), M.clamp(a))
 		if (y & 3) == 0:
 			for s in [-1, 1]:
@@ -250,7 +250,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 8, o.seed + 4, 0.5, func(age: float, life: float, r, _i) -> void:
 		var kk: float = age / life
 		var hp := haul(r.range(4, 24), r.range(0, M.TAU), r.sign_r(), 0.6, r.range(0.1, 0.7) + kk * 0.15)
-		var arm := int(M.jround(2.0 * sin(PI * kk)))
+		var arm := int(M.jround(2.0 * M.sin(PI * kk)))
 		if arm > 0:
 			SIM.sparkle(p, hp[0], hp[1], arm, PAL[6], PAL[5], 0.4))
 	for r in rocks:
@@ -268,7 +268,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	hoop(p, 0, BOTW + 1.0, C.WHITE, false)
 	hoop(p, 1, BOTW, PAL[5], false)
 	pod(p, t, PAL, H, pod_y)
-	var fl := 0.85 + 0.15 * sin(M.TAU * 6.0 * ph)
+	var fl := 0.85 + 0.15 * M.sin(M.TAU * 6.0 * ph)
 	p.glow(0, LENS + 6.0, 36, PAL[5], 0.7 * fl)
 	p.glow(0, LENS + 6.0, 12, C.WHITE, 0.7 * fl)
 	var y := LENS + 16.0

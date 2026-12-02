@@ -25,10 +25,10 @@ const G0 := 0.18
 const G1 := 0.5
 
 static func pose(ph: float) -> Dictionary:
-	return { y = -HOVER - 1.6 * sin(ph * M.TAU), a = 0.42 + 0.11 * sin(ph * M.TAU + 0.9) }
+	return { y = -HOVER - 1.6 * M.sin(ph * M.TAU), a = 0.42 + 0.11 * M.sin(ph * M.TAU + 0.9) }
 
 static func to_world(u: float, v: float, cx: float, cy: float, a: float) -> Array:
-	return [cx + (u - MID) * cos(a) - v * sin(a), cy + (u - MID) * sin(a) + v * cos(a)]
+	return [cx + (u - MID) * M.cos(a) - v * M.sin(a), cy + (u - MID) * M.sin(a) + v * M.cos(a)]
 
 static func part(u: float, v: float) -> int:
 	var rb: float = sqrt(u * u + v * v)
@@ -43,8 +43,8 @@ static func part(u: float, v: float) -> int:
 	return 0
 
 static func key(p, C8: Array, cx: float, cy: float, a: float, gu: float) -> void:
-	var ca := cos(a)
-	var sa := sin(a)
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	L.begin(floorf(cx) - 24.0, floorf(cy) - 20.0)
 	L.fill(floorf(cx) - 24.0, floorf(cy) - 20.0, floorf(cx) + 23.0, floorf(cy) + 19.0, func(px: float, py: float) -> int:
 		var dx: float = px - cx
@@ -106,12 +106,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age <= life:
 			var an: float = RNG.rand(i, o.seed, 8) * M.TAU
 			var d: float = 9.0 + RNG.rand(i, o.seed, 9) * 6.0
-			var k: float = sin((age / life) * PI)
-			LIB.glint(p, cos(an) * d, y + sin(an) * d * 0.8 - age * 6.0, int(M.jround(1.8 * k)), C8[6] if i % 2 else C.WHITE, 0.35 * k)
+			var k: float = M.sin((age / life) * PI)
+			LIB.glint(p, M.cos(an) * d, y + M.sin(an) * d * 0.8 - age * 6.0, int(M.jround(1.8 * k)), C8[6] if i % 2 else C.WHITE, 0.35 * k)
 		i += 1
 	if gu > -6.0:
 		var g: Array = to_world(M.clamp(gu, 0.0, TIP), 0.0, 0.0, y, a)
-		p.glow(g[0], g[1], 10.0, C8[6], 0.45 * sin(q * PI))
+		p.glow(g[0], g[1], 10.0, C8[6], 0.45 * M.sin(q * PI))
 	var tp: Array = to_world(TIP, 0.0, 0.0, y, a)
 	var at: float = (ph - G1 + 0.02) * T
 	if at > 0.0 and at < 0.3:
@@ -123,8 +123,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age >= 0.0 and age <= life:
 			var sp: float = 25.0 + RNG.rand(i, o.seed, 1) * 45.0
 			var an: float = a + (RNG.rand(i, o.seed, 2) - 0.5) * 2.2
-			var vx: float = cos(an) * sp
-			var vy: float = sin(an) * sp - 25.0
+			var vx: float = M.cos(an) * sp
+			var vy: float = M.sin(an) * sp - 25.0
 			var xy: Array = FLY.fly(tp[0], tp[1], vx, vy, age, 380.0, 2.5)
 			var vv: Array = FLY.flyV(vx, vy, age, 380.0, 2.5)
 			if xy[1] <= -0.5:

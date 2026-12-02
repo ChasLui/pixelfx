@@ -30,12 +30,12 @@ const DRIP := 1.5
 const LET := 0.5
 
 static func center(ph: float) -> Array:
-	return [0.0, -52.0 + sin(ph * M.TAU) * 2.0]
+	return [0.0, -52.0 + M.sin(ph * M.TAU) * 2.0]
 
 static func skin(a: float, R: float, ph: float) -> float:
 	var cycle := fmod(ph * D, DRIP) / DRIP
-	var sag := pow(maxf(0.0, sin(a)), 6.0) * 2.2 * M.smooth(0.1, LET, cycle) * (1.0 if cycle < LET else 0.0)
-	return R + sin(a * 3.0 + ph * M.TAU * 2.0) * 0.6 + sin(a * 5.0 - ph * M.TAU * 3.0) * 0.35 + sag
+	var sag := M.pow(maxf(0.0, M.sin(a)), 6.0) * 2.2 * M.smooth(0.1, LET, cycle) * (1.0 if cycle < LET else 0.0)
+	return R + M.sin(a * 3.0 + ph * M.TAU * 2.0) * 0.6 + M.sin(a * 5.0 - ph * M.TAU * 3.0) * 0.35 + sag
 
 static func motes(ph: float, R: float) -> Array:
 	var out := []
@@ -43,9 +43,9 @@ static func motes(ph: float, R: float) -> Array:
 		var a := (float(i) / 7.0) * M.TAU + ph * M.TAU * (1.0 if i % 2 else -1.0)
 		var r := R + 5.0 + (i % 3) * 3.0
 		var tilt := (i - 3) * 0.22
-		var x := cos(a) * r
-		var z := sin(a)
-		out.append({ x = x * cos(tilt), y = x * sin(tilt) + z * r * 0.28, z = z, i = i })
+		var x := M.cos(a) * r
+		var z := M.sin(a)
+		out.append({ x = x * M.cos(tilt), y = x * M.sin(tilt) + z * r * 0.28, z = z, i = i })
 	return out
 
 static func draw_back(p, t: float, o) -> void:
@@ -57,7 +57,7 @@ static func draw_back(p, t: float, o) -> void:
 	var cy: float = ctr[1]
 	p.glow(cx, 0, 22, PAL[5], 0.32)
 	p.shade(cx - 9, -2, cx + 9, 2, func(x: float, y: float, out) -> void:
-		var d := pow(x - cx, 2.0) / 64.0 + pow(y * 2.5, 2.0) / 9.0
+		var d := M.pow(x - cx, 2.0) / 64.0 + M.pow(y * 2.5, 2.0) / 9.0
 		if d > 1.0:
 			return
 		out.c = C.WHITE if d < 0.25 else (PAL[6] if d < 0.6 else PAL[5])
@@ -65,7 +65,7 @@ static func draw_back(p, t: float, o) -> void:
 	for m in motes(ph, R):
 		if m.z < 0.0:
 			p.px(cx + m.x, cy + m.y, PAL[4])
-	p.glow(cx, cy, R * 3.2, PAL[4], 0.3 + 0.05 * sin(ph * M.TAU * 2.0))
+	p.glow(cx, cy, R * 3.2, PAL[4], 0.3 + 0.05 * M.sin(ph * M.TAU * 2.0))
 
 static func draw(p, t: float, o) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
@@ -79,7 +79,7 @@ static func draw(p, t: float, o) -> void:
 		var dx := x - cx
 		var dy := y - cy
 		var d := sqrt(dx * dx + dy * dy)
-		var a := atan2(dy, dx)
+		var a := M.atan2(dy, dx)
 		var r := skin(a, R, ph)
 		if d > r:
 			return
@@ -97,16 +97,16 @@ static func draw(p, t: float, o) -> void:
 		var s := 0.0
 		while s < 1.0:
 			var a := spin + s * M.TAU
-			var x := cos(a) * rr
-			var z := sin(a)
-			var y := x * sin(tilt) * 0.6 + z * rr * 0.62
+			var x := M.cos(a) * rr
+			var z := M.sin(a)
+			var y := x * M.sin(tilt) * 0.6 + z * rr * 0.62
 			var dash := fmod(s * 3.0 + k * 0.3, 1.0)
 			if dash <= 0.62:
-				p.px(cx + x * cos(tilt), cy + y, (C.WHITE if dash < 0.1 else (PAL[6] if dash < 0.4 else PAL[5])) if z > 0.0 else PAL[3])
+				p.px(cx + x * M.cos(tilt), cy + y, (C.WHITE if dash < 0.1 else (PAL[6] if dash < 0.4 else PAL[5])) if z > 0.0 else PAL[3])
 			s += 0.012
 	FLY.cycle(t, D, 8, o.seed, func(g) -> float: return g.range(1.0, 1.8), func(age: float, life: float, r, _i: int) -> void:
 		var k := age / life
-		var x: float = r.range(-0.5, 0.5) * R + sin(age * 4.0 + r.range(0.0, M.TAU)) * 1.5
+		var x: float = r.range(-0.5, 0.5) * R + M.sin(age * 4.0 + r.range(0.0, M.TAU)) * 1.5
 		var y: float = R * 0.6 - k * R * 1.2
 		if sqrt(x * x + y * y) > R * 0.8:
 			return
@@ -139,7 +139,7 @@ static func draw(p, t: float, o) -> void:
 		L.ring(p, cx, 0, 1.5 + since * 18.0, SY, 1.1 * (1.0 - since / 0.4), PAL, { n = 1, half = 1, seed = 3, hot = since < 0.05 })
 	var fx := cx + R * 0.36
 	var fy := cy + R * 0.4
-	var pulse := 0.8 + 0.2 * sin(T * 4.0)
+	var pulse := 0.8 + 0.2 * M.sin(T * 4.0)
 	p.circle(fx, fy, 1.6, PAL[6])
 	p.px(fx, fy, C.WHITE)
 	p.glow(fx, fy, 9, PAL[5], 0.45 * pulse)

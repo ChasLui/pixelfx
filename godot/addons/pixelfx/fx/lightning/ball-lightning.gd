@@ -28,7 +28,7 @@ const ZAP := 62
 
 static func ball_at(t: float) -> Array:
 	var a := (t / P) * M.TAU
-	return [38.0 * sin(a) + 9.0 * sin(2.0 * a + 1.0), -42.0 + 13.0 * sin(2.0 * a + 0.4) + 6.0 * sin(3.0 * a + 0.5)]
+	return [38.0 * M.sin(a) + 9.0 * M.sin(2.0 * a + 1.0), -42.0 + 13.0 * M.sin(2.0 * a + 0.4) + 6.0 * M.sin(3.0 * a + 0.5)]
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var PAL := C.fit(o.palette, 8)
@@ -54,19 +54,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := 1.0 - age / life
 		var a: float = q.range(0.0, M.TAU)
 		var sp: float = q.range(4.0, 14.0)
-		var mx: float = b[0] + cos(a) * sp * age + q.range(-3.0, 3.0)
-		var my: float = b[1] + sin(a) * sp * age + 6.0 * age + q.range(-3.0, 3.0)
+		var mx: float = b[0] + M.cos(a) * sp * age + q.range(-3.0, 3.0)
+		var my: float = b[1] + M.sin(a) * sp * age + 6.0 * age + q.range(-3.0, 3.0)
 		if k > 0.25 or f % 2 != 0:
 			p.px(mx, my, PAL[6] if k > 0.6 else (PAL[4] if k > 0.3 else PAL[3]))
 		p.glow(mx, my, 3.0, PAL[4], 0.3 * k))
-	var R0 := 5.2 + 0.6 * sin(t * 9.0) + 0.4 * r.range(-1.0, 1.0)
+	var R0 := 5.2 + 0.6 * M.sin(t * 9.0) + 0.4 * r.range(-1.0, 1.0)
 	p.circle(x, y, R0 + 1.3, PAL[2])
 	p.circle(x, y, R0, PAL[4])
 	p.circle(x - 0.4, y - 0.4, R0 * 0.72, PAL[5])
 	for i in 3:
 		var a2 := t * (5.0 + i * 2.3) + i * 2.1
 		var d := R0 * 0.6
-		p.circle(x + cos(a2) * d, y + sin(a2) * d * 0.8, 1.2, PAL[6] if i else C.WHITE)
+		p.circle(x + M.cos(a2) * d, y + M.sin(a2) * d * 0.8, 1.2, PAL[6] if i else C.WHITE)
 	p.circle(x - 0.6, y - 0.6, R0 * 0.32, C.WHITE)
 	var i2 := 0
 	while i2 < 8:
@@ -75,7 +75,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			continue
 		var a3 := (i2 / 8.0) * M.TAU + t * 2.0 + r.range(-0.2, 0.2)
 		var l := r.range(1.5, 4.0)
-		p.line(x + cos(a3) * (R0 + 1.0), y + sin(a3) * (R0 + 1.0), x + cos(a3) * (R0 + 1.0 + l), y + sin(a3) * (R0 + 1.0 + l), PAL[5] if i2 % 2 != 0 else PAL[4])
+		p.line(x + M.cos(a3) * (R0 + 1.0), y + M.sin(a3) * (R0 + 1.0), x + M.cos(a3) * (R0 + 1.0 + l), y + M.sin(a3) * (R0 + 1.0 + l), PAL[5] if i2 % 2 != 0 else PAL[4])
 		i2 += 1
 	p.glow(x, y, 30.0, PAL[4], 0.3)
 	p.glow(x, y, 9.0, PAL[6], 0.1)
@@ -83,10 +83,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	while ai < 2 + (1 if r.next() < 0.4 else 0):
 		var a4 := r.range(0.0, M.TAU)
 		var l2 := r.range(5.0, 11.0)
-		var x0 := x + cos(a4) * (R0 + 1.0)
-		var y0 := y + sin(a4) * (R0 + 1.0)
+		var x0 := x + M.cos(a4) * (R0 + 1.0)
+		var y0 := y + M.sin(a4) * (R0 + 1.0)
 		var b2 := a4 + r.range(-0.7, 0.7)
-		var bolt := LIB.zigzag(r, x0, y0, x0 + cos(b2) * l2, y0 + sin(b2) * l2, 0.4, 0.3)
+		var bolt := LIB.zigzag(r, x0, y0, x0 + M.cos(b2) * l2, y0 + M.sin(b2) * l2, 0.4, 0.3)
 		var kk := r.range(0.4, 0.7)
 		LIB.crackle(p, bolt, kk, PAL, 0.25)
 		ai += 1
@@ -108,5 +108,5 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			continue
 		var a5 := -PI / 2.0 + q.range(-1.3, 1.3)
 		var sp := q.range(50.0, 170.0)
-		var fl := LIB.flight(gx, -1.0, cos(a5) * sp, sin(a5) * sp, sa, { floor = 0.0 })
+		var fl := LIB.flight(gx, -1.0, M.cos(a5) * sp, M.sin(a5) * sp, sa, { floor = 0.0 })
 		LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - sa / life, S)

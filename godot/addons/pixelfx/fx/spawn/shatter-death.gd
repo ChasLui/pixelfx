@@ -127,7 +127,7 @@ class Inst extends RefCounted:
 				var k := 0
 				for j in seeds.size():
 					var sd: Array = seeds[j]
-					var d: float = sqrt(pow(x + 0.5 - sd[0], 2.0) + pow((y + 0.5 - sd[1]) * 0.85, 2.0))
+					var d: float = sqrt(M.pow(x + 0.5 - sd[0], 2.0) + M.pow((y + 0.5 - sd[1]) * 0.85, 2.0))
 					if d < d1:
 						d2 = d1
 						d1 = d
@@ -183,8 +183,8 @@ class Inst extends RefCounted:
 		var s := 0
 		while s < ln:
 			a += R.range(-0.5, 0.5)
-			x += cos(a) * R.range(1.4, 2.4)
-			y += sin(a) * R.range(1.4, 2.4)
+			x += M.cos(a) * R.range(1.4, 2.4)
+			y += M.sin(a) * R.range(1.4, 2.4)
 			if not _at(int(floor(x)), int(floor(y))):
 				break
 			pts.append([x, y])
@@ -221,7 +221,7 @@ class Inst extends RefCounted:
 			var map := {}
 			var rr := 0.0
 			for e in px:
-				rr = maxf(rr, sqrt(pow(e[0] + 0.5 - cx, 2.0) + pow(e[1] + 0.5 - cy, 2.0)))
+				rr = maxf(rr, sqrt(M.pow(e[0] + 0.5 - cx, 2.0) + M.pow(e[1] + 0.5 - cy, 2.0)))
 			rr += 1.0
 			for e in px:
 				map["%d,%d" % [int(M.jround(e[0] + 0.5 - cx)), int(M.jround(e[1] + 0.5 - cy))]] = e[2]
@@ -236,7 +236,7 @@ class Inst extends RefCounted:
 		for i in 64:
 			var a: float = -PI / 2.0 + R.range(-1.45, 1.45)
 			var sp: float = R.range(60, 180)
-			bits.add({ kind = SIM.B.SHARD, x = X0 + IX + R.range(-6, 6), y = Y0 + IY + R.range(-8, 8), vx = cos(a) * sp, vy = sin(a) * sp, g = 0.85, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.6), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3.2), c = R.pick([F[7], F[6], F[5]]) })
+			bits.add({ kind = SIM.B.SHARD, x = X0 + IX + R.range(-6, 6), y = Y0 + IY + R.range(-8, 8), vx = M.cos(a) * sp, vy = M.sin(a) * sp, g = 0.85, drag = 0.6, bounce = 0.3, life = R.range(0.9, 1.6), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3.2), c = R.pick([F[7], F[6], F[5]]) })
 		for i in 14:
 			ps.spawn(SIM.P.VAPOUR, R.range(-10, 10), -R.range(1, 20), R.sign_r() * R.range(20, 80), -R.range(4, 20), R.range(0.6, 1.1), F[6] if R.chance(0.5) else F[5], R.range(2.5, 4.5))
 		for i in 16:
@@ -264,7 +264,7 @@ class Inst extends RefCounted:
 			for i in 5:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(60, 150)
-				bits.add({ kind = SIM.B.SHARD, x = X0 + IX, y = Y0 + IY, vx = cos(a) * sp, vy = sin(a) * sp - 60.0, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1, 2), c = F[6] })
+				bits.add({ kind = SIM.B.SHARD, x = X0 + IX, y = Y0 + IY, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 60.0, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.5, 0.9), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1, 2), c = F[6] })
 			lights.add(0, Y0 + IY, 24, C.WHITE, 0.7, 0.1)
 		if not burst and t >= BURST:
 			burst = true
@@ -380,8 +380,8 @@ class Inst extends RefCounted:
 			var k: float = (t - BURST) / 0.08
 			p.circle(X0 + IX, Y0 + IY, 10 * (1 - k) + 3, C.WHITE)
 		for q in pieces:
-			var ca: float = cos(q.a)
-			var sa: float = sin(q.a)
+			var ca: float = M.cos(q.a)
+			var sa: float = M.sin(q.a)
 			var fade: float = minf(1.0, q.life / 0.5)
 			var r := int(ceil(q.r))
 			for py in range(-r, r + 1):

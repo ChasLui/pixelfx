@@ -85,7 +85,7 @@ class Inst extends RefCounted:
 		return 26.0 * (M.ease("outCubic", M.clamp(u / 0.12)) - M.ease("inQuad", M.clamp((u - 0.15) / 0.28)))
 
 	func scallop(a: float, h: float) -> float:
-		return h * (0.86 + 0.14 * M.noise(cos(a) * 2.2 + sin(a) * 1.3 + phi * 3.0, seed_v))
+		return h * (0.86 + 0.14 * M.noise(M.cos(a) * 2.2 + M.sin(a) * 1.3 + phi * 3.0, seed_v))
 
 	func _on_land(d: Dictionary) -> void:
 		rings.add(d.x, d.z, 0.6, 2.0 + d.s * 1.8, 0.34 + d.s * 0.1, { n = 1, k = 0.95, hot = 0.06 })
@@ -94,7 +94,7 @@ class Inst extends RefCounted:
 			for i in int(d.s):
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(10, 34)
-				drops.add({ x = d.x, z = d.z, h = 0.5, vx = cos(a) * v, vz = sin(a) * v, vh = R.range(55, 110), s = 1, small = true, life = 1.0 })
+				drops.add({ x = d.x, z = d.z, h = 0.5, vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(55, 110), s = 1, small = true, life = 1.0 })
 
 	func crown(p, back: bool) -> void:
 		var u := t - HIT
@@ -108,8 +108,8 @@ class Inst extends RefCounted:
 		var n := int(ceil(rt * M.TAU * 1.6))
 		for i in n:
 			var a := (float(i) / n) * M.TAU
-			var s := sin(a)
-			var c := cos(a)
+			var s := M.sin(a)
+			var c := M.cos(a)
 			if (s < 0.0) != back:
 				continue
 			var lane := int(floor(((a + phi) * rt) / 2.2))
@@ -119,7 +119,7 @@ class Inst extends RefCounted:
 			var steps := int(ceil(H * 1.4)) + 2
 			for k in range(0, int(floor(steps * keep)) + 1):
 				var v := float(k) / steps
-				var r := r0 + (rt - r0) * pow(v, 2.2)
+				var r := r0 + (rt - r0) * M.pow(v, 2.2)
 				var x := c * r
 				var y := s * r * SY - H * v
 				var X := int(floor(x))
@@ -172,19 +172,19 @@ class Inst extends RefCounted:
 				p.px(q.x, q.y, q.c)
 		var reach := 1.0 - M.smooth(TEAR, TEAR + 0.1, u)
 		for f in spikes:
-			if (sin(f.a) < 0.0) != back or reach <= 0.0:
+			if (M.sin(f.a) < 0.0) != back or reach <= 0.0:
 				continue
 			var H := scallop(f.a, h)
 			var ln: float = h * f.L * reach
-			var x0 := cos(f.a) * rt
-			var y0 := sin(f.a) * rt * SY - H
-			var x1 := x0 + cos(f.a) * ln * 0.45
+			var x0 := M.cos(f.a) * rt
+			var y0 := M.sin(f.a) * rt * SY - H
+			var x1 := x0 + M.cos(f.a) * ln * 0.45
 			var y1 := y0 - ln
 			if ln >= 1.0:
 				p.line(x0, y0, x1, y1, CL.WHITE if white else (C[4] if back else C[6]))
 			if u > 0.04 and u < TEAR:
 				L.bead(p, x1 - (0.0 if back else 0.5), y1 - 1.0, 0, -1, 1 if back else 2, C)
-			if not back and sin(f.a) > 0.3:
+			if not back and M.sin(f.a) > 0.3:
 				p.glow(x0, y0, 6, C[5], 0.22 * reach)
 
 	func jet(p) -> void:
@@ -193,7 +193,7 @@ class Inst extends RefCounted:
 		if u < 0.0 or h < 0.8:
 			return
 		var top := -h
-		p.ellipse(0, 0, 5, 2.4, func(d: float, a: float): return null if sin(a) > 0.0 else (CL.WHITE if d < 0.5 else (C[6] if cos(a) < 0.0 else C[5])))
+		p.ellipse(0, 0, 5, 2.4, func(d: float, a: float): return null if M.sin(a) > 0.0 else (CL.WHITE if d < 0.5 else (C[6] if M.cos(a) < 0.0 else C[5])))
 		p.shade(-3, top - 2, 3, 0, func(x: float, y: float, out) -> void:
 			var v := M.clamp((y - top) / h)
 			var w := 1.15 + 1.5 * v * v * v
@@ -223,7 +223,7 @@ class Inst extends RefCounted:
 			for i in 20:
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(50, 125)
-				drops.add({ x = cos(a) * 3.0, z = sin(a) * 3.0, h = R.range(1, 6), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(160, 270), s = (2 if R.chance(0.25) else 1), delay = R.range(0, 0.04) })
+				drops.add({ x = M.cos(a) * 3.0, z = M.sin(a) * 3.0, h = R.range(1, 6), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(160, 270), s = (2 if R.chance(0.25) else 1), delay = R.range(0, 0.04) })
 			for i in 9:
 				var s := 1.0 if i % 2 else -1.0
 				var x: float = s * R.range(4, 12)
@@ -231,7 +231,7 @@ class Inst extends RefCounted:
 		if _once("spray", HIT + 0.04):
 			for i in 20:
 				var a: float = R.range(0, M.TAU)
-				ps.spawn(SIM.P.FLAKE, cos(a) * 9.0, sin(a) * 9.0 * SY - R.range(6, 15), cos(a) * R.range(25, 90), -R.range(30, 100), R.range(0.7, 1.3), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.5))
+				ps.spawn(SIM.P.FLAKE, M.cos(a) * 9.0, M.sin(a) * 9.0 * SY - R.range(6, 15), M.cos(a) * R.range(25, 90), -R.range(30, 100), R.range(0.7, 1.3), CL.WHITE if R.chance(0.5) else C[6], R.range(0.6, 1.5))
 			for i in 5:
 				ps.spawn(SIM.P.STAR, R.range(-13, 13), -R.range(6, 20), 0, -4, R.range(0.25, 0.55), C[6], R.range(1, 2.4), R.range(0, 0.15))
 		if _once("tear", HIT + TEAR):
@@ -241,19 +241,19 @@ class Inst extends RefCounted:
 				var a: float = f.a + R.range(-0.08, 0.08)
 				var v: float = R.range(32, 88)
 				var ln: float = h * f.L
-				drops.add({ x = cos(f.a) * (rt + ln * 0.45), z = sin(f.a) * rt, h = h + ln + 1.0, vx = cos(a) * v, vz = sin(a) * v, vh = R.range(90, 190), s = (3 if R.chance(0.3) else 2) })
+				drops.add({ x = M.cos(f.a) * (rt + ln * 0.45), z = M.sin(f.a) * rt, h = h + ln + 1.0, vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(90, 190), s = (3 if R.chance(0.3) else 2) })
 		var u := t - HIT
 		if u > 0.13 and u < 0.3 and R.chance(0.3):
 			var a: float = R.range(0, M.TAU)
 			var rt := lip(u)
 			var v: float = R.range(15, 45)
-			drops.add({ x = cos(a) * rt, z = sin(a) * rt, h = scallop(a, height(u)) * R.range(0.6, 1), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(-10, 45), s = (2 if R.chance(0.3) else 1) })
+			drops.add({ x = M.cos(a) * rt, z = M.sin(a) * rt, h = scallop(a, height(u)) * R.range(0.6, 1), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(-10, 45), s = (2 if R.chance(0.3) else 1) })
 		if _once("fall", HIT + 0.3):
 			var r := lip(0.3)
 			for i in 8:
 				var a: float = R.range(0, M.TAU)
 				var v: float = R.range(15, 40)
-				drops.add({ x = cos(a) * r, z = sin(a) * r, h = R.range(3, 7), vx = cos(a) * v, vz = sin(a) * v, vh = R.range(30, 80), s = (2 if R.chance(0.4) else 1) })
+				drops.add({ x = M.cos(a) * r, z = M.sin(a) * r, h = R.range(3, 7), vx = M.cos(a) * v, vz = M.sin(a) * v, vh = R.range(30, 80), s = (2 if R.chance(0.4) else 1) })
 		if _once("bead", HIT + JET + 0.12):
 			drops.add({ x = 0.0, z = 0.2, h = jet_h(0.12) + 1.0, vx = R.range(-6, 6), vz = 0.0, vh = 55.0, s = 3 })
 			for i in 3:
@@ -286,7 +286,7 @@ class Inst extends RefCounted:
 		var u := t - HIT
 		if u > 0.0 and u < 0.26:
 			var r := foot(u) * 0.85 * (1.0 - M.smooth(0.12, 0.26, u))
-			p.ellipse(0, 0, r, r * SY + 0.6, func(_d: float, a: float) -> int: return C[1] if sin(a) < 0.0 else C[2])
+			p.ellipse(0, 0, r, r * SY + 0.6, func(_d: float, a: float) -> int: return C[1] if M.sin(a) < 0.0 else C[2])
 		rings.draw(p, C, -1)
 		crown(p, true)
 		drops.draw(p, C, "back")
@@ -309,7 +309,7 @@ class Inst extends RefCounted:
 			var y: float = b.z * SY
 			var a := PI
 			while a <= M.TAU + 0.01:
-				p.dot(x + cos(a) * r, y + sin(a) * r, C[6])
+				p.dot(x + M.cos(a) * r, y + M.sin(a) * r, C[6])
 				a += 0.5 / maxf(1.0, r)
 			p.px(x - r * 0.4, y - r * 0.6, CL.WHITE)
 			p.glow(x, y - 1, 4, C[5], 0.25)

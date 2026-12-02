@@ -53,7 +53,7 @@ static func bird_shape(up: bool) -> Callable:
 		for w in wing:
 			if w[0] == dx and w[1] == dy:
 				return "w"
-		if pow(x / 3.3, 2.0) + pow((y - 0.6) / 1.9, 2.0) <= 1.0 or pow(x - 2.8, 2.0) + pow(y + 1.2, 2.0) <= 1.7 * 1.7:
+		if M.pow(x / 3.3, 2.0) + M.pow((y - 0.6) / 1.9, 2.0) <= 1.0 or M.pow(x - 2.8, 2.0) + M.pow(y + 1.2, 2.0) <= 1.7 * 1.7:
 			return "#"
 		if (dx == -4 and (dy == -1 or dy == 0)) or (dx == -5 and dy == -1):
 			return "#"
@@ -66,8 +66,8 @@ static func ring(t: float, a: Dictionary) -> Array:
 	var out: Array = []
 	for i in N:
 		var th := M.TAU * ((TURNS * t) / D + i / float(N))
-		var s := sin(th)
-		out.append({ i = i, th = th, x = cos(th) * rx, y = cy + s * ry, near = s >= 0.0, depth = 0.5 + 0.5 * s, bird = i % 2 == 1, rx = rx, ry = ry, cy = cy })
+		var s := M.sin(th)
+		out.append({ i = i, th = th, x = M.cos(th) * rx, y = cy + s * ry, near = s >= 0.0, depth = 0.5 + 0.5 * s, bird = i % 2 == 1, rx = rx, ry = ry, cy = cy })
 	return out
 
 static func draw1(p, t: float, o: Dictionary, layer: String) -> void:
@@ -83,16 +83,16 @@ static func draw1(p, t: float, o: Dictionary, layer: String) -> void:
 		if not it.bird:
 			for k in range(1, 13):
 				var th: float = it.th - k * 0.085
-				var x: float = cos(th) * it.rx
-				var y: float = it.cy - 1 + sin(th) * it.ry
-				if (sin(th) >= 0.0) == far or RNG.rand(it.i, k, int(floor(((t / D) * TURNS + k * 0.37) * 9.0))) < 0.25:
+				var x: float = M.cos(th) * it.rx
+				var y: float = it.cy - 1 + M.sin(th) * it.ry
+				if (M.sin(th) >= 0.0) == far or RNG.rand(it.i, k, int(floor(((t / D) * TURNS + k * 0.37) * 9.0))) < 0.25:
 					continue
 				p.dot(x, y, dim.call(F[6] if k < 4 else (F[5] if k < 8 else F[4])), 1.1 - k / 13.0)
 				if k < 6:
 					p.light(x, y, F[4], 0.3 * (1.0 - k / 6.0))
 		if it.bird:
 			var up := int(floor(t * 8.0 + it.i * 0.5)) % 2 == 0
-			var bob := sin((t / D) * M.TAU * 4.0 + it.i) * 0.7
+			var bob := M.sin((t / D) * M.TAU * 4.0 + it.i) * 0.7
 			var flip: bool = it.near
 			var f := bird_shape(up)
 			var ins := func(dx: int, dy: int) -> String: return f.call(-dx, dy) if flip else f.call(dx, dy)
@@ -107,7 +107,7 @@ static func draw1(p, t: float, o: Dictionary, layer: String) -> void:
 			p.px(it.x, it.y - 1, F[5] if far else F[6])
 			p.glow(it.x, it.y - 1, 11, F[4], 0.24 + 0.3 * it.depth)
 			p.glow(it.x, it.y - 1, 4, F[6], 0.3 * it.depth)
-			var fr := exp(-pow(atan2(sin(it.th - PI / 2.0), cos(it.th - PI / 2.0)) / 0.32, 2.0))
+			var fr := M.exp(-M.pow(M.atan2(M.sin(it.th - PI / 2.0), M.cos(it.th - PI / 2.0)) / 0.32, 2.0))
 			if not far and fr > 0.08:
 				SIM.flare(p, it.x, it.y - 1, 9.0 * fr, fr, [F[3], F[4], F[5], F[6]])
 
@@ -121,10 +121,10 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 14, o.seed + 3, func(r) -> float: return r.range(0.25, 0.5), func(age: float, life: float, r, _i: int) -> void:
 		var th: float = r.range(0, M.TAU)
 		var u := age / life
-		var x: float = cos(th) * a.w * r.range(0.45, 0.95)
-		var y: float = a.y + 1 + sin(th) * 7.0 - r.range(0, 9)
-		var arm := int(M.jround(r.range(1, 2.6) * sin(PI * u)))
+		var x: float = M.cos(th) * a.w * r.range(0.45, 0.95)
+		var y: float = a.y + 1 + M.sin(th) * 7.0 - r.range(0, 9)
+		var arm := int(M.jround(r.range(1, 2.6) * M.sin(PI * u)))
 		if arm < 1:
-			p.dot(x, y, F[6], sin(PI * u) * 1.4)
-		SIM.sparkle(p, x, y, arm, F[5], F[4], 0.35 * sin(PI * u)))
+			p.dot(x, y, F[6], M.sin(PI * u) * 1.4)
+		SIM.sparkle(p, x, y, arm, F[5], F[4], 0.35 * M.sin(PI * u)))
 	p.glow(0, a.y + 1, 26, F[4], 0.13)

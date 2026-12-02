@@ -98,13 +98,13 @@ class Inst extends RefCounted:
 				crest_i = i
 
 	func env(q: float) -> float:
-		return 0.28 + 0.72 * exp(-pow((q - 0.64) / 0.3, 2.0))
+		return 0.28 + 0.72 * M.exp(-M.pow((q - 0.64) / 0.3, 2.0))
 
 	func front(tt: float) -> float:
-		return REACH * (1.0 - pow(1.0 - MATH.seg(tt, START, START + RUN), 1.7))
+		return REACH * (1.0 - M.pow(1.0 - MATH.seg(tt, START, START + RUN), 1.7))
 
 	func reached_at(x: float) -> float:
-		return START + RUN * (1.0 - pow(1.0 - MATH.clamp(x / REACH), 1.0 / 1.7))
+		return START + RUN * (1.0 - M.pow(1.0 - MATH.clamp(x / REACH), 1.0 / 1.7))
 
 	func _splinter(x: float, y: float, vx: float, n: int) -> void:
 		for i in n:
@@ -148,7 +148,7 @@ class Inst extends RefCounted:
 				if pass_i == 2:
 					var pop: float = MATH.clamp(1.0 - (t - c.t0) / 0.15)
 					var wh := t >= FLASH
-					p.glow(c.x + c.main.lean * 0.4, -c.H * 0.45, c.H * 0.9 + 10.0, col[4], (0.16 + 0.42 * pop + (0.4 if wh else 0.0)) * (0.85 + 0.15 * sin(t * 3.0 + c.x)))
+					p.glow(c.x + c.main.lean * 0.4, -c.H * 0.45, c.H * 0.9 + 10.0, col[4], (0.16 + 0.42 * pop + (0.4 if wh else 0.0)) * (0.85 + 0.15 * M.sin(t * 3.0 + c.x)))
 					if pop > 0.0:
 						p.glow(c.x, -2.0, 14.0, CL.WHITE, 0.55 * pop)
 
@@ -195,7 +195,7 @@ class Inst extends RefCounted:
 		var nx := -ay / L
 		var ny := ax / L
 		var hw: float = b.w / 2.0
-		var ang := atan2(ay, ax) + PI / 2.0
+		var ang := M.atan2(ay, ax) + PI / 2.0
 		var parts := [[[s.x - nx * hw, -ny * hw], [s.tx, s.ty], [s.x + nx * hw, ny * hw]]]
 		if b.h > 9.0:
 			var next := []
@@ -230,7 +230,7 @@ class Inst extends RefCounted:
 				pts = pts, x = mx, y = my, vx = R.range(-25.0, 60.0), vy = -R.range(40.0, 130.0) * (0.5 + up),
 				a = 0.0, va = R.range(-8.0, 8.0), f = R.range(-0.7, 0.7), vf = R.range(-6.0, 6.0),
 				lit = 0.45 if b.back else 0.75, g = 0.9, drag = 0.6, bounce = 0.3, solid = true,
-				ridge = atan2(ay, ax), brittle = 2 if b.h > 30.0 else 1, crumble = R.range(0.12, 0.4),
+				ridge = M.atan2(ay, ax), brittle = 2 if b.h > 30.0 else 1, crumble = R.range(0.12, 0.4),
 				life = R.range(1.0, 1.4),
 			})
 		var bi := 0.0
@@ -263,7 +263,7 @@ class Inst extends RefCounted:
 			for i in n:
 				var a: float = -PI / 2.0 + R.range(-1.1, 1.0)
 				var sp: float = R.range(60.0, 190.0) * (0.45 + c.H / 44.0)
-				bits.add({ kind = SIM.B.SHARD, x = c.x + R.range(-3.0, 3.0), y = -1.0, vx = cos(a) * sp + 25.0, vy = sin(a) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.6, 1.1), a = R.range(0.0, MATH.TAU), va = R.range(-18.0, 18.0), s = R.range(1.2, 3.0), c = col[R.int_r(5, 7)] })
+				bits.add({ kind = SIM.B.SHARD, x = c.x + R.range(-3.0, 3.0), y = -1.0, vx = M.cos(a) * sp + 25.0, vy = M.sin(a) * sp, g = 0.8, drag = 0.6, bounce = 0.3, life = R.range(0.6, 1.1), a = R.range(0.0, MATH.TAU), va = R.range(-18.0, 18.0), s = R.range(1.2, 3.0), c = col[R.int_r(5, 7)] })
 			ps.spawn(SIM.P.VAPOUR, c.x, -1.0, R.range(-10.0, 40.0), -R.range(2.0, 10.0), R.range(0.5, 0.9), col[6], R.range(2.2, 3.4) * (0.6 + c.H / 60.0))
 			for i in 2:
 				ps.spawn(SIM.P.FLAKE, c.x + R.range(-4.0, 4.0), -R.range(2.0, c.H * 0.5), R.range(-20.0, 40.0), -R.range(20.0, 60.0), R.range(0.6, 1.1), CL.WHITE if R.chance(0.5) else col[6], R.range(0.5, 1.3))

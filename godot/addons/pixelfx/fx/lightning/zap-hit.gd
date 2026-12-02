@@ -34,8 +34,8 @@ static func grow_branch(R, out: Array, x0: float, y0: float, a0: float, ln: floa
 	var s := 0.0
 	while s < ln:
 		a += R.range(-0.3, 0.3)
-		x += cos(a) * 1.4
-		y += sin(a) * 1.4
+		x += M.cos(a) * 1.4
+		y += M.sin(a) * 1.4
 		d += 1.4
 		pts.append([x, y, d])
 		if depth < 2 and s > 2.0 and R.chance(0.24):
@@ -85,7 +85,7 @@ class Inst extends RefCounted:
 		for i in 16:
 			var a: float = R.range(-1.2, 1.2) + (0.0 if R.chance(0.7) else PI)
 			var sp: float = R.range(130.0, 250.0)
-			kinked.append({ x = 0.0, y = 0.0, vx = cos(a) * sp, vy = sin(a) * sp - 40.0, life = R.range(0.2, 0.36), age = -SNAP, next = R.range(0.02, 0.05), trail = [] })
+			kinked.append({ x = 0.0, y = 0.0, vx = M.cos(a) * sp, vy = M.sin(a) * sp - 40.0, life = R.range(0.2, 0.36), age = -SNAP, next = R.range(0.02, 0.05), trail = [] })
 
 	func update(dt: float) -> void:
 		t += dt
@@ -103,9 +103,9 @@ class Inst extends RefCounted:
 			if s.next <= 0.0:
 				s.next = R.range(0.025, 0.055)
 				var sp := sqrt(s.vx * s.vx + s.vy * s.vy)
-				var a: float = atan2(s.vy, s.vx) + R.sign_r() * R.range(0.6, 1.3)
-				s.vx = cos(a) * sp
-				s.vy = sin(a) * sp
+				var a: float = M.atan2(s.vy, s.vx) + R.sign_r() * R.range(0.6, 1.3)
+				s.vx = M.cos(a) * sp
+				s.vy = M.sin(a) * sp
 				s.trail.append([s.x, s.y])
 				if s.trail.size() > 4:
 					s.trail.pop_front()
@@ -133,7 +133,7 @@ class Inst extends RefCounted:
 				var age := t - SELF.SNAP - d / 260.0
 				if age < 0.0:
 					break
-				var k := exp(-age / 0.22) - cool * 0.3
+				var k := M.exp(-age / 0.22) - cool * 0.3
 				var c: int
 				if k > 0.75:
 					c = C.WHITE
@@ -185,7 +185,7 @@ class Inst extends RefCounted:
 				var d0: float = r.range(0.5, R0 * 0.5)
 				var ang2: float = ang + r.range(-1.2, 1.2)
 				var d1: float = r.range(R0 * 0.55, R0)
-				var bolt := LIB.zigzag(r, cos(ang) * d0, sin(ang) * d0, cos(ang2) * d1, sin(ang2) * d1, 0.5, 0.0)
+				var bolt := LIB.zigzag(r, M.cos(ang) * d0, M.sin(ang) * d0, M.cos(ang2) * d1, M.sin(ang2) * d1, 0.5, 0.0)
 				LIB.crackle(p, bolt, 0.75 * (1.0 - a) + 0.25, PAL, 0.25)
 			p.circle(0.0, 0.0, 3.0 * (1.0 - a) + 1.0, PAL[5])
 			p.circle(0.0, 0.0, 2.0 * (1.0 - a) + 0.5, C.WHITE)
@@ -208,6 +208,6 @@ class Inst extends RefCounted:
 			p.px(s.x, s.y, C.WHITE if k > 0.4 else PAL[5])
 			p.glow(s.x, s.y, 4.0, PAL[5], 0.4 * k)
 		if t >= SELF.SNAP:
-			p.glow(0.0, 0.0, 40.0 * maxf(0.0, 1.0 - t / 0.85), PAL[3], 0.45 * exp(-(t - SELF.SNAP) * 5.0) * (0.7 if (f % 2) != 0 else 1.0))
+			p.glow(0.0, 0.0, 40.0 * maxf(0.0, 1.0 - t / 0.85), PAL[3], 0.45 * M.exp(-(t - SELF.SNAP) * 5.0) * (0.7 if (f % 2) != 0 else 1.0))
 		ps.draw(p, "front")
 		lights.draw(p)

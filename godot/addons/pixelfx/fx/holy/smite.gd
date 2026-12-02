@@ -60,8 +60,8 @@ class Inst extends RefCounted:
 	func _chip(p, b: Dictionary) -> void:
 		var r: float = 0.6 + b.s * 0.7
 		var fade := minf(1.0, b.life / 0.5)
-		var lx := cos(b.a) * r * 0.4
-		var ly := sin(b.a) * r * 0.4
+		var lx := M.cos(b.a) * r * 0.4
+		var ly := M.sin(b.a) * r * 0.4
 		p.shade(b.x - r - 1.0, b.y - r - 1.0, b.x + r + 1.0, b.y + r + 1.0, func(x: float, y: float, out) -> void:
 			var dx: float = x - b.x
 			var dy: float = y - b.y
@@ -83,16 +83,16 @@ class Inst extends RefCounted:
 		lights = SIM.Lights.new()
 		for i in 7:
 			var a: float = 0.12 + (float(i) / 6.0) * (PI - 0.24) + R.range(-0.12, 0.12)
-			var L: float = R.range(30.0, 54.0) * (0.6 if absf(sin(a)) > 0.7 else 1.0)
-			var raw: Array = SH.bolt(R, 0.0, 0.0, cos(a) * L, sin(a) * L, { jag = 0.28, depth = 4 })
+			var L: float = R.range(30.0, 54.0) * (0.6 if absf(M.sin(a)) > 0.7 else 1.0)
+			var raw: Array = SH.bolt(R, 0.0, 0.0, M.cos(a) * L, M.sin(a) * L, { jag = 0.28, depth = 4 })
 			var pts := []
 			for q in raw:
 				pts.append([q[0], q[1] * SY])
 			var fork = null
 			if pts.size() > 6:
 				var mid: Array = pts[int(floor(pts.size() * 0.5))]
-				var fx1: float = mid[0] + cos(a + R.sign_r() * 0.7) * L * 0.35
-				var fy1: float = mid[1] + sin(a + R.sign_r() * 0.7) * L * 0.35 * SY
+				var fx1: float = mid[0] + M.cos(a + R.sign_r() * 0.7) * L * 0.35
+				var fy1: float = mid[1] + M.sin(a + R.sign_r() * 0.7) * L * 0.35 * SY
 				fork = SH.bolt(R, mid[0], mid[1], fx1, fy1, { jag = 0.3, depth = 3 })
 			cracks.append({ pts = pts, fork = fork, L = L, cool = R.range(1.6, 2.1) })
 
@@ -175,7 +175,7 @@ class Inst extends RefCounted:
 			for i in 60:
 				var a: float = -PI / 2.0 + R.range(-1.25, 1.25)
 				var sp: float = R.range(110.0, 280.0)
-				ps.spawn(SIM.P.SPARK, R.range(-3.0, 3.0), -2.0, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.75))
+				ps.spawn(SIM.P.SPARK, R.range(-3.0, 3.0), -2.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.75))
 			for i in 16:
 				var a: float = -PI / 2.0 + R.range(-1.0, 1.0)
 				var sp: float = R.range(60.0, 160.0)
@@ -183,13 +183,13 @@ class Inst extends RefCounted:
 				var y: float = -4.0
 				var life: float = R.range(0.4, 0.9)
 				var col: int = C.WHITE if R.chance(0.5) else PAL[6]
-				ps.spawn(SIM.P.STAR, x, y, cos(a) * sp, sin(a) * sp, life, col, R.range(0.8, 2.4))
+				ps.spawn(SIM.P.STAR, x, y, M.cos(a) * sp, M.sin(a) * sp, life, col, R.range(0.8, 2.4))
 			for i in 14:
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 				var sp: float = R.range(90.0, 230.0)
 				var x: float = R.range(-5.0, 5.0)
-				var vx: float = cos(a) * sp
-				var vy: float = sin(a) * sp
+				var vx: float = M.cos(a) * sp
+				var vy: float = M.sin(a) * sp
 				var life: float = R.range(1.2, 1.8)
 				var aa: float = R.range(0.0, M.TAU)
 				var va: float = R.range(-14.0, 14.0)
@@ -203,7 +203,7 @@ class Inst extends RefCounted:
 				var life: float = R.range(0.9, 1.5)
 				var col: int = R.pick(st.slice(1))
 				var size := 2.0 if R.chance(0.4) else 1.0
-				ps.spawn(SIM.P.GRIT, x, y, cos(a) * sp, sin(a) * sp, life, col, size)
+				ps.spawn(SIM.P.GRIT, x, y, M.cos(a) * sp, M.sin(a) * sp, life, col, size)
 			for i in 9:
 				var s: int = R.sign_r()
 				var x: float = s * R.range(2.0, 10.0)
@@ -244,7 +244,7 @@ class Inst extends RefCounted:
 		ps.draw(p, "back")
 		var k := M.seg(t, HIT, HIT + 0.42)
 		if t >= HIT and k < 1.0:
-			SIM.band(p, 0.0, 0.0, 6.0 + 84.0 * M.ease("outCubic", k), SY * 0.8, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, PAL.slice(3), func(g: float) -> bool: return sin(g) < 0.0, k < 0.12)
+			SIM.band(p, 0.0, 0.0, 6.0 + 84.0 * M.ease("outCubic", k), SY * 0.8, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, PAL.slice(3), func(g: float) -> bool: return M.sin(g) < 0.0, k < 0.12)
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
 		if t < HIT:
@@ -252,32 +252,32 @@ class Inst extends RefCounted:
 			var k := M.smooth(0.0, 0.08, t)
 			var spin := t * 3.0
 			var rr := M.lerp(26.0, 8.0, M.ease("inOutCubic", u))
-			LIB.oval(p, 0.0, 0.0, rr, rr * SY, func(g: float) -> int: return C.WHITE if sin(g * 4.0 + spin) > 0.0 else PAL[5], k * (0.65 + 0.35 * sin(t * 40.0)))
-			LIB.oval(p, 0.0, 1.0, rr, rr * SY, PAL[3], k * 0.6, func(g: float) -> bool: return sin(g) > 0.0)
+			LIB.oval(p, 0.0, 0.0, rr, rr * SY, func(g: float) -> int: return C.WHITE if M.sin(g * 4.0 + spin) > 0.0 else PAL[5], k * (0.65 + 0.35 * M.sin(t * 40.0)))
+			LIB.oval(p, 0.0, 1.0, rr, rr * SY, PAL[3], k * 0.6, func(g: float) -> bool: return M.sin(g) > 0.0)
 			var L := (3.0 + 8.0 * M.ease("outBack", M.clamp(t / 0.2), 2.0)) * ((1.0 + 0.6 * M.seg(t, MARK, HIT)) if t > MARK else 1.0)
 			for i in 4:
 				var a := spin * 0.3 + (i * PI) / 2.0
 				var ln := L * 0.6 if i % 2 else L
-				p.line(0.0, -2.0, cos(a) * ln, -2.0 + sin(a) * ln, func(v: float, _w: float) -> int: return C.WHITE if v < 0.4 else PAL[5], func(v: float, _w: float) -> float: return 1.2 - v)
+				p.line(0.0, -2.0, M.cos(a) * ln, -2.0 + M.sin(a) * ln, func(v: float, _w: float) -> int: return C.WHITE if v < 0.4 else PAL[5], func(v: float, _w: float) -> float: return 1.2 - v)
 			p.px(0.0, -2.0, C.WHITE)
 			p.glow(0.0, -2.0, 14.0 + 10.0 * u, PAL[5], 0.5 * k)
 			p.glow_line(0.0, TOP + 6.0, 0.0, -2.0, 5.0, PAL[4], 0.12 * u)
 		_hammer(p)
 		var ai := M.seg(t, HIT + 0.04, HIT + 0.55)
 		if t > HIT + 0.04 and ai < 1.0:
-			var w := 1.0 + 4.0 * pow(1.0 - ai, 2.0)
+			var w := 1.0 + 4.0 * M.pow(1.0 - ai, 2.0)
 			p.beam(0.0, TOP + 4.0, 0.0, -4.0, w, func(_u: float, v: float) -> int: return C.WHITE if v < 0.5 else PAL[5], func(u: float, _v: float) -> float: return (0.3 + 0.7 * u) * (1.0 - ai * 0.5))
 			p.glow_line(0.0, TOP + 16.0, 0.0, -6.0, 10.0, PAL[5], 0.4 * (1.0 - ai))
 		var k := M.seg(t, HIT, HIT + 0.42)
 		if t >= HIT and k < 1.0:
-			SIM.band(p, 0.0, 0.0, 6.0 + 84.0 * M.ease("outCubic", k), SY * 0.8, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, PAL.slice(3), func(g: float) -> bool: return sin(g) >= 0.0, k < 0.12)
+			SIM.band(p, 0.0, 0.0, 6.0 + 84.0 * M.ease("outCubic", k), SY * 0.8, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, PAL.slice(3), func(g: float) -> bool: return M.sin(g) >= 0.0, k < 0.12)
 		var d := M.seg(t, HIT, HIT + 0.28)
 		if t >= HIT and d < 1.0:
 			var r := 8.0 + 40.0 * M.ease("outCubic", d)
 			p.arc(0.0, 0.0, r, maxf(1.0, 3.0 * (1.0 - d)), PI, M.TAU, func(_u: float, v: float) -> int: return C.WHITE if (d < 0.2 or v > 0.6) else PAL[5], 1.1 - d)
 			var g := PI * 1.1
 			while g < M.TAU - 0.2:
-				p.glow(cos(g) * r, sin(g) * r, 8.0, PAL[5], 0.3 * (1.0 - d))
+				p.glow(M.cos(g) * r, M.sin(g) * r, 8.0, PAL[5], 0.3 * (1.0 - d))
 				g += 0.5
 		if t >= HIT and t < HIT + 0.07:
 			p.circle(0.0, -6.0, 16.0, C.WHITE)

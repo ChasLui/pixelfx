@@ -34,9 +34,9 @@ static func forks(r, path: Array, opts := {}) -> Array:
 		var x: float = base[0]
 		var y: float = base[1]
 		var side := -1.0 if r.next() < 0.5 else 1.0
-		var angle: float = atan2(y - prev[1], x - prev[0]) + side * spread * (0.4 + 0.6 * r.next())
+		var angle: float = MATH.atan2(y - prev[1], x - prev[0]) + side * spread * (0.4 + 0.6 * r.next())
 		var ln: float = length * (0.4 + 0.6 * r.next())
-		out.append(bolt(r, x, y, x + cos(angle) * ln, y + sin(angle) * ln, { jag = jag, depth = 3 }))
+		out.append(bolt(r, x, y, x + MATH.cos(angle) * ln, y + MATH.sin(angle) * ln, { jag = jag, depth = 3 }))
 	return out
 
 static func star(cx: float, cy: float, r0: float, r1: float, n := 5, rot := -PI / 2.0) -> Array:
@@ -44,14 +44,14 @@ static func star(cx: float, cy: float, r0: float, r1: float, n := 5, rot := -PI 
 	for i in n * 2:
 		var a := rot + (i * PI) / n
 		var rr := r0 if i % 2 else r1
-		pts.append([cx + cos(a) * rr, cy + sin(a) * rr])
+		pts.append([cx + MATH.cos(a) * rr, cy + MATH.sin(a) * rr])
 	return pts
 
 static func ngon(cx: float, cy: float, r: float, n := 6, rot := 0.0) -> Array:
 	var pts := []
 	for i in n:
 		var a := rot + (i * MATH.TAU) / n
-		pts.append([cx + cos(a) * r, cy + sin(a) * r])
+		pts.append([cx + MATH.cos(a) * r, cy + MATH.sin(a) * r])
 	return pts
 
 static func trail(pos: Callable, t: float, n: int, dt: float) -> Array:

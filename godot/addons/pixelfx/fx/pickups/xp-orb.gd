@@ -25,7 +25,7 @@ const TAIL := 0.48
 
 static func at(t: float) -> Array:
 	var a: float = (t / META.duration) * M.TAU
-	return [A * sin(a), -HOVER + B * sin(a) * cos(a) - 1.2 * cos(a * 2.0)]
+	return [A * M.sin(a), -HOVER + B * M.sin(a) * M.cos(a) - 1.2 * M.cos(a * 2.0)]
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C8: Array = LIB.fit(o.palette, 8)
@@ -39,7 +39,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		var fx: float = ft[0]
 		var fy: float = ft[1]
 		var k: float = 1.0 - age / life
-		var tw: float = sin(age * r.range(20, 30) + r.range(0, M.TAU))
+		var tw: float = M.sin(age * r.range(20, 30) + r.range(0, M.TAU))
 		var x2: float = fx + r.range(-2, 2) + age * r.range(-6, 6)
 		var y2: float = fy + r.range(-2, 2) + age * r.range(4, 10)
 		if tw * k > -0.2:
@@ -51,7 +51,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var xy: Array = at(t)
 	var x: float = xy[0]
 	var y: float = xy[1]
-	var beat: float = 0.5 + 0.5 * sin((t / META.duration) * M.TAU * 3.0)
+	var beat: float = 0.5 + 0.5 * M.sin((t / META.duration) * M.TAU * 3.0)
 	var n := 60
 	var i := n
 	while i >= 1:
@@ -59,7 +59,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var tt: Array = at(t - u * TAIL)
 		var tx: float = tt[0]
 		var ty: float = tt[1]
-		var r: float = 3.1 * pow(1.0 - u, 1.1)
+		var r: float = 3.1 * M.pow(1.0 - u, 1.1)
 		var c: int = C8[5] if u < 0.25 else (C8[4] if u < 0.55 else C8[3])
 		if r > 0.6:
 			p.circle(tx, ty, r, c, 1.0 if u < 0.7 else (1.0 - u) * 3.3)
@@ -79,13 +79,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.circle(X, Y, 4.4, INK)
 	p.circle(X, Y, 3.6, func(d: float, a: float) -> int:
 		if d > 0.72:
-			return C8[5] if cos(a + 2.4) > 0.3 else C8[3]
+			return C8[5] if M.cos(a + 2.4) > 0.3 else C8[3]
 		if d > 0.4:
-			return C8[6] if cos(a + 2.4) > -0.2 else C8[5]
+			return C8[6] if M.cos(a + 2.4) > -0.2 else C8[5]
 		return C.WHITE)
 	p.px(X - 2.0, Y - 2.0, C.WHITE)
 	p.px(X - 1.0, Y - 2.0, C8[7])
 	p.glow(x, y, 16.0 + 3.0 * beat, C8[5], 0.36 + 0.14 * beat)
 	var g: float = fmod((t / META.duration) * 3.0, 1.0)
 	if g < 0.12:
-		LIB.glint(p, X - 2.0, Y - 2.0, 2.4 * sin((g / 0.12) * PI), C.WHITE, 0.4)
+		LIB.glint(p, X - 2.0, Y - 2.0, 2.4 * M.sin((g / 0.12) * PI), C.WHITE, 0.4)

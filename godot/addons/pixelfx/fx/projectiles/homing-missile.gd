@@ -80,10 +80,10 @@ class Inst extends RefCounted:
 		var v := 1.0 - u
 		var dx := 3.0 * v * v * (PATH[1][0] - PATH[0][0]) + 6.0 * v * u * (PATH[2][0] - PATH[1][0]) + 3.0 * u * u * (PATH[3][0] - PATH[2][0])
 		var dy := 3.0 * v * v * (PATH[1][1] - PATH[0][1]) + 6.0 * v * u * (PATH[2][1] - PATH[1][1]) + 3.0 * u * u * (PATH[3][1] - PATH[2][1])
-		return atan2(dy, dx)
+		return M.atan2(dy, dx)
 
 	func _progress(tt: float) -> float:
-		return pow(M.clamp(tt / FLY), 1.45)
+		return M.pow(M.clamp(tt / FLY), 1.45)
 
 	func _blast() -> void:
 		var Y := -6.0
@@ -93,28 +93,28 @@ class Inst extends RefCounted:
 			var a: float = R.range(0, M.TAU)
 			var d: float = R.range(0, 6)
 			var sp: float = R.range(30, 170)
-			ps.spawn(SIM.P.FIRE, cos(a) * d, Y + sin(a) * d, cos(a) * sp, sin(a) * sp * 0.75 - 40, R.range(0.45, 0.95), 0, R.range(3.2, 6.5))
+			ps.spawn(SIM.P.FIRE, M.cos(a) * d, Y + M.sin(a) * d, M.cos(a) * sp, M.sin(a) * sp * 0.75 - 40, R.range(0.45, 0.95), 0, R.range(3.2, 6.5))
 		for i in 5:
 			ps.spawn(SIM.P.FIRE, R.range(-3, 3), Y, R.range(-10, 10), -R.range(90, 150), R.range(0.7, 1.1), 0, R.range(4, 5.5), R.range(0, 0.08))
 		for i in 70:
 			var a: float = R.range(PI + 0.12, M.TAU - 0.12)
 			var sp: float = R.range(110, 280)
-			ps.spawn(SIM.P.SPARK, 0, Y, cos(a) * sp, sin(a) * sp - 40, R.range(0.2, 0.65))
+			ps.spawn(SIM.P.SPARK, 0, Y, M.cos(a) * sp, M.sin(a) * sp - 40, R.range(0.2, 0.65))
 		for i in 22:
 			var a: float = R.range(PI, M.TAU)
 			var sp: float = R.range(30, 110)
-			ps.spawn(SIM.P.EMBER, cos(a) * 4, Y + sin(a) * 4, cos(a) * sp, sin(a) * sp - 50, R.range(0.9, 1.6), F[4])
+			ps.spawn(SIM.P.EMBER, M.cos(a) * 4, Y + M.sin(a) * 4, M.cos(a) * sp, M.sin(a) * sp - 50, R.range(0.9, 1.6), F[4])
 		for i in 16:
 			rocks.add({ kind = SIM.B.CHUNK, x = R.range(-5, 5), y = -2, vx = R.range(-110, 110), vy = -R.range(140, 290), g = 1, drag = 0.4, bounce = 0.3, life = R.range(1.5, 2.2), a = R.range(0, M.TAU), va = R.range(-16, 16), s = R.int_r(1, 2) })
 		for i in 60:
 			var u: float = R.range(-1, 1)
 			var a: float = -PI / 2.0 + u * 0.55
 			var sp: float = R.range(80, 220) * (1 - 0.4 * absf(u))
-			ps.spawn(SIM.P.GRIT, u * 4, -1, cos(a) * sp, sin(a) * sp, R.range(1, 1.8), R.pick([st.light, st.body, st.body, st.shade]), 2 if R.chance(0.4) else 1)
+			ps.spawn(SIM.P.GRIT, u * 4, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1, 1.8), R.pick([st.light, st.body, st.body, st.shade]), 2 if R.chance(0.4) else 1)
 		for i in 18:
 			var a: float = R.range(PI * 1.15, PI * 1.85)
 			var sp: float = R.range(20, 90)
-			smoke.add({ x = cos(a) * 4, y = Y + sin(a) * 4, vx = cos(a) * sp * 0.7, vy = sin(a) * sp - 45.0 * (i / 18.0), r0 = 3, r1 = R.range(8, 14), life = R.range(1.7, 2.2), a = 0.62, b = 0.88, warm = 1, rise = 30 + i * 2, drag = 1.8, delay = R.range(0.05, 0.35) })
+			smoke.add({ x = M.cos(a) * 4, y = Y + M.sin(a) * 4, vx = M.cos(a) * sp * 0.7, vy = M.sin(a) * sp - 45.0 * (i / 18.0), r0 = 3, r1 = R.range(8, 14), life = R.range(1.7, 2.2), a = 0.62, b = 0.88, warm = 1, rise = 30 + i * 2, drag = 1.8, delay = R.range(0.05, 0.35) })
 		for i in 12:
 			var s: int = R.sign_r()
 			smoke.add({ x = s * R.range(0, 6), y = -3, vx = s * R.range(60, 150), vy = -R.range(3, 12), r0 = 2.5, r1 = R.range(6, 9), life = R.range(1.1, 1.7), a = 0.5, b = 0.75, warm = 0.3, rise = 6, drag = 3 })
@@ -125,8 +125,8 @@ class Inst extends RefCounted:
 			var u := _progress(t)
 			var pos := _at(u)
 			var h := _heading(u)
-			var cx := cos(h)
-			var cy := sin(h)
+			var cx := M.cos(h)
+			var cy := M.sin(h)
 			var prev := _at(_progress(maxf(0.0, t - dt)))
 			var step: float = sqrt((pos[0] - prev[0]) * (pos[0] - prev[0]) + (pos[1] - prev[1]) * (pos[1] - prev[1])) / 1.5
 			emit += step
@@ -139,7 +139,7 @@ class Inst extends RefCounted:
 			if R.chance(0.35):
 				var a: float = h + PI + R.range(-0.5, 0.5)
 				var sp: float = R.range(40, 140)
-				ps.spawn(SIM.P.SPARK, pos[0] - cx * 7, pos[1] - cy * 7, cos(a) * sp, sin(a) * sp, R.range(0.15, 0.35))
+				ps.spawn(SIM.P.SPARK, pos[0] - cx * 7, pos[1] - cy * 7, M.cos(a) * sp, M.sin(a) * sp, R.range(0.15, 0.35))
 		elif not hit:
 			hit = true
 			_blast()
@@ -163,11 +163,11 @@ class Inst extends RefCounted:
 					var d := sqrt(((x + 0.5) / rx) * ((x + 0.5) / rx) + ((y + 0.5) / 4.0) * ((y + 0.5) / 4.0))
 					if d > 1:
 						continue
-					var T: float = pow(M.clamp(1.0 - k / 1.4), 1.4) * (1.25 - d) - RNG.rand(x * 31 + y, 3) * 0.35
+					var T: float = M.pow(M.clamp(1.0 - k / 1.4), 1.4) * (1.25 - d) - RNG.rand(x * 31 + y, 3) * 0.35
 					p.dot(x, y, F[maxi(1, mini(8, int(M.jround(T * 8.0))))] if T > 0.06 else (CL.hex("#0d0a12") if d < 0.5 else CL.hex("#17121d")), fade)
 			var q := k / 0.45
 			if q < 1:
-				SIM.band(p, 0, 0.5, 60 * (1 - pow(1 - q, 3)), 0.16, maxf(1, 4 * (1 - q)), 1.15 - q, [st.body, st.light, F[4], F[7]], func(g: float) -> bool: return sin(g) < 0)
+				SIM.band(p, 0, 0.5, 60 * (1 - M.pow(1 - q, 3)), 0.16, maxf(1, 4 * (1 - q)), 1.15 - q, [st.body, st.light, F[4], F[7]], func(g: float) -> bool: return M.sin(g) < 0)
 
 	func draw(p, _t: float, _o: Dictionary) -> void:
 		var list: Array = smoke.puffs()
@@ -175,12 +175,12 @@ class Inst extends RefCounted:
 		if hit:
 			var q: float = (t - FLY) / 0.45
 			if q < 1:
-				SIM.band(p, 0, 0.5, 60 * (1 - pow(1 - q, 3)), 0.16, maxf(1, 4 * (1 - q)), 1.15 - q, [st.body, st.light, F[4], F[7]], func(g: float) -> bool: return sin(g) >= 0)
+				SIM.band(p, 0, 0.5, 60 * (1 - M.pow(1 - q, 3)), 0.16, maxf(1, 4 * (1 - q)), 1.15 - q, [st.body, st.light, F[4], F[7]], func(g: float) -> bool: return M.sin(g) >= 0)
 		for b in rocks.list:
 			var r: float = 0.6 + b.s * 0.75
 			var fade := minf(1.0, b.life / 0.5)
-			var lx := cos(b.a) * r * 0.4
-			var ly := sin(b.a) * r * 0.4
+			var lx := M.cos(b.a) * r * 0.4
+			var ly := M.sin(b.a) * r * 0.4
 			p.shade(b.x - r - 1, b.y - r - 1, b.x + r + 1, b.y + r + 1, func(x: float, y: float, out) -> void:
 				var dx: float = x - b.x
 				var dy: float = y - b.y
@@ -195,8 +195,8 @@ class Inst extends RefCounted:
 			var u := _progress(t)
 			var pos := _at(u)
 			var h := _heading(u)
-			var cx := cos(h)
-			var cy := sin(h)
+			var cx := M.cos(h)
+			var cy := M.sin(h)
 			var fr := int(floor(t * 30.0))
 			var J: float = 5 + 3 * RNG.rand(fr, 7)
 			var d := 0.0
@@ -217,6 +217,6 @@ class Inst extends RefCounted:
 			p.circle(0, -6, r, F[7] if k < 0.035 else F[6])
 			p.circle(0, -6, r * 0.6, CL.WHITE if k < 0.035 else F[7])
 		if k >= 0 and k < 0.3:
-			var rr: float = 8 + 30 * (1 - pow(1 - k / 0.3, 3))
-			p.ring(0, -6, rr, maxf(1, 2.5 * (1 - k / 0.3) + 0.4), F[5], func(_v: float, ang: float) -> float: return 0.0 if (-6 + sin(ang) * rr > 0) else minf(1.0, (1 - k / 0.3) * 1.6))
+			var rr: float = 8 + 30 * (1 - M.pow(1 - k / 0.3, 3))
+			p.ring(0, -6, rr, maxf(1, 2.5 * (1 - k / 0.3) + 0.4), F[5], func(_v: float, ang: float) -> float: return 0.0 if (-6 + M.sin(ang) * rr > 0) else minf(1.0, (1 - k / 0.3) * 1.6))
 		lights.draw(p)

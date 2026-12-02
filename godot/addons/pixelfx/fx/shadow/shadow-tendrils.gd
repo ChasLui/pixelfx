@@ -31,27 +31,27 @@ static func spine(T: Dictionary, t: float):
 	var s1: float = M.clamp((t - T.t1) / SINK)
 	if e <= 0.0 or s1 >= 1.0:
 		return null
-	var lift: float = 0.07 * sin(PI * M.clamp(s1 / 0.3))
+	var lift: float = 0.07 * M.sin(PI * M.clamp(s1 / 0.3))
 	var down: float = M.ease("inOutCubic", M.clamp((s1 - 0.12) / 0.88))
 	var rise: float = M.ease("outBack", e, 1.8) * (1.0 + lift) * (1.0 - down)
 	var hidden: float = (1.0 - rise) * T.L
 	var writhe: float = T.A * (0.25 + 0.75 * M.smooth(T.t0 + 0.08, T.t0 + 0.5, t))
-	var hook: float = (0.04 + T.H * M.ease("outBack", M.clamp((t - T.t0 - 0.1) / 0.32), 2.5)) * (1.0 + 0.5 * s1) * (1.0 + 0.18 * sin(t * 2.3 + T.ph))
-	var lean: float = T.lean + 0.12 * sin(t * 1.6 + T.ph)
+	var hook: float = (0.04 + T.H * M.ease("outBack", M.clamp((t - T.t0 - 0.1) / 0.32), 2.5)) * (1.0 + 0.5 * s1) * (1.0 + 0.18 * M.sin(t * 2.3 + T.ph))
+	var lean: float = T.lean + 0.12 * M.sin(t * 1.6 + T.ph)
 	if T.whip != null:
-		lean += T.whip.a * exp(-pow((t - T.whip.t) / 0.14, 2.0))
+		lean += T.whip.a * M.exp(-M.pow((t - T.whip.t) / 0.14, 2.0))
 	var th: float = -PI / 2.0 + lean
-	var x: float = T.x - cos(th) * hidden
-	var y: float = T.y - sin(th) * hidden
+	var x: float = T.x - M.cos(th) * hidden
+	var y: float = T.y - M.sin(th) * hidden
 	var pts := []
 	var n: int = int(ceil(T.L / 0.5))
 	for i in range(0, n + 1):
 		var s: float = i * 0.5
 		var u: float = s / T.L
-		pts.append({ x = x, y = y, th = th, w = T.W * pow(1.0 - u, 0.75) + 0.45, u = u, s = s })
-		th += 0.5 * (writhe * sin((s / T.lam) * M.TAU - T.om * t + T.ph) + T.curl * hook * M.smooth(0.58, 1.0, u))
-		x += cos(th) * 0.5
-		y += sin(th) * 0.5
+		pts.append({ x = x, y = y, th = th, w = T.W * M.pow(1.0 - u, 0.75) + 0.45, u = u, s = s })
+		th += 0.5 * (writhe * M.sin((s / T.lam) * M.TAU - T.om * t + T.ph) + T.curl * hook * M.smooth(0.58, 1.0, u))
+		x += M.cos(th) * 0.5
+		y += M.sin(th) * 0.5
 	return pts
 
 static func tentacle(p, T: Dictionary, pts: Array, C8: Array, t: float) -> void:
@@ -59,8 +59,8 @@ static func tentacle(p, T: Dictionary, pts: Array, C8: Array, t: float) -> void:
 	for q in pts:
 		if q.y > surf:
 			continue
-		var nx: float = -sin(q.th)
-		var ny: float = cos(q.th)
+		var nx: float = -M.sin(q.th)
+		var ny: float = M.cos(q.th)
 		var ks: int = 1 if nx * LX + ny * LY >= 0.0 else -1
 		var v: float = -q.w
 		while v <= q.w:
@@ -75,8 +75,8 @@ static func tentacle(p, T: Dictionary, pts: Array, C8: Array, t: float) -> void:
 	for q in pts:
 		if q.y > surf:
 			continue
-		var nx: float = -sin(q.th)
-		var ny: float = cos(q.th)
+		var nx: float = -M.sin(q.th)
+		var ny: float = M.cos(q.th)
 		var f: float = nx * LX + ny * LY
 		var ks: int = 1 if f >= 0.0 else -1
 		var lit: float = ks * q.w
@@ -210,7 +210,7 @@ class Inst extends RefCounted:
 				if pts != null:
 					q = pts[int(floor(R.range(0.3, 0.95) * pts.size()))]
 				if q != null and q.y < T.y:
-					ps.spawn(SIM.P.STAR, q.x - sin(q.th) * q.w, q.y + cos(q.th) * q.w, 0.0, -4.0, R.range(0.25, 0.5), C[6], R.range(1, 2.2))
+					ps.spawn(SIM.P.STAR, q.x - M.sin(q.th) * q.w, q.y + M.cos(q.th) * q.w, 0.0, -4.0, R.range(0.25, 0.5), C[6], R.range(1, 2.2))
 		var r: float = rx(t)
 		if r > 8.0 and t < SELF.SHUT - 0.4:
 			acc += dt * 9.0
@@ -243,7 +243,7 @@ class Inst extends RefCounted:
 		LIB.floor_pool(p, C, r, t, ripples)
 		if k > 0.0:
 			p.glow(0, -16, 86, C[4], 0.22 * k)
-			p.glow(0, -8, r * 1.7 + 12.0, C[4], 0.32 * k * (0.9 + 0.1 * sin(t * 5.0)))
+			p.glow(0, -8, r * 1.7 + 12.0, C[4], 0.32 * k * (0.9 + 0.1 * M.sin(t * 5.0)))
 			p.glow(0, 0, r * 1.15, C[5], 0.18 * k)
 		puffs.draw(p, LIB.PK.SOOT, { x = 0, y = 6, k = k, reach = 70 })
 		ps.draw(p, "back")

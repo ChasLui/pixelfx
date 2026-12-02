@@ -28,7 +28,7 @@ const G := 105.0
 const TRAIL := 1.15
 
 static func at(tt: float) -> Array:
-	return [sin(tt * 8.0) * 1.6 * (tt / FLY), -8.0 - HIGH * M.ease("outQuad", M.clamp(tt / FLY))]
+	return [M.sin(tt * 8.0) * 1.6 * (tt / FLY), -8.0 - HIGH * M.ease("outQuad", M.clamp(tt / FLY))]
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -70,7 +70,7 @@ class Inst extends RefCounted:
 		for i in 18:
 			var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 			var sp: float = R.range(60.0, 180.0)
-			ps.spawn(SIM.P.SPARK, 0, -2, cos(a) * sp, sin(a) * sp * 0.6, R.range(0.15, 0.4))
+			ps.spawn(SIM.P.SPARK, 0, -2, M.cos(a) * sp, M.sin(a) * sp * 0.6, R.range(0.15, 0.4))
 		for i in 5:
 			ps.spawn(SIM.P.VAPOUR, R.range(-3.0, 3.0), -2, R.range(-20.0, 20.0), -R.range(2.0, 10.0), R.range(0.6, 1.0), CL.hex("#5a5468"), R.range(3.0, 5.0))
 
@@ -87,7 +87,7 @@ class Inst extends RefCounted:
 			while acc > 1.0:
 				var a: float = PI / 2.0 + R.range(-0.45, 0.45)
 				var sp: float = R.range(30.0, 110.0)
-				ps.spawn(SIM.P.SPARK, x, y + 4.0, cos(a) * sp + vx * 0.2, sin(a) * sp + vy * 0.15, R.range(0.15, 0.4))
+				ps.spawn(SIM.P.SPARK, x, y + 4.0, M.cos(a) * sp + vx * 0.2, M.sin(a) * sp + vy * 0.15, R.range(0.15, 0.4))
 				if R.chance(0.25):
 					ps.spawn(SIM.P.STAR, x + R.range(-1.5, 1.5), y + R.range(2.0, 6.0), R.range(-6.0, 6.0), R.range(5.0, 20.0), R.range(0.4, 0.9), PAL[5] if R.chance(0.5) else CL.WHITE, 1.2 if R.chance(0.15) else 0.5)
 				if R.chance(0.18):
@@ -103,13 +103,13 @@ class Inst extends RefCounted:
 			for i in 9:
 				var a: float = -PI / 2.0 + (float(i - 4) / 4.0) * 1.4 + R.range(-0.1, 0.1)
 				var sp: float = R.range(180.0, 210.0) * (1.0 - 0.12 * absf(i - 4) / 4.0)
-				fronds.append({ x = bx, y = by, vx = cos(a) * sp, vy = sin(a) * sp, age = 0.0, life = R.range(1.8, 2.15), pts = [], acc = R.next(), seed = R.range(0.0, 100.0) })
+				fronds.append({ x = bx, y = by, vx = M.cos(a) * sp, vy = M.sin(a) * sp, age = 0.0, life = R.range(1.8, 2.15), pts = [], acc = R.next(), seed = R.range(0.0, 100.0) })
 			for i in 6:
 				ps.spawn(SIM.P.VAPOUR, bx + R.range(-4.0, 4.0), by + R.range(-4.0, 4.0), R.range(-20.0, 20.0), R.range(-15.0, 15.0), R.range(1.8, 2.6), CL.hex("#4a4458"), R.range(6.0, 10.0))
 			for i in 30:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(40.0, 160.0)
-				ps.spawn(SIM.P.SPARK, bx, by, cos(a) * sp, sin(a) * sp, R.range(0.15, 0.35))
+				ps.spawn(SIM.P.SPARK, bx, by, M.cos(a) * sp, M.sin(a) * sp, R.range(0.15, 0.35))
 		for i in range(fronds.size() - 1, -1, -1):
 			var f: Dictionary = fronds[i]
 			f.age += dt
@@ -153,7 +153,7 @@ class Inst extends RefCounted:
 			p.rect(x - 1.0, y - 3.0, 3, 7, CL.hex("#b8303a"))
 			p.px(x - 1.0, y - 3.0, CL.hex("#e86070"))
 			p.px(x, y - 4.0, CL.hex("#d8d0c0"))
-			var fl: float = 2.0 + (1.0 if sin(t * 70.0) > 0.0 else 0.0)
+			var fl: float = 2.0 + (1.0 if M.sin(t * 70.0) > 0.0 else 0.0)
 			p.line(x, y + 4.0, x, y + 4.0 + fl, func(u: float, _w: float) -> int: return CL.WHITE if u < 0.4 else PAL[5])
 			p.glow(x, y + 5.0, 9, PAL[4], 0.6)
 		for f in fronds:
@@ -165,13 +165,13 @@ class Inst extends RefCounted:
 				if u >= 1.0:
 					break
 				var c: int = PAL[6] if u < 0.08 else (PAL[5] if u < 0.25 else (PAL[4] if u < 0.5 else (PAL[3] if u < 0.75 else PAL[2])))
-				var a: float = pow(1.0 - u, 0.6) * (1.25 - k * 0.45)
+				var a: float = M.pow(1.0 - u, 0.6) * (1.25 - k * 0.45)
 				p.line(P2[j * 3], P2[j * 3 + 1], P2[j * 3 - 3], P2[j * 3 - 2], c, a)
 				if u < 0.7:
 					p.line(P2[j * 3] + 1.0, P2[j * 3 + 1], P2[j * 3 - 3] + 1.0, P2[j * 3 - 2], PAL[5] if u < 0.25 else (PAL[3] if u < 0.5 else PAL[2]), a * 0.85)
 				if u < 0.35:
 					p.line(P2[j * 3], P2[j * 3 + 1] + 1.0, P2[j * 3 - 3], P2[j * 3 - 2] + 1.0, PAL[3], a * 0.6)
-			if k > 0.8 and sin(t * 55.0 + f.seed) < 0.0:
+			if k > 0.8 and M.sin(t * 55.0 + f.seed) < 0.0:
 				continue
 			p.rect(f.x - 0.5, f.y - 0.5, 2, 2, CL.WHITE if k < 0.5 else PAL[6])
 			if k < 0.6:
@@ -182,17 +182,17 @@ class Inst extends RefCounted:
 			var u: float = (t - q.t0) / q.life
 			if u < 0.0 or u > 1.0:
 				continue
-			SIM.sparkle(p, q.x, q.y, 2.8 * sin(PI * u), q.c, T[2], 0.5)
+			SIM.sparkle(p, q.x, q.y, 2.8 * M.sin(PI * u), q.c, T[2], 0.5)
 		var b: float = t - FLY
 		if b >= 0.0 and b < 0.26:
 			var u: float = b / 0.26
-			var L: float = 30.0 * pow(1.0 - u, 1.3)
+			var L: float = 30.0 * M.pow(1.0 - u, 1.3)
 			for i in 8:
 				var diag: bool = i % 2 == 1
 				var an: float = u * 0.5 + (i * M.TAU) / 8.0
 				var ln: float = L * 0.45 if diag else L
-				var ca: float = cos(an)
-				var sa: float = sin(an)
+				var ca: float = M.cos(an)
+				var sa: float = M.sin(an)
 				var d := 0.0
 				while d <= ln:
 					var v: float = d / ln

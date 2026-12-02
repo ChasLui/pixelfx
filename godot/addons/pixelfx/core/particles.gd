@@ -1,18 +1,19 @@
 extends RefCounted
 
 const RNG = preload("res://addons/pixelfx/core/rng.gd")
+const M = preload("res://addons/pixelfx/core/math.gd")
 
 static func fly(x: float, y: float, vx: float, vy: float, t: float, g := 0.0, drag := 0.0) -> Array:
 	if drag <= 0.0:
 		return [x + vx * t, y + vy * t + 0.5 * g * t * t]
-	var f := (1.0 - exp(-drag * t)) / drag
+	var f := (1.0 - M.exp(-drag * t)) / drag
 	var vt := g / drag
 	return [x + vx * f, y + vt * t + (vy - vt) * f]
 
 static func flyV(vx: float, vy: float, t: float, g := 0.0, drag := 0.0) -> Array:
 	if drag <= 0.0:
 		return [vx, vy + g * t]
-	var e := exp(-drag * t)
+	var e := M.exp(-drag * t)
 	var vt := g / drag
 	return [vx * e, vt + (vy - vt) * e]
 

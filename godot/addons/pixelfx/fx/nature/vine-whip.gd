@@ -30,12 +30,12 @@ const LASH := 0.36
 const LAG := 0.0052
 const TAU_S := 0.055
 const OMEGA := PI * 2.0 / 0.21
-static var CRACK: float = LASH + LAG * N + (PI - atan(OMEGA * TAU_S)) / OMEGA
+static var CRACK: float = LASH + LAG * N + (PI - MATH.atan(OMEGA * TAU_S)) / OMEGA
 
 static func spring(u: float) -> float:
 	if u <= 0.0:
 		return 0.0
-	return 1.0 - exp(-u / TAU_S) * (cos(OMEGA * u) + sin(OMEGA * u) / (OMEGA * TAU_S))
+	return 1.0 - MATH.exp(-u / TAU_S) * (MATH.cos(OMEGA * u) + MATH.sin(OMEGA * u) / (OMEGA * TAU_S))
 
 static func pose(t: float) -> Array:
 	var grow := MATH.ease("outCubic", MATH.clamp(t / 0.14)) * (1.0 - MATH.ease("inCubic", MATH.clamp((t - 1.0) / 0.3)))
@@ -44,14 +44,14 @@ static func pose(t: float) -> Array:
 	var pts := [[0.0, (1.0 - grow) * (N * LS + 6.0)]]
 	for i in N:
 		var s := float(i) / N
-		var stand := -PI / 2.0 + 0.25 * sin(s * 3.0 + t * 7.0) * s
-		var back := -PI / 2.0 - 0.3 - 1.65 * pow(s, 1.3)
-		var out := -1.0 + 0.9 * pow(s, 0.6)
+		var stand := -PI / 2.0 + 0.25 * MATH.sin(s * 3.0 + t * 7.0) * s
+		var back := -PI / 2.0 - 0.3 - 1.65 * MATH.pow(s, 1.3)
+		var out := -1.0 + 0.9 * MATH.pow(s, 0.6)
 		var a := MATH.lerp(stand, back, rear)
 		a = MATH.lerp(a, out, spring(t - LASH - LAG * i))
 		a = MATH.lerp(a, stand, relax)
 		var prev: Array = pts[i]
-		pts.append([float(prev[0]) + cos(a) * LS, float(prev[1]) + sin(a) * LS])
+		pts.append([float(prev[0]) + MATH.cos(a) * LS, float(prev[1]) + MATH.sin(a) * LS])
 	return pts
 
 static func haze(p, pts: Array, c, a: float) -> void:
@@ -80,7 +80,7 @@ static func haze(p, pts: Array, c, a: float) -> void:
 				p.blend(x, y, c, a)
 
 static func seg_width(s: float) -> float:
-	return 1.2 + 4.8 * pow(1.0 - s, 0.7)
+	return 1.2 + 4.8 * MATH.pow(1.0 - s, 0.7)
 
 static func vine(p, pts: Array, C: Array) -> void:
 	for i in N:
@@ -163,14 +163,14 @@ static func thorn_rows(p, pts: Array, T: Array, C: Array, t: float) -> void:
 		var B: Array = pts[k + 1]
 		var ax: float = A[0]
 		var ay: float = A[1]
-		var a := atan2(float(B[1]) - ay, float(B[0]) - ax)
+		var a := MATH.atan2(float(B[1]) - ay, float(B[0]) - ax)
 		var side := 1 if k % 2 != 0 else -1
 		if ay > -2.0:
 			continue
-		var la := a + side * 1.1 + sin(t * 9.0 + k) * 0.2
-		var lx := ax + cos(la) * 4.0
-		var ly := ay + sin(la) * 4.0
-		LIB.draw_leaf(p, lx, ly, 7, 2.2, la, 0.3 + sin(t * 5.0 + k) * 0.4, [C[1], C[3], C[5], C[6]])
+		var la := a + side * 1.1 + MATH.sin(t * 9.0 + k) * 0.2
+		var lx := ax + MATH.cos(la) * 4.0
+		var ly := ay + MATH.sin(la) * 4.0
+		LIB.draw_leaf(p, lx, ly, 7, 2.2, la, 0.3 + MATH.sin(t * 5.0 + k) * 0.4, [C[1], C[3], C[5], C[6]])
 
 static func create(o: Dictionary) -> Inst:
 	return Inst.new(o)
@@ -211,11 +211,11 @@ class Inst extends RefCounted:
 		for i in n:
 			var a: float = -PI / 2.0 + R.range(-1.2, 1.2)
 			var v: float = R.range(60, 200) * sp
-			chips.append({ x = R.range(-3, 3), y = -1, vx = cos(a) * v, vy = sin(a) * v, a = R.range(0, MATH.TAU), va = R.range(-15, 15), s = R.range(1.4, 2.6), pts = LIB.stone_shape(R), life = minf(R.range(0.6, 0.9), SELF.META.duration - 0.05 - t) })
+			chips.append({ x = R.range(-3, 3), y = -1, vx = MATH.cos(a) * v, vy = MATH.sin(a) * v, a = R.range(0, MATH.TAU), va = R.range(-15, 15), s = R.range(1.4, 2.6), pts = LIB.stone_shape(R), life = minf(R.range(0.6, 0.9), SELF.META.duration - 0.05 - t) })
 		for i in n * 3:
 			var a: float = -PI / 2.0 + R.range(-1, 1)
 			var v: float = R.range(50, 200) * sp
-			ps.spawn(SIM.P.GRIT, R.range(-3, 3), -1, cos(a) * v, sin(a) * v, minf(R.range(0.5, 0.9), SELF.META.duration - 0.05 - t), R.pick([S[5], S[4], S[3]]), 2 if R.chance(0.3) else 1)
+			ps.spawn(SIM.P.GRIT, R.range(-3, 3), -1, MATH.cos(a) * v, MATH.sin(a) * v, minf(R.range(0.5, 0.9), SELF.META.duration - 0.05 - t), R.pick([S[5], S[4], S[3]]), 2 if R.chance(0.3) else 1)
 		for i in n:
 			ps.spawn(SIM.P.DUST, R.range(-4, 4), -R.range(0, 3), R.sign_r() * R.range(15, 60), -R.range(4, 20), minf(R.range(0.4, 0.8), SELF.META.duration - 0.05 - t), S[5], R.range(2, 4))
 
@@ -243,9 +243,9 @@ class Inst extends RefCounted:
 			lights.add(x, y, 22, COLOR.WHITE, 0.5, 0.08)
 			lights.add(x, y, 50, C[5], 0.35, 0.4)
 			for i in 18:
-				var ang: float = atan2(vy, vx) + R.range(-0.7, 0.7)
+				var ang: float = MATH.atan2(vy, vx) + R.range(-0.7, 0.7)
 				var v: float = R.range(80, 260)
-				drops.add(x, y, cos(ang) * v, sin(ang) * v - R.range(0, 60), 2 if R.chance(0.3) else 1)
+				drops.add(x, y, MATH.cos(ang) * v, MATH.sin(ang) * v - R.range(0, 60), 2 if R.chance(0.3) else 1)
 			for i in 4:
 				torn.append({ x = x, y = y, vx = (vx / sp) * R.range(40, 120) + R.range(-30, 30), vy = R.range(-90, -20), a = R.range(0, MATH.TAU), va = R.range(-12, 12), fl = R.range(0, MATH.TAU), vf = R.range(8, 16), life = R.range(0.65, 0.8), max = 0.0 })
 			for l in torn:
@@ -278,7 +278,7 @@ class Inst extends RefCounted:
 			l.vy += 160.0 * dt
 			l.vx -= l.vx * 2.5 * dt
 			l.vy -= l.vy * 2.0 * dt
-			l.x += l.vx * dt + sin(l.fl) * 20.0 * dt
+			l.x += l.vx * dt + MATH.sin(l.fl) * 20.0 * dt
 			l.y += l.vy * dt
 			l.a += l.va * dt
 			l.fl += l.vf * dt
@@ -335,7 +335,7 @@ class Inst extends RefCounted:
 				var a := (float(j) / 7.0) * MATH.TAU + 0.3
 				var r0 := 4.0 + 10.0 * (1.0 - k)
 				var r1 := r0 + 5.0 * k
-				p.line(x + cos(a) * r0, y + sin(a) * r0, x + cos(a) * r1, y + sin(a) * r1, COLOR.WHITE if k > 0.5 else C[6])
+				p.line(x + MATH.cos(a) * r0, y + MATH.sin(a) * r0, x + MATH.cos(a) * r1, y + MATH.sin(a) * r1, COLOR.WHITE if k > 0.5 else C[6])
 			p.ring(x, y, 3.0 + 8.0 * (1.0 - k), 1, C[7], k)
 			SIM.sparkle(p, x, y, 7.0 * k, C[7], C[5], 0.4)
 		for c in chips:

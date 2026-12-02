@@ -42,12 +42,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u: float = fposmod(te, D)
 		var g: float = 1.0 - M.smooth(COUGH, COUGH + 0.04, u) * (1.0 - M.smooth(COUGH + 0.1, COUGH + 0.16, u))
 		var z: float = (u - COUGH - 0.2) / 0.05
-		return g + 0.25 * exp(-(z * z))
+		return g + 0.25 * M.exp(-(z * z))
 	var cy := func(x: float) -> float:
 		var q: float = x / L
-		return 5.0 * q * q + N.call(1.2, S + 9, x * 0.02) * 2.2 * pow(q, 1.5)
+		return 5.0 * q * q + N.call(1.2, S + 9, x * 0.02) * 2.2 * M.pow(q, 1.5)
 	var width := func(x: float) -> float:
-		return (2.1 + 5.0 * pow(x / L, 0.7)) * flow.call(t - x / V)
+		return (2.1 + 5.0 * M.pow(x / L, 0.7)) * flow.call(t - x / V)
 
 	var fire := []
 	var smoke := []
@@ -70,8 +70,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var x0: float = L + q.dx
 		var y0: float = cy.call(L)
 		var a: float = minf(age, q.fl) * q.w + q.a0
-		var x: float = x0 + q.R * sin(a)
-		var y: float = y0 - q.R * (1.0 - cos(a)) - q.up * age
+		var x: float = x0 + q.R * M.sin(a)
+		var y: float = y0 - q.R * (1.0 - M.cos(a)) - q.up * age
 		if age < q.fl:
 			fire.append([age / q.fl, x, y, q, k])
 			return
@@ -118,9 +118,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				y += 1
 			for ph in [0.0, PI]:
 				var a: float = x * 0.22 - (t / D) * PI * 2.0 * 9.0 + ph
-				var sy: float = c + sin(a) * w * 0.55
-				if cos(a) > -0.1 and w > 1.2:
-					p.px(x, sy, H[0] if cos(a) > 0.55 else H[1])
+				var sy: float = c + M.sin(a) * w * 0.55
+				if M.cos(a) > -0.1 and w > 1.2:
+					p.px(x, sy, H[0] if M.cos(a) > 0.55 else H[1])
 		x += 1
 
 	var pk: float = flow.call(t)
@@ -165,7 +165,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u: float = fposmod(t - age, D)
 		if absf(u - q.born) > 0.06:
 			return
-		var xy := LIB.drift(4.0, 0.0, cos(q.a) * q.v, sin(q.a) * q.v, age, 0.0, 300.0, 2.5, 2.5)
+		var xy := LIB.drift(4.0, 0.0, M.cos(q.a) * q.v, M.sin(q.a) * q.v, age, 0.0, 300.0, 2.5, 2.5)
 		LIB.spark(p, xy[0], xy[1], xy[2], xy[3], 1.0 - age / q.life, SPARKS)
 	LIB.looped(t, D, 12, S + 300, make_spark, draw_spark)
 

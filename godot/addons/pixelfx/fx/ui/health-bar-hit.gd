@@ -90,11 +90,11 @@ class Inst extends RefCounted:
 				var x: float = BX + BW * R.range(to, from)
 				var an: float = -PI / 2 + R.range(-1.2, 1.2)
 				var sp: float = R.range(50, 130)
-				bits.add({ kind = SIM.B.SHARD, x = x, y = BY + R.range(1, 7), vx = cos(an) * sp, vy = sin(an) * sp, g = 0.45, drag = 1.2, life = R.range(0.35, 0.6), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3), c = R.pick([PAL[7], PAL[6], PAL[5], PAL[4]]) })
+				bits.add({ kind = SIM.B.SHARD, x = x, y = BY + R.range(1, 7), vx = M.cos(an) * sp, vy = M.sin(an) * sp, g = 0.45, drag = 1.2, life = R.range(0.35, 0.6), a = R.range(0, M.TAU), va = R.range(-20, 20), s = R.range(1.5, 3), c = R.pick([PAL[7], PAL[6], PAL[5], PAL[4]]) })
 			for i in 10:
 				var an: float = R.range(0, M.TAU)
 				var sp: float = R.range(60, 160)
-				ps.spawn(SIM.P.SPARK, BX + BW * R.range(to, from), BY + 4, cos(an) * sp, sin(an) * sp * 0.6 - 30, R.range(0.12, 0.26))
+				ps.spawn(SIM.P.SPARK, BX + BW * R.range(to, from), BY + 4, M.cos(an) * sp, M.sin(an) * sp * 0.6 - 30, R.range(0.12, 0.26))
 		if t > DRAIN and t < DRAINED and R.chance(0.5):
 			var x: float = BX + BW * ghost_at(t)
 			ps.spawn(SIM.P.SPARK, x, BY + R.range(1, 7), R.range(-20, 60), -R.range(20, 70), R.range(0.1, 0.22))
@@ -106,7 +106,7 @@ class Inst extends RefCounted:
 		var sh: Array = L.shake(t, 3, HIT, 0.28, o.seed)
 		var jx: float = sh[0]
 		var jy: float = sh[1]
-		var dip := int(M.jround(3 * exp(-(t - HIT) * 10) * cos((t - HIT) * 24))) if t > HIT else 0
+		var dip := int(M.jround(3 * M.exp(-(t - HIT) * 10) * M.cos((t - HIT) * 24))) if t > HIT else 0
 		var open: float = M.ease("outBack", M.seg(t, 0, 0.14), 2.0) * (1 - M.ease("inBack", M.seg(t, FOLD, FOLD + 0.18), 2.0))
 		if open > 0.04:
 			var ox := jx
@@ -144,7 +144,7 @@ class Inst extends RefCounted:
 					p.glow(gx, BY + oy + 4, 10, PAL[5], 0.6)
 				p.glow(BX + ox + BW * val * 0.5, BY + oy + 4, BW * 0.4, PAL[3], 0.12)
 				var hk := t - HIT
-				var hop := int(M.jround(-3 * exp(-hk * 12) * absf(cos(hk * 22)))) if hk > 0 else 0
+				var hop := int(M.jround(-3 * M.exp(-hk * 12) * absf(M.cos(hk * 22)))) if hk > 0 else 0
 				p.sprite(L.HEART, pal, BX - 17 + ox, oy - 6 + hop)
 				if hk > 0 and hk < 0.07:
 					var flash_pal := pal.duplicate()

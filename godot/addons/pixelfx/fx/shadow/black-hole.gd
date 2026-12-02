@@ -44,9 +44,9 @@ static func disk(X: float, Z: float, t: float):
 		if rho < b.r0 or rho > b.r1:
 			continue
 		var w: float = (rho - b.r0) / (b.r1 - b.r0)
-		var ph: float = atan2(Z, X) - (M.TAU * b.n * t) / D
-		var streak: float = 0.62 + 0.22 * cos(7.0 * ph + rho * 0.8 + b.k) + 0.16 * cos(13.0 * ph - rho * 1.6 + b.k * 2.0)
-		var lane: float = 0.72 + 0.28 * cos(rho * 2.3 + b.k)
+		var ph: float = M.atan2(Z, X) - (M.TAU * b.n * t) / D
+		var streak: float = 0.62 + 0.22 * M.cos(7.0 * ph + rho * 0.8 + b.k) + 0.16 * M.cos(13.0 * ph - rho * 1.6 + b.k * 2.0)
+		var lane: float = 0.72 + 0.28 * M.cos(rho * 2.3 + b.k)
 		var edge: float = M.smooth(0.0, 0.18, w) * (1.0 - M.smooth(0.78, 1.0, w))
 		return { I = b.hot * streak * lane * (0.35 + 0.65 * edge), dop = -X / rho }
 	return null
@@ -56,8 +56,8 @@ static func hole(p, pal: Array, t: float, pulse: float) -> void:
 	var n: int = RAMP.size()
 	var W: float = ROUT + 2.0
 	var H := 42.0
-	var ct: float = cos(TILT)
-	var st: float = sin(TILT)
+	var ct: float = M.cos(TILT)
+	var st: float = M.sin(TILT)
 	p.shade(-W, Y - H, W, Y + H, func(x: float, y: float, out) -> void:
 		var dx: float = x
 		var dy: float = y - Y
@@ -79,8 +79,8 @@ static func hole(p, pal: Array, t: float, pulse: float) -> void:
 				out.c = pal[0]
 				return
 			if r < RS + 0.7:
-				var a: float = atan2(v, u)
-				var f: float = 0.5 + 0.5 * cos(3.0 * a + (M.TAU * 2.0 * t) / D) + pulse * 0.4
+				var a: float = M.atan2(v, u)
+				var f: float = 0.5 + 0.5 * M.cos(3.0 * a + (M.TAU * 2.0 * t) / D) + pulse * 0.4
 				out.k = 0.3
 				out.c = C.WHITE if f > 0.55 else pal[7]
 				return
@@ -112,19 +112,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var C8 := C.fit(o.palette, 8)
 	var KR := C.fit(o.rock, 4)
 	var S = o.seed
-	var pulse: float = pow(maxf(0.0, cos((M.TAU * 2.0 * t) / D)), 12.0)
-	var ct: float = cos(TILT)
-	var st: float = sin(TILT)
+	var pulse: float = M.pow(maxf(0.0, M.cos((M.TAU * 2.0 * t) / D)), 12.0)
+	var ct: float = M.cos(TILT)
+	var st: float = M.sin(TILT)
 	FLY.cycle(t, D, 10, S + 3, func(r) -> float: return r.range(1.6, 2.6), func(age: float, L: float, r, _i: int) -> void:
 		var x0: float = r.range(-60, 60)
-		var u: float = pow(age / L, 1.5)
+		var u: float = M.pow(age / L, 1.5)
 		var sgn: float = sign(x0)
 		if sgn == 0.0:
 			sgn = 1.0
 		var tx: float = sgn * r.range(40, 56)
 		var ty: float = Y + r.range(4, 9)
 		var x: float = x0 + (tx - x0) * u
-		var y: float = -1.0 + (ty + 1.0) * u - sin(PI * u) * 10.0
+		var y: float = -1.0 + (ty + 1.0) * u - M.sin(PI * u) * 10.0
 		p.px(x, y, KR[3] if u > 0.6 else KR[2])
 		if age < 0.25:
 			p.disc(x0, -1.5, 2.0 + age * 8.0, KR[2], 0.4 * (1.0 - age / 0.25)))
@@ -132,19 +132,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	FLY.cycle(t, D, 40, S + 7, func(r) -> float: return r.range(0.5, 0.9), func(age: float, L: float, r, _i: int) -> void:
 		var a0: float = r.range(0, M.TAU)
 		var d0: float = r.range(48, 76)
-		var q: float = pow(age / L, 1.6)
+		var q: float = M.pow(age / L, 1.6)
 		var d: float = RS + 2.0 + (d0 - RS - 2.0) * (1.0 - q)
 		var a: float = a0 + 0.9 * q
-		var x: float = cos(a) * d * 1.15
-		var y: float = Y + sin(a) * d * 0.75
-		var q2: float = pow(maxf(0.0, age - 0.09) / L, 1.6)
+		var x: float = M.cos(a) * d * 1.15
+		var y: float = Y + M.sin(a) * d * 0.75
+		var q2: float = M.pow(maxf(0.0, age - 0.09) / L, 1.6)
 		var d2: float = RS + 2.0 + (d0 - RS - 2.0) * (1.0 - q2)
 		var a2: float = a0 + 0.9 * q2
-		var y2: float = Y + sin(a2) * d2 * 0.75
+		var y2: float = Y + M.sin(a2) * d2 * 0.75
 		if d < RS + 3.0 or y > -3.0 or y < -120.0 or y2 < -120.0 or absf(x) > 90.0:
 			return
 		var col = r.pick([C.WHITE, C8[7], C8[6], C8[5]])
-		p.line(cos(a2) * d2 * 1.15, Y + sin(a2) * d2 * 0.75, x, y, func(u2: float, _ang: float) -> int: return col if u2 > 0.6 else C8[4], minf(1.0, age * 6.0))
+		p.line(M.cos(a2) * d2 * 1.15, Y + M.sin(a2) * d2 * 0.75, x, y, func(u2: float, _ang: float) -> int: return col if u2 > 0.6 else C8[4], minf(1.0, age * 6.0))
 		p.glow(x, y, 3, col, 0.3))
 	FLY.cycle(t, D, 22, S, func(r) -> float: return r.range(1.4, 2.4), func(age: float, L: float, r, _i: int) -> void:
 		var ph0: float = r.range(0, M.TAU)
@@ -153,16 +153,16 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var size: float = r.range(1.6, 2.8)
 		var at := func(aa: float) -> Dictionary:
 			var q: float = M.clamp(aa / L)
-			var rho: float = RS + 1.0 + (rho0 - RS - 1.0) * (1.0 - pow(q, 1.5))
-			var ph: float = ph0 + 2.4 * pow(q, 1.6) * (1.0 + 1.5 * q)
-			var X: float = cos(ph) * rho
-			var Z: float = sin(ph) * rho
+			var rho: float = RS + 1.0 + (rho0 - RS - 1.0) * (1.0 - M.pow(q, 1.5))
+			var ph: float = ph0 + 2.4 * M.pow(q, 1.6) * (1.0 + 1.5 * q)
+			var X: float = M.cos(ph) * rho
+			var Z: float = M.sin(ph) * rho
 			var sx: float = X
 			var sy: float = -Z * SI + hgt * (1.0 - q)
 			return { x = sx * ct - sy * st, y = Y + sx * st + sy * ct, Z = Z, rho = rho }
 		var a: Dictionary = at.call(age)
 		var b: Dictionary = at.call(age - 0.04)
-		var hidden: bool = a.Z > 0.0 and sqrt(a.x * a.x + pow(a.y - Y, 2.0)) < RS + 1.0
+		var hidden: bool = a.Z > 0.0 and sqrt(a.x * a.x + M.pow(a.y - Y, 2.0)) < RS + 1.0
 		if hidden:
 			return
 		if a.rho < RS + 3.0:
@@ -180,7 +180,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			p.line(a.x - (dx / l) * ln, a.y - (dy / l) * ln, a.x, a.y, func(u2: float, _ang: float) -> int: return C.WHITE if u2 > 0.7 else (C8[6] if u2 > 0.35 else C8[4]))
 			p.glow(a.x, a.y, 4, C8[6], 0.4 * heat)
 		else:
-			var dd: float = sqrt(a.x * a.x + pow(a.y - Y, 2.0))
+			var dd: float = sqrt(a.x * a.x + M.pow(a.y - Y, 2.0))
 			if dd == 0.0:
 				dd = 1.0
 			var lx: float = -a.x / dd
@@ -206,4 +206,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var dy: float = y - Y
 		var v: float = -dx * st + dy * ct
 		var u: float = dx * ct + dy * st
-		return u * u + v * v < pow(RS - 0.6, 2.0) and not (v > 0.0 and disk(u, -v / SI, t) != null))
+		return u * u + v * v < M.pow(RS - 0.6, 2.0) and not (v > 0.0 and disk(u, -v / SI, t) != null))

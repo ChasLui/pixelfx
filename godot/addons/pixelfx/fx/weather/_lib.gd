@@ -405,15 +405,15 @@ static func tree(R, x0: float, y0: float, x1: float, y1: float, jag := 0.3, fork
 				var ay: float = pts[i][1]
 				var bx: float = pts[mini(pts.size() - 1, i + 3)][0]
 				var by: float = pts[mini(pts.size() - 1, i + 3)][1]
-				var a: float = atan2(by - ay, bx - ax) + R.sign_r() * R.range(0.35, 0.95)
+				var a: float = M.atan2(by - ay, bx - ax) + R.sign_r() * R.range(0.35, 0.95)
 				var l: float = (L - (i / float(pts.size())) * L) * R.range(0.25, 0.55)
-				for e in tree(R, ax, ay, ax + cos(a) * l, ay + sin(a) * l, jag * 1.1, forks, w * 0.55, depth + 1):
+				for e in tree(R, ax, ay, ax + M.cos(a) * l, ay + M.sin(a) * l, jag * 1.1, forks, w * 0.55, depth + 1):
 					out.append(e)
 			i += 1
 	return out
 
 static func wave(t: float, D: float, c: float, ph := 0.0) -> float:
-	return sin((M.TAU * c * t) / D + ph)
+	return M.sin((M.TAU * c * t) / D + ph)
 
 static func splash(q, x: float, z: float, age: float, size: float, c: Dictionary, h: float) -> void:
 	var L := 0.3 + 0.12 * size
@@ -434,12 +434,12 @@ static func splash(q, x: float, z: float, age: float, size: float, c: Dictionary
 	var n := int(ceil(rx * 6.5))
 	for j in n:
 		var a := (j / float(n)) * M.TAU
-		var s := sin(a)
+		var s := M.sin(a)
 		if s < -0.25:
 			continue
 		var col: int = c.hot if u < 0.3 and s > 0.0 else c.cool
 		var al := (1.0 if s > 0.2 else 0.7) if u < 0.45 else (1.0 - u) * 1.6 * (1.0 if s > 0.2 else 0.6)
-		q.dot(x + cos(a) * rx, z + s * ry, col, al)
+		q.dot(x + M.cos(a) * rx, z + s * ry, col, al)
 	var nd := 3 if size > 0.55 else 2
 	var H := int(floor(h * 1e6))
 	for d in nd:

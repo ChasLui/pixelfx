@@ -76,7 +76,7 @@ class Particles extends RefCounted:
 			match p.k:
 				SIM.P.FIRE:
 					p.vy -= 95.0 * dt
-					p.vx += sin(t * 17.0 + p.seed) * 30.0 * dt
+					p.vx += MATH.sin(t * 17.0 + p.seed) * 30.0 * dt
 					p.vx -= p.vx * 5.0 * dt
 					p.vy -= p.vy * 3.2 * dt
 				SIM.P.GRIT:
@@ -132,16 +132,16 @@ class Particles extends RefCounted:
 				SIM.P.FLAKE:
 					p.vx -= p.vx * 2.2 * dt
 					p.vy -= p.vy * 2.2 * dt - 35.0 * dt
-					p.x += sin(t * 2.5 + p.seed) * 7.0 * dt
+					p.x += MATH.sin(t * 2.5 + p.seed) * 7.0 * dt
 				SIM.P.EMBER:
-					p.vy += (-30.0 + sin(t * 3.0 + p.seed) * 20.0) * dt
-					p.vx += cos(t * 2.3 + p.seed) * 45.0 * dt
+					p.vy += (-30.0 + MATH.sin(t * 3.0 + p.seed) * 20.0) * dt
+					p.vx += MATH.cos(t * 2.3 + p.seed) * 45.0 * dt
 					p.vx -= p.vx * 1.6 * dt
 					p.vy -= p.vy * 1.6 * dt
 				SIM.P.SMOKE:
 					var big_smoke: bool = (p.flag & SIM.PF.BIG) != 0
 					p.vy -= (23.0 if big_smoke else 16.0) * dt
-					p.vx += sin(t * 1.3 + p.seed) * 8.0 * dt
+					p.vx += MATH.sin(t * 1.3 + p.seed) * 8.0 * dt
 					p.vx -= p.vx * 1.6 * dt
 					p.vy -= p.vy * 1.2 * dt
 				SIM.P.MOTE:
@@ -198,11 +198,11 @@ class Particles extends RefCounted:
 							p.dot(x + e[0], y + e[1], COLOR.scale(q.col, 0.8), a * 0.8)
 				SIM.P.VAPOUR:
 					var r: float = q.size * (0.6 + (1.0 - k) * 0.9)
-					p.disc(x, y, r, q.col, pow(k, 1.3) * 0.45)
+					p.disc(x, y, r, q.col, MATH.pow(k, 1.3) * 0.45)
 					if haze != null and haze != 0:
 						p.glow(x, y, r * 1.8, haze, 0.16 * k)
 				SIM.P.DUST:
-					p.disc(x, y, q.size * (0.6 + (1.0 - k) * 0.9), q.col, pow(k, 1.3) * 0.7)
+					p.disc(x, y, q.size * (0.6 + (1.0 - k) * 0.9), q.col, MATH.pow(k, 1.3) * 0.7)
 				SIM.P.SMOKE:
 					var age := 1.0 - k
 					var big: bool = (q.flag & SIM.PF.BIG) != 0
@@ -215,7 +215,7 @@ class Particles extends RefCounted:
 						p.disc(x - r * 0.22, y - r * 0.3, r * 0.5, COLOR.mix(c, COLOR.WHITE, 0.12), a * 0.4 * (1.0 - age * 2.0))
 				SIM.P.FIRE:
 					var age := 1.0 - k
-					var heat := minf(0.999, pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
+					var heat := minf(0.999, MATH.pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
 					var F: Array = SIM.FIRE_RAMP
 					var n := F.size()
 					var idx := mini(n - 2, int(floor(heat * (n - 1))))
@@ -234,7 +234,7 @@ class Particles extends RefCounted:
 							p.glow(x, y, r * 2.4 + 2.0, c, 0.18 * k)
 				SIM.P.BRAND:
 					p.circle(x, y, 1.6, SIM.HOT[3])
-					p.px(x, y, SIM.HOT[0] if sin(t * 40.0 + q.seed) > 0.0 else SIM.HOT[1])
+					p.px(x, y, SIM.HOT[0] if MATH.sin(t * 40.0 + q.seed) > 0.0 else SIM.HOT[1])
 					p.px(x + 1.0, y, SIM.HOT[1])
 					p.glow(x, y, 7.0, SIM.HOT[2], 0.45)
 				SIM.P.GRIT:
@@ -246,14 +246,14 @@ class Particles extends RefCounted:
 							p.px(x + 1.0, y + 1.0, COLOR.scale(q.col, 0.7))
 				SIM.P.EMBER:
 					var c: int = sparks[0] if k > 0.6 else (sparks[1] if k > 0.3 else sparks[2])
-					if k < 0.25 and sin(t * 40.0 + q.seed) < 0.0:
+					if k < 0.25 and MATH.sin(t * 40.0 + q.seed) < 0.0:
 						continue
 					p.px(x, y, c)
 					if q.size > 1.5:
 						p.px(x, y + 1.0, sparks[sparks.size() - 1])
 					p.glow(x, y, 3.0 + q.size, c, 0.35 * k)
 				_:
-					var tw := 0.6 + 0.4 * sin(t * (8.0 + fmod(q.seed, 5.0)) + q.seed)
+					var tw := 0.6 + 0.4 * MATH.sin(t * (8.0 + fmod(q.seed, 5.0)) + q.seed)
 					if q.size < 1.0:
 						if tw * k > 0.25:
 							p.px(x, y, COLOR.WHITE if tw > 0.8 else q.col)
@@ -297,7 +297,7 @@ class Blazes extends RefCounted:
 	func drawBack(p) -> void:
 		for b in list:
 			var k: float = b.life / b.max
-			p.px(b.x, b.y, (SIM.HOT[1] if sin(b.life * 31.0 + b.x) > 0.0 else SIM.HOT[2]) if k > 0.4 else SIM.HOT[3])
+			p.px(b.x, b.y, (SIM.HOT[1] if MATH.sin(b.life * 31.0 + b.x) > 0.0 else SIM.HOT[2]) if k > 0.4 else SIM.HOT[3])
 			p.glow(b.x, b.y, 6.0 + 5.0 * k * b.power, SIM.HOT[2], 0.3 * k * b.power)
 
 class Bits extends RefCounted:
@@ -357,8 +357,8 @@ class Bits extends RefCounted:
 	func draw(p) -> void:
 		for b in list:
 			var alpha := minf(1.0, b.life / 0.4)
-			var ca := cos(b.a)
-			var sa := sin(b.a)
+			var ca := MATH.cos(b.a)
+			var sa := MATH.sin(b.a)
 			if b.kind == SIM.B.SHARD:
 				var d: float = -b.s / 2.0
 				while d <= b.s / 2.0:
@@ -440,8 +440,8 @@ static func flare(p, x: float, y: float, L: float, k: float, ramp: Array) -> voi
 	for i in 8:
 		var an := (i * PI) / 4.0
 		var ray := L if i % 4 == 0 else (L * 0.6 if i % 2 == 0 else L * 0.3)
-		var ca := cos(an)
-		var sa := sin(an)
+		var ca := MATH.cos(an)
+		var sa := MATH.sin(an)
 		var d := 0.0
 		while d <= ray:
 			var u := d / ray
@@ -456,8 +456,8 @@ static func band(p, cx: float, cy: float, r: float, sy: float, th: float, k: flo
 	var m := int(ceil(r * MATH.TAU * 1.2))
 	for j in m:
 		var ang := (float(j) / m) * MATH.TAU
-		var ca := cos(ang)
-		var sa := sin(ang)
+		var ca := MATH.cos(ang)
+		var sa := MATH.sin(ang)
 		if keep != null and not bool(keep.call(ang)):
 			continue
 		var o := th

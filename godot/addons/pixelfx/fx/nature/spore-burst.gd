@@ -138,10 +138,10 @@ class Inst extends RefCounted:
 	func shape() -> Array:
 		if t < PUFF:
 			var k := charge()
-			var j := sin(t * 70.0) * 0.04 * k
+			var j := MATH.sin(t * 70.0) * 0.04 * k
 			return [1.0 + 0.28 * k + j, 1.0 + 0.22 * k - j]
 		var e := t - PUFF
-		var sp := exp(-e * 7.0) * cos(e * 26.0)
+		var sp := MATH.exp(-e * 7.0) * MATH.cos(e * 26.0)
 		return [1.0 + 0.25 * sp, 1.0 - 0.35 * sp]
 
 	func update(dt: float) -> void:
@@ -156,8 +156,8 @@ class Inst extends RefCounted:
 		if t > GROW and t < PUFF - 0.05 and R.chance(0.25 * f):
 			var a: float = R.range(PI * 1.05, PI * 1.95)
 			var d: float = R.range(20, 38)
-			var x := cos(a) * d
-			var y := -18.0 + sin(a) * d * 0.7
+			var x := MATH.cos(a) * d
+			var y := -18.0 + MATH.sin(a) * d * 0.7
 			ps.spawn(SIM.P.STREAK, x, y, -x * 3.0, (-18.0 - y) * 3.0, R.range(0.2, 0.3), K[6])
 		if not puffed and t >= PUFF:
 			puffed = true
@@ -166,7 +166,7 @@ class Inst extends RefCounted:
 			for i in 30:
 				var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 				var sp: float = R.range(15, 95)
-				gas.add(t, R.range(-8, 8), -20.0 + R.range(-3, 3), cos(a) * sp * 1.3, sin(a) * sp - 10.0, R.range(3, 5), R.range(8, 14), t + R.range(1.6, 2.2), R.range(5, 10))
+				gas.add(t, R.range(-8, 8), -20.0 + R.range(-3, 3), MATH.cos(a) * sp * 1.3, MATH.sin(a) * sp - 10.0, R.range(3, 5), R.range(8, 14), t + R.range(1.6, 2.2), R.range(5, 10))
 			for i in 6:
 				var sd: int = R.sign_r()
 				gas.add(t, sd * R.range(6, 12), -5.0, sd * R.range(30, 70), -R.range(2, 14), R.range(2, 3), R.range(4, 6), t + R.range(0.8, 1.1), R.range(4, 8))
@@ -175,7 +175,7 @@ class Inst extends RefCounted:
 				var sp: float = R.range(40, 160)
 				var mote: bool = R.chance(0.5)
 				var k := 0.35 if mote else 0.7
-				ps.spawn(SIM.P.MOTE if mote else SIM.P.FLAKE, R.range(-5, 5), -20, cos(a) * sp * k, sin(a) * sp * k, R.range(1, 2), R.pick([K[7], K[6], K[6], K[5]]), R.range(0.6, 1.6))
+				ps.spawn(SIM.P.MOTE if mote else SIM.P.FLAKE, R.range(-5, 5), -20, MATH.cos(a) * sp * k, MATH.sin(a) * sp * k, R.range(1, 2), R.pick([K[7], K[6], K[6], K[5]]), R.range(0.6, 1.6))
 			for i in 6:
 				ps.spawn(SIM.P.STAR, R.range(-20, 20), -R.range(12, 40), 0, -6, R.range(0.3, 0.6), K[7], R.range(1, 2.4), R.range(0.05, 0.4))
 			for i in 8:
@@ -200,7 +200,7 @@ class Inst extends RefCounted:
 		var sh := shape()
 		var sx: float = sh[0]
 		var sy: float = sh[1]
-		var gl := charge() * (0.75 + 0.25 * sin(t * (20.0 + 30.0 * charge()))) if t < PUFF else maxf(0.0, 1.0 - (t - PUFF) * 1.5)
+		var gl := charge() * (0.75 + 0.25 * MATH.sin(t * (20.0 + 30.0 * charge()))) if t < PUFF else maxf(0.0, 1.0 - (t - PUFF) * 1.5)
 		SELF.toadstool(p, K, Sm, Cs, grow(), sx, sy, gl, MATH.ease("inCubic", MATH.clamp((t - SINK) / 0.45)) * 20.0)
 		gas.draw(p, t, K[2], K[4], K[6], K[7], 0.62, K[6])
 		if gas.list.size() > 0:

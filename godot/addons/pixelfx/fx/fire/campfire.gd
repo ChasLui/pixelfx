@@ -71,7 +71,7 @@ static func log_wood(p, L: Array, W: Array, H: Array, u0: float, u1: float, t: f
 			return
 		if burn > 0.35 and lane < 2:
 			if run < 0.55 and lane > -2:
-				var g := 0.5 + 0.5 * sin((t / D) * PI * 6.0 + RNG.rand(floorf(along / 2.0), lane, S + 1) * 6.3)
+				var g := 0.5 + 0.5 * M.sin((t / D) * PI * 6.0 + RNG.rand(floorf(along / 2.0), lane, S + 1) * 6.3)
 				o.k = 0.3 * burn * g
 				o.c = H[3] if g > 0.72 else (H[4] if g > 0.4 else H[5])
 				return
@@ -106,7 +106,7 @@ static func coals(p, W: Array, H: Array, t: float, S) -> void:
 		if d > 0.55 and h < 0.55:
 			return ASH[2] if h < 0.15 else (ASH[1] if h < 0.32 else ASH[0])
 		if h > 0.5:
-			var g := (0.5 + 0.5 * sin((t / D) * PI * 4.0 + h * 40.0)) * (1.1 - d)
+			var g := (0.5 + 0.5 * M.sin((t / D) * PI * 4.0 + h * 40.0)) * (1.1 - d)
 			o.k = 0.35 * g
 			if g > 0.7:
 				return H[2]
@@ -256,7 +256,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var life: float = r2.range(0.25, 0.6)
 			if age >= life:
 				continue
-			var xy := LIB.spark_at(q.x, q.y, cos(a) * sp, sin(a) * sp, age, 0.0)
+			var xy := LIB.spark_at(q.x, q.y, M.cos(a) * sp, M.sin(a) * sp, age, 0.0)
 			LIB.spark(p, xy[0], xy[1], xy[2], xy[3], 1.0 - age / life, SPARKS)
 	LIB.looped(t, D, 4, S + 400, make_pop, draw_pop)
 
@@ -272,7 +272,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		return { x = x0, y = y0, vx = vx0, vy = vy0, life = life0, s = s0, a = a0, b = b0 }
 	var draw_ember := func(q: Dictionary, age: float, _i) -> void:
 		var xy := LIB.drift(q.x, q.y, q.vx, q.vy, age, 0.0, -30.0, 1.6, 1.6)
-		LIB.ember(p, xy[0] + 7.0 * (sin(age * 2.3 + q.a) - sin(q.a)), xy[1] + 2.0 * (sin(age * 3.0 + q.b) - sin(q.b)), 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.a)
+		LIB.ember(p, xy[0] + 7.0 * (M.sin(age * 2.3 + q.a) - M.sin(q.a)), xy[1] + 2.0 * (M.sin(age * 3.0 + q.b) - M.sin(q.b)), 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.a)
 	LIB.looped(t, D, 36, S + 500, make_ember, draw_ember)
 
 	var br: float = 0.92 + 0.08 * N.call(0.67, S + 3)

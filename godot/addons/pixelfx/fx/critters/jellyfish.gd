@@ -45,18 +45,18 @@ static func bell(t0: float) -> Dictionary:
 	var t: float = LIB.js_wrap(t0, D)
 	var u: float = fmod(t, BEAT) / BEAT
 	var c := squeeze(u)
-	return { x = 2.0 * sin((t / D) * M.TAU), y = lift(u), c = c, W = W0 * (1.0 - 0.3 * c), H = H0 * (1.0 + 0.24 * c) }
+	return { x = 2.0 * M.sin((t / D) * M.TAU), y = lift(u), c = c, W = W0 * (1.0 - 0.3 * c), H = H0 * (1.0 + 0.24 * c) }
 
 static func half_w(h: float, B: Dictionary) -> float:
 	if h > B.H:
 		return -1.0
-	var hw: float = (B.W / 2.0) * sqrt(maxf(0.0, 1.0 - pow(maxf(0.0, h) / B.H, 2.0)))
+	var hw: float = (B.W / 2.0) * sqrt(maxf(0.0, 1.0 - M.pow(maxf(0.0, h) / B.H, 2.0)))
 	if h < B.H * 0.3:
 		hw -= B.c * 2.4 * (1.0 - h / (B.H * 0.3))
 	return hw
 
 static func scallop(dx: float, B: Dictionary) -> float:
-	return 1.1 * maxf(0.0, sin((dx / (B.W / 2.0)) * PI * 4.0 + PI / 2.0))
+	return 1.1 * maxf(0.0, M.sin((dx / (B.W / 2.0)) * PI * 4.0 + PI / 2.0))
 
 static func draw_bell(p, PAL: Array, G: Array, B: Dictionary, t: float) -> void:
 	var g = GRID.clear()
@@ -93,7 +93,7 @@ static func draw_bell(p, PAL: Array, G: Array, B: Dictionary, t: float) -> void:
 		var i: int = g.idx(x, y)
 		var col: int = PAL[3]
 		var al: float = 0.26 + 0.2 * M.clamp(v)
-		var ie: float = pow(dx / iw, 2.0) + pow(maxf(0.0, h) / ih, 2.0)
+		var ie: float = M.pow(dx / iw, 2.0) + M.pow(maxf(0.0, h) / ih, 2.0)
 		if ie > 0.8 and ie < 1.12 and h > 0.5:
 			col = PAL[4]
 			al = 0.55
@@ -132,7 +132,7 @@ static func draw_bell(p, PAL: Array, G: Array, B: Dictionary, t: float) -> void:
 		var x2 := int(floor(B.x - rx))
 		var xend := int(B.x + rx)
 		while x2 <= xend:
-			var d: float = pow((x2 + 0.5 - B.x) / rx, 2.0) + pow((y2 + 0.5 - cy) / ry, 2.0)
+			var d: float = M.pow((x2 + 0.5 - B.x) / rx, 2.0) + M.pow((y2 + 0.5 - cy) / ry, 2.0)
 			if d <= 1.0 and g.depth(x2 - bx, y2 - by) >= 2:
 				g.set_px(x2 - bx, y2 - by, PAL[6] if d < 0.3 else (PAL[5] if d < 0.65 else PAL[4]), 0.9 if d < 0.3 else 0.6)
 			x2 += 1
@@ -145,7 +145,7 @@ static func draw_bell(p, PAL: Array, G: Array, B: Dictionary, t: float) -> void:
 		for q in [0.14, 0.42, 0.78]:
 			var x: float = B.x + s * half_w(0.5, B) * q
 			var y: float = B.y + 1.0
-			var tw: float = 0.6 + 0.4 * sin((t / D) * M.TAU * 3.0 + q * 9.0 + s)
+			var tw: float = 0.6 + 0.4 * M.sin((t / D) * M.TAU * 3.0 + q * 9.0 + s)
 			p.px(x, y, G[3] if tw > 0.85 else G[2])
 			p.glow(x, y, 4.0, G[2], 0.4 * tw)
 
@@ -158,7 +158,7 @@ static func strand(t: float, off: Callable, length: float, step: float, lag: flo
 		var B := bell(t - s * lag)
 		var relax: float = 1.0 - M.clamp(B.c)
 		var ox: float = M.lerp(o1[0], off.call(B)[0], 0.4)
-		var w: float = (0.3 + s * sway) * (0.55 + 0.65 * relax) * sin((t / D) * M.TAU * 2.0 - s * 0.11 + ph)
+		var w: float = (0.3 + s * sway) * (0.55 + 0.65 * relax) * M.sin((t / D) * M.TAU * 2.0 - s * 0.11 + ph)
 		pts.append([B.x + ox + w + ox * s * (0.009 * relax - 0.005 * pull * B.c), B.y + o1[1] + s * (0.88 + 0.05 * B.c)])
 		s += step
 	return pts
@@ -181,7 +181,7 @@ static func draw_tentacle(p, PAL: Array, G: Array, pts: Array, back: bool, t: fl
 		return
 	var k2 := 3
 	while k2 < n:
-		var tw: float = sin((t / D) * M.TAU * 2.0 - k2 * 0.5 + i * 1.7)
+		var tw: float = M.sin((t / D) * M.TAU * 2.0 - k2 * 0.5 + i * 1.7)
 		if tw >= 0.3:
 			var xy: Array = pts[k2]
 			p.px(xy[0], xy[1], G[3] if tw > 0.8 else G[2])
@@ -238,9 +238,9 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var G: Array = C.fit(o.glow, 4)
 	var B := bell(t)
 	FLY.cycle(t, D, 16, o.seed * 5 + 1, D, func(age: float, L: float, r, _i: int) -> void:
-		var x: float = r.range(-42.0, 42.0) + sin(age * 0.8 + r.next() * 6.0) * 3.0
+		var x: float = r.range(-42.0, 42.0) + M.sin(age * 0.8 + r.next() * 6.0) * 3.0
 		var y: float = r.range(-34.0, 66.0) + age * r.range(1.0, 4.0)
-		var tw: float = sin(age * 2.2 + r.next() * 6.0)
+		var tw: float = M.sin(age * 2.2 + r.next() * 6.0)
 		var a: float = minf(1.0, minf(age * 2.0, (L - age) * 2.0)) * (0.35 + 0.35 * tw)
 		p.dot(x, y, G[2] if tw > 0.8 else PAL[3], a))
 	var tents := []
@@ -270,14 +270,14 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var ry: float = 1.5 + 2.5 * e
 		for j in 8:
 			var a: float = (j / 8.0) * M.TAU + e * 0.8
-			p.glow(cx + cos(a) * rx, cy + sin(a) * ry, 5.0 + 3.0 * e, PAL[5], 0.14 * k)
+			p.glow(cx + M.cos(a) * rx, cy + M.sin(a) * ry, 5.0 + 3.0 * e, PAL[5], 0.14 * k)
 		for j in 7:
 			var a: float = (j / 7.0) * M.TAU + e * 2.4 + b
-			var x: float = cx + cos(a) * rx * 1.05
-			var y: float = cy + sin(a) * ry * 1.4 - cos(a * 2.0) * 0.6
+			var x: float = cx + M.cos(a) * rx * 1.05
+			var y: float = cy + M.sin(a) * ry * 1.4 - M.cos(a * 2.0) * 0.6
 			if k < 0.15 and j % 2:
 				continue
-			p.dot(x, y, G[3] if sin(a) > 0.0 else G[2], minf(1.0, k * 2.5))
+			p.dot(x, y, G[3] if M.sin(a) > 0.0 else G[2], minf(1.0, k * 2.5))
 			p.glow(x, y, 3.0, G[2], 0.3 * k)
 		for i in 4:
 			var r = RNG.rng(o.seed, b, i, 13)
@@ -288,10 +288,10 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			var rad: float = r.range(0.6, 1.5)
 			var sx: int = r.sign_r()
 			var x: float = B0.x + sx * (B0.W * 0.4 + r.range(0.0, 4.0) + ag * r.range(4.0, 10.0))
-			var y: float = B0.y + 2.0 - (14.0 + 10.0 * rad) * ag + 6.0 * exp(-ag * 4.0)
+			var y: float = B0.y + 2.0 - (14.0 + 10.0 * rad) * ag + 6.0 * M.exp(-ag * 4.0)
 			if y < -33.0:
 				continue
-			LIB.bubble(p, x + sin(ag * 5.0 + i) * 0.8, y, rad, [G[3], G[3], G[2], G[1]], minf(1.0, minf(ag * 6.0, minf((L - ag) * 3.0, (y + 33.0) / 6.0))))
+			LIB.bubble(p, x + M.sin(ag * 5.0 + i) * 0.8, y, rad, [G[3], G[3], G[2], G[1]], minf(1.0, minf(ag * 6.0, minf((L - ag) * 3.0, (y + 33.0) / 6.0))))
 	for a in tents:
 		if a.back:
 			draw_tentacle(p, PAL, G, a.pts, true, t, a.i)
@@ -310,7 +310,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		if age > end:
 			return
 		var ph: float = r.next() * M.TAU
-		var x: float = x0 + sin(age * (4.0 + 2.0 / rad) + ph) * (0.6 + rad * 0.8)
+		var x: float = x0 + M.sin(age * (4.0 + 2.0 / rad) + ph) * (0.6 + rad * 0.8)
 		var y: float = y0 - v * age
-		LIB.bubble(p, x, y, rad, [G[3], G[3], G[2], G[1]], minf(1.0, minf(age * 3.0, (end - age) * 3.0)), 0.1 * sin(age * 9.0 + ph)))
+		LIB.bubble(p, x, y, rad, [G[3], G[3], G[2], G[1]], minf(1.0, minf(age * 3.0, (end - age) * 3.0)), 0.1 * M.sin(age * 9.0 + ph)))
 	p.glow(B.x, B.y + 6.0, 58.0, PAL[3], 0.14)

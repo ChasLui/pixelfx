@@ -116,15 +116,15 @@ class Inst extends RefCounted:
 			var s: int = R.sign_r()
 			var a: float = -PI / 2 + s * R.range(0.3, 1.2)
 			var v: float = R.range(60, 170)
-			front_ps.spawn(SIM.P.GRIT, s * R.range(2, 7), -1, cos(a) * v, sin(a) * v, R.range(0.6, 1.1), R.pick([st.light, st.body, st.lip]), 2 if R.chance(0.3) else 1)
+			front_ps.spawn(SIM.P.GRIT, s * R.range(2, 7), -1, M.cos(a) * v, M.sin(a) * v, R.range(0.6, 1.1), R.pick([st.light, st.body, st.lip]), 2 if R.chance(0.3) else 1)
 
 	func _ring(n: int, v0: float, v1: float, size: Array, delay: float) -> void:
 		for i in n:
 			var g: float = (float(i) / n) * M.TAU + R.range(-0.1, 0.1)
 			var v: float = R.range(v0, v1)
-			var far: bool = sin(g) < 0
+			var far: bool = M.sin(g) < 0
 			var ps = back_ps if far else front_ps
-			ps.spawn(SIM.P.DUST, cos(g) * 4, sin(g) * 0.7 - 1, cos(g) * v, sin(g) * v * 0.16 - R.range(2, 10), R.range(0.45, 0.8), LIT if R.chance(0.45) else DUST, R.range(size[0], size[1]), delay + R.range(0, 0.03))
+			ps.spawn(SIM.P.DUST, M.cos(g) * 4, M.sin(g) * 0.7 - 1, M.cos(g) * v, M.sin(g) * v * 0.16 - R.range(2, 10), R.range(0.45, 0.8), LIT if R.chance(0.45) else DUST, R.range(size[0], size[1]), delay + R.range(0, 0.03))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -146,9 +146,9 @@ class Inst extends RefCounted:
 			if g <= 0 or g >= 1:
 				continue
 			var r: float = 6 + cfg[2] * M.ease("outCubic", g)
-			LIB.dustRing(p, 0, 0, r, cfg[3] * (1 + g), cfg[4] * pow(1 - g, 1.2) * minf(1.0, g / 0.06), DUST, { sy = 0.2, ph = PH + t0 * 10, brk = g * 0.8, half = -1.0 if far else 1.0 })
+			LIB.dustRing(p, 0, 0, r, cfg[3] * (1 + g), cfg[4] * M.pow(1 - g, 1.2) * minf(1.0, g / 0.06), DUST, { sy = 0.2, ph = PH + t0 * 10, brk = g * 0.8, half = -1.0 if far else 1.0 })
 			if cfg[5] and g < 0.75:
-				var keep := func(a: float) -> bool: return (sin(a) < 0) == far
+				var keep := func(a: float) -> bool: return (M.sin(a) < 0) == far
 				SIM.band(p, 0, 0.5, r + 2, 0.2, maxf(1.0, 2.5 * (1 - g)), 1.1 - g / 0.75, [st.body, st.light, LIT, C.WHITE], keep)
 
 	func draw_back(p, _tt: float, _o: Dictionary) -> void:

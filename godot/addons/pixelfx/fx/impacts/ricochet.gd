@@ -27,8 +27,8 @@ const IN := 0.32
 const OUT := -0.21
 
 static func tracer(p, hx: float, hy: float, a: float, L: float, C_: Array, k := 1.0) -> void:
-	var c: float = cos(a)
-	var s: float = sin(a)
+	var c: float = M.cos(a)
+	var s: float = M.sin(a)
 	var d := 0.0
 	while d <= L:
 		var u: float = d / L
@@ -67,9 +67,9 @@ class Inst extends RefCounted:
 		lights = SIM.Lights.new()
 		sp = LIB.spikes(R, 9, SELF.OUT, { len = [6.0, 9.0], w = [1.4, 1.9], fwd = 2.6, back = 0.6 })
 		for s in sp:
-			if sin(s.a) > 0.2:
+			if M.sin(s.a) > 0.2:
 				s.len *= 0.3
-			if absf(sin(s.a - SELF.OUT)) > 0.6:
+			if absf(M.sin(s.a - SELF.OUT)) > 0.6:
 				s.len *= 0.65
 
 	func update(dt: float) -> void:
@@ -82,11 +82,11 @@ class Inst extends RefCounted:
 				var low: bool = i < 12
 				var a: float = SELF.OUT + (R.range(-0.22, 0.12) if low else R.range(-0.7, 0.25))
 				var v: float = R.range(260, 520) * (1.0 if low else 0.7)
-				ps.spawn(SIM.P.SPARK, R.range(-1, 2), -1, cos(a) * v, sin(a) * v, R.range(0.15, 0.42) * (1.3 if low else 1.0), C.WHITE, 1, R.range(0, 0.05) if low else 0)
+				ps.spawn(SIM.P.SPARK, R.range(-1, 2), -1, M.cos(a) * v, M.sin(a) * v, R.range(0.15, 0.42) * (1.3 if low else 1.0), C.WHITE, 1, R.range(0, 0.05) if low else 0)
 			for i in 7:
 				var a: float = -PI / 2 + R.range(-0.2, 0.9)
 				var v: float = R.range(60, 170)
-				ps.spawn(SIM.P.GRIT, R.range(0, 4), -1, cos(a) * v, sin(a) * v, R.range(0.6, 0.95), R.pick([st.light, st.body, st.lip]), 2 if i < 2 else 1)
+				ps.spawn(SIM.P.GRIT, R.range(0, 4), -1, M.cos(a) * v, M.sin(a) * v, R.range(0.6, 0.95), R.pick([st.light, st.body, st.lip]), 2 if i < 2 else 1)
 			for i in 4:
 				ps.spawn(SIM.P.DUST, R.range(0, 8), -1, R.range(20, 70), -R.range(4, 16), R.range(0.25, 0.45), C.mix(st.dust, C.WHITE, R.range(0.1, 0.3)), R.range(1.2, 2))
 		ps.update(dt)
@@ -95,7 +95,7 @@ class Inst extends RefCounted:
 	func draw_back(p, _tt: float, _o: Dictionary) -> void:
 		var u: float = t - SELF.HIT
 		if u >= 0:
-			var heat: float = pow(M.clamp(1 - u / 0.85), 1.2)
+			var heat: float = M.pow(M.clamp(1 - u / 0.85), 1.2)
 			var fade: float = 1 - M.smooth(D - 0.4, D - 0.05, t)
 			var L: float = 12 * minf(1.0, u / 0.03)
 			for x in range(-3, int(floor(L)) + 1):
@@ -112,7 +112,7 @@ class Inst extends RefCounted:
 		ps.draw(p, "front")
 		if t < SELF.HIT:
 			var d: float = (SELF.HIT - t) * SELF.SPEED
-			SELF.tracer(p, -cos(SELF.IN) * d, -sin(SELF.IN) * d, SELF.IN, 22, C_)
+			SELF.tracer(p, -M.cos(SELF.IN) * d, -M.sin(SELF.IN) * d, SELF.IN, 22, C_)
 		else:
 			var u: float = t - SELF.HIT
 			if u < 0.03:
@@ -122,16 +122,16 @@ class Inst extends RefCounted:
 			if u < 0.2:
 				var head: float = 4 + u * SELF.SPEED
 				var k: float = 1 - u / 0.2
-				SELF.tracer(p, cos(SELF.OUT) * head, -1 + sin(SELF.OUT) * head, SELF.OUT, minf(head - 2, 18 + u * 200), C_, k)
+				SELF.tracer(p, M.cos(SELF.OUT) * head, -1 + M.sin(SELF.OUT) * head, SELF.OUT, minf(head - 2, 18 + u * 200), C_, k)
 			var g: float = (u - 0.02) / 0.2
 			if g >= 0 and g < 1:
-				var r: float = 5 + 12 * (1 - pow(1 - g, 3.0))
+				var r: float = 5 + 12 * (1 - M.pow(1 - g, 3.0))
 				var c: int = C_[5] if g < 0.3 else (C_[4] if g < 0.6 else C_[3])
 				var n: int = int(ceil(r * PI * 1.3))
 				for j in range(0, n + 1):
 					var a: float = -PI + (float(j) / n) * PI
-					p.dot(cos(a) * r, -1 + sin(a) * r, c, 1.15 - g)
-			var pop: float = exp(-u / 0.045)
+					p.dot(M.cos(a) * r, -1 + M.sin(a) * r, c, 1.15 - g)
+			var pop: float = M.exp(-u / 0.045)
 			if pop > 0.02:
 				p.glow(0, -2, 22, C_[3], 0.75 * pop)
 				p.glow(0, -1, 8, C.WHITE, 0.5 * pop)

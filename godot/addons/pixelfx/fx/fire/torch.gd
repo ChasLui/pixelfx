@@ -80,7 +80,7 @@ static func head_wrap(p, W: Array, I: Array, H: Array, t: float) -> void:
 		var h := RNG.rand(floorf(x), floorf(y), 31)
 		if v < 0.45:
 			if h < 0.42:
-				var g := 0.5 + 0.5 * sin((t / D) * PI * 4.0 + h * 40.0)
+				var g := 0.5 + 0.5 * M.sin((t / D) * PI * 4.0 + h * 40.0)
 				o.k = 0.3 * g
 				o.c = H[2] if g > 0.66 else (H[4] if g > 0.33 else H[5])
 				return

@@ -64,7 +64,7 @@ static func sky(p, q, t: float, S, K: Array) -> void:
 		var y: float = -180.0 + RNG.rand(S, i, 2) * 178.0
 		var r := RNG.rand(S, i, 3)
 		var cc := 1 + int(floor(RNG.rand(S, i, 4) * 4.0))
-		var tw: float = 0.5 + 0.5 * sin((M.TAU * cc * t) / D + RNG.rand(S, i, 5) * M.TAU)
+		var tw: float = 0.5 + 0.5 * M.sin((M.TAU * cc * t) / D + RNG.rand(S, i, 5) * M.TAU)
 		if r < 0.6:
 			q.dot(x, y, K[3], 0.35 + 0.5 * tw)
 		elif r < 0.94:
@@ -79,8 +79,8 @@ static func _rev_at(Cc: Array, t: float) -> int:
 	return Cc[n - idx]
 
 static func meteor(q, age: float, m: Dictionary, i: int, S, Cc: Array) -> void:
-	var ca: float = cos(m.a)
-	var sa: float = sin(m.a)
+	var ca: float = M.cos(m.a)
+	var sa: float = M.sin(m.a)
 	var fl: float = 0.5 if m.get("flare", false) else 0.0
 	var end: float = m.life + fl + TRAIN
 	if age > end:
@@ -97,8 +97,8 @@ static func meteor(q, age: float, m: Dictionary, i: int, S, Cc: Array) -> void:
 		while d < ln:
 			var passed: float = age - d / m.v
 			if passed >= 0.08:
-				var g: float = train_k * minf(1.0, (passed - 0.08) * 4.0) * (0.35 + 0.65 * sin((PI * d) / ln)) * m.s
-				var tw: float = sin(d * 0.09 + passed * 1.7) * minf(4.0, passed * 3.0)
+				var g: float = train_k * minf(1.0, (passed - 0.08) * 4.0) * (0.35 + 0.65 * M.sin((PI * d) / ln)) * m.s
+				var tw: float = M.sin(d * 0.09 + passed * 1.7) * minf(4.0, passed * 3.0)
 				var x: float = m.x + ca * d + nx * tw + passed * 4.0
 				var y: float = m.y + sa * d + ny * tw
 				q.dot(x, y, Cc[2] if passed < 0.6 else Cc[1], g * 0.75)
@@ -132,7 +132,7 @@ static func meteor(q, age: float, m: Dictionary, i: int, S, Cc: Array) -> void:
 	var fx: float = m.x + ca * m.v * (m.life * 0.86)
 	var fy: float = m.y + sa * m.v * (m.life * 0.86)
 	if f < 0.35:
-		SIM.sparkle(q, fx, fy, 9.0 * sin((PI * f) / 0.35) + 2.0, Cc[4], Cc[3], 0.6)
+		SIM.sparkle(q, fx, fy, 9.0 * M.sin((PI * f) / 0.35) + 2.0, Cc[4], Cc[3], 0.6)
 		q.glow(fx, fy, 40.0, Cc[3], 0.5 * (1.0 - f / 0.35))
 	for j in 7:
 		var ang: float = RNG.rand(S, i, j, 5) * M.TAU
@@ -141,9 +141,9 @@ static func meteor(q, age: float, m: Dictionary, i: int, S, Cc: Array) -> void:
 		var g2: float = (f - d0) / 0.45
 		if g2 <= 0.0 or g2 >= 1.0:
 			continue
-		var sx: float = fx + cos(ang) * r * (0.6 + g2 * 0.5)
-		var sy: float = fy + sin(ang) * r * (0.6 + g2 * 0.5) - g2 * 3.0
-		var arm: float = M.jround(2.5 * sin(PI * g2))
+		var sx: float = fx + M.cos(ang) * r * (0.6 + g2 * 0.5)
+		var sy: float = fy + M.sin(ang) * r * (0.6 + g2 * 0.5) - g2 * 3.0
+		var arm: float = M.jround(2.5 * M.sin(PI * g2))
 		if arm >= 1.0:
 			SIM.sparkle(q, sx, sy, arm, Cc[4] if j % 3 != 0 else C.WHITE, Cc[3], 0.3 * (1.0 - g2))
 		else:
@@ -153,10 +153,10 @@ static func meteor(q, age: float, m: Dictionary, i: int, S, Cc: Array) -> void:
 		var sp: float = m.v * (0.5 + RNG.rand(S, i, j, 2) * 0.4)
 		var tt: float = f * (m.life * 0.18 + 0.5)
 		var g3 := 1.0 - f
-		var x3: float = fx + cos(m.a + da) * sp * tt
-		var y3: float = fy + sin(m.a + da) * sp * tt
+		var x3: float = fx + M.cos(m.a + da) * sp * tt
+		var y3: float = fy + M.sin(m.a + da) * sp * tt
 		if g3 <= 0.0:
 			continue
-		q.line(x3 - cos(m.a + da) * 5.0 * g3, y3 - sin(m.a + da) * 5.0 * g3, x3, y3, Cc[3], g3)
+		q.line(x3 - M.cos(m.a + da) * 5.0 * g3, y3 - M.sin(m.a + da) * 5.0 * g3, x3, y3, Cc[3], g3)
 		q.px(x3, y3, C.WHITE if g3 > 0.5 else Cc[4])
 		q.glow(x3, y3, 5.0, Cc[3], 0.35 * g3)

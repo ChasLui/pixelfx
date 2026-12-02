@@ -74,13 +74,13 @@ class Inst extends RefCounted:
 			for i in 22:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(180.0, 360.0)
-				ps.spawn(SIM.P.SPARK, cos(a) * 14.0, sin(a) * 10.0, cos(a) * sp, sin(a) * sp, R.range(0.12, 0.3))
+				ps.spawn(SIM.P.SPARK, M.cos(a) * 14.0, M.sin(a) * 10.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.12, 0.3))
 		if not popped and t >= GO:
 			popped = true
 			for i in 14:
 				var a: float = R.range(0.0, M.TAU)
 				var sp: float = R.range(60.0, 150.0)
-				ps.spawn(SIM.P.STAR, cos(a) * 26.0, sin(a) * 18.0, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.42), R.pick([PAL[6], PAL[5], PAL[4]]), R.range(1.2, 2.4))
+				ps.spawn(SIM.P.STAR, M.cos(a) * 26.0, M.sin(a) * 18.0, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.42), R.pick([PAL[6], PAL[5], PAL[4]]), R.range(1.2, 2.4))
 		ps.update(dt)
 		LIB.cull(ps, -SELF.META.origin[0] + 3, -SELF.META.origin[1] + 3, SELF.META.size[0] - SELF.META.origin[0] - 3, SELF.META.size[1] - SELF.META.origin[1] - 3)
 
@@ -90,12 +90,12 @@ class Inst extends RefCounted:
 		if t < IN:
 			s = 0.25 + 0.95 * M.ease("outCubic", k)
 		elif t < GO:
-			s = 1.0 + 0.18 * exp(-(t - IN) * 18.0) * cos((t - IN) * 40.0)
+			s = 1.0 + 0.18 * M.exp(-(t - IN) * 18.0) * M.cos((t - IN) * 40.0)
 		else:
 			s = 1.0 - M.ease("inBack", M.clamp((t - GO) / (END - GO)), 2.0)
 		var shake: float = (1.0 - t / 0.3) * 2.2 if t < 0.3 else 0.0
-		var sx: int = int(M.jround(sin(t * 97.0) * shake))
-		var sy: int = int(M.jround(cos(t * 83.0) * shake))
+		var sx: int = int(M.jround(M.sin(t * 97.0) * shake))
+		var sy: int = int(M.jround(M.cos(t * 83.0) * shake))
 		if s > 0.02:
 			var boil: int = int(floor(t * 12.0))
 			var outer: float = 50.0 * s
@@ -108,7 +108,7 @@ class Inst extends RefCounted:
 				var dx: float = x - sx
 				var dy: float = (y - sy) / 0.82
 				var d: float = sqrt(dx * dx + dy * dy)
-				var u: float = fposmod((atan2(dy, dx) - rot) / M.TAU, 1.0) * MM
+				var u: float = fposmod((M.atan2(dy, dx) - rot) / M.TAU, 1.0) * MM
 				var i: int = int(floor(u)) % MM
 				var f: float = u - floor(u)
 				var r: float = rad[i] + (rad[(i + 1) % MM] - rad[i]) * f
@@ -135,8 +135,8 @@ class Inst extends RefCounted:
 				continue
 			var r0: float = (46.0 + 22.0 * M.ease("outCubic", u)) * q.r
 			var L: float = q.L * 0.7 * (1.0 - u)
-			var ca: float = cos(q.a)
-			var sa: float = sin(q.a) * 0.82
+			var ca: float = M.cos(q.a)
+			var sa: float = M.sin(q.a) * 0.82
 			p.line(ca * r0, sa * r0, ca * (r0 + L), sa * (r0 + L), func(v: float, _w: float) -> int: return CL.WHITE if v < 0.5 else PAL[5])
 		var ru: float = (t - IN) / 0.24
 		if ru > 0.0 and ru < 1.0:

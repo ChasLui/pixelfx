@@ -50,12 +50,12 @@ static func pose(t: float, hop: float) -> Dictionary:
 		s = M.lerp(-0.3, 0.36, M.ease("outCubic", M.seg(t, T_UP, T_LIFT)))
 	elif t >= T_SQ and t < T_UP:
 		var u: float = M.seg(t, T_SQ, T_UP)
-		s = -0.3 * M.ease("inOutSine", u) + 0.018 * sin(t * M.TAU * 16.0) * M.smooth(0.55, 1.0, u)
+		s = -0.3 * M.ease("inOutSine", u) + 0.018 * M.sin(t * M.TAU * 16.0) * M.smooth(0.55, 1.0, u)
 	else:
 		s = -0.46 if age < 0.06 else -0.46 * LIB.spring(age - 0.06, 2.1, 4.6)
-		lean = 0.07 * exp(-age * 4.0) * sin(age * M.TAU * 1.9)
+		lean = 0.07 * M.exp(-age * 4.0) * M.sin(age * M.TAU * 1.9)
 		if t < T_SQ:
-			s += 0.02 * sin((t / T_SQ) * M.TAU)
+			s += 0.02 * M.sin((t / T_SQ) * M.TAU)
 	return { s = s, by = by, lean = lean, rnd = rnd, q = q, age = age, W = W0 / sqrt(1.0 + s), H = H0 * (1.0 + s) }
 
 static func half_w(v: float, P: Dictionary) -> float:
@@ -69,7 +69,7 @@ static func half_w(v: float, P: Dictionary) -> float:
 	var rc := 3.0
 	var hw: float = (P.W / 2.0) * sqrt(maxf(0.0, 1.0 - P.rnd * q2 * q2))
 	if hb < rc:
-		hw -= rc - sqrt(rc * rc - pow(rc - hb, 2.0))
+		hw -= rc - sqrt(rc * rc - M.pow(rc - hb, 2.0))
 	return hw
 
 static func inside(P: Dictionary, x: float, y: float) -> bool:
@@ -98,7 +98,7 @@ static func body(g, PAL: Array, P: Dictionary) -> void:
 		if not inside(P, x + 2.0, y + 2.4):
 			i = 2
 			out.a = 1.0
-		var ang: float = atan2(y - cy, (x - cx) * (P.H / P.W))
+		var ang: float = M.atan2(y - cy, (x - cx) * (P.H / P.W))
 		if not inside(P, x - 1.6, y - 1.6) and inside(P, x - 0.7, y - 0.7) and ang > -2.75 and ang < -1.55:
 			i = 6 if ang > -2.45 and ang < -1.8 else 5
 			out.a = 1.0
@@ -173,9 +173,9 @@ static func droplet(i: int, o: Dictionary, age: float) -> Dictionary:
 	var sp: float = r.range(60.0, 118.0)
 	var size: int = 1 if r.chance(0.35) else (2 if r.chance(0.7) else 3)
 	var fa: float = a + PI / 2.0
-	var x0: float = sin(fa) * 21.0
-	var y0: float = -1.0 - cos(fa) * 12.5
-	var f := LIB.toss(x0, y0, cos(a) * sp * 0.75, sin(a) * sp, age, G, -1.0)
+	var x0: float = M.sin(fa) * 21.0
+	var y0: float = -1.0 - M.cos(fa) * 12.5
+	var f := LIB.toss(x0, y0, M.cos(a) * sp * 0.75, M.sin(a) * sp, age, G, -1.0)
 	f.size = size
 	if f.landed:
 		var home: float = sign(f.lx if f.lx != 0.0 else 1.0) * (W0 / 2.0 - 2.0)
@@ -190,7 +190,7 @@ static func droplet(i: int, o: Dictionary, age: float) -> Dictionary:
 static func puddle_r(t: float, P: Dictionary) -> float:
 	if P.q >= 0.0:
 		return (W0 / sqrt(1.36) / 2.0 + 3.0) * (1.0 - 0.22 * P.q)
-	return P.W / 2.0 + 3.0 + 9.0 * exp(-P.age * 5.0) * (1.0 - exp(-P.age * 40.0)) * (1.0 if (t >= T_LAND or t < T_SQ) else 0.0)
+	return P.W / 2.0 + 3.0 + 9.0 * M.exp(-P.age * 5.0) * (1.0 - M.exp(-P.age * 40.0)) * (1.0 if (t >= T_LAND or t < T_SQ) else 0.0)
 
 static func draw(p, time: float, o: Dictionary) -> void:
 	if GRID == null:
@@ -212,7 +212,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var y: float = yb - P.H - 0.5
 		var a := 0.0
 		while a < M.TAU:
-			p.dot(x + cos(a) * (1.0 + k * 3.0), y + sin(a) * (1.0 + k * 3.0) * 0.7, PAL[6], 1.2 - k)
+			p.dot(x + M.cos(a) * (1.0 + k * 3.0), y + M.sin(a) * (1.0 + k * 3.0) * 0.7, PAL[6], 1.2 - k)
 			a += 0.6
 		for s in [-1.0, 1.0]:
 			p.dot(x + s * (1.0 + k * 4.0), y - 1.0 - k * 6.0 + k * k * 4.0, PAL[5], 1.3 - k)
@@ -240,10 +240,10 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		p.glow(f.x, f.y, 5.0 + f.size, PAL[4], 0.32)
 	FLY.cycle(t, D, 7, o.seed * 13 + 1, func(r) -> float: return r.range(1.2, 1.8), func(ag: float, L: float, r, i: int) -> void:
 		var k: float = ag / L
-		var x: float = r.range(-24.0, 24.0) + sin(ag * 2.1 + i * 1.7) * 3.0
+		var x: float = r.range(-24.0, 24.0) + M.sin(ag * 2.1 + i * 1.7) * 3.0
 		var y: float = -2.0 - r.range(9.0, 17.0) * ag - 5.0 * ag * ag
 		var a: float = minf(1.0, k * 4.0) * minf(1.0, (1.0 - k) * 2.5)
-		var tw: float = 0.6 + 0.4 * sin(ag * 7.0 + i * 2.3)
+		var tw: float = 0.6 + 0.4 * M.sin(ag * 7.0 + i * 2.3)
 		var big: bool = r.chance(0.35)
 		p.dot(x, y, PAL[6] if tw > 0.8 else PAL[5], a)
 		if big:
@@ -266,19 +266,19 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			for s2 in [-1.0, 1.0]:
 				p.dot(drip[1] + s2 * (1.0 + k2 * 3.0), -2.0 - k2 * 3.0 + k2 * k2 * 3.0, PAL[5], 1.2 - k2)
 	if P.q > 0.4 and P.q < 0.64:
-		var k: float = sin(PI * M.seg(P.q, 0.4, 0.64))
+		var k: float = M.sin(PI * M.seg(P.q, 0.4, 0.64))
 		SIM.sparkle(p, P.lean * 0.8 * P.H - P.W * 0.21, yb - P.H * 0.8, 1.0 + 2.5 * k, PAL[6], PAL[5], 0.5 * k)
 	var cx: float = P.lean * P.H * 0.4
 	var cy: float = yb - P.H * 0.45
 	var near: float = M.clamp(1.0 + P.by / (o.hop * 1.1))
 	var R := puddle_r(t, P)
-	var br: float = 0.9 + 0.1 * sin((t / D) * M.TAU * 2.0)
+	var br: float = 0.9 + 0.1 * M.sin((t / D) * M.TAU * 2.0)
 	p.glow(cx * 0.5, -14.0, 64.0, PAL[3], 0.3 * br)
 	p.glow(cx, cy, 30.0 + P.W * 0.3, PAL[4], 0.2)
 	p.glow(cx, cy + 3.0, 14.0, PAL[5], 0.16)
 	p.glow(0.0, -2.0, R * 1.3 + 6.0, PAL[4], 0.12 + 0.08 * near)
 	if t >= T_LAND or t < T_SQ:
-		p.glow(0.0, -3.0, 40.0, PAL[5], 0.42 * exp(-age * 9.0))
+		p.glow(0.0, -3.0, 40.0, PAL[5], 0.42 * M.exp(-age * 9.0))
 
 static func draw_back(p, time: float, o: Dictionary) -> void:
 	var t: float = LIB.shift(time, D, o.seed)
@@ -315,7 +315,7 @@ static func draw_back(p, time: float, o: Dictionary) -> void:
 		var rb: float = r.range(1.4, 2.6) * (0.3 + 0.7 * M.ease("outCubic", minf(1.0, k * 1.25)))
 		if absf(x) < P.W / 2.0 + 1.0 and P.q < 0.0:
 			return
-		var sy: float = -1.0 - M.jround(sqrt(maxf(0.0, 1.0 - pow(x / R, 2.0))) * hp)
+		var sy: float = -1.0 - M.jround(sqrt(maxf(0.0, 1.0 - M.pow(x / R, 2.0))) * hp)
 		if k < 0.85:
 			var y := int(floor(sy - rb))
 			while y <= int(sy):
@@ -360,7 +360,7 @@ static func draw_back(p, time: float, o: Dictionary) -> void:
 		var u: float = (t - T_LIFT) / (SNAP - T_LIFT)
 		var y := int(floor(bot))
 		while y < 0:
-			var m: float = sin(((y - bot) / -bot) * PI)
+			var m: float = M.sin(((y - bot) / -bot) * PI)
 			p.px(-1.0, y, PAL[4])
 			if m * u < 0.45:
 				p.px(0.0, y, PAL[3])

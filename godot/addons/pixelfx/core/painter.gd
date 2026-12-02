@@ -53,8 +53,8 @@ func place(x: float, y: float, flip := false, angle := 0.0):
 	tx = x
 	ty = y
 	fx = -1.0 if flip else 1.0
-	cs = cos(angle)
-	sn = sin(angle)
+	cs = MATH.cos(angle)
+	sn = MATH.sin(angle)
 	return self
 
 func toX(x: float, y: float) -> float:
@@ -144,7 +144,7 @@ func disc(cx: float, cy: float, r: float, c, a) -> void:
 		if d2 > r * r:
 			return
 		var d := sqrt(d2) / r
-		var ang := atan2(dy, dx)
+		var ang := MATH.atan2(dy, dx)
 		blend_px(sx, sy, _call2(c, d, ang), _call2(a, d, ang)))
 
 func get_px(x: float, y: float) -> int:
@@ -262,7 +262,7 @@ func circle(cx: float, cy: float, r: float, c, a = 1) -> void:
 		if d2 > r * r:
 			return
 		var d := sqrt(d2) / r
-		var ang := atan2(dy, dx)
+		var ang := MATH.atan2(dy, dx)
 		o.c = _call2(c, d, ang)
 		o.a = _call2(a, d, ang))
 
@@ -276,7 +276,7 @@ func ellipse(cx: float, cy: float, rx: float, ry: float, c, a = 1) -> void:
 		if d2 > 1:
 			return
 		var d := sqrt(d2)
-		var ang := atan2(dy, dx)
+		var ang := MATH.atan2(dy, dx)
 		o.c = _call2(c, d, ang)
 		o.a = _call2(a, d, ang))
 
@@ -289,7 +289,7 @@ func ring(cx: float, cy: float, r: float, wd: float, c, a = 1) -> void:
 		if d2 > r * r or d2 < r0 * r0:
 			return
 		var v := 1.0 if wd <= 0 else (sqrt(d2) - r0) / ((r - r0) if r != r0 else 1.0)
-		var ang := atan2(dy, dx)
+		var ang := MATH.atan2(dy, dx)
 		o.c = _call2(c, v, ang)
 		o.a = _call2(a, v, ang))
 
@@ -301,7 +301,7 @@ func arc(cx: float, cy: float, r: float, wd, a0: float, a1: float, c, a = 1) -> 
 		var d := sqrt(dx * dx + dy * dy)
 		if d > r:
 			return
-		var ang := atan2(dy, dx) - a0
+		var ang := MATH.atan2(dy, dx) - a0
 		ang -= floor(ang / (PI * 2.0)) * PI * 2.0
 		if ang > span:
 			return

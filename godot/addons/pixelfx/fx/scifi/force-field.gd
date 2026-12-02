@@ -59,7 +59,7 @@ static func _static_init() -> void:
 	for raw in [{ t = 0.42, lon = 0.66, lat = 0.62, big = true }, { t = 1.5, lon = 0.95, lat = 0.26, big = false }]:
 		var lat: float = raw.lat
 		var lon: float = raw.lon
-		raw["N"] = [cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)]
+		raw["N"] = [M.cos(lat) * M.sin(lon), M.sin(lat), M.cos(lat) * M.cos(lon)]
 		SHOTS.append(raw)
 
 static func cell(gx: float, gy: float) -> Dictionary:
@@ -82,14 +82,14 @@ static func cell(gx: float, gy: float) -> Dictionary:
 	var dy: float = gy - hy
 	var ax: float = absf(dx)
 	var e: float = maxf(ax, maxf(absf(ax / 2.0 + (dy * S3) / 2.0), absf(ax / 2.0 - (dy * S3) / 2.0))) / (S3 / 2.0)
-	var k := int(M.jround((atan2(dy, dx) - PI / 6.0) / (PI / 3.0)))
+	var k := int(M.jround((M.atan2(dy, dx) - PI / 6.0) / (PI / 3.0)))
 	var ca: float = PI / 6.0 + (k * PI) / 3.0
-	return { q = q, r = r, hx = hx, hy = hy, e = e, corner = sqrt(pow(dx - cos(ca), 2.0) + pow(dy - sin(ca), 2.0)) }
+	return { q = q, r = r, hx = hx, hy = hy, e = e, corner = sqrt(M.pow(dx - M.cos(ca), 2.0) + M.pow(dy - M.sin(ca), 2.0)) }
 
 static func project(R: float, lon: float, lat: float) -> Array:
-	var X: float = cos(lat) * sin(lon)
-	var Y: float = sin(lat)
-	var Z: float = cos(lat) * cos(lon)
+	var X: float = M.cos(lat) * M.sin(lon)
+	var Y: float = M.sin(lat)
+	var Z: float = M.cos(lat) * M.cos(lon)
 	return [R * X, -R * (Y * CA - Z * SA), Y * SA + Z * CA]
 
 static func shell(R: float) -> Dictionary:
@@ -113,8 +113,8 @@ static func shell(R: float) -> Dictionary:
 				var Z: float = -vy * SA + s * vz * CA
 				if Y < 0.0:
 					continue
-				var lon: float = atan2(u, Z)
-				var lat: float = asin(minf(1.0, Y))
+				var lon: float = M.atan2(u, Z)
+				var lat: float = M.asin(minf(1.0, Y))
 				var c := cell(lon * G, lat * G * KY)
 				var eid: int = c.q * 1000 + c.r
 				var rec := { x = x, y = y, X = u, Y = Y, Z = Z, lon = lon, lat = lat, q = c.q, r = c.r, id = eid, e = c.e, corner = c.corner, rim = 1.0 - vz, sil = (1.0 - sqrt(q)) * R }
@@ -156,7 +156,7 @@ static func cracks(R: float, seed, s: Dictionary) -> Array:
 	for i in 5:
 		var a: float = (i / 5.0) * M.TAU + rn.range(-0.35, 0.35)
 		var L: float = rn.range(0.42, 0.8)
-		var path: Array = SH.bolt(rn, s.lon, s.lat, s.lon + (cos(a) * L) / cos(s.lat), s.lat + sin(a) * L, { jag = 0.2, depth = 4 })
+		var path: Array = SH.bolt(rn, s.lon, s.lat, s.lon + (M.cos(a) * L) / M.cos(s.lat), s.lat + M.sin(a) * L, { jag = 0.2, depth = 4 })
 		out.append(_to_screen(R, path, 0.0, 1.0))
 		for f in SH.forks(rn, path, { count = rn.int_r(0, 2), len = L * 0.5, jag = 0.25, spread = 0.9 }):
 			var j := -1
@@ -192,13 +192,13 @@ static func ghosts(o: Dictionary, PAL: Array, R: float):
 		while i < 24.0 * n:
 			var a: float = (-0.9 if s.big else -0.55) + rn.range(-0.7, 0.65)
 			var sp: float = rn.range(100, 280) * (0.7 + 0.3 * n)
-			gh.add(s.t + rn.range(0, 0.02), SIM.P.SPARK, hx, hy, cos(a) * sp, sin(a) * sp - 30.0, rn.range(0.25, 0.75))
+			gh.add(s.t + rn.range(0, 0.02), SIM.P.SPARK, hx, hy, M.cos(a) * sp, M.sin(a) * sp - 30.0, rn.range(0.25, 0.75))
 			i += 1
 		i = 0
 		while i < 7.0 * n:
 			var a: float = -0.9 + rn.range(-1.2, 1.2)
 			var sp: float = rn.range(30, 90)
-			gh.add(s.t + rn.range(0, 0.05), SIM.P.MOTE, hx, hy, cos(a) * sp, sin(a) * sp - 15.0, rn.range(0.3, 0.6), rn.pick([PAL[5], PAL[6], PAL[4]]), 0.7)
+			gh.add(s.t + rn.range(0, 0.05), SIM.P.MOTE, hx, hy, M.cos(a) * sp, M.sin(a) * sp - 15.0, rn.range(0.3, 0.6), rn.pick([PAL[5], PAL[6], PAL[4]]), 0.7)
 			i += 1
 		i = 0
 		while i < 3.0 * n:
@@ -231,7 +231,7 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 		ages.append(LIB.since(t, SHOTS[i].t, D))
 	var sk: float = M.clamp((ph - 0.72) / 0.26)
 	var scan_lat: float = -0.2 + sk * 2.0
-	var scan_k: float = sin(PI * sk)
+	var scan_k: float = M.sin(PI * sk)
 	var list: Array = sh.near if near else sh.far
 	for q in list:
 		var ff: float = q.rim * q.rim
@@ -242,21 +242,21 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 			var age: float = ages[i]
 			if age >= 1.0:
 				continue
-			var d: float = acos(M.clamp(q.X * s.N[0] + q.Y * s.N[1] + q.Z * s.N[2], -1.0, 1.0))
+			var d: float = M.acos(M.clamp(q.X * s.N[0] + q.Y * s.N[1] + q.Z * s.N[2], -1.0, 1.0))
 			var f: float = 0.06 + 3.1 * age
 			var k: float = (1.0 - age) * (1.0 if s.big else 0.7)
-			rp = maxf(rp, exp(-pow((d - f) / 0.15, 2.0)) * k)
+			rp = maxf(rp, M.exp(-M.pow((d - f) / 0.15, 2.0)) * k)
 			if d < f:
 				rp = maxf(rp, 0.22 * k * k * (1.0 - d / f))
 			var hr: float = 0.3 if s.big else 0.17
 			if age < 0.55 and d < hr:
-				hot = maxf(hot, 2.0 if age < 0.07 and d < hr * 0.75 else pow(1.0 - age / 0.55, 1.5) * (1.1 - (0.6 * d) / hr))
+				hot = maxf(hot, 2.0 if age < 0.07 and d < hr * 0.75 else M.pow(1.0 - age / 0.55, 1.5) * (1.1 - (0.6 * d) / hr))
 		var gl := 0.0
 		if glints(S, q.q, q.r):
 			var ga: float = LIB.since(t, glint_at(S, q.q, q.r), D)
 			if ga < 0.45:
 				gl = 1.0 - ga / 0.45
-		var sc: float = scan_k * exp(-pow((q.lat - scan_lat) / 0.09, 2.0))
+		var sc: float = scan_k * M.exp(-M.pow((q.lat - scan_lat) / 0.09, 2.0))
 		if not near:
 			if q.seam:
 				p.blend(q.x + 0.5, q.y + 0.5, PAL[5] if rp > 0.3 else PAL[3], M.clamp(0.18 + 0.25 * ff + 0.6 * rp + 0.3 * sc))
@@ -272,7 +272,7 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 			p.px(q.x, q.y, PAL[6] if q.seam else C.WHITE)
 			continue
 		if q.seam:
-			var I: float = 0.12 + 0.5 * ff + 0.08 * sin(q.lon * 2.3 + q.lat * 3.0 - ph * M.TAU) + (0.18 if q.corner < 0.32 else 0.0) + 0.9 * gl + 0.7 * sc + 1.3 * rp + hot
+			var I: float = 0.12 + 0.5 * ff + 0.08 * M.sin(q.lon * 2.3 + q.lat * 3.0 - ph * M.TAU) + (0.18 if q.corner < 0.32 else 0.0) + 0.9 * gl + 0.7 * sc + 1.3 * rp + hot
 			var c: int = C.WHITE if gl > 0.6 or rp > 0.55 or hot > 0.5 else (PAL[6] if I > 0.8 else (PAL[5] if I > 0.55 else PAL[4]))
 			if I > 0.36:
 				p.px(q.x, q.y, c)
@@ -280,22 +280,22 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 				p.blend(q.x + 0.5, q.y + 0.5, c, 0.3 + I)
 			p.light(q.x, q.y, PAL[4], 0.04 + 0.08 * I)
 		else:
-			var a: float = 0.05 + 0.34 * ff * q.rim + 0.1 * pow(q.e, 4.0) + (0.12 + 0.2 * ff if q.bevel else 0.0) + 0.35 * gl + 0.1 * sc + 0.3 * rp + 0.6 * hot
+			var a: float = 0.05 + 0.34 * ff * q.rim + 0.1 * M.pow(q.e, 4.0) + (0.12 + 0.2 * ff if q.bevel else 0.0) + 0.35 * gl + 0.1 * sc + 0.3 * rp + 0.6 * hot
 			var c: int = C.WHITE if hot > 0.6 else (PAL[6] if hot > 0.3 or gl > 0.5 else (PAL[5] if rp > 0.4 or q.bevel else (PAL[4] if ff > 0.5 else PAL[3])))
 			p.blend(q.x + 0.5, q.y + 0.5, c, M.clamp(a))
 			if rp > 0.1 or hot > 0.0 or gl > 0.0:
 				p.light(q.x, q.y, PAL[4], 0.06 * (rp + hot + gl))
 
 static func draw_foot(p, t: float, PAL: Array, R: float, near: bool) -> void:
-	var keep := func(g: float) -> bool: return (sin(g) >= 0.0) == near
+	var keep := func(g: float) -> bool: return (M.sin(g) >= 0.0) == near
 	SIM.band(p, 0, 0, R + 1, SA, 2.0, 1.0, [PAL[1], PAL[3], PAL[5], PAL[6]], keep)
 	for i in 10:
 		var g := (i / 10.0) * M.TAU + 0.31
 		if not keep.call(g):
 			continue
-		var x: float = cos(g) * (R - 0.5)
-		var y: float = sin(g) * R * SA
-		var k := 0.5 + 0.5 * cos(M.TAU * (2.0 * (t / D) - i / 10.0))
+		var x: float = M.cos(g) * (R - 0.5)
+		var y: float = M.sin(g) * R * SA
+		var k := 0.5 + 0.5 * M.cos(M.TAU * (2.0 * (t / D) - i / 10.0))
 		p.px(x - 1.0, y, PAL[2])
 		p.px(x + 1.0, y, PAL[2])
 		p.px(x, y, C.WHITE if k > 0.6 else PAL[5])
@@ -352,7 +352,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if tk >= 0.0 and tk < 1.0:
 			var sx: float = W - 3.0
 			var sy: float = hy - 12.0
-			var L: float = sqrt(pow(sx - hx, 2.0) + pow(sy - hy, 2.0))
+			var L: float = sqrt(M.pow(sx - hx, 2.0) + M.pow(sy - hy, 2.0))
 			var at := func(d: float) -> Array:
 				return [sx + ((hx - sx) * maxf(0.0, d)) / L, sy + ((hy - sy) * maxf(0.0, d)) / L]
 			var h: float = L * tk

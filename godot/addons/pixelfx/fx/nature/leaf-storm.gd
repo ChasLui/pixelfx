@@ -45,13 +45,13 @@ static func leaves(p, L: Array, t: float, seed, back: bool) -> void:
 		var k := age / life
 		var turns: float = R.range(1.4, 2.2)
 		var th := R.range(0, MATH.TAU) + turns * MATH.TAU * k
-		var sn := sin(th)
+		var sn := MATH.sin(th)
 		if (sn > 0.0) == back:
 			return
-		var y := -MATH.lerp(1.0, TOP, pow(k, 0.9)) - R.range(0, 6)
+		var y := -MATH.lerp(1.0, TOP, MATH.pow(k, 0.9)) - R.range(0, 6)
 		var fling := MATH.smooth(0.75, 1, k)
 		var rr := ring_r(y) * R.range(0.85, 1.15) + fling * 22.0
-		var x := cos(th) * rr
+		var x := MATH.cos(th) * rr
 		var yy := y + sn * rr * SY
 		var a := minf(1.0, k * 7.0) * (1.0 - MATH.smooth(0.85, 1, k))
 		var spin: float = R.range(-9, 9) * age + th
@@ -63,7 +63,7 @@ static func leaves(p, L: Array, t: float, seed, back: bool) -> void:
 		else:
 			pal = [L[o], L[o + 1], L[o + 2], L[o + 3]]
 		LIB.draw_leaf(p, x, yy, R.range(6.5, 9), R.range(2.4, 3.3), spin, fl, pal, a)
-		if not back and absf(cos(fl)) > 0.97:
+		if not back and absf(MATH.cos(fl)) > 0.97:
 			p.px(x, yy, COLOR.WHITE)
 			p.glow(x, yy, 5, L[o + 3], 0.35 * a))
 
@@ -79,12 +79,12 @@ static func wind(p, C: Array, t: float, seed, back: bool) -> void:
 		var s := 0.0
 		while s <= span:
 			var th := head - s
-			var sn := sin(th)
+			var sn := MATH.sin(th)
 			if (sn > 0.0) == back:
 				s += 0.45 / r
 				continue
 			var k := s / span
-			var x := cos(th) * r
+			var x := MATH.cos(th) * r
 			var y := y0 + sn * r * SY + (th - head) * rise * 4.0
 			var c: int
 			if back:
@@ -102,18 +102,18 @@ static func wind(p, C: Array, t: float, seed, back: bool) -> void:
 			else:
 				p.blend(x, y, c, 1.6 * (1.0 - k))
 			s += 0.45 / r
-		if not back and sin(head) > 0.0:
-			p.glow(cos(head) * r, y0 + sin(head) * r * SY, 5, C[4], 0.25)
+		if not back and MATH.sin(head) > 0.0:
+			p.glow(MATH.cos(head) * r, y0 + MATH.sin(head) * r * SY, 5, C[4], 0.25)
 
 static func swirl(p, C: Array, L: Array, t: float, seed, back: bool) -> void:
 	FLY.cycle(t, META.duration, 14, seed, func(g: RNG.Rng) -> float: return g.range(0.6, 1.1), func(age: float, life: float, R: RNG.Rng, _i: int) -> void:
 		var k := age / life
 		var th := R.range(0, MATH.TAU) + R.range(6, 9) * age
-		var sn := sin(th)
+		var sn := MATH.sin(th)
 		if (sn > 0.0) == back:
 			return
 		var rr := R.range(10, 22) + k * 8.0
-		var x := cos(th) * rr
+		var x := MATH.cos(th) * rr
 		var y := -1.0 - k * R.range(2, 8) + sn * rr * 0.25
 		var s := R.range(2, 3.5) * (0.6 + k)
 		p.disc(x, y, s, C[2] if back else C[3], (1.0 - k) * minf(1.0, k * 6.0) * 0.3))
@@ -125,10 +125,10 @@ static func swirl(p, C: Array, L: Array, t: float, seed, back: bool) -> void:
 		var s := 0.0
 		while s < span:
 			var th := th0 - s
-			if (sin(th) > 0.0) == back:
+			if (MATH.sin(th) > 0.0) == back:
 				s += 0.6 / rr
 				continue
-			p.dot(cos(th) * rr, 0.5 + rr * 0.2 * sin(th), C[3] if s < span * 0.4 else C[2], 1.0 - s / span)
+			p.dot(MATH.cos(th) * rr, 0.5 + rr * 0.2 * MATH.sin(th), C[3] if s < span * 0.4 else C[2], 1.0 - s / span)
 			s += 0.6 / rr
 
 static func draw_back(p, t: float, o: Dictionary) -> void:

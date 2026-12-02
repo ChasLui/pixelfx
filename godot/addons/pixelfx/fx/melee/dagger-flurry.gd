@@ -118,9 +118,9 @@ class Inst extends RefCounted:
 			if last:
 				lights.add(e.x, e.y, 16.0, C.WHITE, 0.7, 0.08)
 			for k in 12 if last else 3:
-				var a: float = atan2(e.dy, e.dx) + Rg.range(-0.5, 0.5)
+				var a: float = M.atan2(e.dy, e.dx) + Rg.range(-0.5, 0.5)
 				var sp: float = Rg.range(100.0, 340.0 if last else 220.0)
-				ps.spawn(SIM.P.SPARK, e.x, e.y, cos(a) * sp, sin(a) * sp, Rg.range(0.1, 0.35 if last else 0.22))
+				ps.spawn(SIM.P.SPARK, e.x, e.y, M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.1, 0.35 if last else 0.22))
 			LIB.shavings(ps, Rg, s, 14 if last else 4, [PAL[4], PAL[5]])
 			if last:
 				for k in 5:
@@ -150,6 +150,6 @@ class Inst extends RefCounted:
 			var k: float = (q - 0.02) / 0.12
 			var e2: Dictionary = ends[ends.size() - 1]
 			for s in slivers:
-				LIB.sliver(p, e2.x, e2.y, s.a + atan2(e2.dy, e2.dx), s.r + s.v * (q - 0.02), s.arc * (1.0 - 0.4 * k), PAL[6] if k < 0.4 else (PAL[5] if k < 0.7 else PAL[4]), 1.0 - k)
+				LIB.sliver(p, e2.x, e2.y, s.a + M.atan2(e2.dy, e2.dx), s.r + s.v * (q - 0.02), s.arc * (1.0 - 0.4 * k), PAL[6] if k < 0.4 else (PAL[5] if k < 0.7 else PAL[4]), 1.0 - k)
 		ps.draw(p)
 		lights.draw(p)

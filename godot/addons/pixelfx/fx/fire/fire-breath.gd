@@ -60,7 +60,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var a: float = q.e * A + sway.call(tb) - 0.04
 		var v: float = V * q.sp * roar.call(tb)
 		var ta: float = minf(age, q.fl)
-		var xy := LIB.drift(q.ox, q.e * 1.5, cos(a) * v, sin(a) * v, ta, 0.0, -100.0, 2.0, 2.4)
+		var xy := LIB.drift(q.ox, q.e * 1.5, M.cos(a) * v, M.sin(a) * v, ta, 0.0, -100.0, 2.0, 2.4)
 		if age < q.fl:
 			fire.append([age, xy[0], xy[1], q])
 			return
@@ -81,7 +81,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var u: float = age / q.fl
 		var edge: float = absf(q.e)
 		var size: float = q.s * (0.75 + 1.6 * u)
-		var heat: float = minf(0.999, pow(u, 1.5) * (0.85 + 0.2 * edge) + 0.3 * edge * edge)
+		var heat: float = minf(0.999, M.pow(u, 1.5) * (0.85 + 0.2 * edge) + 0.3 * edge * edge)
 		var tear: float = M.clamp((u - 0.32) / 0.2)
 		LIB.fire_puff(p, e[1], e[2], 1.0 - heat, size * (1.0 - 0.55 * tear), q.f, H, 0.1, -0.5, -0.86)
 		if tear > 0:
@@ -107,7 +107,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		return { e = e, v = v, life = life, l = l }
 	var draw_roar := func(q: Dictionary, age: float, _i) -> void:
 		var a: float = q.e * A - 0.03
-		var xy := LIB.drift(6.0, q.e * 2.0, cos(a) * q.v, sin(a) * q.v, age, 0.0, -60.0, 2.0, 2.0)
+		var xy := LIB.drift(6.0, q.e * 2.0, M.cos(a) * q.v, M.sin(a) * q.v, age, 0.0, -60.0, 2.0, 2.0)
 		var sp: float = sqrt(xy[2] * xy[2] + xy[3] * xy[3])
 		var k: float = 1.0 - age / q.life
 		var L: float = q.l * (sp / 400.0)
@@ -123,7 +123,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var n: int = (S * 5 + i) * 17
 		var L: float = jrow[0] * roar.call(t) * (0.85 + 0.2 * N.call(5, n))
 		var aa: float = jrow[2] + sway.call(t)
-		LIB.flame_blade(p, 0, 0, cos(aa), sin(aa), L, jrow[1], N.call(3, n + 3) * 3.0, N, n, H, LIB.LAYERS, 0.5, 1.5)
+		LIB.flame_blade(p, 0, 0, M.cos(aa), M.sin(aa), L, jrow[1], N.call(3, n + 3) * 3.0, N, n, H, LIB.LAYERS, 0.5, 1.5)
 
 	var make_spark := func(r, _j) -> Dictionary:
 		var d: float = r.range(4.0, 60.0)
@@ -133,7 +133,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		return { d = d, e = e, v = v, life = life }
 	var draw_spark := func(q: Dictionary, age: float, _i) -> void:
 		var a: float = q.e * A * 1.8 - 0.12
-		var xy := LIB.drift(q.d, q.e * q.d * A, cos(a) * q.v, sin(a) * q.v - 30.0, age, 0.0, 190.0, 2.0, 2.0)
+		var xy := LIB.drift(q.d, q.e * q.d * A, M.cos(a) * q.v, M.sin(a) * q.v - 30.0, age, 0.0, 190.0, 2.0, 2.0)
 		LIB.spark(p, xy[0], xy[1], xy[2], xy[3], 1.0 - age / q.life, SPARKS)
 	LIB.looped(t, D, 40, S + 300, make_spark, draw_spark)
 
@@ -148,7 +148,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		return { x = x, y = y, vx = vx, vy = vy, life = life, s = s, ph = ph }
 	var draw_ember := func(q: Dictionary, age: float, _i) -> void:
 		var xy := LIB.drift(q.x, q.y, q.vx, q.vy, age, 0.0, -30.0, 1.6, 1.6)
-		LIB.ember(p, xy[0] + 5.0 * (sin(age * 2.3 + q.ph) - sin(q.ph)), xy[1], 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.ph)
+		LIB.ember(p, xy[0] + 5.0 * (M.sin(age * 2.3 + q.ph) - M.sin(q.ph)), xy[1], 1.0 - age / q.life, q.s, EMB, age * 40.0 + q.ph)
 	LIB.looped(t, D, 18, S + 400, make_ember, draw_ember)
 
 	var kk: float = roar.call(t)

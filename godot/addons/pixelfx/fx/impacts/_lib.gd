@@ -6,7 +6,7 @@ const M = preload("res://addons/pixelfx/core/math.gd")
 
 static var SOOT: int = C.hex("#0d0a12")
 static var OUTLINE: int = C.hex("#1a1422")
-static var LIGHT: float = atan2(-1.0, -1.0)
+static var LIGHT: float = M.atan2(-1.0, -1.0)
 
 static func stone(c) -> Dictionary:
 	var col: int = C.hex(c)
@@ -28,8 +28,8 @@ static func spikes(R, n: int, aim: float, opts := {}) -> Array:
 	var out := []
 	for i in n:
 		var a: float = aim + (float(i) / n) * M.TAU + R.range(-jit, jit)
-		var cb: float = cos(a - aim)
-		var L: float = R.range(ln[0], ln[1]) * (1.0 + fwd * pow(maxf(0.0, cb), 3.0) + back * pow(maxf(0.0, -cb), 3.0)) * (jag if i % 2 else 1.0)
+		var cb: float = M.cos(a - aim)
+		var L: float = R.range(ln[0], ln[1]) * (1.0 + fwd * M.pow(maxf(0.0, cb), 3.0) + back * M.pow(maxf(0.0, -cb), 3.0)) * (jag if i % 2 else 1.0)
 		out.append({ a = a, len = L, w = R.range(wd[0], wd[1]) * (sqrt(jag) if i % 2 else 1.0) })
 	return out
 
@@ -40,8 +40,8 @@ static func star(p, x: float, y: float, list: Array, sc: float, th: float, cols:
 	var core: int = cols[3]
 	for pa in 3:
 		for s in list:
-			var ca: float = cos(s.a)
-			var sa: float = sin(s.a)
+			var ca: float = M.cos(s.a)
+			var sa: float = M.sin(s.a)
 			var L: float = s.len * sc
 			var d := 0.0
 			while d <= L:
@@ -72,9 +72,9 @@ static func brokenRing(p, x: float, y: float, r: float, th: float, segs: Array, 
 			var u: float = float(j) / m
 			var ang: float = s.a + (u - 0.5) * span
 			var sw = s.get("w") if s.get("w") != null else 1.0
-			var w: float = maxf(0.5, th * sw * (1.0 - brk * pow(absf(2.0 * u - 1.0), 1.6)))
-			var ca: float = cos(ang)
-			var sa: float = sin(ang)
+			var w: float = maxf(0.5, th * sw * (1.0 - brk * M.pow(absf(2.0 * u - 1.0), 1.6)))
+			var ca: float = M.cos(ang)
+			var sa: float = M.sin(ang)
 			var o := -w / 2.0
 			while o <= w / 2.0 + 0.01:
 				if y + sa * (rr + o) * sy < maxY:
@@ -95,8 +95,8 @@ static func walk(R, x0: float, y0: float, a: float, L: float, opts := {}) -> Arr
 	while d < L - 0.01:
 		var s: float = minf(L - d, R.range(step[0], step[1]))
 		cur += R.range(-jit, jit) + (a - cur) * steer
-		x += cos(cur) * s
-		y = M.clamp(y + sin(cur) * s, 0.5, maxY)
+		x += M.cos(cur) * s
+		y = M.clamp(y + M.sin(cur) * s, 0.5, maxY)
 		d += s
 		pts.append([x, y, d0 + d])
 	return pts
@@ -110,7 +110,7 @@ static func makeCracks(R, n: int, opts := {}) -> Array:
 	var out := []
 	for i in n:
 		var side: int = 1 if i % 2 else -1
-		var dip: float = 0.06 + pow(R.next(), 1.7) * dive
+		var dip: float = 0.06 + M.pow(R.next(), 1.7) * dive
 		var L: float = R.range(ln[0], ln[1]) * (1.0 - (0.5 * dip) / (dive + 0.06))
 		var a: float = dip if side > 0 else PI - dip
 		var pts: Array = walk(R, side * R.range(x0[0], x0[1]), R.range(0.5, 1.5), a, L, { maxY = maxY })
@@ -176,7 +176,7 @@ static func frontCrescent(p, x: float, dir: float, h: float, w: float, cols: Arr
 			return
 		var e2: float = 1.0 - ey * ey
 		var edge: float = rx * sqrt(e2) - rx
-		var wt: float = w * pow(e2, 0.45)
+		var wt: float = w * M.pow(e2, 0.45)
 		var q: float = (edge - (px - x) * dir) / maxf(0.5, wt)
 		if q < 0 or q > 1:
 			return
@@ -199,16 +199,16 @@ static func dustRing(p, cx: float, cy: float, r: float, w: float, k: float, c, o
 			var dx: float = x + 0.5 - cx
 			var dy: float = (y + 0.5 - cy) / sy
 			var d: float = sqrt(dx * dx + dy * dy)
-			var g: float = atan2(dy, dx)
+			var g: float = M.atan2(dy, dx)
 			if (half < 0 and dy >= 0) or (half > 0 and dy < 0):
 				continue
-			var lumpy: float = 0.6 + 0.3 * sin(5.0 * g + ph) + 0.18 * sin(11.0 * g + ph * 2.1) + 0.12 * sin(17.0 * g + ph * 0.7)
+			var lumpy: float = 0.6 + 0.3 * M.sin(5.0 * g + ph) + 0.18 * M.sin(11.0 * g + ph * 2.1) + 0.12 * M.sin(17.0 * g + ph * 0.7)
 			var wt: float = w * lumpy
-			var off: float = absf(d - r - w * 0.25 * sin(7.0 * g + ph))
+			var off: float = absf(d - r - w * 0.25 * M.sin(7.0 * g + ph))
 			if off >= wt:
 				continue
-			var tear: float = M.clamp((0.55 + 0.45 * sin(6.0 * g + ph * 1.7) - brk) / 0.25) if brk > 0 else 1.0
-			var a: float = k * (1.0 - pow(off / wt, 2.0)) * tear
+			var tear: float = M.clamp((0.55 + 0.45 * M.sin(6.0 * g + ph * 1.7) - brk) / 0.25) if brk > 0 else 1.0
+			var a: float = k * (1.0 - M.pow(off / wt, 2.0)) * tear
 			if a > 0.01:
 				p.blend(x, y, lite if dy < 0 and d > r - wt * 0.3 else c, a)
 
@@ -222,15 +222,15 @@ static func rock(p, b: Dictionary, st: Dictionary) -> void:
 	var r: float = 0.75 + b.s * 0.8
 	var n: int = b.pts.size()
 	var fade: float = minf(1.0, b.life / 0.5)
-	var ca: float = cos(b.a)
-	var sa: float = sin(b.a)
+	var ca: float = M.cos(b.a)
+	var sa: float = M.sin(b.a)
 	p.shade(b.x - r - 2.0, b.y - r - 2.0, b.x + r + 2.0, b.y + r + 2.0, func(x: float, y: float, out):
 		var dx: float = x - b.x
 		var dy: float = y - b.y
 		var u: float = dx * ca + dy * sa
 		var v: float = -dx * sa + dy * ca
 		var d: float = sqrt(u * u + v * v)
-		var ang: float = atan2(v, u)
+		var ang: float = M.atan2(v, u)
 		if ang < 0:
 			ang += M.TAU
 		var f: float = (ang / M.TAU) * n
@@ -242,7 +242,7 @@ static func rock(p, b: Dictionary, st: Dictionary) -> void:
 		out.a = fade
 		if d > edge:
 			return OUTLINE
-		var lit: float = cos(((i + 0.5) / n) * M.TAU + b.a - LIGHT)
+		var lit: float = M.cos(((i + 0.5) / n) * M.TAU + b.a - LIGHT)
 		if d < edge * 0.42:
 			return st.light if lit > 0.55 else st.body
 		return st.light if lit > 0.35 else (st.shade if lit < -0.4 else st.body))

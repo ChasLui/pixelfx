@@ -121,7 +121,7 @@ class Inst extends RefCounted:
 		LIB.smear(p, s, T, U, w0, func(u: float, r: float, out, _a: float) -> void:
 			var age: float = maxf(0.0, tt - _passed_at(u / U1))
 			var v: float = (u - T) / (U - T)
-			var w: float = w0 * shrink * pow(sin(PI * pow(v, 2.2)), 0.6)
+			var w: float = w0 * shrink * M.pow(M.sin(PI * M.pow(v, 2.2)), 0.6)
 			if w < 0.4:
 				return
 			var q: float = (s.R - r) / w
@@ -132,7 +132,7 @@ class Inst extends RefCounted:
 			out.a = minf(1.0, v / 0.35) * (1.2 - gone))
 		if rim:
 			LIB.glow_along(p, s, s.R - w0 * 0.4, T, U, 7.0 + w0 * 0.5, PAL[4], func(u: float) -> float:
-				return 0.26 * exp(-maxf(0.0, tt - _passed_at(u / U1)) / 0.2) * ((u - T) / (U - T)))
+				return 0.26 * M.exp(-maxf(0.0, tt - _passed_at(u / U1)) / 0.2) * ((u - T) / (U - T)))
 
 	func update(dt: float) -> void:
 		t += dt
@@ -140,8 +140,8 @@ class Inst extends RefCounted:
 			var a: float = R.range(0.0, M.TAU)
 			var D: float = R.range(14.0, 26.0)
 			var T: float = R.range(0.14, 0.2)
-			var v: float = (D * 3.0) / (exp(3.0 * T) - 1.0)
-			ps.spawn(SIM.P.STREAK, GLINT[0] + cos(a) * D, GLINT[1] + sin(a) * D, -cos(a) * v, -sin(a) * v, T, PAL[5] if R.chance(0.5) else PAL[4])
+			var v: float = (D * 3.0) / (M.exp(3.0 * T) - 1.0)
+			ps.spawn(SIM.P.STREAK, GLINT[0] + M.cos(a) * D, GLINT[1] + M.sin(a) * D, -M.cos(a) * v, -M.sin(a) * v, T, PAL[5] if R.chance(0.5) else PAL[4])
 		if t > SELF.RAISE and t < SELF.HIT and R.chance(0.7):
 			var u: float = U1 * _head(t) * R.range(0.6, 1.0)
 			var xy: Array = LIB.on_swing(A, A.R - R.range(0.0, 6.0), u)
@@ -153,7 +153,7 @@ class Inst extends RefCounted:
 			for i in 26:
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.35)
 				var sp: float = R.range(140.0, 360.0)
-				ps.spawn(SIM.P.SPARK, X, -1.0, cos(a) * sp, sin(a) * sp - 40.0, R.range(0.15, 0.5))
+				ps.spawn(SIM.P.SPARK, X, -1.0, M.cos(a) * sp, M.sin(a) * sp - 40.0, R.range(0.15, 0.5))
 			for i in 20:
 				var s: int = -1 if i % 2 else 1
 				ps.spawn(SIM.P.SMOKE, X + s * R.range(0.0, 8.0), -R.range(2.0, 6.0), s * R.range(45.0, 135.0), -R.range(2.0, 12.0), R.range(1.0, 1.45), st.dust, R.range(5.0, 8.5), R.range(0.0, 0.07), SIM.PF.BIG)
@@ -164,7 +164,7 @@ class Inst extends RefCounted:
 			for i in 44:
 				var a: float = -PI / 2.0 + R.range(-0.7, 1.0)
 				var sp: float = R.range(60.0, 230.0)
-				ps.spawn(SIM.P.GRIT, X + R.range(-3.0, 3.0), -1.0, cos(a) * sp, sin(a) * sp, R.range(1.0, 1.5), R.pick([st.light, st.body, st.body, st.shade]), 2.0 if R.chance(0.35) else 1.0)
+				ps.spawn(SIM.P.GRIT, X + R.range(-3.0, 3.0), -1.0, M.cos(a) * sp, M.sin(a) * sp, R.range(1.0, 1.5), R.pick([st.light, st.body, st.body, st.shade]), 2.0 if R.chance(0.35) else 1.0)
 			for i in 6:
 				bits.add({ kind = SIM.B.CHUNK, x = X + R.range(-3.0, 3.0), y = -2.0, vx = R.range(-50.0, 110.0), vy = -R.range(120.0, 260.0), g = 1.0, drag = 0.4, bounce = 0.3, life = R.range(1.15, 1.5), a = R.range(0.0, M.TAU), va = R.range(-14.0, 14.0), s = R.int_r(1.0, 2.0) })
 			for i in 16:
@@ -191,24 +191,24 @@ class Inst extends RefCounted:
 					var d: float = sqrt(((x + 0.5) / 9.0) * ((x + 0.5) / 9.0) + ((y + 0.5) / 3.5) * ((y + 0.5) / 3.5))
 					if d > 1.0:
 						continue
-					var T: float = pow(M.clamp(1.0 - q / 0.8), 1.4) * (1.2 - d) - RNG.rand(x, y, 3) * 0.3
+					var T: float = M.pow(M.clamp(1.0 - q / 0.8), 1.4) * (1.2 - d) - RNG.rand(x, y, 3) * 0.3
 					if T > 0.08:
 						p.dot(X + x, y, PAL[int(M.clamp(M.jround(T * 9.0), 1.0, 7.0))], fade)
 					else:
 						p.dot(X + x, y, st.dark if d < 0.5 else st.shade, (1.0 if d < 0.9 - RNG.rand(x, y, 9) * 0.3 else 1.0 - d) * fade)
 			var k: float = q / 0.45
 			if k < 1.0:
-				SIM.band(p, X, 0.5, 6.0 + 46.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, PAL[4], PAL[6]], func(g: float) -> bool: return sin(g) < 0.0)
+				SIM.band(p, X, 0.5, 6.0 + 46.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, PAL[4], PAL[6]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		ps.draw(p, "back")
 
 	func draw(p, _tt: float, _o: Dictionary) -> void:
 		var q: float = t - SELF.HIT
 		if t < SELF.RAISE + 0.03:
-			var g: float = M.ease("outBack", M.clamp(t / 0.1)) * (1.0 + 0.15 * sin(t * 60.0)) * ((1.0 - (t - SELF.RAISE) / 0.03) if t > SELF.RAISE else 1.0)
+			var g: float = M.ease("outBack", M.clamp(t / 0.1)) * (1.0 + 0.15 * M.sin(t * 60.0)) * ((1.0 - (t - SELF.RAISE) / 0.03) if t > SELF.RAISE else 1.0)
 			SIM.sparkle(p, GLINT[0], GLINT[1], 1.0 + 7.0 * g, PAL[6], PAL[4], 0.5)
 			p.glow(GLINT[0], GLINT[1], 22.0, PAL[4], 0.3 * g)
 		if q >= 0.0:
-			var heat: float = pow(M.clamp(1.0 - q / 1.2), 1.2)
+			var heat: float = M.pow(M.clamp(1.0 - q / 1.2), 1.2)
 			var fade: float = 1.0 - M.smooth(1.15, 1.5, q)
 			for c in lines:
 				var reach: float = 40.0 * M.ease("outCubic", M.clamp((q - c.at * 0.1) / 0.13)) * (0.3 if c.fork else 1.0)
@@ -232,7 +232,7 @@ class Inst extends RefCounted:
 				p.glow(X, -2.0, 34.0, PAL[4], 0.32 * heat * fade)
 			var k: float = q / 0.45
 			if k < 1.0:
-				SIM.band(p, X, 0.5, 6.0 + 46.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, PAL[4], PAL[6]], func(g: float) -> bool: return sin(g) >= 0.0)
+				SIM.band(p, X, 0.5, 6.0 + 46.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, PAL[4], PAL[6]], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		_arc(p, E, 5.0, 0.02, false)
 		_arc(p, A, 16.0, 0.0, true)
 		var tail: float = U1 * M.smooth(SELF.HIT + SELF.HOLD, SELF.HIT + SELF.HOLD + SELF.TRAIL, t)
@@ -252,7 +252,7 @@ class Inst extends RefCounted:
 			for s in shards:
 				LIB.sliver(p, X, -1.0, s.a, s.r + s.v * (q - 0.05), s.arc * (1.0 - 0.4 * k2), PAL[6] if k2 < 0.4 else (PAL[5] if k2 < 0.7 else PAL[4]), 1.0 - k2)
 		if q >= 0.0 and q < 0.2:
-			var pop := exp(-q / 0.05)
+			var pop := M.exp(-q / 0.05)
 			p.glow(X, -6.0, 30.0, PAL[5], 0.8 * pop)
 			p.glow(X, -2.0, 10.0, C.WHITE, 0.7 * pop)
 		for b in bits.list:

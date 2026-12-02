@@ -93,7 +93,7 @@ class Inst extends RefCounted:
 			var r := 0.0
 			while r <= Hh:
 				var u: float = r / maxf(1.0, Hh)
-				var half: float = 1.8 * layer[0] * pow(1.0 - u, 0.9) + M.noise(t * 9 + r * 0.5, n) * 0.4
+				var half: float = 1.8 * layer[0] * M.pow(1.0 - u, 0.9) + M.noise(t * 9 + r * 0.5, n) * 0.4
 				var cxr: float = x + M.noise(t * 4 + r * 0.25, n + 7) * u * 1.6
 				if half >= 0.3:
 					for px in range(int(M.jround(cxr - half)), int(M.jround(cxr + half)) + 1):

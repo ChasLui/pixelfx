@@ -44,11 +44,11 @@ static func look(t: float) -> Array:
 	return [M.lerp(x0, x1, u), M.lerp(y0, y1, u)]
 
 static func lid(t: float) -> float:
-	return sin(PI * ((t - 1.74) / 0.18)) if (t > 1.74 and t < 1.92) else 0.0
+	return M.sin(PI * ((t - 1.74) / 0.18)) if (t > 1.74 and t < 1.92) else 0.0
 
 static func at(t: float, hover: float) -> Dictionary:
 	var a: float = (t / D) * M.TAU
-	return { x = 1.5 * sin(a), y = -hover - 3.0 * sin(2.0 * a + 0.4) }
+	return { x = 1.5 * M.sin(a), y = -hover - 3.0 * M.sin(2.0 * a + 0.4) }
 
 static func veins(seed) -> Array:
 	var out := []
@@ -56,11 +56,11 @@ static func veins(seed) -> Array:
 	for i in 7:
 		var a: float = (i / 7.0) * M.TAU + r.range(-0.3, 0.3)
 		var d: float = R - 0.5
-		var pts := [[cos(a) * d, sin(a) * d]]
+		var pts := [[M.cos(a) * d, M.sin(a) * d]]
 		for k in 4:
 			a += r.range(-0.35, 0.35)
 			d -= r.range(1.2, 2.1)
-			pts.append([cos(a) * d, sin(a) * d])
+			pts.append([M.cos(a) * d, M.sin(a) * d])
 		out.append(pts)
 	return out
 
@@ -89,10 +89,10 @@ static func paint(g, PAL: Array, Fl: Array, I: Array, t: float, seed) -> void:
 			sh.append([pt[0] + lx * 0.35 * (1.0 - q / R), pt[1] + ly * 0.35 * (1.0 - q / R)])
 		for k in range(1, sh.size()):
 			g.line(sh[k - 1][0], sh[k - 1][1], sh[k][0], sh[k][1], VEIN if k < 2 else C.mix(VEIN, PAL[3], 0.45))
-	var fx: float = 1.0 - 0.32 * pow(absf(lx) / R, 1.4) * 3.0
-	var fy: float = 1.0 - 0.32 * pow(absf(ly) / R, 1.4) * 3.0
+	var fx: float = 1.0 - 0.32 * M.pow(absf(lx) / R, 1.4) * 3.0
+	var fy: float = 1.0 - 0.32 * M.pow(absf(ly) / R, 1.4) * 3.0
 	var ir := 6.4
-	var pr: float = 2.0 + 0.4 * sin((t / D) * M.TAU * 2.0)
+	var pr: float = 2.0 + 0.4 * M.sin((t / D) * M.TAU * 2.0)
 	var lxx := lx
 	var lyy := ly
 	g.shade(lx - ir - 1.0, ly - ir - 1.0, lx + ir + 1.0, ly + ir + 1.0, func(x: float, y: float, _out):
@@ -106,8 +106,8 @@ static func paint(g, PAL: Array, Fl: Array, I: Array, t: float, seed) -> void:
 			return PAL[0]
 		if d > 0.86:
 			return I[0]
-		var ang := atan2(dy, dx)
-		var streak: bool = sin(ang * 9.0 + d * 4.0) > 0.5
+		var ang := M.atan2(dy, dx)
+		var streak: bool = M.sin(ang * 9.0 + d * 4.0) > 0.5
 		if d < 0.5:
 			return I[4] if streak else I[3]
 		if d < 0.7:
@@ -159,7 +159,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var s := 0.0
 	while s <= 20.0:
 		var B := at(t - s * 0.035, o.hover)
-		var sw: float = 2.6 * pow(s / 20.0, 1.3) * sin((t / D) * M.TAU * 2.0 - s * 0.16)
+		var sw: float = 2.6 * M.pow(s / 20.0, 1.3) * M.sin((t / D) * M.TAU * 2.0 - s * 0.16)
 		var r: float = M.lerp(2.0, 0.6, s / 20.0)
 		var cx: float = B.x + 1.0 + sw
 		var cy: float = B.y + R - 2.0 + s
@@ -196,9 +196,9 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var k := 5
 		while k >= 0:
 			var a: float = (t / D) * M.TAU * sp + a0 - sp * k * 0.035
-			var z: float = sin(a)
-			var x: float = S.x + cos(a) * rr
-			var y: float = S.y + z * 5.0 - cos(a) * 3.0
+			var z: float = M.sin(a)
+			var x: float = S.x + M.cos(a) * rr
+			var y: float = S.y + z * 5.0 - M.cos(a) * 3.0
 			if z < 0.0 and sqrt((x - S.x) * (x - S.x) + (y - S.y) * (y - S.y)) < R + 1.0:
 				prev = null
 				k -= 1

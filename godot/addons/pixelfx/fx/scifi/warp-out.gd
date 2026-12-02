@@ -105,9 +105,9 @@ class Inst extends RefCounted:
 			var a: float = R.range(0, M.TAU)
 			var dist: float = R.range(26, 48)
 			var T: float = R.range(0.16, 0.26)
-			var v: float = (dist * 3.0) / (exp(3.0 * T) - 1.0)
+			var v: float = (dist * 3.0) / (M.exp(3.0 * T) - 1.0)
 			var cy := -19.0
-			ps.spawn(SIM.P.STREAK, cos(a) * dist, cy + sin(a) * dist * 0.8, -cos(a) * v, -sin(a) * v * 0.8, T, PAL[6] if R.chance(0.5) else PAL[5])
+			ps.spawn(SIM.P.STREAK, M.cos(a) * dist, cy + M.sin(a) * dist * 0.8, -M.cos(a) * v, -M.sin(a) * v * 0.8, T, PAL[6] if R.chance(0.5) else PAL[5])
 		if t >= SELF.FLASH and not flashed:
 			flashed = true
 			lights.add(0, -20, 80, PAL[4], 0.9, 0.5)
@@ -137,7 +137,7 @@ class Inst extends RefCounted:
 			for i2 in 22:
 				var a: float = -PI / 2.0 + R.range(-1.4, 1.4)
 				var sp: float = R.range(80, 220)
-				ps.spawn(SIM.P.SPARK, R.range(-3, 3), -1, cos(a) * sp, sin(a) * sp, R.range(0.2, 0.55))
+				ps.spawn(SIM.P.SPARK, R.range(-3, 3), -1, M.cos(a) * sp, M.sin(a) * sp, R.range(0.2, 0.55))
 			for i3 in 16:
 				ps.spawn(SIM.P.STAR, R.range(-10, 10), -R.range(4, 70), R.range(-6, 6), -R.range(10, 30), R.range(0.5, 0.95), C.WHITE if R.chance(0.4) else PAL[6], R.range(0.6, 1.6), R.range(0, 0.3))
 		ps.update(dt)
@@ -147,7 +147,7 @@ class Inst extends RefCounted:
 		var k: float = M.clamp(t / SELF.FLASH)
 		var fade: float = 1.0 - M.smooth(SELF.LIFT, SELF.LIFT + 0.6, t)
 		if fade > 0.0:
-			SIM.band(p, 0, 0, M.lerp(30.0, 14.0, M.ease("outCubic", k)), 0.16, 1.5, (0.4 + 0.6 * k) * fade, [PAL[3], PAL[4], PAL[5], PAL[6]], func(g: float) -> bool: return sin(g) < 0.0)
+			SIM.band(p, 0, 0, M.lerp(30.0, 14.0, M.ease("outCubic", k)), 0.16, 1.5, (0.4 + 0.6 * k) * fade, [PAL[3], PAL[4], PAL[5], PAL[6]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		var w: float = _width()
 		var f: float = _foot()
 		if w > 0.3 and t < SELF.GONE:
@@ -176,7 +176,7 @@ class Inst extends RefCounted:
 		var k: float = M.clamp(t / SELF.FLASH)
 		var fade: float = 1.0 - M.smooth(SELF.LIFT, SELF.LIFT + 0.6, t)
 		if fade > 0.0:
-			SIM.band(p, 0, 0, M.lerp(30.0, 14.0, M.ease("outCubic", k)), 0.16, 1.5, (0.4 + 0.6 * k) * fade, [PAL[3], PAL[5], PAL[6], C.WHITE], func(g: float) -> bool: return sin(g) >= 0.0)
+			SIM.band(p, 0, 0, M.lerp(30.0, 14.0, M.ease("outCubic", k)), 0.16, 1.5, (0.4 + 0.6 * k) * fade, [PAL[3], PAL[5], PAL[6], C.WHITE], func(g: float) -> bool: return M.sin(g) >= 0.0)
 		if t < SELF.FLASH:
 			var fr := int(floor(t * 24.0))
 			for e in edge:

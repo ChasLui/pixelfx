@@ -25,16 +25,16 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var T: float = META.duration
 	var ph: float = t / T
 	var th: float = ph * M.TAU
-	var y: float = -HOVER - 2.0 * sin(ph * M.TAU)
-	LIB.blobShadow(p, 0.0, 2.5 + 4.5 * absf(cos(th)) + 1.5 * absf(sin(th)), 0.85 - (-y - HOVER + 2.0) * 0.06)
+	var y: float = -HOVER - 2.0 * M.sin(ph * M.TAU)
+	LIB.blobShadow(p, 0.0, 2.5 + 4.5 * absf(M.cos(th)) + 1.5 * absf(M.sin(th)), 0.85 - (-y - HOVER + 2.0) * 0.06)
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var C8: Array = LIB.fit(o.palette, 8)
 	var T: float = META.duration
 	var ph: float = t / T
 	var th: float = ph * M.TAU
-	var y: float = -HOVER - 2.0 * sin(ph * M.TAU)
-	var facing: float = absf(cos(th))
+	var y: float = -HOVER - 2.0 * M.sin(ph * M.TAU)
+	var facing: float = absf(M.cos(th))
 	p.glow(0.0, y, 20.0, C8[4], 0.3 + 0.12 * facing)
 	var flash: float = LIB.coin3d(L, p, 0.0, y, R, TH, th, C8)
 	p.glow(-1.0, y - 1.0, 12.0, C8[6], 0.35 * flash)
@@ -47,6 +47,6 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if age <= life:
 			var a: float = RNG.rand(i, o.seed, 1) * M.TAU + i * 2.1
 			var d: float = 10.0 + RNG.rand(i, o.seed, 2) * 5.0
-			var k: float = sin((age / life) * PI)
-			LIB.glint(p, cos(a) * d, y + sin(a) * d * 0.85 - age * 8.0, int(M.jround(2.0 * k)), C8[6] if i % 2 else C.WHITE, 0.35 * k)
+			var k: float = M.sin((age / life) * PI)
+			LIB.glint(p, M.cos(a) * d, y + M.sin(a) * d * 0.85 - age * 8.0, int(M.jround(2.0 * k)), C8[6] if i % 2 else C.WHITE, 0.35 * k)
 		i += 1

@@ -179,12 +179,12 @@ class Inst extends RefCounted:
 			while acc > 1.0:
 				var a: float = R.range(0, M.TAU)
 				var D: float = R.range(22, 44)
-				ps.spawn(SIM.P.MOTE, cos(a) * D, SELF.SY + sin(a) * D * 0.8, -sin(a) * 60.0, cos(a) * 60.0, 0.8, R.pick([CL.WHITE, C[7], C[6], C[5]]), R.range(0.6, 1.0))
+				ps.spawn(SIM.P.MOTE, M.cos(a) * D, SELF.SY + M.sin(a) * D * 0.8, -M.sin(a) * 60.0, M.cos(a) * 60.0, 0.8, R.pick([CL.WHITE, C[7], C[6], C[5]]), R.range(0.6, 1.0))
 				acc -= 1.0
 			if R.chance(dt * 14.0):
 				var a2: float = R.range(0, M.TAU)
 				var D2: float = R.range(20, 34)
-				puffs.spawn(LIB.PK.SOOT, cos(a2) * D2, SELF.SY + sin(a2) * D2 * 0.7, -sin(a2) * 40.0, cos(a2) * 30.0, R.range(0.5, 0.7), R.range(3, 5.5))
+				puffs.spawn(LIB.PK.SOOT, M.cos(a2) * D2, SELF.SY + M.sin(a2) * D2 * 0.7, -M.sin(a2) * 40.0, M.cos(a2) * 30.0, R.range(0.5, 0.7), R.range(3, 5.5))
 			LIB.attract(ps.list, 0, SELF.SY, 9e5 * (0.4 + k), 70, 0.6, 2.5, dt, func(q) -> float: return 1.0 if q.k == SIM.P.MOTE else 0.0, 300.0)
 			LIB.attract(puffs.list, 0, SELF.SY, 5e5 * (0.4 + k), 60, 0.7, 3.5, dt, func(_q) -> float: return 1.0, 120.0)
 		if t >= SELF.STAMP and not stamped:
@@ -197,11 +197,11 @@ class Inst extends RefCounted:
 			for i in 22:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(80, 160)
-				ps.spawn(SIM.P.SPARK, cos(a) * 6.0, SELF.SY + sin(a) * 6.0, cos(a) * sp, sin(a) * sp - 30.0, R.range(0.2, 0.5))
+				ps.spawn(SIM.P.SPARK, M.cos(a) * 6.0, SELF.SY + M.sin(a) * 6.0, M.cos(a) * sp, M.sin(a) * sp - 30.0, R.range(0.2, 0.5))
 			for i in 6:
 				var a: float = R.range(0, M.TAU)
 				var sp: float = R.range(20, 45)
-				puffs.spawn(LIB.PK.SOOT, cos(a) * 8.0, SELF.SY + sin(a) * 6.0, cos(a) * sp, sin(a) * sp * 0.6 - 10.0, R.range(0.6, 0.9), R.range(2.5, 4.5))
+				puffs.spawn(LIB.PK.SOOT, M.cos(a) * 8.0, SELF.SY + M.sin(a) * 6.0, M.cos(a) * sp, M.sin(a) * sp * 0.6 - 10.0, R.range(0.6, 0.9), R.range(2.5, 4.5))
 		if stamped and not broke:
 			for eye in SELF.EYES:
 				var ex: float = eye[0]
@@ -261,7 +261,7 @@ class Inst extends RefCounted:
 		var ebb: float = 1.0 - M.smooth(SELF.BREAK + 0.15, SELF.BREAK + 0.75, t)
 		if A != null and flood > 0.0 and ebb > 0.0:
 			var k: float = ebb
-			var pulse: float = 0.85 + 0.15 * sin(t * 9.0)
+			var pulse: float = 0.85 + 0.15 * M.sin(t * 9.0)
 			for my in A.h:
 				var u: float = float(my) / A.h
 				if u > flood + 0.06:
@@ -275,7 +275,7 @@ class Inst extends RefCounted:
 					var l: float = CL.luma(c0)
 					var cc: int = C[6] if l > 0.72 else (C[5] if l > 0.5 else (C[4] if l > 0.33 else (C[3] if l > 0.18 else C[2])))
 					p.blend(A.x + mx, A.y + my, C[7] if edge else (C[6] if bandf else cc), 0.85 if edge else (0.7 * k if bandf else 0.6 * k * pulse))
-			p.outline(A.mask, A.x, A.y, func(mx: int, my: int) -> int: return C[6] if sin(my * 0.7 - t * 14.0 + mx * 0.3) > 0.2 else C[4], func(mx: int, my: int) -> float: return k if float(my) / A.h <= flood else 0.0)
+			p.outline(A.mask, A.x, A.y, func(mx: int, my: int) -> int: return C[6] if M.sin(my * 0.7 - t * 14.0 + mx * 0.3) > 0.2 else C[4], func(mx: int, my: int) -> float: return k if float(my) / A.h <= flood else 0.0)
 			p.glow(0, A.y + A.h * 0.45, 30, C[4], 0.3 * k * pulse)
 		if t < SELF.STAMP:
 			var q: float = t / SELF.STAMP
@@ -286,10 +286,10 @@ class Inst extends RefCounted:
 			var u: float = (t - SELF.STAMP) / 0.1
 			var s: float = (1.7 - 0.7 * M.ease("inQuad", u)) if u < 1.0 else 1.0
 			var land: float = t - SELF.STAMP - 0.1
-			var sq: float = (1.0 - 0.16 * exp(-land * 18.0) * cos(land * 40.0)) if land > 0.0 else 1.0
+			var sq: float = (1.0 - 0.16 * M.exp(-land * 18.0) * M.cos(land * 40.0)) if land > 0.0 else 1.0
 			var shake: float = (t - SELF.CRACK) * 4.0 if t > SELF.CRACK else 0.0
-			var ox: int = int(M.jround(sin(t * 61.0) * shake))
-			var oy: int = int(M.jround(sin(t * 3.4) * 1.2)) if land > 0.0 else 0
+			var ox: int = int(M.jround(M.sin(t * 61.0) * shake))
+			var oy: int = int(M.jround(M.sin(t * 3.4) * 1.2)) if land > 0.0 else 0
 			SELF.skull(p, C, K, s, sq, ox, oy, t < SELF.STAMP + 0.067, M.smooth(SELF.CRACK, SELF.BREAK, t))
 			var burn: float = M.smooth(SELF.STAMP + 0.1, SELF.STAMP + 0.25, t)
 			if u >= 1.0:

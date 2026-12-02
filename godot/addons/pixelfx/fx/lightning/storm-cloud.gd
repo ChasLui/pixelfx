@@ -68,7 +68,7 @@ static func billows(seed, ph: float) -> Array:
 		var v: float = e[2]
 		var sq: float = e[3] if e.size() > 3 else 1.0
 		var top: bool = y < -112.0 and sq == 1.0
-		var boil := 0.82 + 0.3 * pow(sin(PI * fposmod(ph + i * 0.37, 1.0)), 2.0)
+		var boil := 0.82 + 0.3 * M.pow(M.sin(PI * fposmod(ph + i * 0.37, 1.0)), 2.0)
 		var bx := x + 3.5 * M.loop_noise(ph, 0.7, seed + i)
 		if sq < 1.0:
 			bx += 4.0 * M.loop_noise(ph, 0.5, seed + i + 90)
@@ -154,7 +154,7 @@ static func scud(p, ph: float, seed, K: Array) -> void:
 		var ry: float = r.range(1.3, 2.2)
 		var off: float = r.next()
 		var u := fposmod(ph + off, 1.0)
-		var a := pow(sin(PI * u), 0.8)
+		var a := M.pow(M.sin(PI * u), 0.8)
 		var xc := x0 + 16.0 * (u - 0.5)
 		var y := int(floor(y0 - ry - 1.0))
 		var y_end := int(floor(y0 + ry + 1.0))
@@ -211,7 +211,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var x := x0 + vx * tf
 			var a := (age - tf) / 0.12
 			for s in [-1.0, 1.0]:
-				p.px(x + s * (1.0 + a * 2.5), -1.0 - sin(a * PI) * 2.5, RN[3] if a < 0.5 else RN[2])
+				p.px(x + s * (1.0 + a * 2.5), -1.0 - M.sin(a * PI) * 2.5, RN[3] if a < 0.5 else RN[2])
 			if a < 0.4:
 				p.px(x, 0.0, RN[3]))
 	scud(p, ph, o.seed, K)
@@ -247,5 +247,5 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			continue
 		var a: float = -PI / 2.0 + q.range(-1.3, 1.3)
 		var sp: float = q.range(60.0, 200.0)
-		var fl := LIB.flight(bx1, -1.0, cos(a) * sp, sin(a) * sp, sa, { floor = 0.0 })
+		var fl := LIB.flight(bx1, -1.0, M.cos(a) * sp, M.sin(a) * sp, sa, { floor = 0.0 })
 		LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - sa / life, S)

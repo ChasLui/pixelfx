@@ -155,7 +155,7 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		var u: float = g[1]
 		if u <= 0.0 or u >= 1.0:
 			continue
-		var L: float = g[0].L * pow(sin(PI * u), 0.7)
+		var L: float = g[0].L * M.pow(M.sin(PI * u), 0.7)
 		LIB.glint(p, g[0].gx, g[0].gy, L, g[0].spin * u * g[2] + 0.4, PAL[5], PAL[4])
 		if g[0].L > 8.0:
-			p.glow(g[0].gx, g[0].gy, 18.0 + L, PAL[5], 0.25 * sin(PI * u))
+			p.glow(g[0].gx, g[0].gy, 18.0 + L, PAL[5], 0.25 * M.sin(PI * u))

@@ -421,7 +421,7 @@ class Target extends RefCounted:
 		straw = kept
 
 	func draw(buf: PackedInt64Array, w: int, h: int, ox: float, oy: float, flipped: bool) -> void:
-		var tan_v := tan(theta)
+		var tan_v := M.tan(theta)
 		var sv := 0
 		if shiver > 0.0:
 			sv = 1 if (int(floor(clock * 30.0)) & 1) != 0 else -1
@@ -560,7 +560,7 @@ class Act extends RefCounted:
 			return [0, 0]
 		var k := _amp * (_shake_t / _shake0)
 		var f := floor(_shake_t * 60.0)
-		return [M.jround(sin(f * 2.4) * k), M.jround(cos(f * 3.7) * k * 0.7)]
+		return [M.jround(M.sin(f * 2.4) * k), M.jround(M.cos(f * 3.7) * k * 0.7)]
 
 	func frozen() -> bool:
 		return _stop > 0.0

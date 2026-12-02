@@ -104,7 +104,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Wd := wounds(a)
 	var px: float = (Wd[0].x + Wd[2].x) / 2.0 - 1.0
 	var rx := 6.5
-	var beat := exp(-L.wpos(t, BEAT) / 0.25)
+	var beat := M.exp(-L.wpos(t, BEAT) / 0.25)
 	var x := floorf(px - rx - 1.0)
 	while x <= px + rx + 1.0:
 		var q := absf(x + 0.5 - px) / rx

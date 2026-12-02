@@ -64,7 +64,7 @@ class Inst extends RefCounted:
 			for i in 9:
 				var an: float = R.range(-PI * 0.95, -0.05) + (PI * 0.08 if i % 2 else 0.0)
 				var sp: float = R.range(90, 200)
-				ps.spawn(SIM.P.SPARK, 0, -4, cos(an) * sp, sin(an) * sp, R.range(0.1, 0.25))
+				ps.spawn(SIM.P.SPARK, 0, -4, M.cos(an) * sp, M.sin(an) * sp, R.range(0.1, 0.25))
 		if n.hops < 2:
 			n.vy += 900.0 * dt
 			n.vx -= n.vx * 2.0 * dt
@@ -89,8 +89,8 @@ class Inst extends RefCounted:
 				var an: float = spikes[i][0]
 				var Lg: float = spikes[i][1]
 				var l: float = Lg * (1.0 if big else 1.3)
-				var ca := cos(an)
-				var sa := sin(an)
+				var ca := M.cos(an)
+				var sa := M.sin(an)
 				if big:
 					p.line(-sa, -4 + ca, ca * l * 0.7 - sa, -4 + sa * l * 0.7 + ca, PAL[4])
 					p.line(sa, -4 - ca, ca * l * 0.7 + sa, -4 + sa * l * 0.7 - ca, PAL[4])
@@ -105,7 +105,7 @@ class Inst extends RefCounted:
 		ps.draw(p)
 		var out: float = M.seg(t, FADE, SELF.META.duration - 0.04)
 		if out < 1:
-			var s: float = 2 + 1.4 * exp(-t * 22) * cos(t * 30)
+			var s: float = 2 + 1.4 * M.exp(-t * 22) * M.cos(t * 30)
 			var sx := s
 			var sy := s
 			if n.sq > 0:

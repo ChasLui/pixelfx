@@ -80,7 +80,7 @@ static func age_of(f: int, f0: int) -> int:
 	return ((f - f0) % N + N) % N
 
 static func root(phi: float, up := 0.0) -> Array:
-	return [cos(phi) * (RR + TR * 0.6), TY + sin(phi) * RR * SY - up]
+	return [M.cos(phi) * (RR + TR * 0.6), TY + M.sin(phi) * RR * SY - up]
 
 static func draw_coil(p, Cu: Array, lit: Array, PAL: Array) -> void:
 	var n := Cu.size()
@@ -102,12 +102,12 @@ static func draw_coil(p, Cu: Array, lit: Array, PAL: Array) -> void:
 	var turn := func(y: float, front: bool) -> void:
 		var a := 0.0
 		while a < M.TAU:
-			if (sin(a) >= 0.0) != front:
+			if (M.sin(a) >= 0.0) != front:
 				a += 0.04
 				continue
-			var x := cos(a) * 10.0
-			var yy := y + sin(a) * 2.2
-			var l := 0.5 - 0.4 * cos(a) + (0.25 if front else -0.2)
+			var x := M.cos(a) * 10.0
+			var yy := y + M.sin(a) * 2.2
+			var l := 0.5 - 0.4 * M.cos(a) + (0.25 if front else -0.2)
 			p.px(x, yy, Cu[clampi(int(M.jround(l * (n - 1))), 0, n - 1)])
 			p.px(x, yy + 1.0, Cu[clampi(int(M.jround(l * (n - 1))) - 2, 0, n - 1)])
 			a += 0.04
@@ -147,12 +147,12 @@ static func torus_map() -> Dictionary:
 	nn.resize(w * h * 3)
 	for i in 480:
 		var phi := (i / 480.0) * M.TAU
-		var cp := cos(phi)
-		var sp := sin(phi)
+		var cp := M.cos(phi)
+		var sp := M.sin(phi)
 		for j in 96:
 			var psi := (j / 96.0) * M.TAU
-			var cs := cos(psi)
-			var ss := sin(psi)
+			var cs := M.cos(psi)
+			var ss := M.sin(psi)
 			var rr := RR + TR * cs
 			var X := rr * cp
 			var Y := TR * ss
@@ -205,7 +205,7 @@ static func draw_torus(p, St: Array, PAL: Array, lit: Array) -> void:
 			var ny := nn[k * 3 + 1]
 			var nz := nn[k * 3 + 2]
 			var dif := maxf(0.0, nx * kx + ny * ky + nz * kz)
-			var spec := pow(maxf(0.0, nx * half[0] + ny * half[1] + nz * half[2]), 28.0)
+			var spec := M.pow(maxf(0.0, nx * half[0] + ny * half[1] + nz * half[2]), 28.0)
 			var inner := 1.0
 			var wx := x + tx0 + 0.5
 			if nx * wx + nz * 0.0 < 0.0 and absf(wx) < RR:
@@ -236,7 +236,7 @@ static func draw_arc(p, a: Dictionary, f: int, seed, PAL: Array) -> void:
 	var rt := root(a.phi)
 	var L: float = a.L * (0.75 if age == 0 else 1.0)
 	var r = RNG.rng(seed, 21, a.f0, f)
-	var bolt := LIB.zigzag(r, rt[0], rt[1], rt[0] + cos(ang) * L, rt[1] + sin(ang) * L, 0.32, 0.75)
+	var bolt := LIB.zigzag(r, rt[0], rt[1], rt[0] + M.cos(ang) * L, rt[1] + M.sin(ang) * L, 0.32, 0.75)
 	LIB.stroke(p, bolt, FL[age], PAL, 0.6, { light = 0.4 })
 	p.glow(rt[0], rt[1], 10.0, PAL[5], 0.5 * FL[age])
 
@@ -264,7 +264,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	p.ellipse(0.0, 0.5, 15.0, 1.6, IRON[0])
 	for s in strikes:
 		var age := fposmod(t - s.f0 / FPS, P)
-		LIB.scorch(p, s.x, 0.0, 7.0, pow(M.clamp(1.0 - age / 1.1), 1.3), 1.0 - M.clamp((age - 1.4) / 0.6))
+		LIB.scorch(p, s.x, 0.0, 7.0, M.pow(M.clamp(1.0 - age / 1.1), 1.3), 1.0 - M.clamp((age - 1.4) / 0.6))
 		for j in 2:
 			var u := (age - 0.12 - j * 0.18) / 1.2
 			if u > 0.0 and u < 1.0:
@@ -278,19 +278,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for i in 6:
 		var phi: float = rc.range(0.0, M.TAU)
 		var d: float = rc.range(1.0, 3.0)
-		var x := cos(phi) * (RR + TR + d)
-		var y := TY + sin(phi) * (RR * SY + TR + d * 0.7)
+		var x := M.cos(phi) * (RR + TR + d)
+		var y := TY + M.sin(phi) * (RR * SY + TR + d * 0.7)
 		p.px(x, y, PAL[5] if rc.chance(0.3) else PAL[3])
 		if rc.chance(0.4):
-			p.px(x + cos(phi), y + sin(phi) * 0.6, PAL[2])
+			p.px(x + M.cos(phi), y + M.sin(phi) * 0.6, PAL[2])
 		p.glow(x, y, 4.0, PAL[3], 0.3)
 	for i in 2:
 		var phi: float = rc.range(0.0, M.TAU)
-		var x0 := cos(phi) * (RR + TR * 0.8)
-		var y0 := TY + sin(phi) * (RR * SY + TR * 0.6)
-		var aa: float = atan2(sin(phi) * 0.6 - 0.5, cos(phi)) + rc.range(-0.5, 0.5)
+		var x0 := M.cos(phi) * (RR + TR * 0.8)
+		var y0 := TY + M.sin(phi) * (RR * SY + TR * 0.6)
+		var aa: float = M.atan2(M.sin(phi) * 0.6 - 0.5, M.cos(phi)) + rc.range(-0.5, 0.5)
 		var l: float = rc.range(4.0, 10.0)
-		var bolt := LIB.zigzag(rc, x0, y0, x0 + cos(aa) * l, y0 + sin(aa) * l, 0.4, 0.4)
+		var bolt := LIB.zigzag(rc, x0, y0, x0 + M.cos(aa) * l, y0 + M.sin(aa) * l, 0.4, 0.4)
 		var kk: float = rc.range(0.35, 0.65)
 		LIB.crackle(p, bolt, kk, PAL, 0.3)
 	p.glow(0.0, TY, 34.0, PAL[3], 0.18 + 0.3 * act)
@@ -319,7 +319,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				continue
 			var a2: float = -PI / 2.0 + r.range(-1.3, 1.3)
 			var sp: float = r.range(50.0, 190.0)
-			var fl := LIB.flight(s.x, -1.0, cos(a2) * sp, sin(a2) * sp, st, { floor = 0.0 })
+			var fl := LIB.flight(s.x, -1.0, M.cos(a2) * sp, M.sin(a2) * sp, st, { floor = 0.0 })
 			LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - st / life, S)
 	for a in arcs:
 		var age := fposmod(t - a.f0 / FPS, P)
@@ -330,9 +330,9 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var life: float = r.range(0.15, 0.35)
 			if age >= life:
 				continue
-			var tx: float = rt[0] + cos(ang) * a.L * 0.75
-			var ty: float = rt[1] + sin(ang) * a.L * 0.75
+			var tx: float = rt[0] + M.cos(ang) * a.L * 0.75
+			var ty: float = rt[1] + M.sin(ang) * a.L * 0.75
 			var b: float = ang + r.range(-0.9, 0.9)
 			var sp: float = r.range(50.0, 150.0)
-			var fl := LIB.flight(tx, ty, cos(b) * sp, sin(b) * sp, age, { floor = 0.0 })
+			var fl := LIB.flight(tx, ty, M.cos(b) * sp, M.sin(b) * sp, age, { floor = 0.0 })
 			LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S)

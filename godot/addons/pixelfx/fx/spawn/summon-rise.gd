@@ -68,7 +68,7 @@ static func _stroke(parts: Array, cur: int, pts: Array, r0: float, r1: float, W:
 	var L := []
 	var total := 0.0
 	for i in range(1, pts.size()):
-		var d: float = sqrt(pow(pts[i][0] - pts[i - 1][0], 2.0) + pow(pts[i][1] - pts[i - 1][1], 2.0))
+		var d: float = sqrt(M.pow(pts[i][0] - pts[i - 1][0], 2.0) + M.pow(pts[i][1] - pts[i - 1][1], 2.0))
 		L.append(d)
 		total += d
 	var acc := 0.0
@@ -253,19 +253,19 @@ class Inst extends RefCounted:
 			while r < ln:
 				r += R.range(2, 4)
 				a += R.range(-0.3, 0.3)
-				pts.append([cos(a) * r, sin(a) * r * SY])
+				pts.append([M.cos(a) * r, M.sin(a) * r * SY])
 			cracks.append(pts)
 
 	func _rise(tt: float) -> float:
 		if tt < BREAK:
 			return 0.0
 		var a: float = M.ease("outCubic", M.clamp((tt - BREAK) / 0.4)) * 0.56
-		var sag: float = 0.04 * sin(PI * M.clamp((tt - BREAK - 0.42) / 0.3))
+		var sag: float = 0.04 * M.sin(PI * M.clamp((tt - BREAK - 0.42) / 0.3))
 		var b: float = M.ease("outBack", M.clamp((tt - BREAK - 0.62) / 0.45), 1.4) * 0.44
 		return a - sag + b
 
 	func _heat(tt: float) -> float:
-		return M.smooth(0, IGN, tt) * (1.0 - M.smooth(FADE, FADE + 0.8, tt)) * (1.0 - 0.25 * M.smooth(EYES + 0.2, EYES + 0.9, tt)) * (0.85 + 0.15 * M.noise(tt * 9.0, 3) + 0.5 * exp(-pow(tt - BREAK, 2.0) / 0.02) + 0.3 * exp(-pow(tt - EYES, 2.0) / 0.01))
+		return M.smooth(0, IGN, tt) * (1.0 - M.smooth(FADE, FADE + 0.8, tt)) * (1.0 - 0.25 * M.smooth(EYES + 0.2, EYES + 0.9, tt)) * (0.85 + 0.15 * M.noise(tt * 9.0, 3) + 0.5 * M.exp(-M.pow(tt - BREAK, 2.0) / 0.02) + 0.3 * M.exp(-M.pow(tt - EYES, 2.0) / 0.01))
 
 	func _left(a: float, b: float) -> float:
 		return maxf(0.05, minf(R.range(a, b), SELF.META.duration - 0.1 - t))
@@ -298,16 +298,16 @@ class Inst extends RefCounted:
 			var ph: float = (t / IGN) * PI
 			for s in [-1, 1]:
 				var a: float = PI / 2.0 + s * ph
-				var y: float = sin(a) * R0 * SY
+				var y: float = M.sin(a) * R0 * SY
 				if R.chance(0.5):
 					if y < -0.5:
-						ps.spawn(SIM.P.SPARK, cos(a) * R0, y, R.range(-40, 40), -R.range(40, 130), R.range(0.2, 0.45))
+						ps.spawn(SIM.P.SPARK, M.cos(a) * R0, y, R.range(-40, 40), -R.range(40, 130), R.range(0.2, 0.45))
 					else:
-						ps.spawn(SIM.P.EMBER, cos(a) * R0, y, R.range(-20, 20), -R.range(30, 70), R.range(0.3, 0.6), F[6], 1.4)
+						ps.spawn(SIM.P.EMBER, M.cos(a) * R0, y, R.range(-20, 20), -R.range(30, 70), R.range(0.3, 0.6), F[6], 1.4)
 		if t > 0.2 and t < FADE + 0.6 and R.chance(0.2 * h):
 			var a: float = R.range(0, M.TAU)
 			var r: float = R.pick([R0, R1, R0])
-			ps.spawn(SIM.P.EMBER, cos(a) * r, sin(a) * r * SY, R.range(-10, 10), -R.range(20, 50), _left(0.8, 1.6), F[5], R.range(1, 1.8))
+			ps.spawn(SIM.P.EMBER, M.cos(a) * r, M.sin(a) * r * SY, R.range(-10, 10), -R.range(20, 50), _left(0.8, 1.6), F[5], R.range(1, 1.8))
 		if t > 0.15 and R.chance(0.4 * minf(1.0, h)):
 			var a: float = R.range(0, M.TAU)
 			var r: float = R0 if R.chance(0.7) else R1
@@ -315,10 +315,10 @@ class Inst extends RefCounted:
 			if t < IGN:
 				front = abs(fmod(a - PI / 2.0 + PI * 3.0, M.TAU) - PI) < (t / IGN) * PI
 			if front:
-				ps.spawn(SIM.P.FIRE, cos(a) * r, sin(a) * r * SY - 0.5, R.range(-4, 4), -R.range(6, 16), R.range(0.18, 0.4), 0, R.range(0.8, 1.6) * minf(1.0, h), 0, SIM.PF.SMOKES if R.chance(0.25) else 0)
+				ps.spawn(SIM.P.FIRE, M.cos(a) * r, M.sin(a) * r * SY - 0.5, R.range(-4, 4), -R.range(6, 16), R.range(0.18, 0.4), 0, R.range(0.8, 1.6) * minf(1.0, h), 0, SIM.PF.SMOKES if R.chance(0.25) else 0)
 		if t > 0.3 and t < FADE + 0.4 and R.chance(0.05 * h):
 			var a: float = R.range(0, M.TAU)
-			ps.spawn(SIM.P.SMOKE, cos(a) * R0 * 0.9, sin(a) * R0 * SY - 1, R.range(-4, 4), -R.range(12, 24), _left(1.4, 2.2), 0, R.range(2.2, 3.4))
+			ps.spawn(SIM.P.SMOKE, M.cos(a) * R0 * 0.9, M.sin(a) * R0 * SY - 1, R.range(-4, 4), -R.range(12, 24), _left(1.4, 2.2), 0, R.range(2.2, 3.4))
 		if _once("ign", IGN):
 			lights.add(0, -4, 60, F[4], 0.55, 0.5)
 		if _once("runes", RUNES):
@@ -336,7 +336,7 @@ class Inst extends RefCounted:
 				var u: float = R.range(-1, 1)
 				var a: float = -PI / 2.0 + u * 0.7
 				var sp: float = R.range(80, 230) * (1.0 - 0.4 * abs(u))
-				ps.spawn(SIM.P.GRIT, u * 10, -1, cos(a) * sp, sin(a) * sp, R.range(1, 1.8), R.pick([ST[2], ST[3], ST[3], ST[4]]), 2 if R.chance(0.4) else 1)
+				ps.spawn(SIM.P.GRIT, u * 10, -1, M.cos(a) * sp, M.sin(a) * sp, R.range(1, 1.8), R.pick([ST[2], ST[3], ST[3], ST[4]]), 2 if R.chance(0.4) else 1)
 			for i in 12:
 				var s: int = R.sign_r()
 				ps.spawn(SIM.P.SMOKE, s * R.range(2, 14), -R.range(1, 5), s * R.range(35, 100), -R.range(4, 24), R.range(1.2, 2), DUST, R.range(3.5, 6), R.range(0, 0.1), SIM.PF.BIG)
@@ -346,7 +346,7 @@ class Inst extends RefCounted:
 			for i in 24:
 				var a: float = -PI / 2.0 + R.range(-1.1, 1.1)
 				var sp: float = R.range(150, 360)
-				ps.spawn(SIM.P.SPARK, R.range(-6, 6), -2, cos(a) * sp, sin(a) * sp, R.range(0.25, 0.65))
+				ps.spawn(SIM.P.SPARK, R.range(-6, 6), -2, M.cos(a) * sp, M.sin(a) * sp, R.range(0.25, 0.65))
 		var rv: float = _rise(t) - _rise(t - dt)
 		if t > BREAK and t < BREAK + 1.2 and rv > 0:
 			if R.chance(minf(0.9, rv * 140.0)):
@@ -414,8 +414,8 @@ class Inst extends RefCounted:
 			var fresh: bool = prog - d < 0.25 and t < IGN + 0.1
 			var f: float = M.noise(a * 6.0 + t * 5.0, 4) * 0.5 + 0.5
 			var k: float = h * (0.7 + 0.5 * f)
-			var ca: float = cos(a)
-			var sa: float = sin(a)
+			var ca: float = M.cos(a)
+			var sa: float = M.sin(a)
 			p.dot(ca * R0, sa * R0 * SY, C.WHITE if fresh else (F[6] if k > 0.95 else (F[5] if k > 0.6 else (F[4] if k > 0.35 else F[3]))))
 			p.dot(ca * (R0 + 2.2), sa * (R0 + 2.2) * SY, F[4] if k > 0.8 else F[3], 0.9)
 			if t > RUNES - 0.15:
@@ -427,8 +427,8 @@ class Inst extends RefCounted:
 			for r in runes:
 				var k: float = h * rk * (0.75 + 0.35 * M.noise(t * 4.0 + r.a * 5.0, 8))
 				var mid: float = (R0 + R1) / 2.0 + 0.5
-				var ta := [-sin(r.a), cos(r.a)]
-				var na := [cos(r.a), sin(r.a)]
+				var ta := [-M.sin(r.a), M.cos(r.a)]
+				var na := [M.cos(r.a), M.sin(r.a)]
 				for stroke in r.g:
 					for i in range(1, stroke.size()):
 						var u0: float = stroke[i - 1][0]
@@ -444,7 +444,7 @@ class Inst extends RefCounted:
 		if hole > 0:
 			var hw: float = 15 * hole
 			p.shade(-hw - 1, -1, hw + 1, 4, func(x: float, y: float, out) -> void:
-				var d: float = sqrt(pow(x / hw, 2.0) + pow((y - 0.5) / 3.2, 2.0))
+				var d: float = sqrt(M.pow(x / hw, 2.0) + M.pow((y - 0.5) / 3.2, 2.0))
 				if d > 1:
 					return
 				out.c = F[4] if d > 0.86 else (F[1] if d > 0.62 else F[0]))
@@ -469,8 +469,8 @@ class Inst extends RefCounted:
 				var ly: float = y + oy
 				if ly >= 0:
 					break
-				var up_rim: float = exp(ly / 17.0) * kk
-				var up_plane: float = exp(ly / 19.0) * kk
+				var up_rim: float = M.exp(ly / 17.0) * kk
+				var up_plane: float = M.exp(ly / 19.0) * kk
 				for x in W:
 					var i := y * W + x
 					var pt2: int = SELF.BEAST.part[i]
@@ -502,7 +502,7 @@ class Inst extends RefCounted:
 				if ey[1] + oy < 0 and not _gone(ey[0], ey[1], fade):
 					p.px(x0 + ey[0], ey[1] + oy, (C.WHITE if t < EYES + 0.1 else F[6]) if t > EYES - 0.05 else (F[2] if t > BREAK + 0.5 else SH[0]))
 			if t > EYES - 0.05:
-				var ke: float = (1.0 - M.smooth(FADE + 0.6, FADE + 1.0, t)) * (0.85 + 0.15 * sin(t * 13.0))
+				var ke: float = (1.0 - M.smooth(FADE + 0.6, FADE + 1.0, t)) * (0.85 + 0.15 * M.sin(t * 13.0))
 				for gl in SELF.BEAST.glints:
 					var ex: float = gl[0]
 					var ey2: float = gl[1] + off
@@ -511,7 +511,7 @@ class Inst extends RefCounted:
 					p.glow(ex + 0.5, ey2, 6, F[5], 0.5 * ke)
 					var g: float = (t - EYES) / 0.3
 					if g > 0 and g < 1:
-						var L: float = 9.0 * pow(1.0 - g, 1.5)
+						var L: float = 9.0 * M.pow(1.0 - g, 1.5)
 						p.line(ex - L, ey2, ex + L, ey2, func(u: float, _v: float) -> int: return C.WHITE if abs(u - 0.5) < 0.18 else (F[6] if abs(u - 0.5) < 0.35 else F[5]))
 						if g < 0.4:
 							p.line(ex, ey2 - 2.0 * (1.0 - g), ex, ey2 + 2.0 * (1.0 - g), F[6])

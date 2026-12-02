@@ -35,7 +35,7 @@ const BY := -RX * SY
 const LEVEL := RIM - 1.2
 
 static func in_ell(x: float, y: float, rx: float, cy: float) -> bool:
-	return pow(x / rx, 2.0) + pow((y - cy) / (rx * SY), 2.0) <= 1.0
+	return M.pow(x / rx, 2.0) + M.pow((y - cy) / (rx * SY), 2.0) <= 1.0
 
 static func arcs(S: float) -> Array:
 	var out := []
@@ -44,7 +44,7 @@ static func arcs(S: float) -> Array:
 		var vr := 38.0 + 14.0 * RNG.rand(i, S + 1)
 		var vh := 30.0 + 26.0 * RNG.rand(i, S + 2)
 		var tl := (vh + sqrt(vh * vh + 2.0 * G * (JET - LEVEL))) / G
-		out.append({ a = a, vr = vr, vh = vh, tl = tl, ca = cos(a), sa = sin(a) })
+		out.append({ a = a, vr = vr, vh = vh, tl = tl, ca = M.cos(a), sa = M.sin(a) })
 	return out
 
 static func along(q: Dictionary, tau: float) -> Array:
@@ -64,8 +64,8 @@ static func basin(p, ST: Array, half: int) -> void:
 				return
 			var outer := not in_ell(x, y - 1, RX, cy) or not in_ell(x, y + 1, RX, cy) or not in_ell(x - 1, y, RX, cy) or not in_ell(x + 1, y, RX, cy)
 			var inner := in_ell(x, y - 1, IN, cy) or in_ell(x, y + 1, IN, cy) or in_ell(x - 1, y, IN, cy) or in_ell(x + 1, y, IN, cy)
-			var a := atan2((y - cy) / ry, x / RX)
-			var lit := -cos(a) * 0.65 - sin(a) * 0.45
+			var a := M.atan2((y - cy) / ry, x / RX)
+			var lit := -M.cos(a) * 0.65 - M.sin(a) * 0.45
 			out.c = ST[0] if outer else (ST[2] if y < cy else ST[1]) if inner else (ST[5] if lit > 0.4 else (ST[4] if lit > -0.05 else (ST[3] if lit > -0.45 else ST[2])))
 			return
 		if half < 0 or absf(x) >= RX:
@@ -75,7 +75,7 @@ static func basin(p, ST: Array, half: int) -> void:
 		var base := top + RIM
 		if y < top or y > base:
 			return
-		var u := asin(M.clamp(dx)) * RX * 0.62
+		var u := M.asin(M.clamp(dx)) * RX * 0.62
 		var row := y - top
 		var course := 1 if row > RIM * 0.5 else 0
 		var joint := fmod(fmod((u + 40.0 + course * 4.5) / 9.0, 1.0) + 1.0, 1.0) < 0.1
@@ -98,9 +98,9 @@ static func pool(p, PAL: Array, ph: float) -> void:
 			if d > 1.0:
 				continue
 			p.blend(x, y, PAL[3] if dy < -0.55 else PAL[1], 0.8 if dy < -0.55 else 0.85)
-			var u := x * 0.25 + 1.6 * sin(y * 0.6 + T)
-			var w := y * 0.7 + 1.6 * sin(x * 0.14 - T * 2.0)
-			var f := maxf(0.0, 1.0 - absf(sin(u) + sin(w)) * 2.6) * (1.0 - d)
+			var u := x * 0.25 + 1.6 * M.sin(y * 0.6 + T)
+			var w := y * 0.7 + 1.6 * M.sin(x * 0.14 - T * 2.0)
+			var f := maxf(0.0, 1.0 - absf(M.sin(u) + M.sin(w)) * 2.6) * (1.0 - d)
 			if f > 0.35:
 				p.light(x, y, PAL[5], 0.3 * f)
 
@@ -154,8 +154,8 @@ static func draw(p, t: float, o) -> void:
 		out.c = ST[0] if (absf(x) > w - 0.8 or y < BY - 15.5) else (ST[4] if x < -0.6 else (ST[3] if x < 0.8 else ST[2])))
 	p.shade(-3, BY - JET - 1.0, 3, BY - 16.0, func(x: float, y: float, out) -> void:
 		var v := (BY - 16.0 - y) / (JET - 16.0)
-		var sway := sin(T * 2.0 + v * 5.0) * 0.5 * v
-		var w := 1.3 + 0.5 * v + 0.3 * sin(T * 3.0 + y * 0.4)
+		var sway := M.sin(T * 2.0 + v * 5.0) * 0.5 * v
+		var w := 1.3 + 0.5 * v + 0.3 * M.sin(T * 3.0 + y * 0.4)
 		var q := (x - sway) / w
 		if absf(q) > 1.0:
 			return
@@ -163,12 +163,12 @@ static func draw(p, t: float, o) -> void:
 		out.c = PAL[6] if q < -0.4 else (C.WHITE if n > -0.3 else PAL[6]) if q < 0.35 else PAL[5])
 	p.circle(0, BY - JET - 1.0, 2.4, PAL[6])
 	p.circle(-0.4, BY - JET - 1.5, 1.4, C.WHITE)
-	p.glow(0, BY - JET, 22, PAL[5], 0.46 + 0.06 * sin(T * 4.0))
+	p.glow(0, BY - JET, 22, PAL[5], 0.46 + 0.06 * M.sin(T * 4.0))
 	p.glow(0, BY - JET - 1.0, 8, C.WHITE, 0.3)
 	FLY.cycle(t, D, 10, S + 30, func(g) -> float: return g.range(0.2, 0.35), func(age: float, life: float, r, _i: int) -> void:
 		var aq: Dictionary = Q[int(floor(r.next() * ARCS))]
 		var axy: Array = along(aq, r.range(0.1, 0.7) * aq.tl)
-		var k := sin((PI * age) / life)
+		var k := M.sin((PI * age) / life)
 		if aq.sa < -0.3:
 			return
 		p.px(axy[0], axy[1], C.WHITE)
@@ -177,7 +177,7 @@ static func draw(p, t: float, o) -> void:
 				p.px(axy[0] + d[0], axy[1] + d[1], PAL[6])
 		p.glow(axy[0], axy[1], 5, PAL[5], 0.4 * k))
 	for i in 4:
-		p.px(sin(T * 3.0 + i * 1.7) * 2.5, BY - 16.0 - (i % 2), PAL[6] if i % 2 else C.WHITE)
+		p.px(M.sin(T * 3.0 + i * 1.7) * 2.5, BY - 16.0 - (i % 2), PAL[6] if i % 2 else C.WHITE)
 	for q in Q:
 		if q.sa >= 0.0:
 			arc(p, PAL, q, ph, false)
@@ -185,7 +185,7 @@ static func draw(p, t: float, o) -> void:
 		var q: Dictionary = Q[i]
 		var f: float = fmod(ph * 2.0 + RNG.rand(i, S + 9), 1.0)
 		var xy: Array = along(q, q.tl)
-		L.ring(p, xy[0], xy[1], 2.0 + f * 8.0, SY, 0.8 * pow(1.0 - f, 1.3), PAL, { n = 1, half = 1, seed = i })
+		L.ring(p, xy[0], xy[1], 2.0 + f * 8.0, SY, 0.8 * M.pow(1.0 - f, 1.3), PAL, { n = 1, half = 1, seed = i })
 		var g: float = fmod(ph * 6.0 + RNG.rand(i, S + 10), 1.0)
 		if g < 0.15:
 			p.px(xy[0], xy[1] - 1, C.WHITE)
@@ -197,11 +197,11 @@ static func draw(p, t: float, o) -> void:
 		var k := age / life
 		var a: float = r.range(0.0, M.TAU)
 		var rr: float = r.range(4.0, 20.0) + k * 6.0
-		var x: float = cos(a) * rr
+		var x: float = M.cos(a) * rr
 		var y: float = BY - JET + r.range(-4.0, 16.0) + k * 10.0
 		if k > 0.75 and r.next() < (k - 0.75) * 4.0:
 			return
 		p.px(x, y, C.WHITE if r.next() < 0.4 else PAL[6]))
 	p.glow_line(0, BY - 16.0, 0, BY - JET, 10, PAL[5], 0.18)
-	p.glow(0, BY - LEVEL - 2.0, 46, PAL[4], 0.26 + 0.03 * sin(T * 2.0))
+	p.glow(0, BY - LEVEL - 2.0, 46, PAL[4], 0.26 + 0.03 * M.sin(T * 2.0))
 	p.glow(0, BY - LEVEL - 20.0, 30, PAL[5], 0.12)

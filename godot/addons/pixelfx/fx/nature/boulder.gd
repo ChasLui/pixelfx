@@ -32,8 +32,8 @@ const G := 860.0
 const GOLD := "#ffd27a"
 
 static func surface(p, x: float, y: float, r: float, a: float, S: Array, M: Array) -> void:
-	var c := cos(a)
-	var s := sin(a)
+	var c := MATH.cos(a)
+	var s := MATH.sin(a)
 	for uv in [[0.42, 0.12], [-0.3, 0.38]]:
 		var px: float = x + (uv[0] * c - uv[1] * s) * r
 		var py: float = y + (uv[0] * s + uv[1] * c) * r
@@ -41,8 +41,8 @@ static func surface(p, x: float, y: float, r: float, a: float, S: Array, M: Arra
 	for k in 9:
 		var g := 3.6 + (float(k) / 8.0) * 1.3
 		var rr := 0.78 if k % 3 == 1 else 0.92
-		var px: float = x + (cos(g) * rr * c - sin(g) * rr * s) * r
-		var py: float = y + (cos(g) * rr * s + sin(g) * rr * c) * r
+		var px: float = x + (MATH.cos(g) * rr * c - MATH.sin(g) * rr * s) * r
+		var py: float = y + (MATH.cos(g) * rr * s + MATH.sin(g) * rr * c) * r
 		p.px(px, py, M[0 if k % 3 == 1 else (2 if py < y else 1)])
 
 static func create(o: Dictionary) -> Inst:
@@ -119,20 +119,20 @@ class Inst extends RefCounted:
 			for i in 9:
 				var a: float = -PI / 2.0 + R.range(-1.2, 1.1)
 				var sp: float = R.range(100, 240)
-				rock({ kind = SIM.B.CHUNK, x = x + R.range(-5, 5), y = y + R.range(-5, 5), vx = cos(a) * sp + 30, vy = sin(a) * sp, g = 1, drag = 0.7, bounce = 0.35, life = R.range(1.3, 1.7), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(2.8, 5.2) })
+				rock({ kind = SIM.B.CHUNK, x = x + R.range(-5, 5), y = y + R.range(-5, 5), vx = MATH.cos(a) * sp + 30, vy = MATH.sin(a) * sp, g = 1, drag = 0.7, bounce = 0.35, life = R.range(1.3, 1.7), a = R.range(0, MATH.TAU), va = R.range(-14, 14), s = R.range(2.8, 5.2) })
 			for i in 14:
 				var a: float = -PI / 2.0 + R.range(-1.4, 1.4)
 				var sp: float = R.range(120, 280)
-				rock({ kind = SIM.B.CHUNK, x = x + R.range(-4, 4), y = y, vx = cos(a) * sp + 25, vy = sin(a) * sp, g = 1, drag = 0.8, bounce = 0.3, life = R.range(1.1, 1.5), a = R.range(0, MATH.TAU), va = R.range(-18, 18), s = R.range(1.4, 2.6) })
+				rock({ kind = SIM.B.CHUNK, x = x + R.range(-4, 4), y = y, vx = MATH.cos(a) * sp + 25, vy = MATH.sin(a) * sp, g = 1, drag = 0.8, bounce = 0.3, life = R.range(1.1, 1.5), a = R.range(0, MATH.TAU), va = R.range(-18, 18), s = R.range(1.4, 2.6) })
 			for i in 60:
 				var u: float = R.range(-1, 1)
 				var a: float = -PI / 2.0 + u * 1.1
 				var sp: float = R.range(80, 300) * (1.0 - 0.3 * absf(u))
-				ps.spawn(SIM.P.GRIT, x + u * 6, -1, cos(a) * sp + 30, sin(a) * sp, R.range(1, 1.8), R.pick([S[6], S[5], S[4], S[4], S[3]]), 2 if R.chance(0.4) else 1)
+				ps.spawn(SIM.P.GRIT, x + u * 6, -1, MATH.cos(a) * sp + 30, MATH.sin(a) * sp, R.range(1, 1.8), R.pick([S[6], S[5], S[4], S[4], S[3]]), 2 if R.chance(0.4) else 1)
 			for i in 12:
 				var a: float = -PI / 2.0 + R.range(-1.3, 1.3)
 				var sp: float = R.range(150, 380)
-				ps.spawn(SIM.P.SPARK, x, y, cos(a) * sp + 40, sin(a) * sp, R.range(0.15, 0.4))
+				ps.spawn(SIM.P.SPARK, x, y, MATH.cos(a) * sp + 40, MATH.sin(a) * sp, R.range(0.15, 0.4))
 			for i in 14:
 				var sd: int = R.sign_r()
 				ps.spawn(SIM.P.SMOKE, x + sd * R.range(2, 10), -R.range(1, 5), sd * R.range(40, 140) + 10, -R.range(4, 20), R.range(1.1, 1.8), DUST if R.chance(0.5) else DUST2, R.range(4.5, 8), R.range(0, 0.05), SIM.PF.BIG)
@@ -164,7 +164,7 @@ class Inst extends RefCounted:
 					p.dot(x_hit + sd * (w + 2 + k * 3), 1 if (k & 1) != 0 else 0, S[1], fade * (1.0 - k / 4.0))
 			var k := e / 0.45
 			if k < 1.0:
-				SIM.band(p, x_hit, 0.5, 46.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [S[4], S[6], COLOR.hex(SELF.GOLD), COLOR.WHITE], func(g: float) -> bool: return sin(g) < 0.0)
+				SIM.band(p, x_hit, 0.5, 46.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [S[4], S[6], COLOR.hex(SELF.GOLD), COLOR.WHITE], func(g: float) -> bool: return MATH.sin(g) < 0.0)
 		ps.draw(p, "back")
 
 	func draw(p, t2: float, o: Dictionary) -> void:
@@ -172,7 +172,7 @@ class Inst extends RefCounted:
 			var xy := at(t)
 			var x: float = xy[0]
 			var y: float = xy[1]
-			var sp := sqrt(VX * VX + pow(VY + G * t, 2))
+			var sp := sqrt(VX * VX + MATH.pow(VY + G * t, 2))
 			var ux := VX / sp
 			var uy := (VY + G * t) / sp
 			for i in 4:
@@ -194,11 +194,11 @@ class Inst extends RefCounted:
 				var a: float = -PI + (float(i) / 8.0) * PI
 				var r0 := RAD + 4.0 + 16.0 * k
 				var r1 := r0 + 8.0 * (1.0 - k)
-				p.line(x_hit + cos(a) * r0, -RAD * 0.6 + sin(a) * r0, x_hit + cos(a) * r1, -RAD * 0.6 + sin(a) * r1, COLOR.WHITE if k < 0.5 else S[6])
+				p.line(x_hit + MATH.cos(a) * r0, -RAD * 0.6 + MATH.sin(a) * r0, x_hit + MATH.cos(a) * r1, -RAD * 0.6 + MATH.sin(a) * r1, COLOR.WHITE if k < 0.5 else S[6])
 		if e > 0.0:
 			var k := e / 0.45
 			if k < 1.0:
-				SIM.band(p, x_hit, 0.5, 46.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [S[4], S[6], COLOR.hex(SELF.GOLD), COLOR.WHITE], func(g: float) -> bool: return sin(g) >= 0.0)
+				SIM.band(p, x_hit, 0.5, 46.0 * MATH.ease("outCubic", k), 0.18, maxf(1.0, 3.0 * (1.0 - k)), 1.15 - k, [S[4], S[6], COLOR.hex(SELF.GOLD), COLOR.WHITE], func(g: float) -> bool: return MATH.sin(g) >= 0.0)
 		for b in bits.list:
 			LIB.draw_rock(p, b.x, b.y, b.s, b.a, b.pts, S, minf(1.0, b.life / 0.4))
 		ps.draw(p, "front")

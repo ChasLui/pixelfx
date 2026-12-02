@@ -58,7 +58,7 @@ static func stand(p, I: Array, H: Array, fl: float) -> void:
 	p.rect(-2, -1, 5, 1, I[2])
 	p.rect(-2, 0, 5, 1, I[0])
 	p.ellipse(0, -9, 9, 1.8, func(d: float, a: float) -> int:
-		if sin(a) > 0 and d > 0.55:
+		if M.sin(a) > 0 and d > 0.55:
 			return I[0] if d > 0.85 else I[3]
 		return 0)
 
@@ -84,14 +84,14 @@ static func bowl(p, I: Array, H: Array, fl: float) -> void:
 
 static func coals(p, I: Array, H: Array, t: float, S) -> void:
 	p.shade(-RX, RIM - 6, RX, RIM + 1, func(x: float, y: float, o) -> int:
-		var top: float = RIM - 1.0 - 4.0 * maxf(0.0, 1.0 - pow(x / (RX - 1.0), 2.0))
+		var top: float = RIM - 1.0 - 4.0 * maxf(0.0, 1.0 - M.pow(x / (RX - 1.0), 2.0))
 		if y < top or y > RIM + 0.5 or absf(x) > RX - 0.5:
 			return 0
 		var lump := RNG.rand(floorf((x + floorf(y) * 1.5) / 3.0), floorf(y / 2.0), S + 20)
 		var edge := y < top + 1
 		if RNG.rand(floorf(x), floorf(y), S + 21) < 0.16 or (edge and lump < 0.3):
 			return I[0]
-		var g := (0.5 + 0.5 * sin((t / D) * PI * 4.0 + lump * 40.0)) * (0.7 if edge else 1.0)
+		var g := (0.5 + 0.5 * M.sin((t / D) * PI * 4.0 + lump * 40.0)) * (0.7 if edge else 1.0)
 		o.k = 0.3 * g
 		if g > 0.72:
 			return H[2]
@@ -116,7 +116,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	LIB.floor_light(p, 0, 0.5, 40, 7, GLOW, 0.32 * fl)
 	stand(p, I, H, fl)
 	p.ellipse(0, RIM, RX, RY, func(d: float, a: float) -> int:
-		if sin(a) < 0 and d > 0.7:
+		if M.sin(a) < 0 and d > 0.7:
 			return I[0] if d > 0.88 else C.mix(I[3], H[4], 0.3 * fl)
 		return 0)
 	var mid := func(_fl: float) -> void:
@@ -143,8 +143,8 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var xy := LIB.drift(q.x, q.y, q.vx, q.vy, age, 0.0, -22.0, 1.9, 1.9)
 		var k: float = 1.0 - age / q.life
 		var mm: float = minf(1.0, age * 1.5)
-		var wob: float = q.m * (sin(age * q.w + q.a) - sin(q.a)) * mm
-		var wv: float = q.m * q.w * cos(age * q.w + q.a) * mm
+		var wob: float = q.m * (M.sin(age * q.w + q.a) - M.sin(q.a)) * mm
+		var wv: float = q.m * q.w * M.cos(age * q.w + q.a) * mm
 		var vx: float = xy[2] + wv
 		if sqrt(vx * vx + xy[3] * xy[3]) > 40:
 			LIB.spark(p, xy[0] + wob, xy[1], vx, xy[3], k, SPARKS)

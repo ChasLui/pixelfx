@@ -87,9 +87,9 @@ class Inst extends RefCounted:
 				m.open = true
 				lights.add(m.end.x, m.end.y - 6.0, 34.0, PAL[4], 0.45, 0.3)
 				for i in 7:
-					var a: float = atan2(m.end.dy, m.end.dx) + Rg.range(-0.5, 0.5)
+					var a: float = M.atan2(m.end.dy, m.end.dx) + Rg.range(-0.5, 0.5)
 					var sp: float = Rg.range(110.0, 260.0)
-					ps.spawn(SIM.P.SPARK, m.end.x, m.end.y, cos(a) * sp, sin(a) * sp, Rg.range(0.12, 0.32))
+					ps.spawn(SIM.P.SPARK, m.end.x, m.end.y, M.cos(a) * sp, M.sin(a) * sp, Rg.range(0.12, 0.32))
 				for i in 5:
 					var xy: Array = LIB.on_swing(m.s, m.s.R, m.s.span * Rg.range(0.15, 0.9))
 					ps.spawn(SIM.P.MOTE, xy[0], xy[1], Rg.range(-60.0, -10.0), Rg.range(-30.0, 30.0), Rg.range(0.2, 0.4), PAL[5] if Rg.chance(0.5) else PAL[4], 0.5)
@@ -116,7 +116,7 @@ class Inst extends RefCounted:
 				var n := PAL.size()
 				LIB.smear(p, m.s, lo, hi, w0, func(uu: float, r: float, out, _a: float) -> void:
 					var v: float = uu / S
-					var w: float = w0 * pow(sin(PI * v), 1.15) * (1.0 - 0.55 * c)
+					var w: float = w0 * M.pow(M.sin(PI * v), 1.15) * (1.0 - 0.55 * c)
 					var off: float = absf(r - (m.s.R - w0 / 2.0)) / (w / 2.0 + 0.01)
 					if w < 0.5 or off > 1.0:
 						return
