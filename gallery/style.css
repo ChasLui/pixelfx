@@ -20,6 +20,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { background: var(--ground); }
 body {
   margin: 0;
@@ -141,6 +142,7 @@ main { max-width: 1240px; margin: 0 auto; }
   align-content: start;
 }
 .sheet .big { background: var(--stage); aspect-ratio: 16 / 10; position: relative; }
+.sheet .big iframe { width: 100%; height: 100%; display: block; border: 0; background: var(--ground); pointer-events: none; }
 .close {
   position: absolute;
   top: 10px;
@@ -180,6 +182,8 @@ pre {
   white-space: pre;
 }
 .code-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font: 400 11px/1 var(--mono); color: var(--quiet); letter-spacing: 0.04em; }
+.code-tools { display: flex; gap: 8px; align-items: center; }
+.code-tools .btn { padding: 3px 7px; }
 .sheetout { grid-column: 1 / -1; }
 .sheetout img { image-rendering: pixelated; max-width: 100%; background: repeating-conic-gradient(#1a1a1a 0% 25%, #111 0% 50%) 0 0 / 16px 16px; display: block; }
 .sheetout p { font: 400 12px/1.4 var(--mono); color: var(--quiet); margin: 8px 0 0; }

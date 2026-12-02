@@ -5,6 +5,10 @@ import { effects, categories } from "../src/fx/index.js";
 import { createFrame, clearFrame, createFx, createAct, actBounds, composite, backdrop, drawActor, painterFor, stockActor, actorAlphaOf, PAL, BACKDROPS } from "../src/core/index.js";
 
 const REPO = "https://github.com/ChasLui/pixelfx";
+// godot first: the detail stage renders the GDScript port, the code says GDScript; the canvas engine and the
+// JavaScript snippet stay one click away. Tiles stay on canvas: one Godot runtime per tile is not affordable.
+const prefs = { engine: "godot", lang: "gd" };
+const godotReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 const FX = Object.entries(effects).map(([id, mod]) => {
   const meta = { fps: 30, bg: "dark", loop: false, duration: 1, tags: [], options: {}, ...mod.meta };
   return { id, cat: id.split("/")[0], name: meta.name, mod: { ...mod, meta }, meta };
@@ -184,8 +188,8 @@ function filter() {
 }
 
 // ---- detail
-let detail = null;
-function openDetail(fx) {
+let detail = null, godotOk = null;
+async function openDetail(fx) {
   const d = $("#detail");
   const big = $("#big"), screen = isScreen(fx);
   big.parentElement.classList.toggle("screen", screen);
@@ -199,8 +203,17 @@ function openDetail(fx) {
     ...[["kind", m.loop ? "loop" : "one-shot"], ["length", `${+m.duration.toFixed(2)} s, ${frames} frames at ${m.fps} fps`], ...(fx.mod.act ? [["acted", actFacts(fx.mod)]] : []), ["canvas", `${m.size[0]} × ${m.size[1]} px`], ["tags", m.tags.join(", ")]].flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]),
   );
   // controls
+  $("#d-engine").replaceChildren(...["godot", "canvas"].map((id) => {
+    const b = el("button", { className: "btn", type: "button", textContent: id });
+    b.dataset.engine = id;
+    b.addEventListener("click", () => {
+      prefs.engine = id;
+      setEngine(id);
+    });
+    return b;
+  }));
   $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => detail.setBg(b), b === m.bg, "bg")));
-  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => (detail.speed = s), s === 1, "speed")));
+  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; godotSend(); }, s === 1, "speed")));
   const pal = $("#d-pal");
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
   pal.value = "";
@@ -210,9 +223,37 @@ function openDetail(fx) {
   $("#d-play").setAttribute("aria-pressed", "true");
   $("#d-play").textContent = "pause";
   $("#d-sheet").replaceChildren();
+  if (godotOk === null) godotOk = await godotReady;
+  setEngine(godotOk ? prefs.engine : "canvas");
   code(fx);
   d.showModal();
   d.scrollTop = 0;
+}
+// the Godot stage: an iframe on the exported viewer, driven by window.pixelfxCmd that the demo polls
+function setEngine(engine) {
+  const g = $("#d-godot");
+  detail.engine = engine;
+  $("#d-engine").querySelectorAll(".btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.engine === engine)));
+  $("#big").hidden = engine === "godot";
+  $("#d-bg-row").hidden = engine === "godot";
+  g.hidden = engine !== "godot";
+  if (engine === "godot") {
+    const url = `godot/?fx=${encodeURIComponent(detail.fx.id)}&once=1`;
+    if (g.dataset.url !== url) {
+      g.dataset.url = url;
+      g.src = url;
+    }
+  } else {
+    g.removeAttribute("src");
+    delete g.dataset.url;
+  }
+  godotSend(true);
+}
+function godotSend(restart = false) {
+  const g = $("#d-godot"), w = g.contentWindow;
+  if (!detail || detail.engine !== "godot" || g.hidden || !w) return;
+  w.pixelfxCmd = { playing: detail.playing, speed: detail.speed, flip: detail.flip, seed: detail.opts.seed ?? 0, palette: detail.opts.palette ?? [], actor: detail.actor, restart };
+  w.pixelfxCmdSeq = (w.pixelfxCmdSeq || 0) + 1;
 }
 // what the body does around the effect, in a line: the wind-up, the freeze, the recovery
 function actFacts(mod) {
@@ -233,10 +274,33 @@ function btn(label, fn, on, group) {
   return b;
 }
 function code(fx) {
+  const gd = prefs.lang === "gd";
+  $("#d-gd").setAttribute("aria-pressed", String(gd));
+  $("#d-js").setAttribute("aria-pressed", String(!gd));
+  $("#d-code").textContent = gd ? gdSnippet(fx) : jsSnippet(fx);
+  $("#d-src").href = `${REPO}/blob/main/${gd ? "godot/addons/pixelfx/fx" : "src/fx"}/${fx.id}.${gd ? "gd" : "js"}`;
+}
+function gdSnippet(fx) {
+  const acted = !!fx.mod.act, opts = detail.opts;
+  const lines = [
+    `# godot/addons/pixelfx, the GDScript port`,
+    `var fx := ${acted ? "PixelfxActPlayer" : "PixelfxPlayer"}.new()`,
+    `fx.effect_id = "${fx.id}"`,
+    `fx.position = Vector2(160, 120)`,
+    `fx.pixel_scale = 2`,
+  ];
+  if (opts.palette) lines.push(`fx.palette = PackedStringArray(${JSON.stringify(opts.palette).replace(/,/g, ", ")})`);
+  if (opts.seed) lines.push(`fx.fx_seed = ${opts.seed}`);
+  if (detail.flip) lines.push(`fx.flip = true`);
+  lines.push(`add_child(fx)`);
+  if (acted) lines.push(`# the body and the target come with it; fx.finished fires at the end`);
+  return lines.join("\n");
+}
+function jsSnippet(fx) {
   const v = fx.id.split("/")[1].replace(/-(\w)/g, (_, c) => c.toUpperCase());
   const opts = { x: 160, y: 120, ...(detail.opts.palette ? { palette: "[…]" } : {}), ...(detail.flip ? { flip: true } : {}) };
   const acted = !!fx.mod.act, make = acted ? "createAct" : "createFx";
-  $("#d-code").textContent = [
+  return [
     `import { createFrame, ${make}, composite } from "pixelfx";`,
     `import * as ${v} from "pixelfx/fx/${fx.id}";`,
     ``,
@@ -249,7 +313,6 @@ function code(fx) {
     `composite(frame, imageData.data, null);`,
     ...(acted ? [``, `// your own character? read the timing: ${v}.act (poses, hits, freezes)`] : []),
   ].join("\n");
-  $("#d-src").href = `${REPO}/blob/main/src/fx/${fx.id}.js`;
 }
 function sheet() {
   const fx = detail.fx, m = fx.meta, [w, h] = m.size, n = Math.max(1, Math.round(m.duration * m.fps) + (m.loop ? 0 : 1));
@@ -270,19 +333,32 @@ function sheet() {
 function wireDetail() {
   const d = $("#detail");
   $("#d-close").addEventListener("click", () => d.close());
-  d.addEventListener("close", () => (detail = null));
+  d.addEventListener("close", () => {
+    if (d.open) return;
+    const g = $("#d-godot");
+    g.removeAttribute("src");
+    g.hidden = true;
+    delete g.dataset.url;
+    detail = null;
+  });
   d.addEventListener("click", (e) => e.target === d && d.close());
+  $("#d-godot").addEventListener("load", () => godotSend(true));
   $("#d-play").addEventListener("click", (e) => {
     detail.playing = !detail.playing;
     e.target.setAttribute("aria-pressed", String(detail.playing));
     e.target.textContent = detail.playing ? "pause" : "play";
+    godotSend();
   });
-  $("#d-again").addEventListener("click", () => detail.restart());
+  $("#d-again").addEventListener("click", () => {
+    detail.restart();
+    godotSend(true);
+  });
   $("#d-flip").addEventListener("click", (e) => {
     detail.flip = !detail.flip;
     e.target.setAttribute("aria-pressed", String(detail.flip));
     detail.restart();
     code(detail.fx);
+    godotSend();
   });
   $("#d-actor").addEventListener("click", (e) => {
     detail.actor = !detail.actor;
@@ -290,15 +366,26 @@ function wireDetail() {
     // with an act, the character is the performance: off shows the effect alone, as a sprite sheet has it
     if (detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
     detail.dirty = true;
+    godotSend();
   });
   $("#d-seed").addEventListener("click", () => {
     detail.opts.seed = 1 + Math.floor(Math.random() * 9999);
     detail.restart();
+    godotSend();
   });
   $("#d-pal").addEventListener("change", (e) => {
     if (e.target.value) detail.opts.palette = PAL[e.target.value];
     else delete detail.opts.palette;
     detail.restart();
+    code(detail.fx);
+    godotSend();
+  });
+  $("#d-gd").addEventListener("click", () => {
+    prefs.lang = "gd";
+    code(detail.fx);
+  });
+  $("#d-js").addEventListener("click", () => {
+    prefs.lang = "js";
     code(detail.fx);
   });
   $("#d-make").addEventListener("click", sheet);
@@ -320,8 +407,9 @@ let last = performance.now();
 function frameLoop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (detail) detail.tick(dt);
-  else for (const t of tiles) if (t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) t.player.tick(dt);
+  if (detail) {
+    if (detail.engine !== "godot") detail.tick(dt);
+  } else for (const t of tiles) if (t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) t.player.tick(dt);
   requestAnimationFrame(frameLoop);
 }
 

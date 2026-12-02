@@ -38,7 +38,7 @@
 <dialog class="detail" id="detail" aria-labelledby="d-name">
   <div class="sheet">
     <div>
-      <div class="big"><canvas id="big"></canvas><button class="close" id="d-close" type="button">close</button></div>
+      <div class="big"><canvas id="big"></canvas><iframe id="d-godot" title="Godot render" hidden></iframe><button class="close" id="d-close" type="button">close</button></div>
     </div>
     <div class="info">
       <h2 id="d-name"></h2>
@@ -46,12 +46,13 @@
       <p id="d-desc"></p>
       <dl class="facts" id="d-facts"></dl>
       <div class="controls">
+        <div class="row"><label>render</label><span id="d-engine" class="row"></span></div>
         <div class="row"><label>play</label><button class="btn" id="d-play" type="button">pause</button><button class="btn" id="d-again" type="button">again</button><span id="d-speed" class="row"></span></div>
-        <div class="row"><label>backdrop</label><span id="d-bg" class="row"></span></div>
+        <div class="row" id="d-bg-row"><label>backdrop</label><span id="d-bg" class="row"></span></div>
         <div class="row"><label>palette</label><select class="btn" id="d-pal" aria-label="Palette"></select><button class="btn" id="d-seed" type="button">new seed</button></div>
         <div class="row"><label>show</label><button class="btn" id="d-flip" type="button">mirror</button><button class="btn" id="d-actor" type="button">character</button><button class="btn" id="d-make" type="button">sprite sheet</button></div>
       </div>
-      <div class="code-head"><span>use it</span><span><a id="d-src" target="_blank" rel="noopener">source</a> · <button class="btn" id="d-copy" type="button">copy</button></span></div>
+      <div class="code-head"><span>use it</span><span class="code-tools"><button class="btn" id="d-gd" type="button">gdscript</button><button class="btn" id="d-js" type="button">javascript</button><a id="d-src" target="_blank" rel="noopener">source</a><button class="btn" id="d-copy" type="button">copy</button></span></div>
       <pre id="d-code"></pre>
     </div>
     <div class="sheetout" id="d-sheet"></div>

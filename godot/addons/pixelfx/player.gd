@@ -101,6 +101,8 @@ func _rebuild() -> void:
 	_sprite.visible = not hide_on_finish
 	_done_emitted = false
 	_dirty = playing
+	if not playing:
+		_render()
 
 func _process(delta: float) -> void:
 	if _fx == null or _frame == null:

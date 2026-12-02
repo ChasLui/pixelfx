@@ -1,7 +1,9 @@
 extends Node2D
 
 const PLAYER = preload("res://addons/pixelfx/player.gd")
+const ACT_PLAYER = preload("res://addons/pixelfx/act_player.gd")
 const LIB = preload("res://addons/pixelfx/core/library.gd")
+const COLOR = preload("res://addons/pixelfx/core/color.gd")
 
 const PIXEL_SCALE := 2.0
 const GAP := 18.0
@@ -16,13 +18,32 @@ var _viewer_at := 0
 var _viewer_player = null
 var _viewer_label: Label
 var _viewer_wait := 0.0
+var _viewer_replay := 0.0
+var _viewer_once := false
+var _viewer_actor := true
+var _viewer_playing := true
+var _viewer_speed := 1.0
+var _viewer_flip := false
+var _viewer_seed := 0
+var _viewer_palette := PackedStringArray()
+var _cmd_seq := 0
 
 func _ready() -> void:
+	var query := _query()
 	var ids: Array = LIB.ids()
-	var only := _query_fx()
+	var only := _fx_param(query)
 	if not only.is_empty():
 		ids = ids.filter(func(id: String) -> bool: return only.has(id))
 	if OS.has_feature("web"):
+		_viewer_once = query.has("once")
+		_viewer_actor = query.get("actor", "1") != "0"
+		_viewer_playing = query.get("playing", "1") != "0"
+		_viewer_speed = float(query.get("speed", "1"))
+		_viewer_flip = query.get("flip", "0") == "1"
+		_viewer_seed = int(query.get("seed", "0"))
+		var name: String = query.get("palette", "")
+		if COLOR.PAL.has(name):
+			_viewer_palette = PackedStringArray(COLOR.PAL[name])
 		_build_viewer(ids)
 	else:
 		_build_grid(ids)
@@ -100,40 +121,115 @@ func _show_viewer() -> void:
 	if _viewer_player != null:
 		_viewer_player.queue_free()
 		_viewer_player = null
+	_viewer_replay = 0.0
 	var id: String = _viewer_ids[_viewer_at]
 	var m: Dictionary = LIB.meta_of(id)
 	var vp := get_viewport().get_visible_rect().size
-	var w: float = m.size[0]
-	var h: float = m.size[1]
-	var fit := clampf(minf(vp.x * 0.7 / w, vp.y * 0.6 / h), 1.0, 8.0)
-	var player = PLAYER.new()
+	var fill := 0.85 if _viewer_once else 0.7
+	var acted: bool = m.has("act") and _viewer_actor
+	var player = (ACT_PLAYER if acted else PLAYER).new()
 	player.effect_id = id
-	player.pixel_scale = fit
-	var origin := Vector2(m.origin[0], m.origin[1])
-	player.position = vp * 0.5 - Vector2(w, h) * fit * 0.5 + origin
+	player.speed_scale = _viewer_speed
+	player.playing = _viewer_playing
+	if _viewer_flip:
+		player.flip = true
+	if _viewer_seed != 0:
+		player.fx_seed = _viewer_seed
+	if _viewer_palette.size() > 0:
+		player.palette = _viewer_palette
 	add_child(player)
-	player.finished.connect(_next_viewer)
+	var box: Vector2 = player.frame_size() if acted else Vector2(m.size[0], m.size[1])
+	var offset: Vector2 = player.frame_offset() if acted else Vector2(m.origin[0], m.origin[1])
+	var fit := clampf(minf(vp.x * fill / box.x, vp.y * (fill - 0.05) / box.y), 1.0, 12.0)
+	player.pixel_scale = fit
+	player.position = vp * 0.5 - box * fit * 0.5 + offset
 	_viewer_player = player
-	_viewer_wait = maxf(float(m.get("duration", 1.0)), 0.6) + 0.5
-	_viewer_label.text = "%d / %d   %s   %dx%d" % [_viewer_at + 1, _viewer_ids.size(), id, w, h]
+	if _viewer_once:
+		player.finished.connect(_replay_viewer)
+	else:
+		player.finished.connect(_next_viewer)
+		_viewer_wait = maxf(float(m.get("duration", 1.0)), 0.6) + 0.5
+	_viewer_label.text = "%d / %d   %s   %dx%d" % [_viewer_at + 1, _viewer_ids.size(), id, box.x, box.y]
+	_viewer_label.visible = not _viewer_once
+
+func _replay_viewer() -> void:
+	_viewer_replay = 0.4
 
 func _next_viewer(step: int = 1) -> void:
-	if _viewer_ids.is_empty():
+	if _viewer_ids.is_empty() or _viewer_once:
 		return
 	_viewer_at = wrapi(_viewer_at + step, 0, _viewer_ids.size())
 	_show_viewer()
 
-func _query_fx() -> Array:
+func _query() -> Dictionary:
 	if not OS.has_feature("web"):
-		return []
-	var query: String = JavaScriptBridge.eval("location.search", true)
-	if not query.contains("fx="):
-		return []
-	var value: String = query.split("fx=")[1].split("&")[0].uri_decode()
+		return {}
+	var raw: String = str(JavaScriptBridge.eval("location.search", true))
+	var query := {}
+	for part in raw.trim_prefix("?").split("&", false):
+		var pair := part.split("=", true, 1)
+		if pair.size() == 2:
+			query[pair[0]] = pair[1].uri_decode()
+	return query
+
+func _fx_param(query: Dictionary) -> Array:
+	var value: String = query.get("fx", "")
 	return Array(value.split(",")).filter(func(part: String) -> bool: return not part.is_empty())
 
+func _poll_cmd() -> void:
+	if not OS.has_feature("web") or _viewer_player == null:
+		return
+	var seq = JavaScriptBridge.eval("window.pixelfxCmdSeq || 0", true)
+	if seq == null or int(seq) == _cmd_seq:
+		return
+	_cmd_seq = int(seq)
+	var raw = JavaScriptBridge.eval("JSON.stringify(window.pixelfxCmd || null)", true)
+	var cmd = JSON.parse_string(str(raw)) if raw != null else null
+	if typeof(cmd) == TYPE_DICTIONARY:
+		_apply_cmd(cmd)
+
+func _apply_cmd(cmd: Dictionary) -> void:
+	if cmd.has("playing"):
+		_viewer_playing = bool(cmd["playing"])
+	if cmd.has("speed"):
+		_viewer_speed = clampf(float(cmd["speed"]), 0.1, 4.0)
+	if cmd.has("flip"):
+		_viewer_flip = bool(cmd["flip"])
+	if cmd.has("seed"):
+		_viewer_seed = int(cmd["seed"])
+	if cmd.has("palette"):
+		_viewer_palette = PackedStringArray(cmd["palette"])
+	if cmd.has("actor") and bool(cmd["actor"]) != _viewer_actor:
+		_viewer_actor = bool(cmd["actor"])
+		_show_viewer()
+		return
+	_apply_viewer()
+	if bool(cmd.get("restart", false)):
+		_viewer_player.restart()
+
+func _apply_viewer() -> void:
+	var player = _viewer_player
+	if player == null:
+		return
+	player.playing = _viewer_playing
+	player.speed_scale = _viewer_speed
+	if player.flip != _viewer_flip:
+		player.flip = _viewer_flip
+	if player.fx_seed != _viewer_seed:
+		player.fx_seed = _viewer_seed
+	var palette := PackedStringArray(_viewer_palette)
+	if palette != player.palette:
+		player.palette = palette
+
 func _process(delta: float) -> void:
+	_poll_cmd()
 	if not _viewer_ids.is_empty():
+		if _viewer_once:
+			if _viewer_replay > 0.0:
+				_viewer_replay -= delta
+				if _viewer_replay <= 0.0:
+					_show_viewer()
+			return
 		_viewer_wait -= delta
 		if _viewer_wait <= 0.0:
 			_next_viewer()
@@ -152,6 +248,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var viewer := not _viewer_ids.is_empty()
+	if viewer and _viewer_once:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and viewer:
 		if event.keycode == KEY_RIGHT or event.keycode == KEY_SPACE:
 			_next_viewer()

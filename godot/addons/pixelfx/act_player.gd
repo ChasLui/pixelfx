@@ -62,6 +62,12 @@ func act_timing() -> Dictionary:
 func restart() -> void:
 	_rebuild()
 
+func frame_size() -> Vector2:
+	return Vector2(_frame.w, _frame.h) if _frame != null else Vector2.ZERO
+
+func frame_offset() -> Vector2:
+	return _base
+
 func _rebuild() -> void:
 	if effect_id.is_empty():
 		_act = null
