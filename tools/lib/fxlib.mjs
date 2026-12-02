@@ -96,7 +96,7 @@ export function renderAct(fx, opts = {}) {
     clearFrame(frame);
     act.draw(frame, { body: opts.actor !== false, target: opts.target !== false });
     const rgba = composite(frame, new Uint8ClampedArray(w * h * 4), bg), [sx, sy] = act.shake;
-    frames.push({ t: act.t, frozen: act.frozen, color: sx || sy ? shifted(rgba, w, h, sx, sy) : rgba, clear: rgba });
+    frames.push({ t: act.t, frozen: act.frozen, shake: [sx, sy], color: sx || sy ? shifted(rgba, w, h, sx, sy) : rgba, clear: rgba });
   };
   show();
   for (let i = 0; i < max && !act.done(); i++) {

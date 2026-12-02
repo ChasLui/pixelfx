@@ -63,7 +63,15 @@ if (fx.done()) removeIt();               // one-shots end on their own; fx.stop(
 Several effects can share one frame. In a WebGL engine, upload the composited RGBA to a texture each frame, or
 render the effect to a sprite sheet once (below) and play it like any other animation.
 
-**Any engine** (Godot, Unity, GameMaker, Defold, LÖVE, Bevy, Construct): export sprite sheets.
+**Godot 4.7+** natively: `godot/addons/pixelfx` is a GDScript port of the whole library with `PixelfxPlayer` /
+`PixelfxActPlayer` nodes (palette, seed, flip, light as exports; acts included). Open `godot/` in Godot for the
+gallery, or copy the addon into a project. `node tools/godot-diff.mjs <category>` runs a per-frame pixel
+diff of the effect ports against the JS originals (small tolerance; `--strict` for exact thresholds), and
+`node tools/godot-diff.mjs --act` does the same for the acted-out ones, character and target included.
+`node tools/build-godot-web.mjs` exports the gallery for the browser into `dist/gallery/godot/`
+(headless Godot 4.7 required).
+
+**Any engine** (Unity, GameMaker, Defold, LÖVE, Bevy, Construct): export sprite sheets.
 `node tools/render.mjs ice/frost-nova --sheet` writes `records/ice/frost-nova/frost-nova.png` (transparent
 frames in a grid) and `frost-nova.json` (Aseprite-style frames, so Phaser's atlas loader, Godot and Unity Aseprite
 importers and most tools read it; `meta.pixelfx` has fps, loop, frame size, columns and the pivot). Set the

@@ -14,6 +14,10 @@ which exposes `skills/`; opencode, dsh and omp read `.agents/skills/pixelfx`, a 
 | See the motion | `node tools/render.mjs fire/torch --gif` |
 | Search effects | `node tools/list.mjs frost` |
 | Start a new effect | `node tools/new.mjs arcane/my-spell` |
+| Verify the Godot ports | `node tools/godot-diff.mjs fire ice` |
+| Verify the Godot acts | `node tools/godot-diff.mjs --act` |
+| Godot gallery | open `godot/` in Godot 4.7 |
+| Godot web demo | `node tools/build-godot-web.mjs` → `dist/gallery/godot/` |
 | Regenerate registry and catalog | `node tools/index.mjs` |
 | Plugin manifests | `node tools/check-plugins.mjs` |
 
@@ -31,4 +35,6 @@ which exposes `skills/`; opencode, dsh and omp read `.agents/skills/pixelfx`, a 
 - The version lives in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and
   `.antigravity-plugin/plugin.json`. Change all four, then run `node tools/check-plugins.mjs`.
 - Keep `README.md` and `skills/pixelfx/SKILL.md` commands true. A command that fails is a bug.
+- Keep `godot/addons/pixelfx` in pixel parity with `src/`: port every new or changed effect there, and keep
+  `node tools/godot-diff.mjs` passing for the whole library. Rules live in `godot/PORTING.md`.
 - The quality bar is `docs/AUTHORING.md` ("The bar"): lines and light, not fills. Credit an adapted recipe.

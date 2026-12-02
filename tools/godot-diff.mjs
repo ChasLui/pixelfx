@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+// Compare the JS effects with their Godot ports, frame by frame.
+//
+//   node tools/godot-diff.mjs fire/torch            one effect
+//   node tools/godot-diff.mjs fire ice              whole categories
+//   node tools/godot-diff.mjs                       every ported effect
+//   node tools/godot-diff.mjs --act melee/sword-slash   one effect, acted out
+//   node tools/godot-diff.mjs --act                 every ported effect that has an act
+//   node tools/godot-diff.mjs --act --strict        no dither-phase rescue: any frame outside strict tolerance fails
+//   node tools/godot-diff.mjs --reuse               keep the frames already in /tmp/pfx-gd instead of re-rendering
+//   node tools/godot-diff.mjs --opts '{"palette":[...]}'   pass the same effect options to both engines
+//
+// A frame passes inside strict tolerance (mean <= 1.2, match >= 98.5%); a wider miss only passes when every
+// differing pixel is explained by replaying the dither phase, so the tolerance hides drift, not shapes.
+// --strict removes both the dither replay and that fallback.
+//
+// For each effect: JS renders its frames (the regular pipeline), Godot renders the same frames headless,
+// and the RGBA buffers are compared. Colors are compared premultiplied by alpha, so a sub-visible pixel
+// weighs almost nothing. A frame passes strict per-pixel tolerance, or, when only the ordered-dither phase
+// differs (a 4x4 Bayer cell's alpha composition), the same tolerance on 4x4 block means.
+//
+// With --act: the character, the target and the freeze are in the picture. JS renders through renderAct,
+// Godot through verify_act.gd on the same canvas and pivot, and the shake vector is compared per frame.
+// Each act runs in its own process (JS and Godot alike): RIG.posed caches geometry per rounded pose key,
+// so the first act to hit a key decides its geometry — sharing a process across acts would compare two
+// different caches, not two engines.
+
+import { spawnSync, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { ROOT, allIds, resolveIds, loadEffect, renderFrames, renderAct } from "./lib/fxlib.mjs";
+
+const TOL = 8;
+const MEAN_MAX = 1.2;
+const MATCH_MIN = 0.985;
+const BLOCK_MATCH_MIN = 0.995;
+const ACT_FPS = 30;
+const ACT_SECONDS = 6;
+
+const argv = process.argv.slice(2);
+const actMode = argv.includes("--act");
+const strictMode = argv.includes("--strict");
+const reuseMode = argv.includes("--reuse");
+const optsAt = argv.indexOf("--opts");
+const extraOptions = optsAt >= 0 ? JSON.parse(argv[optsAt + 1] ?? "{}") : null;
+const exprs = argv.filter((a, k) => {
+  if (["--act", "--strict", "--reuse", "--opts"].includes(a)) return false;
+  return optsAt < 0 || k !== optsAt + 1;
+});
+const GD_FX = join(ROOT, "godot", "addons", "pixelfx", "fx");
+const ported = (id) => existsSync(join(GD_FX, id + ".gd"));
+const ids = (exprs.length ? resolveIds(exprs) : allIds()).filter(ported);
+if (!ids.length) {
+  console.error("no ported effects match");
+  process.exit(1);
+}
+
+function blockDiffs(js, gd, w, h) {
+  const bw = Math.ceil(w / 4), bh = Math.ceil(h / 4);
+  const sumA = new Float64Array(bw * bh * 4), sumB = new Float64Array(bw * bh * 4), count = new Float64Array(bw * bh);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4, b = Math.floor(y / 4) * bw + Math.floor(x / 4);
+      const aa = js[p + 3], ab = gd[p + 3];
+      if (aa === 0 && ab === 0) continue;
+      const ka = aa / 255, kb = ab / 255;
+      sumA[b * 4] += js[p] * ka; sumA[b * 4 + 1] += js[p + 1] * ka; sumA[b * 4 + 2] += js[p + 2] * ka; sumA[b * 4 + 3] += aa;
+      sumB[b * 4] += gd[p] * kb; sumB[b * 4 + 1] += gd[p + 1] * kb; sumB[b * 4 + 2] += gd[p + 2] * kb; sumB[b * 4 + 3] += ab;
+      count[b]++;
+    }
+  let bad = 0, total = 0, worst = 0;
+  for (let b = 0; b < bw * bh; b++) {
+    if (!count[b]) continue;
+    total++;
+    let m = 0;
+    for (let c = 0; c < 4; c++) m += Math.abs(sumA[b * 4 + c] - sumB[b * 4 + c]) / count[b];
+    m /= 4;
+    if (m > worst) worst = m;
+    if (m > TOL) bad++;
+  }
+  return total ? { match: 1 - bad / total, worst } : { match: 1, worst: 0 };
+}
+
+function frameDiff(js, gd) {
+  let sum = 0, bad = 0, lit = 0;
+  for (let p = 0; p < js.length; p += 4) {
+    const ja = js[p + 3], ga = gd[p + 3];
+    if (ja === 0 && ga === 0) continue;
+    lit++;
+    const ka = ja / 255, kb = ga / 255;
+    const dr = Math.abs(js[p] * ka - gd[p] * kb), dg = Math.abs(js[p + 1] * ka - gd[p + 1] * kb);
+    const db = Math.abs(js[p + 2] * ka - gd[p + 2] * kb), da = Math.abs(ja - ga);
+    const m = (dr + dg + db + da) / 4;
+    sum += m;
+    if (m > TOL || Math.max(dr, dg, db, da) > TOL * 2) bad++;
+  }
+  return { mean: lit ? sum / lit : 0, match: lit ? 1 - bad / lit : 1 };
+}
+
+function judge(js, gd, w, h) {
+  const m = frameDiff(js, gd);
+  if (m.mean <= MEAN_MAX && m.match >= MATCH_MIN) return { ok: true, block: false, ...m };
+  if (strictMode) return { ok: false, block: false, ...m };
+  const b = blockDiffs(js, gd, w, h), rescued = b.match >= BLOCK_MATCH_MIN && b.worst <= TOL * 2;
+  return { ok: rescued, block: rescued, ...m };
+}
+
+function runGodot(script, args, timeout = 300000) {
+  const run = spawnSync("godot", ["--headless", "--path", join(ROOT, "godot"), "-s", script, "--", ...args], {
+    encoding: "buffer", maxBuffer: 1 << 28, timeout,
+  });
+  const out = run.stdout.toString() + run.stderr.toString();
+  if (/SCRIPT ERROR|MISSING|Parse Error/.test(out)) {
+    console.error(out.split("\n").filter((l) => /SCRIPT ERROR|MISSING|Invalid|Cannot|Parse Error|at: GDScript/.test(l)).slice(0, 40).join("\n"));
+  }
+  return { out, status: run.status, error: run.error };
+}
+
+function readMeta(dir) {
+  return JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+}
+
+const frameFile = (dir, i) => join(dir, String(i).padStart(4, "0") + ".rgba");
+
+let fails = 0, passed = 0;
+
+if (!actMode) {
+  const GD_DIR = "/tmp/pfx-gd";
+  mkdirSync(GD_DIR, { recursive: true });
+  for (let i = 0; i < ids.length; i += 40) {
+    const chunk = ids.slice(i, i + 40);
+    if (reuseMode && !extraOptions && chunk.every((id) => existsSync(join(GD_DIR, id, "meta.json")))) continue;
+    const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
+    const run = runGodot("res://verify_effect.gd", args, 2400000);
+    if (run.error || (run.status !== 0 && run.status !== null)) {
+      console.error(`godot render failed (status ${run.status})`);
+      process.exit(1);
+    }
+  }
+  for (const id of ids) {
+    const dir = join(GD_DIR, id);
+    if (!existsSync(join(dir, "meta.json"))) {
+      console.log(`FAIL ${id}  no godot render`);
+      fails++;
+      continue;
+    }
+    const meta = readMeta(dir);
+    const fx = await loadEffect(id);
+    const r = renderFrames(fx, { bg: "none", ...(extraOptions ? { options: extraOptions } : {}) });
+    if (r.n !== meta.n || r.w !== meta.w || r.h !== meta.h) {
+      console.log(`FAIL ${id}  JS ${r.w}x${r.h}x${r.n} vs GD ${meta.w}x${meta.h}x${meta.n}`);
+      fails++;
+      continue;
+    }
+    let worst = { mean: 0, match: 1 }, frameFails = 0, blockFrames = 0;
+    for (let i = 0; i < r.n; i++) {
+      const j = judge(r.frames[i].clear, readFileSync(frameFile(dir, i)), r.w, r.h);
+      if (j.mean > worst.mean) worst.mean = j.mean;
+      if (j.match < worst.match) worst.match = j.match;
+      if (!j.ok) j.block ? blockFrames++ : frameFails++;
+    }
+    if (frameFails) {
+      console.log(`FAIL ${id}  ${frameFails}/${r.n} frames out of tolerance  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)`);
+      fails++;
+    } else {
+      passed++;
+      console.log(`pass ${id}  ${r.n} frames  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)${blockFrames ? `  (${blockFrames} dither-phase frames)` : ""}`);
+    }
+  }
+} else if (!process.env.PFX_ACT_CHILD) {
+  const queue = [...ids];
+  const results = [];
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      const out = await new Promise((res) => {
+        const p = spawn(process.execPath, [process.argv[1], "--act", id], {
+          env: { ...process.env, PFX_ACT_CHILD: "1" }, stdio: ["ignore", "pipe", "pipe"],
+        });
+        let text = "";
+        p.stdout.on("data", (d) => (text += d));
+        p.stderr.on("data", (d) => (text += d));
+        p.on("close", (code) => res({ id, code, text }));
+      });
+      results.push(out);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  const lines = [];
+  for (const r of results) {
+    const keep = r.text.split("\n").filter((l) => /^(pass|FAIL|skip) /.test(l));
+    lines.push(...(keep.length ? keep : [`FAIL ${r.id}  child exited ${r.code}`]));
+  }
+  lines.sort((a, b) => a.localeCompare(b));
+  for (const l of lines) console.log(l);
+  for (const l of lines) l.startsWith("pass ") ? passed++ : l.startsWith("skip ") ? 0 : fails++;
+  console.log(`\n${passed} pass, ${fails} fail of ${passed + fails}`);
+  process.exit(fails ? 1 : 0);
+} else {
+  const ACT_DIR = "/tmp/pfx-gd-act";
+  mkdirSync(ACT_DIR, { recursive: true });
+  for (const id of ids) {
+    const fx = await loadEffect(id);
+    if (!fx.mod.act) {
+      console.log(`skip ${id}  no act`);
+      continue;
+    }
+    const r = renderAct(fx, { fps: ACT_FPS, seconds: ACT_SECONDS, hold: 0, bg: "none" });
+    if (r.w !== Math.round(r.w) || r.h !== Math.round(r.h)) {
+      console.log(`FAIL ${id}  fractional canvas ${r.w}x${r.h}`);
+      fails++;
+      continue;
+    }
+    const dir = join(ACT_DIR, id);
+    rmSync(dir, { recursive: true, force: true });
+    const run = runGodot("res://verify_act.gd", [id, r.w, r.h, r.pivot[0], r.pivot[1], ACT_FPS, r.n - 1, dir], 120000);
+    if (run.error || (run.status !== 0 && run.status !== null) || !existsSync(join(dir, "meta.json"))) {
+      console.log(`FAIL ${id}  godot act render failed (status ${run.status})`);
+      fails++;
+      rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+    const meta = readMeta(dir);
+    if (meta.n !== r.n || meta.w !== r.w || meta.h !== r.h) {
+      console.log(`FAIL ${id}  frames JS ${r.n} vs GD ${meta.n}  (${r.w}x${r.h})`);
+      fails++;
+      rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+    let worst = { mean: 0, match: 1 }, frameFails = 0, blockFrames = 0, shakeDiff = 0;
+    for (let i = 0; i < r.n; i++) {
+      const j = judge(r.frames[i].clear, readFileSync(frameFile(dir, i)), r.w, r.h);
+      if (j.mean > worst.mean) worst.mean = j.mean;
+      if (j.match < worst.match) worst.match = j.match;
+      if (!j.ok) j.block ? blockFrames++ : frameFails++;
+      const [jx, jy] = r.frames[i].shake, [gx, gy] = meta.shakes[i];
+      if (jx !== gx || jy !== gy) shakeDiff++;
+      unlinkSync(frameFile(dir, i));
+    }
+    rmSync(dir, { recursive: true, force: true });
+    if (frameFails || shakeDiff) {
+      console.log(`FAIL ${id}  ${frameFails}/${r.n} frames out of tolerance, ${shakeDiff} shake mismatches  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)`);
+      fails++;
+    } else {
+      passed++;
+      console.log(`pass ${id}  ${r.n} frames  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)${blockFrames ? `  (${blockFrames} dither-phase frames)` : ""}`);
+    }
+  }
+}
+
+console.log(`\n${passed} pass, ${fails} fail of ${passed + fails}`);
+process.exit(fails ? 1 : 0);

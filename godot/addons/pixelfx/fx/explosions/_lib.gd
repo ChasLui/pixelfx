@@ -1,0 +1,594 @@
+extends RefCounted
+
+const MATH = preload("res://addons/pixelfx/core/math.gd")
+const COLOR = preload("res://addons/pixelfx/core/color.gd")
+const RNG = preload("res://addons/pixelfx/core/rng.gd")
+const SIM = preload("res://addons/pixelfx/core/sim.gd")
+
+static var OUTLINE: int = COLOR.hex("#1a1422")
+static var SOOT: int = COLOR.hex("#0d0a12")
+static var SOOT2: int = COLOR.hex("#17121d")
+
+static func stone(c) -> Dictionary:
+	var col: int = COLOR.hex(c)
+	return {
+		light = COLOR.mix(COLOR.scale(col, 1.35), COLOR.WHITE, 0.08),
+		body = col,
+		shade = COLOR.scale(col, 0.64),
+		dust = COLOR.mix(COLOR.scale(col, 1.2), COLOR.rgb(150, 140, 150), 0.3),
+	}
+
+static func fire_ramp(F: Array) -> Array:
+	return [F[7], F[6], F[5], F[4], F[3], F[2], F[1], COLOR.mix(F[1], F[0], 0.5), F[0]]
+
+static func heat_ramp(FR: Array) -> Array:
+	return [FR[0], FR[1], FR[2], FR[3], FR[4], FR[5], FR[6], FR[7], COLOR.mix(FR[8], SOOT, 0.3), COLOR.mix(FR[8], SOOT, 0.65)]
+
+static func fire_ball(p, q: Dictionary, FR: Array) -> void:
+	var k: float = q.life / q.max
+	var age: float = 1.0 - k
+	var n := FR.size()
+	var x: float = q.x
+	var y: float = q.y
+	var heat: float = minf(0.999, pow(age, 0.62) + fmod(q.seed, 1.0) * 0.1)
+	var idx := mini(n - 2, int(floor(heat * (n - 1))))
+	var r: float = q.size * (0.55 + 0.45 * minf(1.0, age * 7.0)) * (1.0 - age * 0.55)
+	var c: int = FR[idx]
+	if idx >= n - 2:
+		p.disc(x, y, r, c, minf(1.0, k * 3.0) * 0.85)
+		return
+	p.circle(x, y, r, FR[mini(n - 1, idx + (3 if idx <= 2 else 2))])
+	p.circle(x - r * 0.16, y - r * 0.22, r * 0.78, c)
+	if r > 1.6:
+		p.circle(x, y - r * 0.9, r * 0.42, c)
+	if idx <= 3 and r > 1.8:
+		p.circle(x - r * 0.28, y - r * 0.34, r * 0.36, FR[maxi(0, idx - 1)])
+	if idx < 6:
+		p.glow(x, y, r * 2.4 + 2.0, c, 0.18 * k)
+
+static func draw_ps(p, ps, layer, FR: Array) -> void:
+	var all: Array = ps.list
+	var fires := []
+	var rest := []
+	for q in all:
+		if q.k == SIM.P.FIRE:
+			fires.append(q)
+		else:
+			rest.append(q)
+	var back: bool = layer == "back"
+	if not back:
+		for q in fires:
+			if q.delay <= 0.0 and (q.flag & SIM.PF.BACK) == 0:
+				fire_ball(p, q, FR)
+	ps.list = rest
+	ps.draw(p, layer)
+	ps.list = all
+	if back:
+		for q in fires:
+			if q.delay <= 0.0 and (q.flag & SIM.PF.BACK) != 0:
+				fire_ball(p, q, FR)
+
+static func _lifts(k: int) -> bool:
+	return k == SIM.P.SMOKE or k == SIM.P.DUST or k == SIM.P.FIRE or k == SIM.P.EMBER or k == SIM.P.VAPOUR
+
+static func _soft(k: int) -> bool:
+	return k == SIM.P.SMOKE or k == SIM.P.DUST or k == SIM.P.VAPOUR
+
+static func draft(ps, dt: float, o: Dictionary = {}) -> void:
+	var x: float = o.get("x", 0.0)
+	var top: float = o.get("top", -INF)
+	var w: float = o.get("w", 12.0)
+	var up: float = o.get("up", 150.0)
+	var squeeze: float = o.get("squeeze", 4.0)
+	var pull: float = o.get("pull", 0.0)
+	var low: float = o.get("low", 10.0)
+	var reach: float = o.get("reach", 100.0)
+	var k: float = o.get("k", 1.0)
+	if k <= 0.0:
+		return
+	for q in ps.list:
+		if q.delay > 0.0 or not _lifts(q.k) or q.y < top:
+			continue
+		var dx: float = q.x - x
+		var ax: float = absf(dx)
+		var u: float = ax / w
+		if u < 1.0:
+			var f: float = (1.0 - u * u) * k
+			q.vy -= up * f * dt
+			q.vx -= dx * squeeze * f * dt
+		if pull != 0.0 and q.y > -low and ax > w * 0.4 and ax < reach:
+			q.vx -= sign(dx) * pull * k * (1.0 - ax / reach) * dt
+
+static func cull(ps, x0: float, y0: float, x1: float, y1: float) -> void:
+	var L: Array = ps.list
+	for i in range(L.size() - 1, -1, -1):
+		var q: Dictionary = L[i]
+		if q.x < x0 or q.x > x1 or q.y < y0 or q.y > y1:
+			L.remove_at(i)
+
+static func fade_edges(ps, x0: float, x1: float, w := 30.0, y1 := INF) -> void:
+	var L: Array = ps.list
+	for i in range(L.size() - 1, -1, -1):
+		var q: Dictionary = L[i]
+		if not _soft(q.k):
+			continue
+		var r: float = q.size * 1.65
+		var e: float = minf((minf(q.x - x0, x1 - q.x) - r) / w, (y1 - q.y - r) / 6.0)
+		if e <= 0.0:
+			L.remove_at(i)
+		elif e < 1.0:
+			q.life = minf(q.life, q.max * 0.42 * e)
+
+static func pool(p, x: float, y: float, rx: float, ry: float, c, k: float) -> void:
+	if k <= 0.004 or rx < 1.0 or ry < 0.5:
+		return
+	p.shade(x - rx, y - ry, x + rx, y + ry, func(px: float, py: float, out) -> void:
+		var dx: float = (px - x) / rx
+		var dy: float = (py - y) / ry
+		var d: float = dx * dx + dy * dy
+		if d >= 1.0:
+			return
+		var f: float = 1.0 - sqrt(d)
+		out.l = c
+		out.k = f * f * k)
+
+static func haze(p, x: float, y: float, rx: float, ry: float, c, a) -> void:
+	if rx < 0.5 or ry < 0.5:
+		return
+	var fc: bool = c is Callable
+	var fa: bool = a is Callable
+	p.each(x - rx, y - ry, x + rx, y + ry, func(lx: float, ly: float, sx: int, sy: int) -> void:
+		var dx: float = (lx - x) / rx
+		var dy: float = (ly - y) / ry
+		var d2: float = dx * dx + dy * dy
+		if d2 > 1.0:
+			return
+		var d: float = sqrt(d2)
+		p.blend_px(sx, sy, c.call(d) if fc else c, a.call(d) if fa else a))
+
+static func scorch(p, HR: Array, t: float, rx0: float, cool: float, fade: float, rows := 3) -> void:
+	if fade <= 0.0:
+		return
+	var rx: float = rx0 * minf(1.0, t / 0.08)
+	var ry: float = rows + 1.5
+	var n := HR.size()
+	for y in rows:
+		for x in range(int(floor(-rx)), int(ceil(rx)) + 1):
+			var dx: float = (x + 0.5) / rx
+			var dy: float = (y + 0.5) / ry
+			var d: float = sqrt(dx * dx + dy * dy)
+			if d > 1.0:
+				continue
+			var k: float = RNG.rand(x * 31 + y, 3)
+			var T: float = pow(MATH.clamp(1.0 - t / cool), 1.4) * (1.25 - d) - k * 0.35
+			var crack: float = pow(MATH.clamp(1.0 - t / (cool * 2.0)), 1.2) * (1.15 - d) * 0.8 if (k > 0.88 and d < 0.85) else 0.0
+			var H: float = maxf(T, crack)
+			if H > 0.06:
+				var c: int = HR[mini(n - 1, int(floor((1.0 - minf(1.0, H)) * (n - 1))))]
+				p.dot(x, y, c, fade)
+				if (x & 3) == 0 or crack > T:
+					p.glow(x + 0.5, y, 6, c, 0.18 * H * fade)
+			else:
+				p.dot(x, y, SOOT if d < 0.5 else SOOT2, (1.0 if d < 0.95 - k * 0.3 else 1.0 - d) * fade)
+
+static func rock(p, b: Dictionary, st: Dictionary, FR: Array) -> void:
+	var r: float = 0.6 + b.s * 0.75
+	var fade: float = minf(1.0, b.life / 0.5)
+	var lx: float = cos(b.a) * r * 0.4
+	var ly: float = sin(b.a) * r * 0.4
+	var heat: float = b.get("heat") if b.get("heat") != null else 0.0
+	p.shade(b.x - r - 1.0, b.y - r - 1.0, b.x + r + 1.0, b.y + r + 1.0, func(x: float, y: float, out) -> void:
+		var dx: float = x - b.x
+		var dy: float = y - b.y
+		var d: float = sqrt(dx * 1.15 * (dx * 1.15) + dy * dy)
+		if d > r + 0.9:
+			return
+		out.a = fade
+		if d > r:
+			out.c = OUTLINE
+			return
+		var lit: float = dx * lx + dy * ly
+		if heat > 0.08:
+			var g: float = heat * (1.1 - d / (r + 0.5)) + (heat * 0.45 if lit > 0.3 else 0.0)
+			if g > 0.5:
+				out.c = FR[1 if g > 1.0 else (2 if g > 0.8 else (3 if g > 0.62 else 4))]
+				return
+			if g > 0.32:
+				out.c = FR[5]
+				return
+		out.c = st.light if lit < -0.4 else (st.shade if lit > 0.6 else st.body))
+	if heat > 0.05:
+		p.glow(b.x, b.y, r * 2.0 + 3.0, FR[3], 0.32 * heat * fade)
+
+static func glow_dome(p, x: float, y: float, R: float, w: float, c, k: float, box := [-INF, -INF, INF, INF]) -> void:
+	if k <= 0.004 or w < 1.0:
+		return
+	p.shade(maxf(box[0], x - R - w), maxf(box[1], y - R - w), minf(box[2], x + R + w), minf(box[3], y + 0.5), func(px: float, py: float, out) -> void:
+		var d: float = absf(sqrt((px - x) * (px - x) + (py - y) * (py - y)) - R) / w
+		if d >= 1.0:
+			return
+		out.l = c
+		out.k = (1.0 - d) * (1.0 - d) * k)
+
+static func trail(p, pts: Array, t: float, FR: Array, SM: Array, life := 0.5, w := 1.0, heat := 1.0) -> void:
+	var lx := NAN
+	var ly := NAN
+	for i in range(pts.size() - 1, -1, -1):
+		var q: Dictionary = pts[i]
+		var age: float = (t - q.t) / life
+		if age >= 1.0:
+			break
+		if sqrt((q.x - lx) * (q.x - lx) + (q.y - ly) * (q.y - ly)) < 1.6:
+			continue
+		lx = q.x
+		ly = q.y
+		var r: float = w * (0.7 + age * 2.6)
+		if age < 0.12 * heat:
+			p.circle(q.x, q.y - age * 6.0, r * 0.8, FR[3 if age < 0.05 else 5])
+		else:
+			p.disc(q.x, q.y - age * 6.0, r, SM[mini(SM.size() - 1, 1 + int(floor(age * 3.0)))], 0.55 * (1.0 - age))
+
+static func draw_dirt(p, ps, layer) -> void:
+	var all: Array = ps.list
+	var grit := []
+	var rest := []
+	for q in all:
+		if q.k == SIM.P.GRIT:
+			grit.append(q)
+		else:
+			rest.append(q)
+	ps.list = rest
+	ps.draw(p, layer)
+	ps.list = all
+	if layer == "back":
+		return
+	for q in grit:
+		if q.delay > 0.0:
+			continue
+		var k: float = q.life / q.max
+		var sp: float = sqrt(q.vx * q.vx + q.vy * q.vy)
+		if k < 0.25 and k * 4.0 < 0.5:
+			continue
+		if sp > 140.0:
+			var L: float = minf(5.0, sp * 0.012)
+			var ux: float = q.vx / sp
+			var uy: float = q.vy / sp
+			p.line(q.x - ux * L, q.y - uy * L, q.x, q.y, func(u: float, _v: float) -> int: return COLOR.scale(q.col, 0.7) if u < 0.5 else q.col)
+		else:
+			p.px(q.x, q.y, q.col)
+			if q.size >= 2.0:
+				p.px(q.x + 1.0, q.y, q.col)
+				p.px(q.x, q.y + 1.0, COLOR.scale(q.col, 0.8))
+				p.px(q.x + 1.0, q.y + 1.0, COLOR.scale(q.col, 0.7))
+
+static func crater(p, E: Array, x: float, r: float, k: float, a := 1.0) -> void:
+	if k <= 0.0 or a <= 0.0:
+		return
+	var n := E.size()
+	var rx: float = r * k
+	var ry: float = maxf(1.5, r * 0.17 * k)
+	for py in range(-1, int(ceil(ry)) + 2):
+		for px in range(int(floor(-rx - 1.0)), int(ceil(rx + 1.0)) + 1):
+			var dx: float = (px + 0.5) / rx
+			var dy: float = (py + 0.5 - ry * 0.35) / ry
+			var d: float = sqrt(dx * dx + dy * dy)
+			if d > 1.08:
+				continue
+			var c: int
+			if d > 0.92:
+				c = E[n - 2] if dy < 0.0 else E[2]
+			elif dy < -0.2:
+				c = E[0]
+			elif dy < 0.35:
+				c = E[1]
+			else:
+				c = E[2]
+			p.dot(x + px, py, c, a)
+	for s in [-1, 1]:
+		for i in 9:
+			var u: float = float(i) / 8.0
+			var h: int = int(MATH.jround(sin(PI * u) * 2.2 * k + (1 if RNG.rand(i, 3 if s > 0 else 4) < 0.4 else 0) * k))
+			var hx: float = x + s * (rx * 0.82 + u * r * 0.55)
+			for j in range(0, h + 1):
+				p.dot(hx, -j, E[n - 2] if j == h else (E[3] if j == h - 1 else E[2]), a)
+	for i in 26:
+		var s: int = -1 if RNG.rand(i, 7) < 0.5 else 1
+		var d: float = rx * (1.05 + RNG.rand(i, 8) * 1.4)
+		var y: float = MATH.jround(RNG.rand(i, 9) * 3.0) - 1.0
+		if RNG.rand(i, 10) < k:
+			p.dot(x + s * d, y, E[3] if RNG.rand(i, 11) < 0.5 else E[2], a)
+
+static func dome(p, F: Array, x: float, r: float, k: float) -> void:
+	var e: float = 1.4 / r
+	p.shade(x - r - 1.5, -r - 1.5, x + r + 1.5, 0.5, func(px: float, py: float, out) -> void:
+		var d: float = sqrt((px - x) * (px - x) + py * py) / r
+		if d > 1.0 + e:
+			return
+		if d > 1.0:
+			out.c = F[2]
+		elif d > 0.8:
+			out.c = F[6] if k > 0.45 else F[5]
+		elif d > 0.5:
+			out.c = COLOR.WHITE if k > 0.45 else F[6]
+		else:
+			out.c = COLOR.WHITE if k > 0.2 else F[6])
+
+static func lobe(p, x: float, y: float, r: float, FR: Array, SM: Array, fire: float, glow: float, a: float, z := 0.0, dark := 0, style := 0) -> void:
+	if r < 0.7 or a <= 0.01:
+		return
+	var n := FR.size()
+	var m := SM.size()
+	var back := 1 if z < -0.35 else 0
+	var rim: float = 1.0 - minf(0.35, 1.6 / r)
+	var seam: float = 1.0 - minf(0.3, 1.3 / r)
+	var soft: float = 0.55 + 0.4 * (1.0 - minf(1.0, a))
+	var pixel := func(lx: float, ly: float, sx: int, sy: int) -> void:
+		var dx: float = (lx - x) / r
+		var dy: float = (ly - y) / r
+		var d2: float = dx * dx + dy * dy
+		if d2 > 1.0:
+			return
+		var d: float = sqrt(d2)
+		var nz: float = sqrt(1.0 - d2)
+		var sky: float = -0.5 * dx - 0.66 * dy + 0.56 * nz
+		var v: float = fire * (1.32 - 0.78 * d) + 0.14 * sky * fire
+		var c: int = 0
+		var kk := 0.0
+		var solid := false
+		if v > 0.44:
+			var i: int = mini(n - 3, maxi(0, int(floor((1.3 - v) * (n - 1) * 0.78))))
+			if d > seam:
+				i = mini(6, maxi(4, i + 2))
+			elif d > seam - 0.22:
+				i = mini(n - 3, i + 1)
+			c = FR[i]
+			kk = 0.05 * fire
+			solid = true
+		elif style != 0:
+			var lam: float = -0.42 * dx - 0.78 * dy + 0.46 * nz
+			if lam > 0.66 and d > 0.4:
+				c = SM[mini(m - 1, 0 + back + dark)]
+			elif lam > 0.16:
+				c = SM[mini(m - 1, 1 + back + dark)]
+			elif lam > -0.3:
+				c = SM[mini(m - 1, 2 + back + dark)]
+			else:
+				c = SM[mini(m - 1, (4 if lam < -0.64 else 3) + back + dark)]
+				var g: float = glow * (0.6 + 0.4 * dy)
+				if g > 0.55:
+					c = FR[5 if g > 0.8 else 6]
+					kk = 0.08 * g
+				elif g > 0.34:
+					c = COLOR.mix(c, FR[6], 0.6)
+				elif g > 0.16:
+					c = COLOR.mix(c, FR[7], 0.45)
+		else:
+			var g: float = glow * (0.82 * dy + 0.3 * nz)
+			if g > 0.45:
+				c = FR[4 if g > 0.66 else 5]
+				kk = 0.1 * glow
+			elif g > 0.3:
+				c = FR[6]
+			elif g > 0.2:
+				c = FR[7]
+			else:
+				var s: float = sky * 0.5 + 0.5
+				c = SM[mini(m - 1, (0 if s > 0.8 else (1 if s > 0.62 else (2 if s > 0.42 else (3 if s > 0.22 else 4)))) + back + dark)]
+		p.blend_px(sx, sy, c, a if (solid or d <= rim) else a * soft)
+		if kk > 0.0:
+			p.add(sx, sy, c, kk)
+	if p.sn != 0.0 or p.cs != 1.0:
+		p.each(x - r, y - r, x + r, y + r, pixel)
+		return
+	var ax: float = p.tx + (x - r) * p.fx
+	var bx: float = p.tx + (x + r) * p.fx
+	var sx0: int = maxi(p.ox, int(floor(minf(ax, bx))))
+	var sx1: int = mini(p.ox + p.w - 1, int(ceil(maxf(ax, bx))))
+	var sy0: int = maxi(p.oy, int(floor(p.ty + y - r)))
+	var sy1: int = mini(p.oy + p.h - 1, int(ceil(p.ty + y + r)))
+	for sy in range(sy0, sy1 + 1):
+		var ly: float = sy + 0.5 - p.ty
+		var q: float = (ly - y) / r
+		if q * q >= 1.0:
+			continue
+		var hw: float = r * sqrt(1.0 - q * q)
+		var cx: float = p.tx + x * p.fx
+		var ex0: int = maxi(sx0, int(floor(cx - hw - 0.5)))
+		var ex1: int = mini(sx1, int(ceil(cx + hw)))
+		for sx in range(ex0, ex1 + 1):
+			pixel.call((sx + 0.5 - p.tx) * p.fx, ly, sx, sy)
+
+class Plume extends RefCounted:
+	const SELF = preload("res://addons/pixelfx/fx/explosions/_lib.gd")
+	const MATH = preload("res://addons/pixelfx/core/math.gd")
+	const COLOR = preload("res://addons/pixelfx/core/color.gd")
+
+	var o: Dictionary
+	var R
+	var t := 0.0
+	var roll := 0.0
+	var lobes: Array = []
+	var onFray = null
+
+	func _init(R_, opts: Dictionary = {}) -> void:
+		var d := {
+			x = 0.0, y = -20.0, rise = 100.0, tau = 1.2, drift = 4.0, tube = [8.0, 20.0], ring = [1.0, 18.0],
+			grow = 0.9, n = 40, size = [5.0, 10.0], swell = 0.5, spin = 2.4, spinTau = 1.6, heat = 1.15,
+			cool = 0.45, under = 0.5, tilt = 0.2, squash = 0.7, fade = [4.0, 6.0], glow = 1.0, spread = 10.0,
+			style = 0, inner = false, hollow = false, fray = null,
+		}
+		for k in opts:
+			d[k] = opts[k]
+		o = d
+		R = R_
+		t = 0.0
+		roll = 0.0
+		onFray = null
+		var nn: int = o.n
+		for i in nn:
+			lobes.append({
+				th = MATH.TAU * fmod(i * 0.618034 + R.range(-0.08, 0.08), 1.0),
+				ph = (MATH.TAU * (i + R.range(-0.35, 0.35))) / float(nn),
+				j = R.range(-0.55, 0.12), s = R.range(o["size"][0], o["size"][1]), h = R.range(-0.22, 0.08),
+				dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.4), f = R.range(-0.9, 0.5), gv = R.range(0.55, 1.15),
+			})
+
+	func shape(tt := NAN) -> Dictionary:
+		var u: float = maxf(0.0, t if is_nan(tt) else tt)
+		var g: float = 1.0 - exp(-u / o.grow)
+		return {
+			x = o.x,
+			y = o.y - o.rise * (1.0 - exp(-u / o.tau)) - o.drift * u,
+			tube = o.tube[0] + (o.tube[1] - o.tube[0]) * g,
+			ring = o.ring[0] + (o.ring[1] - o.ring[0]) * g,
+			g = g,
+		}
+
+	func hot(tt := NAN) -> float:
+		return MATH.clamp(o.heat - o.cool * (t if is_nan(tt) else tt) + 0.3)
+
+	func ember(tt := NAN) -> float:
+		return MATH.clamp((o.heat - o.cool * (t if is_nan(tt) else tt) + 1.0) / 1.1)
+
+	func lobes_at(tt: float) -> Array:
+		var S := shape(tt)
+		var base: float = o.heat - o.cool * tt
+		var span: float = S.ring + S.tube
+		if span == 0.0:
+			span = 1.0
+		var list := []
+		var idx := 0
+		for q in lobes:
+			var fade: float = 1.0 - MATH.smooth(o.fade[0] + q.f, o.fade[1] + q.f * 0.5, tt)
+			var loose: float = pow(MATH.smooth(o.fade[0] - 1.8 + q.f, o.fade[1], tt), 1.5) * o.spread
+			if fade <= 0.0:
+				idx += 1
+				continue
+			var th: float = q.th - roll
+			var rt: float = S.tube * (1.0 + q.j)
+			var rho: float = S.ring + rt * cos(th)
+			var up: float = sin(th)
+			var X: float = rho * cos(q.ph)
+			var Z: float = rho * sin(q.ph)
+			var heat: float = base + q.h - 0.18 * maxf(0.0, cos(th)) * MATH.clamp(tt * 2.0) + o.under * maxf(0.0, -up) * MATH.clamp(base + 0.6)
+			var r: float = q.s * (0.5 + 0.5 * S.g) * (1.0 + o.swell * MATH.clamp(1.0 - heat)) * (1.0 + 0.35 * (1.0 - fade))
+			list.append({
+				x = S.x + X + q.dx * loose, y = S.y - rt * up * o.squash + Z * o.tilt + q.dy * loose,
+				z = Z / span, up = up, out = cos(th), heat = heat, q = q, fade = fade, r = r,
+				d = sqrt(X * X + Z * Z) / span, c = 1.0 - minf(1.0, absf(X) / span), _i = idx,
+			})
+			idx += 1
+		list.sort_custom(func(a, b) -> bool: return (a.z < b.z) if a.z != b.z else (a._i < b._i))
+		return list
+
+	func update(dt: float) -> void:
+		t += dt
+		roll += o.spin * (0.12 + 0.88 * exp(-t / o.spinTau)) * dt
+		if o.fray != null and onFray != null and t > o.fray[0] and t < (o.fray[2] if o.fray.size() > 2 else INF):
+			var S := shape()
+			var kk: float = o.fray[1] * dt * MATH.smooth(o.fray[0], o.fray[0] + 1.0, t)
+			for e in lobes_at(t):
+				if e.out < 0.2 or not R.chance(kk * e.fade):
+					continue
+				var ux: float = e.x - S.x
+				var uy: float = e.y - S.y
+				var l: float = sqrt(ux * ux + uy * uy)
+				if l == 0.0:
+					l = 1.0
+				onFray.call(e.x + (ux / l) * e.r * 0.6, e.y + (uy / l) * e.r * 0.6, e.r, ux / l, uy / l)
+
+	func draw(p, FR: Array, SM: Array, opts: Dictionary = {}) -> void:
+		var mid = opts.get("mid")
+		if t >= o.fade[1] + 0.5:
+			return
+		var S := shape(t)
+		var base: float = o.heat - o.cool * t
+		var span: float = S.ring + S.tube
+		if span == 0.0:
+			span = 1.0
+		var list := lobes_at(t)
+		var age: float = MATH.clamp(t / o.fade[1])
+		var E: float = ember(t)
+		var reach: float = 0.3 + 1.15 * E
+		var drawn := false
+		for e in list:
+			if not drawn and e.z >= 0.0 and mid != null:
+				drawn = true
+				mid.call()
+			var h: float = e.heat
+			var fd: float = e.fade
+			var fire: float = MATH.clamp((h - 0.2) / 0.75)
+			var glow: float
+			if o.inner:
+				glow = E * MATH.clamp((reach - e.d) / 0.45) * (0.45 + 0.55 * maxf(0.0, -e.up)) * e.q.gv * o.glow
+			else:
+				glow = MATH.clamp((base + 0.45) / 0.85) * o.glow * (0.4 + 0.35 * maxf(0.0, -e.up) + 0.4 * e.c) * e.q.gv
+			SELF.lobe(p, e.x, e.y, e.r, FR, SM, fire, glow, fd * (0.82 + 0.18 * fire), e.z, (1 if age > 0.72 else 0) + (1 if o.hollow and e.up < -0.35 else 0), o.style)
+			if fire > 0.25:
+				p.glow(e.x, e.y, e.r * 1.25 + 2.0, FR[2], 0.07 * fire)
+		if not drawn and mid != null:
+			mid.call()
+		var hh: float = hot(t)
+		if hh > 0.0:
+			p.glow(S.x, S.y, span * 1.8 + 14.0, FR[3], 0.32 * hh * o.glow)
+		if o.inner and E > 0.05:
+			p.glow(S.x, S.y + S.tube * 0.3, span * (0.5 + 0.7 * E) + 8.0, FR[4], 0.22 * E * E)
+
+class Column extends RefCounted:
+	const SELF = preload("res://addons/pixelfx/fx/explosions/_lib.gd")
+	const MATH = preload("res://addons/pixelfx/core/math.gd")
+
+	var R
+	var o: Dictionary
+	var t := 0.0
+	var lobes: Array = []
+	var acc := 0.0
+
+	func _init(R_, opts: Dictionary = {}) -> void:
+		R = R_
+		var d := { w = 7.0, foot = 16.0, speed = 70.0, size = [5.0, 8.0], n = 18, sway = 2.5, fade = 0.5, style = 0 }
+		for k in opts:
+			d[k] = opts[k]
+		o = d
+		t = 0.0
+		lobes = []
+		acc = 0.0
+
+	func spawn(y: float) -> void:
+		lobes.append({ y = y, x = R.range(-1.0, 1.0), s = R.range(o["size"][0], o["size"][1]), ph = R.range(0.0, MATH.TAU), a = 0.0, v = R.range(0.8, 1.2) })
+
+	func update(dt: float, top: float, feed: float) -> void:
+		var L: float = maxf(10.0, -top)
+		t += dt
+		if feed > 0.0:
+			acc += dt * feed * o.n * (o.speed / L)
+			while acc > 1.0:
+				spawn(-1.0)
+				acc -= 1.0
+		for i in range(lobes.size() - 1, -1, -1):
+			var b: Dictionary = lobes[i]
+			var u: float = MATH.clamp(-b.y / L)
+			b.y -= o.speed * b.v * (0.45 + 0.55 * minf(1.0, -b.y / 24.0)) * dt
+			b.a = minf(1.0, b.a + dt * 4.0)
+			var dead: bool = b.y < top
+			if not dead and feed <= 0.0:
+				b.a -= dt * (2.0 - u)
+				dead = b.a <= 0.0
+			if dead:
+				lobes.remove_at(i)
+
+	func draw(p, top: float, FR: Array, SM: Array, fire: float, glow: float) -> void:
+		var L: float = maxf(10.0, -top)
+		var list := []
+		for i in lobes.size():
+			list.append([lobes[i], i])
+		list.sort_custom(func(a, b) -> bool: return (a[0].y < b[0].y) if a[0].y != b[0].y else (a[1] < b[1]))
+		for e in list:
+			var b: Dictionary = e[0]
+			var u: float = MATH.clamp(-b.y / L)
+			var foot: float = pow(1.0 - u, 4.0)
+			var w: float = o.w + o.foot * foot
+			var x: float = b.x * w * 0.45 + sin(t * 1.7 + b.ph + u * 3.0) * o.sway * u
+			var r: float = b.s * (0.75 + 0.5 * foot + 0.35 * u) * minf(1.0, b.a * 1.5)
+			var end: float = 1.0 - MATH.smooth(0.85, 1.0, u)
+			SELF.lobe(p, x, b.y - r * 0.3 * foot, r, FR, SM, MATH.clamp(fire * (1.1 - u * 0.9)), glow * MATH.smooth(0.55, 1.0, u), minf(1.0, b.a) * end * 0.9, 0.0, 0 if u > 0.5 else 1, o.style)

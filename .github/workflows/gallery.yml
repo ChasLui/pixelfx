@@ -21,7 +21,27 @@ jobs:
       - run: npm ci
       - run: node tools/check-plugins.mjs
       - run: node tools/check.mjs
+      - name: Install Godot 4.7.2
+        run: |
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          sudo install -m755 /tmp/godot-bin/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+      - uses: actions/cache@v4
+        id: templates
+        with:
+          path: ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-web-templates-4.7.2-stable
+      - name: Install web export templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mkdir -p ~/.local/share/godot/export_templates
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/4.7.2.stable
       - run: node tools/build-gallery.mjs
+        env:
+          GODOT_WEB: strict
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/gallery

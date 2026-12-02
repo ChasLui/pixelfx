@@ -5,6 +5,7 @@
 //   node tools/index.mjs && node tools/build-gallery.mjs
 
 import { build } from "esbuild";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./lib/fxlib.mjs";
@@ -35,4 +36,17 @@ writeFileSync(
   ].join("\n"),
 );
 cpSync(join(OUT, "app.js"), join(PAGE, "app.js"));
+const godot = process.env.GODOT ?? "godot";
+const strict = process.env.GODOT_WEB === "strict";
+if (spawnSync(godot, ["--version"], { encoding: "utf8" }).status === 0) {
+  const r = spawnSync(process.execPath, [join(ROOT, "tools", "build-godot-web.mjs")], { encoding: "utf8" });
+  process.stdout.write(r.stdout ?? "");
+  if (r.status !== 0) {
+    const why = (r.stderr ?? "").trim().split("\n").pop();
+    if (strict) { console.error(r.stderr); process.exit(r.status ?? 1); }
+    console.log(`dist/gallery/godot skipped: ${why}`);
+  }
+} else {
+  console.log("no godot binary: dist/gallery/godot skipped (install godot 4.7 or set GODOT)");
+}
 console.log(`dist/gallery and dist/page built (${(readFileSync(join(OUT, "app.js")).length / 1024).toFixed(0)} KB of script)`);

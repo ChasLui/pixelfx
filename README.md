@@ -90,6 +90,35 @@ That writes a transparent PNG of every frame in a grid and an Aseprite-style JSO
 `meta.pixelfx` with fps, loop, columns and the pivot). Phaser's atlas loader and the Aseprite importers for Godot
 and Unity read it. `node tools/sheets.mjs` exports the whole library to `sheets/`.
 
+**In Godot 4.7+** the effects run as native GDScript. `godot/` is a Godot project with the `pixelfx` addon: the
+whole core and every effect ported, a `PixelfxPlayer` node, and `PixelfxActPlayer` for the acted-out ones.
+`node tools/godot-diff.mjs <category>` renders both engines headless and diffs every frame pixel by pixel,
+passing frames inside a small tolerance (`--strict` demands exact thresholds). `node tools/godot-diff.mjs --act
+<id>` does the same with the character, the target and the freeze in the picture, so the ports stay honest.
+
+Open `godot/` in Godot 4.7 for the gallery, or copy `godot/addons/pixelfx` into a project. The gallery also runs
+in the browser: `node tools/build-godot-web.mjs` exports it to `dist/gallery/godot/` (needs the Godot 4.7.2 web
+export templates), and the site header links it as `godot demo`. The web build shows one effect at a time, scaled
+to the window: click, wheel or the arrow keys to step, or open `?fx=fire/torch` (comma-separated ids work) to pin
+a few. The desktop gallery scrolls the whole grid: drag to pan, wheel to zoom.
+
+```gdscript
+var fx := PixelfxPlayer.new()
+fx.effect_id = "fire/torch"     # any id from docs/CATALOG.md
+add_child(fx)                   # plays at the node's position, nearest-neighbour, loop or one-shot
+fx.palette = PackedStringArray(["#102", "#215", "#43a", "#8cf", "#cff", "#fff"])
+fx.fx_seed = 3
+fx.flip = true
+fx.light = 1.5
+fx.finished.connect(fx.queue_free)
+```
+
+A player created with `playing = false` draws nothing until it plays; set `playing` back to `false` to freeze it
+on its last frame.
+
+Acts play through `PixelfxActPlayer` the same way: wind-up, freeze on contact, shake and straw target included.
+Simulations step at 120 Hz inside, so the effects look the same as the JS at any frame rate.
+
 Any effect takes a `palette` (a dark-to-bright ramp of hex colors), so a fire can burn blue and a heal can glow
 pink without touching its code:
 
