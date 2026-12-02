@@ -91,10 +91,12 @@ That writes a transparent PNG of every frame in a grid and an Aseprite-style JSO
 and Unity read it. `node tools/sheets.mjs` exports the whole library to `sheets/`.
 
 **In Godot 4.7+** the effects run as native GDScript. `godot/` is a Godot project with the `pixelfx` addon: the
-whole core and every effect ported, a `PixelfxPlayer` node, and `PixelfxActPlayer` for the acted-out ones.
-`node tools/godot-diff.mjs <category>` renders both engines headless and diffs every frame pixel by pixel,
-passing frames inside a small tolerance (`--strict` demands exact thresholds). `node tools/godot-diff.mjs --act
-<id>` does the same with the character, the target and the freeze in the picture, so the ports stay honest.
+whole core and all 244 effects ported, a `PixelfxPlayer` node, and `PixelfxActPlayer` for the 73 acted-out ones.
+The ports route their math through a GDScript port of V8's fdlibm (`core/ieee.gd`), so sin, cos, exp and the rest
+match the JS originals to the last bit or one ulp. `node tools/godot-diff.mjs` renders both engines headless and
+diffs every frame pixel by pixel: 244 effects pass. `node tools/godot-diff.mjs --act` does the same with the
+character, the target and the freeze in the picture: 73 acts pass. Adding or changing an effect means porting it
+too; the rules are in `godot/PORTING.md`.
 
 Open `godot/` in Godot 4.7 for the gallery, or copy `godot/addons/pixelfx` into a project. The gallery also runs
 in the browser: `node tools/build-godot-web.mjs` exports it to `dist/gallery/godot/` (needs the Godot 4.7.2 web

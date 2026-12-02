@@ -63,13 +63,13 @@ if (fx.done()) removeIt();               // one-shots end on their own; fx.stop(
 Several effects can share one frame. In a WebGL engine, upload the composited RGBA to a texture each frame, or
 render the effect to a sprite sheet once (below) and play it like any other animation.
 
-**Godot 4.7+** natively: `godot/addons/pixelfx` is a GDScript port of the whole library with `PixelfxPlayer` /
-`PixelfxActPlayer` nodes (palette, seed, flip, light as exports; acts included). Open `godot/` in Godot for the
-gallery, or copy the addon into a project. `node tools/godot-diff.mjs <category>` runs a per-frame pixel
-diff of the effect ports against the JS originals (small tolerance; `--strict` for exact thresholds), and
-`node tools/godot-diff.mjs --act` does the same for the acted-out ones, character and target included.
-`node tools/build-godot-web.mjs` exports the gallery for the browser into `dist/gallery/godot/`
-(headless Godot 4.7 required).
+**Godot 4.7+** natively: `godot/addons/pixelfx` is a GDScript port of the whole library, all 244 effects and 73
+acts, with `PixelfxPlayer` / `PixelfxActPlayer` nodes (palette, seed, flip, light as exports). Math runs through
+`core/ieee.gd`, a port of V8's fdlibm, so it matches the JS originals to 1 ulp. Open `godot/` in Godot for the
+gallery, or copy the addon into a project. `node tools/godot-diff.mjs` diffs every ported frame against the JS
+original and passes 244/244; `node tools/godot-diff.mjs --act` passes 73/73 with character and target included.
+Port every new or changed effect too; rules live in `godot/PORTING.md`. `node tools/build-godot-web.mjs` exports
+the gallery for the browser into `dist/gallery/godot/` (headless Godot 4.7 required).
 
 **Any engine** (Unity, GameMaker, Defold, LÖVE, Bevy, Construct): export sprite sheets.
 `node tools/render.mjs ice/frost-nova --sheet` writes `records/ice/frost-nova/frost-nova.png` (transparent
