@@ -100,8 +100,9 @@ too; the rules are in `godot/PORTING.md`.
 
 Open `godot/` in Godot 4.7 for the gallery, or copy `godot/addons/pixelfx` into a project. The gallery also runs
 in the browser: `node tools/build-godot-web.mjs` exports it to `dist/gallery/godot/` (needs the Godot 4.7.2 web
-export templates), and the site header links it as `godot demo`. The web build shows one effect at a time, scaled
-to the window: click, wheel or the arrow keys to step, or open `?fx=fire/torch` (comma-separated ids work) to pin
+export templates), and the site header links it as `godot demo`. The web build shows one effect at a time on the
+gallery's stage: the same backdrop and floor line, the acted-out performance for the 73 acted effects, scaled to
+the window. Click, wheel or the arrow keys to step, or open `?fx=fire/torch` (comma-separated ids work) to pin
 a few. The desktop gallery scrolls the whole grid: drag to pan, wheel to zoom. On the site, an effect's view
 renders the Godot port by default and its code block shows the GDScript; the canvas and the JavaScript snippet
 stay one click away.

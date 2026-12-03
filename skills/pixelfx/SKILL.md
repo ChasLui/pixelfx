@@ -69,8 +69,9 @@ acts, with `PixelfxPlayer` / `PixelfxActPlayer` nodes (palette, seed, flip, ligh
 gallery, or copy the addon into a project. `node tools/godot-diff.mjs` diffs every ported frame against the JS
 original and passes 244/244; `node tools/godot-diff.mjs --act` passes 73/73 with character and target included.
 Port every new or changed effect too; rules live in `godot/PORTING.md`. `node tools/build-godot-web.mjs` exports
-the gallery for the browser into `dist/gallery/godot/` (headless Godot 4.7 required). On the site an
-effect's view renders the Godot port by default and its snippet is the GDScript.
+the gallery for the browser into `dist/gallery/godot/` (headless Godot 4.7 required); the web build keeps the
+gallery's backdrop and floor line and plays the acted-out performance. On the site, an effect's view renders
+the Godot port by default and its snippet is the GDScript.
 
 **Any engine** (Unity, GameMaker, Defold, LÖVE, Bevy, Construct): export sprite sheets.
 `node tools/render.mjs ice/frost-nova --sheet` writes `records/ice/frost-nova/frost-nova.png` (transparent

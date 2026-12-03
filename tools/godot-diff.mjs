@@ -7,6 +7,7 @@
 //   node tools/godot-diff.mjs --act melee/sword-slash   one effect, acted out
 //   node tools/godot-diff.mjs --act                 every ported effect that has an act
 //   node tools/godot-diff.mjs --act --strict        no dither-phase rescue: any frame outside strict tolerance fails
+//   PFX_ACT_WORKERS=1 node tools/godot-diff.mjs --act  one act at a time, when another Godot holds the project
 //   node tools/godot-diff.mjs --reuse               keep the frames already in /tmp/pfx-gd instead of re-rendering
 //   node tools/godot-diff.mjs --opts '{"palette":[...]}'   pass the same effect options to both engines
 //
@@ -18,6 +19,8 @@
 // and the RGBA buffers are compared. Colors are compared premultiplied by alpha, so a sub-visible pixel
 // weighs almost nothing. A frame passes strict per-pixel tolerance, or, when only the ordered-dither phase
 // differs (a 4x4 Bayer cell's alpha composition), the same tolerance on 4x4 block means.
+// Effects with a stand-in character (meta.actor) are also compared on the staged frame the player draws:
+// the effect's back layer, the character at the effect time, then its front layer.
 //
 // With --act: the character, the target and the freeze are in the picture. JS renders through renderAct,
 // Godot through verify_act.gd on the same canvas and pivot, and the shake vector is compared per frame.
@@ -132,7 +135,7 @@ if (!actMode) {
     const chunk = ids.slice(i, i + 40);
     if (reuseMode && !extraOptions && chunk.every((id) => existsSync(join(GD_DIR, id, "meta.json")))) continue;
     const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
-    const run = runGodot("res://verify_effect.gd", args, 2400000);
+    const run = runGodot("res://verify_effect.gd", args, 7200000);
     if (run.error || (run.status !== 0 && run.status !== null)) {
       console.error(`godot render failed (status ${run.status})`);
       process.exit(1);
@@ -201,7 +204,7 @@ if (!actMode) {
       results.push(out);
     }
   };
-  await Promise.all(Array.from({ length: 4 }, worker));
+  await Promise.all(Array.from({ length: +(process.env.PFX_ACT_WORKERS ?? 4) }, worker));
   const lines = [];
   for (const r of results) {
     const keep = r.text.split("\n").filter((l) => /^(pass|FAIL|skip) /.test(l));
@@ -229,7 +232,7 @@ if (!actMode) {
     }
     const dir = join(ACT_DIR, id);
     rmSync(dir, { recursive: true, force: true });
-    const run = runGodot("res://verify_act.gd", [id, r.w, r.h, r.pivot[0], r.pivot[1], ACT_FPS, r.n - 1, dir], 120000);
+    const run = runGodot("res://verify_act.gd", [id, r.w, r.h, r.pivot[0], r.pivot[1], ACT_FPS, r.n - 1, dir], 600000);
     if (run.error || (run.status !== 0 && run.status !== null) || !existsSync(join(dir, "meta.json"))) {
       console.log(`FAIL ${id}  godot act render failed (status ${run.status})`);
       fails++;

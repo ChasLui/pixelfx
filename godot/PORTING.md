@@ -115,6 +115,8 @@ class Inst extends RefCounted:
 # 收工门槛
 
 每个效果必须 `node tools/godot-diff.mjs <id>` 输出 `pass`（163 帧以内的逐像素对比，阈值 mean≤1.2、match≥98.5%）。整个 category：`node tools/godot-diff.mjs <category>` 全 pass 才算完成。诚实移植后仍超容差的（混沌系统 libm 级漂移）不要放宽阈值，报告出来。
+有 `meta.actor` 的效果（带替身小人的 73 个）还要比对角色同框帧：`godot-diff` 默认同时比较 `clear` 帧和带 actor 的 staged 帧，角色位置、alpha 与小人的绘制都要逐像素一致。
+`META` 里没有 `act` 键：act 数据是脚本常量 `ACT`，运行时判定用 `ACT.act_of(mod)`，不要写 `meta.has("act")`（web demo 曾因此把 73 个 act 效果当普通效果播）。
 有 act 的效果还要 `node tools/godot-diff.mjs --act <id>` 输出 `pass`（30 fps、最多 6 s，角色与靶子同框，逐帧像素 + shake 向量比对）。
 
 ## RNG 流陷阱（wave-2 补充，来自 lightning 全绿复盘）
