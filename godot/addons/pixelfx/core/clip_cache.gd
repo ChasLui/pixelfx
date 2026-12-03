@@ -9,6 +9,7 @@ var fps := 30.0
 var duration := 1.0
 var loop := false
 var want := 0
+var total := 0
 var done := false
 
 var _image: Image
@@ -33,21 +34,24 @@ func push(frame) -> void:
 	frames.append(ImageTexture.create_from_image(_image))
 	done = frames.size() >= want
 
-static func sheet(image: Image, w: int, h: int, n: int, cols: int, fps_: float, duration_: float, loop_: bool):
+static func sheet_start(n: int, fps_: float, duration_: float, loop_: bool):
 	var c = new()
 	c.fps = maxf(1.0, fps_)
 	c.duration = maxf(0.0, duration_)
 	c.loop = loop_
-	c.want = n
+	c.want = maxi(1, n)
+	c.total = maxi(1, n)
 	c.done = true
+	return c
+
+func add_sheet(image: Image, w: int, h: int, cols: int, count: int) -> void:
 	var texture := ImageTexture.create_from_image(image)
 	var step := maxi(1, cols)
-	for i in n:
+	for i in count:
 		var atlas := AtlasTexture.new()
 		atlas.atlas = texture
-		atlas.region = Rect2((i % step) * w, (i / step) * h, w, h)
-		c.frames.append(atlas)
-	return c
+		atlas.region = Rect2((i % step) * w, floori(float(i) / step) * h, w, h)
+		frames.append(atlas)
 
 func index_at(clock: float) -> int:
 	var n := frames.size()

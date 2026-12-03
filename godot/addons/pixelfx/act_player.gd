@@ -207,6 +207,8 @@ func _cache_step() -> void:
 			_clip.done = true
 
 func _play_cached(delta: float) -> void:
+	if _clip.frames.is_empty():
+		return
 	var fps: float = _clip.fps
 	if playing and not _done_emitted:
 		_clock += delta * speed_scale
@@ -215,7 +217,7 @@ func _play_cached(delta: float) -> void:
 		_shown = index
 		_sprite.texture = _clip.frames[index]
 		_sprite.position = -_base + _shakes[index]
-	if not _done_emitted and _clock * fps >= _clip.frames.size():
+	if not _done_emitted and _clock * fps >= maxi(1, _clip.total):
 		_done_emitted = true
 		finished.emit()
 		if hide_on_finish:

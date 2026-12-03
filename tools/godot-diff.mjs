@@ -10,7 +10,7 @@
 //   PFX_ACT_WORKERS=1 node tools/godot-diff.mjs --act  one act at a time, when another Godot holds the project
 //   node tools/godot-diff.mjs --reuse               keep the frames already in /tmp/pfx-gd instead of re-rendering
 //   node tools/godot-diff.mjs --opts '{"palette":[...]}'   pass the same effect options to both engines
-//   PFX_SHEETS=dir node tools/godot-diff.mjs        also write one frame-sheet PNG and its JSON per effect
+//   PFX_SHEETS=dir node tools/godot-diff.mjs        also write frame-sheet PNGs and their JSON per effect (chunks of 3.5M px)
 //
 // A frame passes inside strict tolerance (mean <= 1.2, match >= 98.5%); a wider miss only passes when every
 // differing pixel is explained by replaying the dither phase, so the tolerance hides drift, not shapes.
@@ -45,22 +45,33 @@ const SHEETS = process.env.PFX_SHEETS ?? "";
 
 const SHEET_MAX_W = 4096;
 
+const SHEET_CHUNK_PX = 3.5e6;
+
 function writeSheet(id, meta, frameAt, extra) {
   const { w, h, n } = meta;
   const cols = Math.max(1, Math.floor(SHEET_MAX_W / w));
-  const rows = Math.ceil(n / cols);
-  const W = cols * w;
-  const H = rows * h;
-  const out = Buffer.alloc(W * H * 4);
-  for (let i = 0; i < n; i++) {
-    const src = frameAt(i);
-    const x0 = (i % cols) * w;
-    const y0 = Math.floor(i / cols) * h;
-    for (let y = 0; y < h; y++) src.copy(out, ((y0 + y) * W + x0) * 4, y * w * 4, (y + 1) * w * 4);
-  }
+  const perChunk = Math.max(1, Math.floor(SHEET_CHUNK_PX / (w * h)));
   mkdirSync(join(SHEETS, id.split("/")[0]), { recursive: true });
-  writeFileSync(join(SHEETS, id + ".png"), encodePNG(W, H, out));
-  writeFileSync(join(SHEETS, id + ".json"), JSON.stringify({ w, h, n, cols, ...extra }));
+  const chunks = [];
+  const files = [];
+  for (let first = 0, k = 0; first < n; first += perChunk, k++) {
+    const count = Math.min(perChunk, n - first);
+    const rows = Math.ceil(count / cols);
+    const W = cols * w;
+    const H = rows * h;
+    const out = Buffer.alloc(W * H * 4);
+    for (let i = 0; i < count; i++) {
+      const src = frameAt(first + i);
+      const x0 = (i % cols) * w;
+      const y0 = Math.floor(i / cols) * h;
+      for (let y = 0; y < h; y++) src.copy(out, ((y0 + y) * W + x0) * 4, y * w * 4, (y + 1) * w * 4);
+    }
+    const file = k === 0 ? `${id}.png` : `${id}.${k}.png`;
+    writeFileSync(join(SHEETS, file), encodePNG(W, H, out));
+    chunks.push({ f: first, n: count });
+    files.push(file);
+  }
+  writeFileSync(join(SHEETS, id + ".json"), JSON.stringify({ w, h, n, cols, chunks, files, ...extra }));
 }
 
 const argv = process.argv.slice(2);

@@ -39,6 +39,10 @@ var _cmd_seq := 0
 var _sheet_id := ""
 var _sheet_suffix := ""
 var _sheet_meta: Dictionary = {}
+var _sheet_clip = null
+var _sheet_chunks: Array = []
+var _sheet_ci := 0
+var _sheet_shakes: Array = []
 var _sheet_player = null
 var _sheet_serial := 0
 var _sheet_tag := ""
@@ -237,6 +241,10 @@ func _load_sheet(id: String, acted: bool, player) -> void:
 	_sheet_id = id
 	_sheet_suffix = ".act" if acted else ""
 	_sheet_meta = {}
+	_sheet_clip = null
+	_sheet_chunks = []
+	_sheet_ci = 0
+	_sheet_shakes = []
 	_sheet_player = player
 	_sheet_serial += 1
 	_sheet_fetch(_sheet_url(".json"), _sheet_json)
@@ -250,23 +258,51 @@ func _sheet_json(bytes: PackedByteArray) -> void:
 		_sheet_fail()
 		return
 	_sheet_meta = parsed
-	_sheet_fetch(_sheet_url(".png"), _sheet_png)
+	var m: Dictionary = _sheet_meta
+	var shakes: Array = []
+	for pair in m.get("shakes", []):
+		shakes.append(Vector2(float(pair[0]), float(pair[1])))
+	_sheet_shakes = shakes
+	if not m.has("chunks"):
+		_sheet_clip = CLIP.sheet_start(int(m.get("n", 0)), float(m.get("fps", 30.0)), float(m.get("duration", 1.0)), bool(m.get("loop", false)))
+		_sheet_chunks = [{ "f": 0, "n": int(m.get("n", 0)), "file": _sheet_id + _sheet_suffix + ".png" }]
+		_sheet_ci = 0
+		_sheet_next_chunk()
+		return
+	_sheet_clip = CLIP.sheet_start(int(m.get("n", 0)), float(m.get("fps", 30.0)), float(m.get("duration", 1.0)), bool(m.get("loop", false)))
+	_sheet_chunks = []
+	for i in m.get("chunks", []).size():
+		var c: Dictionary = (m.get("chunks") as Array)[i]
+		_sheet_chunks.append({ "f": int(c.get("f", 0)), "n": int(c.get("n", 0)), "file": str((m.get("files") as Array)[i]) })
+	_sheet_ci = 0
+	_sheet_next_chunk()
 
-func _sheet_png(bytes: PackedByteArray) -> void:
-	if _sheet_player == null or not is_instance_valid(_sheet_player):
+func _sheet_next_chunk() -> void:
+	if _sheet_ci >= _sheet_chunks.size() or _sheet_player == null or not is_instance_valid(_sheet_player):
+		_sheet_chunks = []
+		_sheet_clip = null
+		_sheet_player = null
+		return
+	var chunk: Dictionary = _sheet_chunks[_sheet_ci]
+	_sheet_fetch("fx/" + str(chunk["file"]), _sheet_chunk)
+
+func _sheet_chunk(bytes: PackedByteArray) -> void:
+	if _sheet_player == null or not is_instance_valid(_sheet_player) or _sheet_clip == null:
+		_sheet_chunks = []
+		_sheet_clip = null
 		_sheet_player = null
 		return
 	var image := Image.new()
 	if image.load_png_from_buffer(bytes) != OK:
+		_sheet_chunks = []
 		_sheet_fail()
 		return
 	var m: Dictionary = _sheet_meta
-	var clip = CLIP.sheet(image, int(m.get("w", 0)), int(m.get("h", 0)), int(m.get("n", 0)), int(m.get("cols", 1)), float(m.get("fps", 30.0)), float(m.get("duration", 1.0)), bool(m.get("loop", false)))
-	var shakes: Array = []
-	for pair in m.get("shakes", []):
-		shakes.append(Vector2(float(pair[0]), float(pair[1])))
-	_sheet_player.apply_clip(clip, shakes)
-	_sheet_player = null
+	_sheet_clip.add_sheet(image, int(m.get("w", 0)), int(m.get("h", 0)), int(m.get("cols", 1)), int((_sheet_chunks[_sheet_ci] as Dictionary)["n"]))
+	if _sheet_ci == 0:
+		_sheet_player.apply_clip(_sheet_clip, _sheet_shakes)
+	_sheet_ci += 1
+	_sheet_next_chunk()
 
 func _sheet_fetch(url: String, cb: Callable) -> void:
 	if _sheet_tag != "":
