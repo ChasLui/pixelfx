@@ -11,9 +11,30 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  parity:
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install Godot 4.7.2
+        run: |
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x "/tmp/godot-bin/Godot.app/Contents/MacOS/Godot"
+          echo 'GODOT=/tmp/godot-bin/Godot.app/Contents/MacOS/Godot' >> "$GITHUB_ENV"
+          "/tmp/godot-bin/Godot.app/Contents/MacOS/Godot" --version
+      - name: Verify Godot parity
+        run: node tools/godot-diff.mjs
+      - name: Verify Godot acts
+        run: node tools/godot-diff.mjs --act
+        env:
+          PFX_ACT_WORKERS: 2
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -28,12 +49,6 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
           sudo install -m755 /tmp/godot-bin/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
           godot --version
-      - name: Verify Godot parity
-        run: node tools/godot-diff.mjs
-      - name: Verify Godot acts
-        run: node tools/godot-diff.mjs --act
-        env:
-          PFX_ACT_WORKERS: 2
       - uses: actions/cache@v6
         id: templates
         with:
@@ -53,7 +68,7 @@ jobs:
         with:
           path: dist/gallery
   deploy:
-    needs: build
+    needs: [build, parity]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
