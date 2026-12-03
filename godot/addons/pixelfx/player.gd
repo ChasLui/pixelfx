@@ -4,6 +4,7 @@ extends Node2D
 const LIB = preload("res://addons/pixelfx/core/library.gd")
 const PX = preload("res://addons/pixelfx/core/fx.gd")
 const ACTOR = preload("res://addons/pixelfx/core/actor.gd")
+const CLIP = preload("res://addons/pixelfx/core/clip_cache.gd")
 
 signal finished
 
@@ -46,6 +47,11 @@ signal finished
 			_sprite.scale = Vector2(value, value)
 @export var show_actor := true
 @export var hide_on_finish := false
+@export var cache_clip := false:
+	set(value):
+		cache_clip = value
+		if is_node_ready():
+			_rebuild()
 
 var _fx = null
 var _mod = null
@@ -56,6 +62,13 @@ var _image: Image
 var _bytes := PackedByteArray()
 var _done_emitted := false
 var _dirty := true
+var _clip = null
+var _clock := 0.0
+var _shown := -1
+
+const CACHE_BUDGET_US := 30000
+const CACHE_PIXEL_FRAMES := 3000000
+const CACHE_MAX_FRAMES := 240
 
 func _ready() -> void:
 	_sprite = Sprite2D.new()
@@ -73,7 +86,33 @@ func meta() -> Dictionary:
 func options() -> Dictionary:
 	return _fx.options if _fx != null else {}
 
+func apply_clip(clip, _shakes := []) -> void:
+	_clip = clip
+	_clock = 0.0
+	if _fx != null:
+		_clock = fmod(_fx.t, _clip.duration) if _clip.loop else minf(_fx.t, _clip.duration)
+	_shown = -1
+	_done_emitted = false
+	_sprite.visible = not hide_on_finish
+	if _clip.frames.size() > 0:
+		_sprite.texture = _clip.frames[0]
+
+func drop_sheet() -> void:
+	if _clip == null:
+		return
+	_clip = null
+	if not cache_clip:
+		cache_clip = true
+	else:
+		_rebuild()
+
 func restart() -> void:
+	if _clip != null:
+		_clock = 0.0
+		_shown = -1
+		_done_emitted = false
+		_sprite.visible = not hide_on_finish
+		return
 	_rebuild()
 
 func frame_size() -> Vector2:
@@ -113,11 +152,29 @@ func _rebuild() -> void:
 	_sprite.visible = not hide_on_finish
 	_done_emitted = false
 	_dirty = playing
-	if not playing:
+	_clip = null
+	_clock = 0.0
+	_shown = -1
+	if cache_clip:
+		var fps: float = float(m.get("fps", 30.0))
+		var duration: float = float(m.get("duration", 1.0))
+		var loop: bool = bool(m.get("loop", false))
+		var want := maxi(1, int(floor(duration * fps + 0.5)) + (0 if loop else 1))
+		if want <= CACHE_MAX_FRAMES and w * h * want <= CACHE_PIXEL_FRAMES and CLIP.fits(w, h, want):
+			var clip = CLIP.new()
+			clip.begin(w, h, fps, duration, loop, want)
+			_clip = clip
+	if _clip == null and not playing:
 		_render()
 
 func _process(delta: float) -> void:
 	if _fx == null or _frame == null:
+		return
+	if _clip != null:
+		if not _clip.done:
+			_cache_step()
+		else:
+			_play_cached(delta)
 		return
 	if not playing and not _dirty:
 		return
@@ -130,7 +187,7 @@ func _process(delta: float) -> void:
 		if hide_on_finish:
 			_sprite.visible = false
 
-func _render() -> void:
+func _draw_frame() -> void:
 	PX.clear_frame(_frame)
 	_fx.draw(_frame, "back")
 	var m: Dictionary = _fx.meta
@@ -142,7 +199,32 @@ func _render() -> void:
 			actor_o = ACTOR.stock_actor(2 if int(m["actor"]) == 2 else 1)
 		ACTOR.draw_actor(PX.painter_for(_frame).place(_fx.options.get("x", 0.0), _fx.options.get("y", 0.0), bool(_fx.options.get("flip", false))), actor_o, ACTOR.actor_alpha_of(_mod, tt, _fx.options))
 	_fx.draw(_frame, "front")
+
+func _render() -> void:
+	_draw_frame()
 	_bytes = PX.composite(_frame, _bytes, null)
 	_image.set_data(_frame.w, _frame.h, false, Image.FORMAT_RGBA8, _bytes)
 	_texture.update(_image)
 	_dirty = false
+
+func _cache_step() -> void:
+	var budget := Time.get_ticks_usec() + CACHE_BUDGET_US
+	while not _clip.done and Time.get_ticks_usec() < budget:
+		if _clip.frames.size() > 0:
+			_fx.update(1.0 / _clip.fps)
+		_draw_frame()
+		_clip.push(_frame)
+		_sprite.texture = _clip.frames[_clip.frames.size() - 1]
+
+func _play_cached(delta: float) -> void:
+	if playing and not _done_emitted:
+		_clock += delta * speed_scale
+	var index: int = _clip.index_at(_clock)
+	if index != _shown:
+		_shown = index
+		_sprite.texture = _clip.frames[index]
+	if not _clip.loop and not _done_emitted and _clock >= _clip.duration:
+		_done_emitted = true
+		finished.emit()
+		if hide_on_finish:
+			_sprite.visible = false

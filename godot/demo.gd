@@ -6,6 +6,7 @@ const LIB = preload("res://addons/pixelfx/core/library.gd")
 const COLOR = preload("res://addons/pixelfx/core/color.gd")
 const SCENE = preload("res://addons/pixelfx/core/scene.gd")
 const ACT = preload("res://addons/pixelfx/core/act.gd")
+const CLIP = preload("res://addons/pixelfx/core/clip_cache.gd")
 
 const PIXEL_SCALE := 2.0
 const GAP := 18.0
@@ -35,6 +36,13 @@ var _viewer_seed := 0
 var _viewer_palette := PackedStringArray()
 var _viewer_backdrop := ""
 var _cmd_seq := 0
+var _sheet_req: HTTPRequest = null
+var _sheet_stage := 0
+var _sheet_id := ""
+var _sheet_suffix := ""
+var _sheet_meta: Dictionary = {}
+var _sheet_player = null
+var _sheet_serial := 0
 
 func _ready() -> void:
 	var query := _query()
@@ -182,6 +190,8 @@ func _show_viewer() -> void:
 	var frame_pad := 6.0 if acted else 0.0
 	player.position = Vector2(left - frame_pad, top - frame_pad) * fit + player.frame_offset()
 	_viewer_player = player
+	if OS.has_feature("web"):
+		_load_sheet(id, acted, player)
 	if _viewer_once:
 		player.finished.connect(_replay_viewer)
 	else:
@@ -222,6 +232,63 @@ func _build_backdrop() -> void:
 	_viewer_bg.texture = _backdrop_texture(kind, _stage_w, _stage_h, _stage_y)
 	_viewer_bg.scale = Vector2(_stage_fit, _stage_fit)
 	add_child(_viewer_bg)
+
+func _load_sheet(id: String, acted: bool, player) -> void:
+	_sheet_id = id
+	_sheet_suffix = ".act" if acted else ""
+	_sheet_meta = {}
+	_sheet_stage = 1
+	_sheet_player = player
+	_sheet_serial += 1
+	if _sheet_req != null:
+		_sheet_req.queue_free()
+	_sheet_req = HTTPRequest.new()
+	add_child(_sheet_req)
+	_sheet_req.request_completed.connect(_sheet_done.bind(_sheet_serial))
+	if _sheet_req.request(_abs_url("fx/%s%s.json" % [id, _sheet_suffix])) != OK:
+		_sheet_fail()
+
+func _sheet_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray, serial: int) -> void:
+	if serial != _sheet_serial:
+		return
+	if code != 200 or _sheet_player == null or not is_instance_valid(_sheet_player):
+		_sheet_fail()
+		return
+	if _sheet_stage == 1:
+		var parsed = JSON.parse_string(body.get_string_from_utf8())
+		if typeof(parsed) != TYPE_DICTIONARY:
+			_sheet_fail()
+			return
+		_sheet_meta = parsed
+		_sheet_stage = 2
+		if _sheet_req.request(_abs_url("fx/%s%s.png" % [_sheet_id, _sheet_suffix])) != OK:
+			_sheet_fail()
+		return
+	var image := Image.new()
+	if image.load_png_from_buffer(body) != OK:
+		_sheet_fail()
+		return
+	var m: Dictionary = _sheet_meta
+	var clip = CLIP.sheet(image, int(m.get("w", 0)), int(m.get("h", 0)), int(m.get("n", 0)), int(m.get("cols", 1)), float(m.get("fps", 30.0)), float(m.get("duration", 1.0)), bool(m.get("loop", false)))
+	var shakes: Array = []
+	for pair in m.get("shakes", []):
+		shakes.append(Vector2(float(pair[0]), float(pair[1])))
+	_sheet_player.apply_clip(clip, shakes)
+	_sheet_stage = 0
+	_sheet_player = null
+
+func _abs_url(path: String) -> String:
+	if not OS.has_feature("web"):
+		return path
+	var href = JavaScriptBridge.eval("new URL(%s, location.href).href" % JSON.stringify(path), true)
+	return str(href) if href != null else path
+
+func _sheet_fail() -> void:
+	var player = _sheet_player
+	_sheet_player = null
+	_sheet_stage = 0
+	if player != null and is_instance_valid(player):
+		player.cache_clip = true
 
 func _replay_viewer() -> void:
 	_viewer_replay = 0.4
@@ -275,6 +342,9 @@ func _apply_cmd(cmd: Dictionary) -> void:
 		if str(cmd["bg"]) != current:
 			_viewer_backdrop = str(cmd["bg"])
 			_build_backdrop()
+	if cmd.has("palette") or cmd.has("seed") or cmd.has("flip") or cmd.has("actor"):
+		if _viewer_player != null and _viewer_player.has_method("drop_sheet"):
+			_viewer_player.drop_sheet()
 	if cmd.has("actor") and bool(cmd["actor"]) != _viewer_actor:
 		_viewer_actor = bool(cmd["actor"])
 		_show_viewer()
@@ -303,8 +373,8 @@ func _process(delta: float) -> void:
 		if _viewer_once:
 			if _viewer_replay > 0.0:
 				_viewer_replay -= delta
-				if _viewer_replay <= 0.0:
-					_show_viewer()
+				if _viewer_replay <= 0.0 and _viewer_player != null:
+					_viewer_player.restart()
 			return
 		_viewer_wait -= delta
 		if _viewer_wait <= 0.0:

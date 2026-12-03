@@ -29,11 +29,20 @@ jobs:
           "/tmp/godot-bin/Godot.app/Contents/MacOS/Godot" --version
       - name: Verify Godot parity
         run: node tools/godot-diff.mjs
+        env:
+          PFX_SHEETS: ${{ runner.temp }}/fx-sheets
       - name: Verify Godot acts
         run: node tools/godot-diff.mjs --act
         env:
           PFX_ACT_WORKERS: 2
+          PFX_SHEETS: ${{ runner.temp }}/fx-sheets
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fx-sheets
+          path: ${{ runner.temp }}/fx-sheets
+          if-no-files-found: error
   build:
+    needs: parity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -64,6 +73,10 @@ jobs:
       - run: node tools/build-gallery.mjs
         env:
           GODOT_WEB: strict
+      - uses: actions/download-artifact@v7
+        with:
+          name: fx-sheets
+          path: dist/gallery/godot/fx
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/gallery

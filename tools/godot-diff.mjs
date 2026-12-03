@@ -10,6 +10,7 @@
 //   PFX_ACT_WORKERS=1 node tools/godot-diff.mjs --act  one act at a time, when another Godot holds the project
 //   node tools/godot-diff.mjs --reuse               keep the frames already in /tmp/pfx-gd instead of re-rendering
 //   node tools/godot-diff.mjs --opts '{"palette":[...]}'   pass the same effect options to both engines
+//   PFX_SHEETS=dir node tools/godot-diff.mjs        also write one frame-sheet PNG and its JSON per effect
 //
 // A frame passes inside strict tolerance (mean <= 1.2, match >= 98.5%); a wider miss only passes when every
 // differing pixel is explained by replaying the dither phase, so the tolerance hides drift, not shapes.
@@ -32,6 +33,7 @@ import { spawnSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, allIds, resolveIds, loadEffect, renderFrames, renderAct } from "./lib/fxlib.mjs";
+import { encodePNG } from "./lib/png.mjs";
 
 const TOL = 8;
 const MEAN_MAX = 1.2;
@@ -39,6 +41,27 @@ const MATCH_MIN = 0.985;
 const BLOCK_MATCH_MIN = 0.995;
 const ACT_FPS = 30;
 const ACT_SECONDS = 6;
+const SHEETS = process.env.PFX_SHEETS ?? "";
+
+const SHEET_MAX_W = 4096;
+
+function writeSheet(id, meta, frameAt, extra) {
+  const { w, h, n } = meta;
+  const cols = Math.max(1, Math.floor(SHEET_MAX_W / w));
+  const rows = Math.ceil(n / cols);
+  const W = cols * w;
+  const H = rows * h;
+  const out = Buffer.alloc(W * H * 4);
+  for (let i = 0; i < n; i++) {
+    const src = frameAt(i);
+    const x0 = (i % cols) * w;
+    const y0 = Math.floor(i / cols) * h;
+    for (let y = 0; y < h; y++) src.copy(out, ((y0 + y) * W + x0) * 4, y * w * 4, (y + 1) * w * 4);
+  }
+  mkdirSync(join(SHEETS, id.split("/")[0]), { recursive: true });
+  writeFileSync(join(SHEETS, id + ".png"), encodePNG(W, H, out));
+  writeFileSync(join(SHEETS, id + ".json"), JSON.stringify({ w, h, n, cols, ...extra }));
+}
 
 const argv = process.argv.slice(2);
 const actMode = argv.includes("--act");
@@ -156,6 +179,11 @@ if (!actMode) {
       fails++;
       continue;
     }
+    if (SHEETS) {
+      const useActor = !!fx.meta.actor && existsSync(actorFile(dir, 0));
+      const at = useActor ? (i) => readFileSync(actorFile(dir, i)) : (i) => readFileSync(frameFile(dir, i));
+      writeSheet(id, meta, at, { fps: meta.fps, loop: !!fx.meta.loop, duration: fx.meta.duration, actor: useActor });
+    }
     let worst = { mean: 0, match: 1 }, frameFails = 0, blockFrames = 0;
     for (let i = 0; i < r.n; i++) {
       const j = judge(r.frames[i].clear, readFileSync(frameFile(dir, i)), r.w, r.h);
@@ -246,6 +274,7 @@ if (!actMode) {
       rmSync(dir, { recursive: true, force: true });
       continue;
     }
+    if (SHEETS) writeSheet(id + ".act", meta, (i) => readFileSync(frameFile(dir, i)), { fps: ACT_FPS, loop: false, duration: meta.n / ACT_FPS, shakes: meta.shakes });
     let worst = { mean: 0, match: 1 }, frameFails = 0, blockFrames = 0, shakeDiff = 0;
     for (let i = 0; i < r.n; i++) {
       const j = judge(r.frames[i].clear, readFileSync(frameFile(dir, i)), r.w, r.h);
