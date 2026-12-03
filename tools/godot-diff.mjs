@@ -121,6 +121,7 @@ function readMeta(dir) {
 }
 
 const frameFile = (dir, i) => join(dir, String(i).padStart(4, "0") + ".rgba");
+const actorFile = (dir, i) => join(dir, String(i).padStart(4, "0") + ".actor.rgba");
 
 let fails = 0, passed = 0;
 
@@ -159,12 +160,27 @@ if (!actMode) {
       if (j.match < worst.match) worst.match = j.match;
       if (!j.ok) j.block ? blockFrames++ : frameFails++;
     }
-    if (frameFails) {
-      console.log(`FAIL ${id}  ${frameFails}/${r.n} frames out of tolerance  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)`);
+    let shownWorst = { mean: 0, match: 1 }, shownFails = 0, shownMissing = 0;
+    if (fx.meta.actor) {
+      for (let i = 0; i < r.n; i++) {
+        const file = actorFile(dir, i);
+        if (!existsSync(file)) {
+          shownMissing++;
+          continue;
+        }
+        const j = judge(r.frames[i].color, readFileSync(file), r.w, r.h);
+        if (j.mean > shownWorst.mean) shownWorst.mean = j.mean;
+        if (j.match < shownWorst.match) shownWorst.match = j.match;
+        if (!j.ok) shownFails++;
+      }
+    }
+    const shownNote = shownMissing ? "  actor frames missing, re-render without --reuse" : shownFails ? `  ${shownFails}/${r.n} actor frames out of tolerance (worst mean ${shownWorst.mean.toFixed(2)}, worst match ${(shownWorst.match * 100).toFixed(1)}%)` : "";
+    if (frameFails || shownFails || shownMissing) {
+      console.log(`FAIL ${id}  ${frameFails}/${r.n} frames out of tolerance  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)${shownNote}`);
       fails++;
     } else {
       passed++;
-      console.log(`pass ${id}  ${r.n} frames  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)${blockFrames ? `  (${blockFrames} dither-phase frames)` : ""}`);
+      console.log(`pass ${id}  ${r.n} frames  (worst mean ${worst.mean.toFixed(2)}, worst match ${(worst.match * 100).toFixed(1)}%)${blockFrames ? `  (${blockFrames} dither-phase frames)` : ""}${fx.meta.actor ? `  actor worst mean ${shownWorst.mean.toFixed(2)}` : ""}`);
     }
   }
 } else if (!process.env.PFX_ACT_CHILD) {

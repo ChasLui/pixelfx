@@ -3,6 +3,7 @@ extends Node2D
 
 const LIB = preload("res://addons/pixelfx/core/library.gd")
 const PX = preload("res://addons/pixelfx/core/fx.gd")
+const ACTOR = preload("res://addons/pixelfx/core/actor.gd")
 
 signal finished
 
@@ -43,9 +44,11 @@ signal finished
 		pixel_scale = value
 		if _sprite != null:
 			_sprite.scale = Vector2(value, value)
+@export var show_actor := true
 @export var hide_on_finish := false
 
 var _fx = null
+var _mod = null
 var _frame = null
 var _sprite: Sprite2D
 var _texture: ImageTexture
@@ -73,15 +76,24 @@ func options() -> Dictionary:
 func restart() -> void:
 	_rebuild()
 
+func frame_size() -> Vector2:
+	return Vector2(_frame.w, _frame.h) if _frame != null else Vector2.ZERO
+
+func frame_offset() -> Vector2:
+	return Vector2(_fx.meta.origin[0], _fx.meta.origin[1]) if _fx != null else Vector2.ZERO
+
 func _rebuild() -> void:
 	if effect_id.is_empty():
 		_fx = null
+		_mod = null
 		return
 	var mod = LIB.script_of(effect_id)
 	if mod == null:
 		push_warning("pixelfx: no effect \"%s\"" % effect_id)
 		_fx = null
+		_mod = null
 		return
+	_mod = mod
 	var m: Dictionary = mod.META
 	var o := { x = m.origin[0], y = m.origin[1], flip = flip, angle = angle, light = light }
 	if fx_seed != 0:
@@ -120,7 +132,16 @@ func _process(delta: float) -> void:
 
 func _render() -> void:
 	PX.clear_frame(_frame)
-	_fx.draw(_frame)
+	_fx.draw(_frame, "back")
+	var m: Dictionary = _fx.meta
+	if show_actor and int(m.get("actor", 0)) > 0:
+		var duration: float = float(m.get("duration", 1.0))
+		var tt: float = fposmod(_fx.t, duration) if m.get("loop", false) else minf(_fx.t, duration)
+		var actor_o = _fx.options.get("actor")
+		if actor_o == null:
+			actor_o = ACTOR.stock_actor(2 if int(m["actor"]) == 2 else 1)
+		ACTOR.draw_actor(PX.painter_for(_frame).place(_fx.options.get("x", 0.0), _fx.options.get("y", 0.0), bool(_fx.options.get("flip", false))), actor_o, ACTOR.actor_alpha_of(_mod, tt, _fx.options))
+	_fx.draw(_frame, "front")
 	_bytes = PX.composite(_frame, _bytes, null)
 	_image.set_data(_frame.w, _frame.h, false, Image.FORMAT_RGBA8, _bytes)
 	_texture.update(_image)

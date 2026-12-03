@@ -212,7 +212,7 @@ async function openDetail(fx) {
     });
     return b;
   }));
-  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => detail.setBg(b), b === m.bg, "bg")));
+  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); godotSend(); }, b === m.bg, "bg")));
   $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; godotSend(); }, s === 1, "speed")));
   const pal = $("#d-pal");
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
@@ -235,7 +235,6 @@ function setEngine(engine) {
   detail.engine = engine;
   $("#d-engine").querySelectorAll(".btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.engine === engine)));
   $("#big").hidden = engine === "godot";
-  $("#d-bg-row").hidden = engine === "godot";
   g.hidden = engine !== "godot";
   if (engine === "godot") {
     const url = `godot/?fx=${encodeURIComponent(detail.fx.id)}&once=1`;
@@ -252,7 +251,7 @@ function setEngine(engine) {
 function godotSend(restart = false) {
   const g = $("#d-godot"), w = g.contentWindow;
   if (!detail || detail.engine !== "godot" || g.hidden || !w) return;
-  w.pixelfxCmd = { playing: detail.playing, speed: detail.speed, flip: detail.flip, seed: detail.opts.seed ?? 0, palette: detail.opts.palette ?? [], actor: detail.actor, restart };
+  w.pixelfxCmd = { playing: detail.playing, speed: detail.speed, flip: detail.flip, seed: detail.opts.seed ?? 0, palette: detail.opts.palette ?? [], actor: detail.actor, bg: detail.bg, restart };
   w.pixelfxCmdSeq = (w.pixelfxCmdSeq || 0) + 1;
 }
 // what the body does around the effect, in a line: the wind-up, the freeze, the recovery

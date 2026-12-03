@@ -4,6 +4,8 @@ const PLAYER = preload("res://addons/pixelfx/player.gd")
 const ACT_PLAYER = preload("res://addons/pixelfx/act_player.gd")
 const LIB = preload("res://addons/pixelfx/core/library.gd")
 const COLOR = preload("res://addons/pixelfx/core/color.gd")
+const SCENE = preload("res://addons/pixelfx/core/scene.gd")
+const ACT = preload("res://addons/pixelfx/core/act.gd")
 
 const PIXEL_SCALE := 2.0
 const GAP := 18.0
@@ -17,6 +19,11 @@ var _viewer_ids: Array = []
 var _viewer_at := 0
 var _viewer_player = null
 var _viewer_label: Label
+var _viewer_bg: Sprite2D
+var _stage_w := 0
+var _stage_h := 0
+var _stage_y := 0.0
+var _stage_fit := 1.0
 var _viewer_wait := 0.0
 var _viewer_replay := 0.0
 var _viewer_once := false
@@ -26,6 +33,7 @@ var _viewer_speed := 1.0
 var _viewer_flip := false
 var _viewer_seed := 0
 var _viewer_palette := PackedStringArray()
+var _viewer_backdrop := ""
 var _cmd_seq := 0
 
 func _ready() -> void:
@@ -121,14 +129,46 @@ func _show_viewer() -> void:
 	if _viewer_player != null:
 		_viewer_player.queue_free()
 		_viewer_player = null
+	if _viewer_bg != null:
+		_viewer_bg.queue_free()
+		_viewer_bg = null
 	_viewer_replay = 0.0
 	var id: String = _viewer_ids[_viewer_at]
 	var m: Dictionary = LIB.meta_of(id)
+	var mod = LIB.script_of(id)
 	var vp := get_viewport().get_visible_rect().size
-	var fill := 0.85 if _viewer_once else 0.7
-	var acted: bool = m.has("act") and _viewer_actor
+	var acted: bool = not ACT.act_of(mod).is_empty() and _viewer_actor
+	var aspect: float = vp.x / maxf(1.0, vp.y)
+	var pad: float = 1.0 if is_screen(m) else 1.6
+	var w: float = m.size[0]
+	var h: float = m.size[1]
+	var ox: float = m.origin[0]
+	var oy: float = m.origin[1]
+	var bottom: float = 0.0
+	if acted:
+		var b: Dictionary = ACT.act_bounds(mod)
+		b.y1 = minf(b.y1, 22.0)
+		w = b.x1 - b.x0
+		h = b.y1 - b.y0
+		ox = -b.x0
+		oy = -b.y0
+		bottom = b.y1
+		pad = 1.1
+	var stage_w := int(ceil(maxf(w * pad, h * pad * aspect)))
+	var stage_h := int(ceil(stage_w / aspect))
+	var left: float = floor((stage_w - w) / 2.0)
+	var origin_y: float = maxf(oy + 2.0, stage_h - bottom - 2.0) if acted else float(int(floor((stage_h - h) / 2.0)) + oy)
+	var top: float = origin_y - oy
+	var fit: float = minf(vp.x / stage_w, vp.y / stage_h)
+	_stage_w = stage_w
+	_stage_h = stage_h
+	_stage_y = origin_y
+	_stage_fit = fit
+	_build_backdrop()
 	var player = (ACT_PLAYER if acted else PLAYER).new()
 	player.effect_id = id
+	if not acted:
+		player.show_actor = _viewer_actor
 	player.speed_scale = _viewer_speed
 	player.playing = _viewer_playing
 	if _viewer_flip:
@@ -138,19 +178,50 @@ func _show_viewer() -> void:
 	if _viewer_palette.size() > 0:
 		player.palette = _viewer_palette
 	add_child(player)
-	var box: Vector2 = player.frame_size() if acted else Vector2(m.size[0], m.size[1])
-	var offset: Vector2 = player.frame_offset() if acted else Vector2(m.origin[0], m.origin[1])
-	var fit := clampf(minf(vp.x * fill / box.x, vp.y * (fill - 0.05) / box.y), 1.0, 12.0)
 	player.pixel_scale = fit
-	player.position = vp * 0.5 - box * fit * 0.5 + offset
+	var frame_pad := 6.0 if acted else 0.0
+	player.position = Vector2(left - frame_pad, top - frame_pad) * fit + player.frame_offset()
 	_viewer_player = player
 	if _viewer_once:
 		player.finished.connect(_replay_viewer)
 	else:
 		player.finished.connect(_next_viewer)
 		_viewer_wait = maxf(float(m.get("duration", 1.0)), 0.6) + 0.5
-	_viewer_label.text = "%d / %d   %s   %dx%d" % [_viewer_at + 1, _viewer_ids.size(), id, box.x, box.y]
+	_viewer_label.text = "%d / %d   %s   %dx%d" % [_viewer_at + 1, _viewer_ids.size(), id, stage_w, stage_h]
 	_viewer_label.visible = not _viewer_once
+
+static func is_screen(m: Dictionary) -> bool:
+	var size: Vector2i = m.size
+	return size[0] >= 320 and abs(float(size[0]) / float(size[1]) - 16.0 / 9.0) < 0.05
+
+func _backdrop_texture(kind: String, w: int, h: int, ground: float) -> ImageTexture:
+	var buf: PackedInt64Array = SCENE.backdrop(kind, w, h, ground)
+	var bytes := PackedByteArray()
+	bytes.resize(w * h * 4)
+	for i in buf.size():
+		var c: int = buf[i]
+		var j := i * 4
+		bytes[j] = c & 255
+		bytes[j + 1] = (c >> 8) & 255
+		bytes[j + 2] = (c >> 16) & 255
+		bytes[j + 3] = 255
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
+	return ImageTexture.create_from_image(img)
+
+func _build_backdrop() -> void:
+	if _viewer_bg != null:
+		_viewer_bg.queue_free()
+		_viewer_bg = null
+	var kind: String = _viewer_backdrop if not _viewer_backdrop.is_empty() else str(LIB.meta_of(_viewer_ids[_viewer_at]).get("bg", "dark"))
+	if kind == "none":
+		return
+	_viewer_bg = Sprite2D.new()
+	_viewer_bg.centered = false
+	_viewer_bg.z_index = -1
+	_viewer_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_viewer_bg.texture = _backdrop_texture(kind, _stage_w, _stage_h, _stage_y)
+	_viewer_bg.scale = Vector2(_stage_fit, _stage_fit)
+	add_child(_viewer_bg)
 
 func _replay_viewer() -> void:
 	_viewer_replay = 0.4
@@ -199,6 +270,11 @@ func _apply_cmd(cmd: Dictionary) -> void:
 		_viewer_seed = int(cmd["seed"])
 	if cmd.has("palette"):
 		_viewer_palette = PackedStringArray(cmd["palette"])
+	if cmd.has("bg"):
+		var current: String = _viewer_backdrop if not _viewer_backdrop.is_empty() else str(LIB.meta_of(_viewer_ids[_viewer_at]).get("bg", "dark"))
+		if str(cmd["bg"]) != current:
+			_viewer_backdrop = str(cmd["bg"])
+			_build_backdrop()
 	if cmd.has("actor") and bool(cmd["actor"]) != _viewer_actor:
 		_viewer_actor = bool(cmd["actor"])
 		_show_viewer()

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const PX = preload("res://addons/pixelfx/core/fx.gd")
+const ACTOR = preload("res://addons/pixelfx/core/actor.gd")
 const LIB = preload("res://addons/pixelfx/core/library.gd")
 const MATH = preload("res://addons/pixelfx/core/math.gd")
 
@@ -76,10 +77,14 @@ func _init() -> void:
 		opts.merge(extra, true)
 		var fx = PX.create_fx(mod, opts)
 		var frame = PX.create_frame(w, h)
+		var staged = PX.create_frame(w, h)
+		var shown: bool = int(m.get("actor", 0)) > 0
 		var fade: bool = not is_screen(m)
 		var bytes := PackedByteArray()
 		bytes.resize(w * h * 4)
-		var meta := { id = id, w = w, h = h, fps = fps, n = n }
+		var sbytes := PackedByteArray()
+		sbytes.resize(w * h * 4)
+		var meta := { id = id, w = w, h = h, fps = fps, n = n, actor = shown }
 		var fm := FileAccess.open(dir + "/meta.json", FileAccess.WRITE)
 		fm.store_string(JSON.stringify(meta))
 		fm.close()
@@ -94,6 +99,22 @@ func _init() -> void:
 			var fa := FileAccess.open(dir + "/%04d.rgba" % i, FileAccess.WRITE)
 			fa.store_buffer(bytes)
 			fa.close()
+			if shown:
+				PX.clear_frame(staged)
+				fx.draw(staged, "back")
+				var duration: float = float(m.get("duration", 1.0))
+				var tt: float = fposmod(fx.t, duration) if m.get("loop", false) else minf(fx.t, duration)
+				var actor_o = fx.options.get("actor")
+				if actor_o == null:
+					actor_o = ACTOR.stock_actor(2 if int(m["actor"]) == 2 else 1)
+				ACTOR.draw_actor(PX.painter_for(staged).place(fx.options.get("x", 0.0), fx.options.get("y", 0.0), bool(fx.options.get("flip", false))), actor_o, ACTOR.actor_alpha_of(mod, tt, fx.options))
+				fx.draw(staged, "front")
+				if fade:
+					edge_fade(staged)
+				PX.composite(staged, sbytes, null)
+				var sa := FileAccess.open(dir + "/%04d.actor.rgba" % i, FileAccess.WRITE)
+				sa.store_buffer(sbytes)
+				sa.close()
 			if png:
 				var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
 				img.save_png(dir + "/%04d.png" % i)
