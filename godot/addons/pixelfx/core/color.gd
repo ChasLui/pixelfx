@@ -51,13 +51,21 @@ static func ramp(list: Array) -> Array:
 		out.append(hex(v))
 	return out
 
+static var _fit_cache := {}
+
 static func fit(r, n: int) -> Array:
 	var list := ramp(r)
 	if list.size() == n:
 		return list
+	var key := str(r) + "|" + str(n)
+	if _fit_cache.has(key):
+		return _fit_cache[key]
 	var out := []
 	for i in n:
 		out.append(list[int(MATH.jround((i * (list.size() - 1)) / maxf(1.0, n - 1.0)))])
+	if _fit_cache.size() > 512:
+		_fit_cache.clear()
+	_fit_cache[key] = out
 	return out
 
 static func at(r: Array, t: float) -> int:

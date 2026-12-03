@@ -26,7 +26,14 @@ var sn := 0.0
 var fade := 1.0
 var lightK := 1.0
 var layer := "front"
-var _out := { c = 0, a = 1, l = 0, k = 0 }
+
+class Out extends RefCounted:
+	var c
+	var a: float = 1.0
+	var l = 0
+	var k: float = 0.0
+
+var _out := Out.new()
 
 func _init(f) -> void:
 	frame = f
@@ -137,15 +144,51 @@ func disc(cx: float, cy: float, r: float, c, a) -> void:
 	if r < 0.5:
 		blend(cx, cy, _call2(c, 0.0, 0.0), _call2(a, 0.0, 0.0))
 		return
-	each(cx - r, cy - r, cx + r, cy + r, func(x: float, y: float, sx: int, sy: int) -> void:
-		var dx := x - cx
-		var dy := y - cy
-		var d2 := dx * dx + dy * dy
-		if d2 > r * r:
-			return
-		var d := sqrt(d2) / r
-		var ang := MATH.atan2(dy, dx)
-		blend_px(sx, sy, _call2(c, d, ang), _call2(a, d, ang)))
+	var ax := INF
+	var bx := -INF
+	var ay := INF
+	var by := -INF
+	for k in 4:
+		var x := (cx + r) if (k & 1) else (cx - r)
+		var y := (cy + r) if (k & 2) else (cy - r)
+		var sx := toX(x, y)
+		var sy := toY(x, y)
+		ax = minf(ax, sx)
+		bx = maxf(bx, sx)
+		ay = minf(ay, sy)
+		by = maxf(by, sy)
+	var sx0 := maxi(int(floor(ax)), ox)
+	var sx1 := mini(int(ceil(bx)), ox + w - 1)
+	var sy0 := maxi(int(floor(ay)), oy)
+	var sy1 := mini(int(ceil(by)), oy + h - 1)
+	var rr := r * r
+	for sy in range(sy0, sy1 + 1):
+		var row := (sy - oy) * w - ox
+		for sx in range(sx0, sx1 + 1):
+			var x := fromX(sx + 0.5, sy + 0.5)
+			var y := fromY(sx + 0.5, sy + 0.5)
+			var dx := x - cx
+			var dy := y - cy
+			var d2 := dx * dx + dy * dy
+			if d2 > rr:
+				continue
+			var d := sqrt(d2) / r
+			var ang := MATH.atan2(dy, dx)
+			var cc = _call2(c, d, ang)
+			var aa: float = _call2(a, d, ang)
+			aa *= fade
+			if cc == 0 or cc == null or aa <= 0.004:
+				continue
+			var i := row + sx
+			var dd := C[i]
+			var da := ((dd >> 24) & 255) / 255.0
+			var oa := aa + da * (1.0 - aa)
+			var kk := aa / oa
+			var cr := BITS.i32(((cc >> 16) & 255) * kk + ((dd >> 16) & 255) * (1.0 - kk)) & 255
+			var cg := BITS.i32(((cc >> 8) & 255) * kk + ((dd >> 8) & 255) * (1.0 - kk)) & 255
+			var cb := BITS.i32((cc & 255) * kk + (dd & 255) * (1.0 - kk)) & 255
+			var na := BITS.i32(oa * 255.0)
+			C[i] = ((na & 255) << 24) | (cr << 16) | (cg << 8) | cb
 
 func get_px(x: float, y: float) -> int:
 	var sx := cellX(x, y) - ox
@@ -187,19 +230,48 @@ func each(x0: float, y0: float, x1: float, y1: float, fn: Callable) -> void:
 			fn.call(fromX(sx + 0.5, sy + 0.5), fromY(sx + 0.5, sy + 0.5), sx, sy)
 
 func shade(x0: float, y0: float, x1: float, y1: float, fn: Callable) -> void:
+	var ax := INF
+	var bx := -INF
+	var ay := INF
+	var by := -INF
+	for k in 4:
+		var x := x1 if (k & 1) else x0
+		var y := y1 if (k & 2) else y0
+		var sx := toX(x, y)
+		var sy := toY(x, y)
+		ax = minf(ax, sx)
+		bx = maxf(bx, sx)
+		ay = minf(ay, sy)
+		by = maxf(by, sy)
+	var sx0 := maxi(int(floor(ax)), ox)
+	var sx1 := mini(int(ceil(bx)), ox + w - 1)
+	var sy0 := maxi(int(floor(ay)), oy)
+	var sy1 := mini(int(ceil(by)), oy + h - 1)
 	var o := _out
-	each(x0, y0, x1, y1, func(lx: float, ly: float, sx: int, sy: int) -> void:
-		o.c = 0
-		o.a = 1
-		o.l = 0
-		o.k = 0
-		var c = fn.call(lx, ly, o)
-		if c == null:
-			c = o.c
-		if c != null and c != 0:
-			put(sx, sy, c, o.a)
-		if o.k > 0:
-			add(sx, sy, o.l if o.l != 0 else c, o.k))
+	for sy in range(sy0, sy1 + 1):
+		var row := (sy - oy) * w - ox
+		for sx in range(sx0, sx1 + 1):
+			o.c = 0
+			o.a = 1.0
+			o.l = 0
+			o.k = 0.0
+			var c = fn.call(fromX(sx + 0.5, sy + 0.5), fromY(sx + 0.5, sy + 0.5), o)
+			if c == null:
+				c = o.c
+			if c != null and c != 0:
+				var al: float = o.a * fade
+				if not (al < 1.0 and al <= BAYER[((sy & 3) << 2) | (sx & 3)]):
+					C[row + sx] = c
+			if o.k > 0.0:
+				var lc = o.l if o.l != 0 else c
+				var kk: float = o.k * (fade * lightK)
+				if kk > 0.004:
+					var i := row + sx
+					var d := L[i]
+					var rr := BITS.i32(minf(255.0, (d & 255) + (lc & 255) * kk))
+					var gg := BITS.i32(minf(255.0, ((d >> 8) & 255) + ((lc >> 8) & 255) * kk))
+					var bb := BITS.i32(minf(255.0, ((d >> 16) & 255) + ((lc >> 16) & 255) * kk))
+					L[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
 
 func line(x0: float, y0: float, x1: float, y1: float, c, a = 1) -> void:
 	var sx := cellX(x0, y0)
@@ -218,7 +290,15 @@ func line(x0: float, y0: float, x1: float, y1: float, c, a = 1) -> void:
 	while true:
 		var u := float(i) / n
 		i += 1
-		put(sx, sy, _call2(c, u, 0.0), _call2(a, u, 0.0))
+		var cc = _call2(c, u, 0.0)
+		var aa = _call2(a, u, 0.0)
+		if cc != 0 and cc != null:
+			var al: float = aa * fade
+			if not (al < 1.0 and al <= BAYER[((sy & 3) << 2) | (sx & 3)]):
+				var px0 := sx - ox
+				var py0 := sy - oy
+				if px0 >= 0 and py0 >= 0 and px0 < w and py0 < h:
+					C[py0 * w + px0] = cc
 		if sx == ex and sy == ey:
 			break
 		var e2 := 2 * err
@@ -319,9 +399,19 @@ func rect(x: float, y: float, rw: float, rh: float, c, a = 1) -> void:
 		var Y0 := int(MATH.jround(y))
 		var X1 := int(MATH.jround(x + rw))
 		var Y1 := int(MATH.jround(y + rh))
-		for yy in range(Y0, Y1):
-			for xx in range(X0, X1):
-				put(cellX(xx, yy), cellY(xx, yy), c, a)
+		if c != 0 and c != null:
+			var al: float = a * fade
+			for yy in range(Y0, Y1):
+				for xx in range(X0, X1):
+					var sx := cellX(xx, yy)
+					var sy := cellY(xx, yy)
+					if al < 1.0 and al <= BAYER[((sy & 3) << 2) | (sx & 3)]:
+						continue
+					var px := sx - ox
+					var py := sy - oy
+					if px < 0 or py < 0 or px >= w or py >= h:
+						continue
+					C[py * w + px] = c
 		return
 	shade(x, y, x + rw, y + rh, func(lx, ly, o) -> void:
 		if lx < x or ly < y or lx >= x + rw or ly >= y + rh:
@@ -376,7 +466,15 @@ func glow(x: float, y: float, r: float, c, k := 0.5) -> void:
 			if d >= 1:
 				continue
 			var f := 1.0 - sqrt(d)
-			add(sx, sy, c, f * f * k)
+			var kk: float = (f * f * k) * (fade * lightK)
+			if kk <= 0.004 or sx < ox or sy < oy or sx >= ox + w or sy >= oy + h:
+				continue
+			var i := (sy - oy) * w + (sx - ox)
+			var dd := L[i]
+			var rr := BITS.i32(minf(255.0, (dd & 255) + (c & 255) * kk))
+			var gg := BITS.i32(minf(255.0, ((dd >> 8) & 255) + ((c >> 8) & 255) * kk))
+			var bb := BITS.i32(minf(255.0, ((dd >> 16) & 255) + ((c >> 16) & 255) * kk))
+			L[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
 
 func glow_line(x0: float, y0: float, x1: float, y1: float, r: float, c, k := 0.5) -> void:
 	if r < 1 or k <= 0.004:
@@ -405,7 +503,15 @@ func glow_line(x0: float, y0: float, x1: float, y1: float, r: float, c, k := 0.5
 			if d >= 1:
 				continue
 			var f := 1.0 - d
-			add(sx, sy, c, f * f * k)
+			var kk: float = (f * f * k) * (fade * lightK)
+			if kk <= 0.004 or sx < ox or sy < oy or sx >= ox + w or sy >= oy + h:
+				continue
+			var i := (sy - oy) * w + (sx - ox)
+			var dd := L[i]
+			var rr := BITS.i32(minf(255.0, (dd & 255) + (c & 255) * kk))
+			var gg := BITS.i32(minf(255.0, ((dd >> 8) & 255) + ((c >> 8) & 255) * kk))
+			var bb := BITS.i32(minf(255.0, ((dd >> 16) & 255) + ((c >> 16) & 255) * kk))
+			L[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
 
 func glow_ring(x: float, y: float, R: float, r: float, c, k := 0.5) -> void:
 	if r < 1 or k <= 0.004:

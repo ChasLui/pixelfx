@@ -65,6 +65,44 @@ static func composite(f, out: PackedByteArray, bg = null, light_k := 1.0) -> Pac
 	var flat := bg is int or bg is float
 	if out.size() < n * 4:
 		out.resize(n * 4)
+	if bg == null:
+		out.fill(0)
+		for i in n:
+			var c0 := C[i]
+			var l0 := L[i] & 0xffffff
+			if c0 == 0 and l0 == 0:
+				continue
+			var cc := c0
+			var ca := BITS.ushr(cc, 24)
+			var r := float(cc & 255)
+			var g := float((cc >> 8) & 255)
+			var b := float((cc >> 16) & 255)
+			var a := 255.0 if ca == 255 else float(ca)
+			if l0 != 0:
+				var lr := (l0 & 255) * light_k
+				var lg := ((l0 >> 8) & 255) * light_k
+				var lb := ((l0 >> 16) & 255) * light_k
+				if a < 255:
+					var pa := a / 255.0
+					var pr := r * pa + lr
+					var pg := g * pa + lg
+					var pb := b * pa + lb
+					var na := minf(1.0, maxf(pa, maxf(lr, maxf(lg, lb)) / 255.0))
+					if na > 0:
+						r = minf(255.0, pr / na)
+						g = minf(255.0, pg / na)
+						b = minf(255.0, pb / na)
+						a = na * 255.0
+				else:
+					r = minf(255.0, r + lr)
+					g = minf(255.0, g + lg)
+					b = minf(255.0, b + lb)
+			var j0 := i * 4
+			out[j0] = byte_of(r)
+			out[j0 + 1] = byte_of(g)
+			out[j0 + 2] = byte_of(b)
+			out[j0 + 3] = byte_of(a)
+		return out
 	for i in n:
 		var c := C[i]
 		var l := L[i] & 0xffffff

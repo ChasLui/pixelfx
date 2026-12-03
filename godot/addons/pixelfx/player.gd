@@ -167,6 +167,8 @@ func _rebuild() -> void:
 	if _clip == null and not playing:
 		_render()
 
+var _step_acc := 0.0
+
 func _process(delta: float) -> void:
 	if _fx == null or _frame == null:
 		return
@@ -176,10 +178,19 @@ func _process(delta: float) -> void:
 		else:
 			_play_cached(delta)
 		return
-	if not playing and not _dirty:
+	if not playing:
+		if _dirty:
+			_render()
 		return
-	if playing and not _done_emitted:
-		_fx.update(delta * speed_scale)
+	var step := 1.0 / maxf(1.0, float(_fx.meta.get("fps", 30)))
+	_step_acc += delta * speed_scale
+	if _step_acc < step:
+		return
+	var steps := mini(int(_step_acc / step), 4)
+	_step_acc = fmod(_step_acc, step)
+	if not _done_emitted:
+		for i in steps:
+			_fx.update(step)
 	_render()
 	if _fx.done() and not _done_emitted:
 		_done_emitted = true

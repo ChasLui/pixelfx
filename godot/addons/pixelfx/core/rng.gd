@@ -21,11 +21,31 @@ static func packed(ns: Array) -> Array:
 			out.append(n)
 	return out
 
+static func _hash_args(a, b, c, d, e) -> int:
+	var h := 0x9e3779b9
+	if a != null:
+		h = _step(h, a)
+	if b != null:
+		h = _step(h, b)
+	if c != null:
+		h = _step(h, c)
+	if d != null:
+		h = _step(h, d)
+	if e != null:
+		h = _step(h, e)
+	return h & 0xFFFFFFFF
+
 static func rand(a, b = null, c = null, d = null, e = null) -> float:
-	return _hash32(packed([a, b, c, d, e])) / 4294967296.0
+	return _hash_args(a, b, c, d, e) / 4294967296.0
+
+static func _step(h: int, n) -> int:
+	h = BITS.imul(h ^ BITS.i32(n), 0x85ebca6b)
+	h = BITS.xor32(h, BITS.ushr(h, 13))
+	h = BITS.imul(h, 0xc2b2ae35)
+	return BITS.xor32(h, BITS.ushr(h, 16))
 
 static func rng(a, b = null, c = null, d = null, e = null) -> Rng:
-	return Rng.new(_hash32(packed([a, b, c, d, e])))
+	return Rng.new(_hash_args(a, b, c, d, e))
 
 class Rng extends RefCounted:
 	var s := 1

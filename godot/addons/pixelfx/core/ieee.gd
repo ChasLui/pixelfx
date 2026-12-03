@@ -6,15 +6,19 @@ extends RefCounted
 # Permission to use, copy, modify, and distribute this software is freely granted,
 # provided that this notice is preserved.
 
+static var _bits := PackedByteArray()
+
 static func b64(x: float) -> int:
-	return PackedFloat64Array([x]).to_byte_array().decode_u64(0)
+	if _bits.is_empty():
+		_bits.resize(8)
+	_bits.encode_double(0, x)
+	return _bits.decode_u64(0)
 
 static func f64(bits: int) -> float:
-	var b := PackedByteArray()
-	b.resize(8)
-	b.encode_u32(0, bits & 0xFFFFFFFF)
-	b.encode_u32(4, (bits >> 32) & 0xFFFFFFFF)
-	return b.to_float64_array()[0]
+	if _bits.is_empty():
+		_bits.resize(8)
+	_bits.encode_u64(0, bits)
+	return _bits.decode_double(0)
 
 static func hi(x: float) -> int:
 	return b64(x) >> 32
