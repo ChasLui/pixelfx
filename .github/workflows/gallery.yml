@@ -13,6 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,6 +28,12 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
           sudo install -m755 /tmp/godot-bin/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
           godot --version
+      - name: Verify Godot parity
+        run: node tools/godot-diff.mjs
+      - name: Verify Godot acts
+        run: node tools/godot-diff.mjs --act
+        env:
+          PFX_ACT_WORKERS: 2
       - uses: actions/cache@v6
         id: templates
         with:
