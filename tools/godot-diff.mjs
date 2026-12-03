@@ -109,10 +109,10 @@ function judge(js, gd, w, h) {
 }
 
 function runGodot(script, args, timeout = 300000) {
-  const run = spawnSync("godot", ["--headless", "--path", join(ROOT, "godot"), "-s", script, "--", ...args], {
+  const run = spawnSync(process.env.GODOT ?? "godot", ["--headless", "--path", join(ROOT, "godot"), "-s", script, "--", ...args], {
     encoding: "buffer", maxBuffer: 1 << 28, timeout,
   });
-  const out = run.stdout.toString() + run.stderr.toString();
+  const out = (run.stdout ?? "").toString() + (run.stderr ?? "").toString();
   if (/SCRIPT ERROR|MISSING|Parse Error/.test(out)) {
     console.error(out.split("\n").filter((l) => /SCRIPT ERROR|MISSING|Invalid|Cannot|Parse Error|at: GDScript/.test(l)).slice(0, 40).join("\n"));
   }
@@ -137,7 +137,7 @@ if (!actMode) {
     const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
     const run = runGodot("res://verify_effect.gd", args, 7200000);
     if (run.error || (run.status !== 0 && run.status !== null)) {
-      console.error(`godot render failed (status ${run.status})`);
+      console.error(`godot render failed (status ${run.status}${run.error ? ", " + run.error.message : ""})`);
       process.exit(1);
     }
   }
