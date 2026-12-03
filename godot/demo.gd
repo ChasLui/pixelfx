@@ -36,13 +36,13 @@ var _viewer_seed := 0
 var _viewer_palette := PackedStringArray()
 var _viewer_backdrop := ""
 var _cmd_seq := 0
-var _sheet_req: HTTPRequest = null
-var _sheet_stage := 0
 var _sheet_id := ""
 var _sheet_suffix := ""
 var _sheet_meta: Dictionary = {}
 var _sheet_player = null
 var _sheet_serial := 0
+var _sheet_tag := ""
+var _sheet_cb := Callable()
 
 func _ready() -> void:
 	var query := _query()
@@ -237,35 +237,27 @@ func _load_sheet(id: String, acted: bool, player) -> void:
 	_sheet_id = id
 	_sheet_suffix = ".act" if acted else ""
 	_sheet_meta = {}
-	_sheet_stage = 1
 	_sheet_player = player
 	_sheet_serial += 1
-	if _sheet_req != null:
-		_sheet_req.queue_free()
-	_sheet_req = HTTPRequest.new()
-	add_child(_sheet_req)
-	_sheet_req.request_completed.connect(_sheet_done.bind(_sheet_serial))
-	if _sheet_req.request(_abs_url("fx/%s%s.json" % [id, _sheet_suffix])) != OK:
-		_sheet_fail()
+	_sheet_fetch(_sheet_url(".json"), _sheet_json)
 
-func _sheet_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray, serial: int) -> void:
-	if serial != _sheet_serial:
-		return
-	if code != 200 or _sheet_player == null or not is_instance_valid(_sheet_player):
+func _sheet_url(ext: String) -> String:
+	return "fx/%s%s%s" % [_sheet_id, _sheet_suffix, ext]
+
+func _sheet_json(bytes: PackedByteArray) -> void:
+	var parsed = JSON.parse_string(bytes.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
 		_sheet_fail()
 		return
-	if _sheet_stage == 1:
-		var parsed = JSON.parse_string(body.get_string_from_utf8())
-		if typeof(parsed) != TYPE_DICTIONARY:
-			_sheet_fail()
-			return
-		_sheet_meta = parsed
-		_sheet_stage = 2
-		if _sheet_req.request(_abs_url("fx/%s%s.png" % [_sheet_id, _sheet_suffix])) != OK:
-			_sheet_fail()
+	_sheet_meta = parsed
+	_sheet_fetch(_sheet_url(".png"), _sheet_png)
+
+func _sheet_png(bytes: PackedByteArray) -> void:
+	if _sheet_player == null or not is_instance_valid(_sheet_player):
+		_sheet_player = null
 		return
 	var image := Image.new()
-	if image.load_png_from_buffer(body) != OK:
+	if image.load_png_from_buffer(bytes) != OK:
 		_sheet_fail()
 		return
 	var m: Dictionary = _sheet_meta
@@ -274,19 +266,47 @@ func _sheet_done(_result: int, code: int, _headers: PackedStringArray, body: Pac
 	for pair in m.get("shakes", []):
 		shakes.append(Vector2(float(pair[0]), float(pair[1])))
 	_sheet_player.apply_clip(clip, shakes)
-	_sheet_stage = 0
 	_sheet_player = null
 
-func _abs_url(path: String) -> String:
-	if not OS.has_feature("web"):
-		return path
-	var href = JavaScriptBridge.eval("new URL(%s, location.href).href" % JSON.stringify(path), true)
-	return str(href) if href != null else path
+func _sheet_fetch(url: String, cb: Callable) -> void:
+	if _sheet_tag != "":
+		JavaScriptBridge.eval("delete window.%s" % _sheet_tag)
+	_sheet_tag = "pfxfetch%d" % _sheet_serial
+	_sheet_cb = cb
+	var src := """
+(() => {
+	const tag = %s, url = %s;
+	window[tag] = {done: false, b64: "", err: ""};
+	fetch(url).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }).then(buf => {
+		const u = new Uint8Array(buf); let s = "";
+		for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
+		window[tag].b64 = btoa(s);
+		window[tag].done = true;
+	}).catch(e => { window[tag].err = String(e); window[tag].done = true; });
+})()
+""" % [JSON.stringify(_sheet_tag), JSON.stringify(url)]
+	JavaScriptBridge.eval(src)
+
+func _sheet_poll() -> void:
+	if _sheet_tag == "":
+		return
+	if not bool(JavaScriptBridge.eval("!!(window.%s && window.%s.done)" % [_sheet_tag, _sheet_tag])):
+		return
+	var tag := _sheet_tag
+	_sheet_tag = ""
+	var err = JavaScriptBridge.eval("window.%s.err" % tag)
+	var b64 = JavaScriptBridge.eval("window.%s.b64" % tag)
+	JavaScriptBridge.eval("delete window.%s" % tag)
+	var cb := _sheet_cb
+	_sheet_cb = Callable()
+	if err != "" or b64 == null:
+		_sheet_fail()
+		return
+	cb.call(Marshalls.base64_to_raw(str(b64)))
 
 func _sheet_fail() -> void:
 	var player = _sheet_player
 	_sheet_player = null
-	_sheet_stage = 0
 	if player != null and is_instance_valid(player):
 		player.cache_clip = true
 
@@ -369,6 +389,7 @@ func _apply_viewer() -> void:
 
 func _process(delta: float) -> void:
 	_poll_cmd()
+	_sheet_poll()
 	if not _viewer_ids.is_empty():
 		if _viewer_once:
 			if _viewer_replay > 0.0:
