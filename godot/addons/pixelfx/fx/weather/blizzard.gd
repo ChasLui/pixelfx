@@ -133,6 +133,10 @@ static func ground(p, q, t: float, S, Cc: Array) -> void:
 	var c4: int = Cc[4]
 	var c5: int = Cc[5]
 	var c6: int = Cc[6]
+	var ground_s := PackedFloat64Array()
+	ground_s.resize(25)
+	for yy in range(-15, 10):
+		ground_s[yy + 15] = M.smooth(-14.0, -1.0, yy + 0.5)
 	L.row_pass(p, META, -16.0, 9.0, func(y: float, R) -> void:
 		for i in 320:
 			var x: float = i - 160 + 0.5
@@ -147,7 +151,7 @@ static func ground(p, q, t: float, S, Cc: Array) -> void:
 			if y < -14.0:
 				continue
 			var n: float = L.sample(F, x * 0.5 - shift, y * 3.0 + 9.0)
-			var s: float = (n - 0.5) * 3.0 * M.smooth(-14.0, -1.0, y) * (0.4 + GX[i])
+			var s: float = (n - 0.5) * 3.0 * ground_s[clampi(int(floor(y)) + 15, 0, 24)] * (0.4 + GX[i])
 			if s > 0.02:
 				R.c[i] = c6
 				R.a[i] = minf(0.55, s)

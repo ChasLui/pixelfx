@@ -162,6 +162,8 @@ func disc(cx: float, cy: float, r: float, c, a) -> void:
 	var sy0 := maxi(int(floor(ay)), oy)
 	var sy1 := mini(int(ceil(by)), oy + h - 1)
 	var rr := r * r
+	var cc_const: bool = not (c is Callable)
+	var aa_const: bool = not (a is Callable)
 	for sy in range(sy0, sy1 + 1):
 		var row := (sy - oy) * w - ox
 		for sx in range(sx0, sx1 + 1):
@@ -172,10 +174,13 @@ func disc(cx: float, cy: float, r: float, c, a) -> void:
 			var d2 := dx * dx + dy * dy
 			if d2 > rr:
 				continue
-			var d := sqrt(d2) / r
-			var ang := MATH.atan2(dy, dx)
-			var cc = _call2(c, d, ang)
-			var aa: float = _call2(a, d, ang)
+			var d := 0.0
+			var ang := 0.0
+			if not cc_const or not aa_const:
+				d = sqrt(d2) / r
+				ang = MATH.atan2(dy, dx)
+			var cc = c if cc_const else c.call(d, ang)
+			var aa: float = a if aa_const else a.call(d, ang)
 			aa *= fade
 			if cc == 0 or cc == null or aa <= 0.004:
 				continue
@@ -335,43 +340,58 @@ func circle(cx: float, cy: float, r: float, c, a = 1) -> void:
 	if r < 0.6:
 		dot(cx, cy, _call2(c, 0.0, 0.0), _call2(a, 0.0, 0.0))
 		return
+	var cc_const: bool = not (c is Callable)
+	var aa_const: bool = not (a is Callable)
 	shade(cx - r, cy - r, cx + r, cy + r, func(x: float, y: float, o) -> void:
 		var dx := x - cx
 		var dy := y - cy
 		var d2 := dx * dx + dy * dy
 		if d2 > r * r:
 			return
-		var d := sqrt(d2) / r
-		var ang := MATH.atan2(dy, dx)
-		o.c = _call2(c, d, ang)
-		o.a = _call2(a, d, ang))
+		var d := 0.0
+		var ang := 0.0
+		if not cc_const or not aa_const:
+			d = sqrt(d2) / r
+			ang = MATH.atan2(dy, dx)
+		o.c = c if cc_const else c.call(d, ang)
+		o.a = a if aa_const else a.call(d, ang))
 
 func ellipse(cx: float, cy: float, rx: float, ry: float, c, a = 1) -> void:
 	if rx <= 0 or ry <= 0:
 		return
+	var cc_const: bool = not (c is Callable)
+	var aa_const: bool = not (a is Callable)
 	shade(cx - rx, cy - ry, cx + rx, cy + ry, func(x: float, y: float, o) -> void:
 		var dx := (x - cx) / rx
 		var dy := (y - cy) / ry
 		var d2 := dx * dx + dy * dy
 		if d2 > 1:
 			return
-		var d := sqrt(d2)
-		var ang := MATH.atan2(dy, dx)
-		o.c = _call2(c, d, ang)
-		o.a = _call2(a, d, ang))
+		var d := 0.0
+		var ang := 0.0
+		if not cc_const or not aa_const:
+			d = sqrt(d2)
+			ang = MATH.atan2(dy, dx)
+		o.c = c if cc_const else c.call(d, ang)
+		o.a = a if aa_const else a.call(d, ang))
 
 func ring(cx: float, cy: float, r: float, wd: float, c, a = 1) -> void:
 	var r0 := maxf(0.0, r - wd)
+	var cc_const: bool = not (c is Callable)
+	var aa_const: bool = not (a is Callable)
 	shade(cx - r, cy - r, cx + r, cy + r, func(x: float, y: float, o) -> void:
 		var dx := x - cx
 		var dy := y - cy
 		var d2 := dx * dx + dy * dy
 		if d2 > r * r or d2 < r0 * r0:
 			return
-		var v := 1.0 if wd <= 0 else (sqrt(d2) - r0) / ((r - r0) if r != r0 else 1.0)
-		var ang := MATH.atan2(dy, dx)
-		o.c = _call2(c, v, ang)
-		o.a = _call2(a, v, ang))
+		var v := 0.0
+		var ang := 0.0
+		if not cc_const or not aa_const:
+			v = 1.0 if wd <= 0 else (sqrt(d2) - r0) / ((r - r0) if r != r0 else 1.0)
+			ang = MATH.atan2(dy, dx)
+		o.c = c if cc_const else c.call(v, ang)
+		o.a = a if aa_const else a.call(v, ang))
 
 func arc(cx: float, cy: float, r: float, wd, a0: float, a1: float, c, a = 1) -> void:
 	var span := a1 - a0

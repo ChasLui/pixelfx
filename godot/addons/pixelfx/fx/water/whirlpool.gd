@@ -27,6 +27,81 @@ const SY := 0.6
 const K := 2.4
 const EYE := 0.16
 
+const STRIDE := 15
+const T_RHO := 0
+const T_K := 1
+const T_FADE := 2
+const T_BLEND := 3
+const T_TH9 := 4
+const T_S4 := 5
+const T_S22 := 6
+const T_B1 := 7
+const T_B2 := 8
+const T_B3 := 9
+const T_M3 := 10
+const T_SA := 11
+const T_ISIN := 12
+const T_KMIN := 13
+const T_EYE := 14
+
+static var _geo: Dictionary = {}
+
+static func geometry(p) -> PackedFloat64Array:
+	var key := str(p.w, "|", p.h, "|", p.ox, "|", p.oy, "|", p.tx, "|", p.ty, "|", p.fx, "|", p.cs, "|", p.sn)
+	if _geo.has(key):
+		return _geo[key]
+	if _geo.size() >= 8:
+		_geo.clear()
+	var g := PackedFloat64Array()
+	g.resize(p.w * p.h * STRIDE)
+	var ry := R * SY
+	for sy in range(p.oy, p.oy + p.h):
+		for sx in range(p.ox, p.ox + p.w):
+			var x: float = p.fromX(sx + 0.5, sy + 0.5)
+			var y: float = p.fromY(sx + 0.5, sy + 0.5)
+			var dx := x / R
+			var dy := y / ry
+			var rho := sqrt(dx * dx + dy * dy)
+			var i: int = ((sy - p.oy) * p.w + (sx - p.ox)) * STRIDE
+			g[i + T_RHO] = rho
+			if rho > 1.0:
+				continue
+			var th := M.atan2(dy, dx)
+			if rho < EYE:
+				var far := -dy / rho
+				var wall := (rho / EYE - 0.35) / 0.65
+				var e := 0
+				if far > 0.0:
+					if wall > 0.8:
+						e = 5 if far > 0.6 else 4
+					elif wall > 0.45:
+						e = 3
+					elif wall > 0.15:
+						e = 2
+				elif wall > 0.85 and far > -0.5:
+					e = 2
+				g[i + T_EYE] = e
+				continue
+			var k := (rho - EYE) / (1.0 - EYE)
+			g[i + T_K] = k
+			g[i + T_FADE] = 1.0 - M.smooth(0.62, 1.0, k)
+			g[i + T_BLEND] = (0.75 - 0.25 * k) * (1.0 - M.smooth(0.8, 1.0, k))
+			g[i + T_TH9] = th * 9.0
+			if k < 0.035:
+				continue
+			var s := M.log(maxf(rho, 0.02))
+			g[i + T_S4] = s * 4.0
+			g[i + T_S22] = s * 22.0
+			g[i + T_B1] = th + K * s
+			g[i + T_B2] = th + K * 1.35 * s
+			g[i + T_B3] = th + K * 0.8 * s
+			g[i + T_M3] = maxf(0.0, 1.0 - (rho - EYE) * 2.2)
+			g[i + T_SA] = M.sin((PI * (k - 0.3)) / 0.5)
+			g[i + T_ISIN] = M.sin(PI * minf(1.0, k * 1.25))
+			g[i + T_KMIN] = minf(1.0, (k - 0.08) * 4.0)
+	_geo[key] = g
+	return g
+
 static func foam(rho: float, th: float, ph: float) -> float:
 	var s := M.log(maxf(rho, 0.02))
 	var a := th + K * s + ph * M.TAU
@@ -41,36 +116,44 @@ static func draw(p, t: float, o) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var ph := t / D
 	var ry := R * SY
-	p.shade(-R, -ry, R, ry, func(x: float, y: float, out) -> void:
-		var dx := x / R
-		var dy := y / ry
-		var rho := sqrt(dx * dx + dy * dy)
+	var G := geometry(p)
+	var phT := ph * M.TAU
+	var phT2 := phT * 2.0
+	var phT3 := phT * 3.0
+	var phT4 := phT * 4.0
+	var phT6 := phT * 6.0
+	p.each(-R, -ry, R, ry, func(x: float, y: float, sx: int, sy: int) -> void:
+		var i: int = ((sy - p.oy) * p.w + (sx - p.ox)) * STRIDE
+		var rho := G[i + T_RHO]
 		if rho > 1.0:
 			return
-		var th := M.atan2(dy, dx)
 		if rho < EYE:
-			var far := -dy / rho
-			var wall := (rho / EYE - 0.35) / 0.65
-			if far > 0.0:
-				out.c = (PAL[5] if far > 0.6 else PAL[4]) if wall > 0.8 else (PAL[3] if wall > 0.45 else (PAL[2] if wall > 0.15 else PAL[0]))
-			else:
-				out.c = PAL[2] if wall > 0.85 and far > -0.5 else PAL[0]
+			p.put(sx, sy, PAL[int(G[i + T_EYE])])
 			return
-		var k := (rho - EYE) / (1.0 - EYE)
-		var fade := 1.0 - M.smooth(0.62, 1.0, k)
-		p.blend(x, y, PAL[0] if k < 0.25 else PAL[1], (0.75 - 0.25 * k) * (1.0 - M.smooth(0.8, 1.0, k)))
+		var k := G[i + T_K]
+		var fade := G[i + T_FADE]
+		p.blend(x, y, PAL[0] if k < 0.25 else PAL[1], G[i + T_BLEND])
 		if k > 0.3 and k < 0.8:
-			p.blend(x, y, PAL[2], 0.18 * M.sin((PI * (k - 0.3)) / 0.5))
+			p.blend(x, y, PAL[2], 0.18 * G[i + T_SA])
 		if k < 0.035:
-			var g := 0.5 + 0.5 * M.cos(th * 9.0 - ph * M.TAU * 6.0)
-			out.c = C.WHITE if g > 0.7 else (PAL[6] if g > 0.3 else PAL[4])
+			var g := 0.5 + 0.5 * M.cos(G[i + T_TH9] - phT6)
+			p.put(sx, sy, C.WHITE if g > 0.7 else (PAL[6] if g > 0.3 else PAL[4]))
 			return
-		var I := foam(rho, th, ph) * fade * minf(1.0, (k - 0.08) * 4.0) * (0.45 + 0.55 * M.sin(PI * minf(1.0, k * 1.25)))
+		var a := G[i + T_B1] + phT
+		var one := M.pow(0.5 + 0.5 * M.cos(7.0 * a + 0.9 * M.sin(3.0 * a + G[i + T_S4])), 26.0)
+		var b := G[i + T_B2] + phT2
+		var two := M.pow(0.5 + 0.5 * M.cos(11.0 * b + 1.3), 34.0) * 0.7
+		var c3 := G[i + T_B3] + phT3
+		var three := M.pow(0.5 + 0.5 * M.cos(17.0 * c3), 30.0) * 0.8 * G[i + T_M3]
+		var dash := 0.55 + 0.45 * M.sin(G[i + T_S22] - phT4 + a * 2.0)
+		var I := (one + two + three) * dash
+		I = I * fade
+		I = I * G[i + T_KMIN]
+		I = I * (0.45 + 0.55 * G[i + T_ISIN])
 		if I > 0.12:
-			out.c = C.WHITE if I > 0.75 else (PAL[6] if I > 0.45 else (PAL[5] if I > 0.25 else PAL[4]))
+			p.put(sx, sy, C.WHITE if I > 0.75 else (PAL[6] if I > 0.45 else (PAL[5] if I > 0.25 else PAL[4])))
 			if I > 0.25:
-				out.l = PAL[5]
-				out.k = 0.08 + 0.14 * minf(1.0, I))
+				p.add(sx, sy, PAL[5], 0.08 + 0.14 * minf(1.0, I)))
 	FLY.cycle(t, D, 30, o.seed, func(g) -> float: return g.range(1.2, 2.2), func(age: float, life: float, r, _i: int) -> void:
 		var u := age / life
 		var rho: float = 0.8 - 0.62 * u * u

@@ -36,6 +36,21 @@ const METEORS := [
 	{ t0 = 9.2, x = -10.0, y = -176.0, a = 2.28, v = 230.0, life = 0.8, s = 1.0, flare = true },
 ]
 
+static var STARS := {}
+
+static func _stars(S) -> PackedFloat64Array:
+	var key := str(S)
+	var tb: PackedFloat64Array = STARS.get(key, PackedFloat64Array())
+	if tb.is_empty():
+		tb.resize(320 * 180)
+		var n := 0
+		for yi in range(-180, 0):
+			for i in 320:
+				tb[n] = RNG.rand(i, yi, S, 5)
+				n += 1
+		STARS[key] = tb
+	return tb
+
 static func draw(p, t: float, o: Dictionary) -> void:
 	var q = L.clip(p, META)
 	var S = o.seed
@@ -46,6 +61,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		meteor(q, M.wrap(t - METEORS[i].t0, D), METEORS[i], i, S, Cc)
 
 static func sky(p, q, t: float, S, K: Array) -> void:
+	var st := _stars(S)
 	L.row_pass(p, META, -180.0, -1.0, func(y: float, R) -> void:
 		var yi := int(floor(y))
 		for i in 320:
@@ -56,7 +72,7 @@ static func sky(p, q, t: float, S, K: Array) -> void:
 			var k: float = (1.0 - d) * (1.0 - d)
 			R.l[i] = K[2]
 			R.k[i] = 0.1 * k
-			if RNG.rand(i, yi, S, 5) < 0.05 * k:
+			if st[(yi + 180) * 320 + i] < 0.05 * k:
 				R.c[i] = K[2]
 				R.a[i] = 0.7)
 	for i in 130:

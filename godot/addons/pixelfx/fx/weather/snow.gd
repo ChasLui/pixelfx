@@ -43,9 +43,13 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	var Cc := C.fit(o.palette, 8)
 	var haze: int = C.mix(Cc[1], Cc[2], 0.4)
+	var haze_a := PackedFloat64Array()
+	haze_a.resize(182)
+	for yy in range(-171, 11):
+		haze_a[yy + 171] = 0.26 + 0.22 * M.smooth(-170.0, 0.0, yy + 0.5)
 	L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
 		out.c = haze
-		out.a = 0.26 + 0.22 * M.smooth(-170.0, 0.0, y)
+		out.a = haze_a[clampi(int(floor(y)) + 171, 0, 181)]
 		out.b = 1)
 	layer(q, t, S, Cc, 0)
 	drift(q, t, S, Cc)
@@ -137,8 +141,14 @@ static func crystal(q, x: float, y: float, r: int, turn: int, Cc: Array) -> void
 	q.light(X, Y, Cc[6], 0.4)
 
 static func drift(q, t: float, S, Cc: Array) -> void:
+	var B := L.box(META)
+	var bx0 := int(B.x0)
+	var bank_t := PackedFloat64Array()
+	bank_t.resize(maxi(1, int(B.x1) - bx0))
+	for i in bank_t.size():
+		bank_t[i] = bank(bx0 + i + 0.5)
 	L.pixel_pass(q, META, -7.0, 9.0, func(x: float, y: float, out) -> void:
-		var top := bank(x)
+		var top: float = bank_t[clampi(int(floor(x)) - bx0, 0, bank_t.size() - 1)]
 		var d := y - top
 		if d < 0.0:
 			return

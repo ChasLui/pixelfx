@@ -98,10 +98,10 @@ static func composite(f, out: PackedByteArray, bg = null, light_k := 1.0) -> Pac
 					g = minf(255.0, g + lg)
 					b = minf(255.0, b + lb)
 			var j0 := i * 4
-			out[j0] = byte_of(r)
-			out[j0 + 1] = byte_of(g)
-			out[j0 + 2] = byte_of(b)
-			out[j0 + 3] = byte_of(a)
+			out[j0] = _byte(r)
+			out[j0 + 1] = _byte(g)
+			out[j0 + 2] = _byte(b)
+			out[j0 + 3] = _byte(a)
 		return out
 	for i in n:
 		var c := C[i]
@@ -154,7 +154,7 @@ static func composite(f, out: PackedByteArray, bg = null, light_k := 1.0) -> Pac
 		out[j + 3] = byte_of(a)
 	return out
 
-static func byte_of(v: float) -> int:
+static func _byte(v: float) -> int:
 	if v <= 0.0 or is_nan(v):
 		return 0
 	if v >= 255.0:
@@ -168,6 +168,9 @@ static func byte_of(v: float) -> int:
 	if d < 0.5:
 		return i
 	return i + (1 if i % 2 else 0)
+
+static func byte_of(v: float) -> int:
+	return _byte(v)
 
 class Fx extends RefCounted:
 	const MATH = preload("res://addons/pixelfx/core/math.gd")

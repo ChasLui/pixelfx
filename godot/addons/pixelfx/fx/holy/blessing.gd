@@ -35,6 +35,12 @@ const ACT := {
 const TOP := -108.0
 const T := 3.0
 const RAYS := [[-0.62, 0.16, 1.0, 0.3], [-0.2, 0.2, 2.0, 1.7], [0.22, 0.14, 1.0, 4.1], [0.6, 0.18, 2.0, 2.6]]
+static var TE := PackedFloat64Array()
+static var GEO := PackedFloat64Array()
+static var MID := PackedFloat64Array()
+static var TW := 0
+static var TX0 := 0
+static var TY0 := 0
 
 static func half_w(y: float) -> float:
 	return M.lerp(5.0, 20.0, (y - TOP) / -TOP)
@@ -70,10 +76,58 @@ static func landings(o: Dictionary, S: Dictionary) -> Array:
 		out.append({ q = q, v = v, sway = sway, ph = ph, size = size, land = land })
 	return out
 
+static func _table(p) -> void:
+	var geo := PackedFloat64Array([p.tx, p.ty, p.cs, p.sn, p.fx, float(p.ox), float(p.oy), float(p.w), float(p.h)])
+	if GEO == geo:
+		return
+	GEO = geo
+	var b := [2147483647, -2147483648, 2147483647, -2147483648]
+	p.each(-24.0, TOP, 24.0, 0.5, func(_x: float, _y: float, sx: int, sy: int) -> void:
+		b[0] = mini(b[0], sx)
+		b[1] = maxi(b[1], sx)
+		b[2] = mini(b[2], sy)
+		b[3] = maxi(b[3], sy))
+	if b[1] < b[0] or b[3] < b[2]:
+		TE = PackedFloat64Array()
+		TW = 0
+		return
+	TX0 = b[0]
+	TY0 = b[2]
+	TW = b[1] - b[0] + 1
+	TE.resize(TW * (b[3] - b[2] + 1) * 8)
+	p.each(-24.0, TOP, 24.0, 0.5, func(x: float, y: float, sx: int, sy: int) -> void:
+		var i := ((sy - TY0) * TW + (sx - TX0)) * 8
+		var q := x / half_w(y)
+		TE[i] = 0.3 * maxf(0.0, 1.0 - q * q)
+		TE[i + 1] = M.smooth(1.25, 0.75, absf(q))
+		TE[i + 2] = 0.6 + 0.4 * M.smooth(TOP, 0.0, y)
+		for k in 4:
+			var e: Array = RAYS[k]
+			var o: float = e[0]
+			var w: float = e[1]
+			TE[i + 3 + k] = M.exp(-M.pow((q - o) / w, 2.0)))
+
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
-	p.each(-24.0, TOP, 24.0, 0.5, func(x: float, y: float, sx: int, sy: int) -> void:
-		var I := ray(x / half_w(y), t) * (0.6 + 0.4 * M.smooth(TOP, 0.0, y))
+	_table(p)
+	MID.resize(4)
+	for k in 4:
+		var e: Array = RAYS[k]
+		var kk: float = e[2]
+		var ph: float = e[3]
+		MID[k] = 0.55 + 0.45 * M.sin((t / T) * M.TAU * kk + ph)
+	var m0 := MID[0]
+	var m1 := MID[1]
+	var m2 := MID[2]
+	var m3 := MID[3]
+	p.each(-24.0, TOP, 24.0, 0.5, func(_x: float, _y: float, sx: int, sy: int) -> void:
+		var i := ((sy - TY0) * TW + (sx - TX0)) * 8
+		var I := TE[i]
+		I += (TE[i + 3] * m0) * 0.6
+		I += (TE[i + 4] * m1) * 0.6
+		I += (TE[i + 5] * m2) * 0.6
+		I += (TE[i + 6] * m3) * 0.6
+		I = (I * TE[i + 1]) * TE[i + 2]
 		if I < 0.02:
 			return
 		p.blend_px(sx, sy, PAL[6], I * 0.13)

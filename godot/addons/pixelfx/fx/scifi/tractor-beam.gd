@@ -34,6 +34,49 @@ const RISE := 1.4
 const LIFE := 1.82
 
 static var _cache := {}
+static var _beam := {}
+static var _floor := {}
+
+static func beam_tables() -> Dictionary:
+	if not _beam.is_empty():
+		return _beam
+	var y0 := int(ceil(LENS + 3.0))
+	var lo := PackedInt32Array()
+	var row := PackedInt32Array()
+	var vp := PackedFloat64Array()
+	var qs := PackedFloat64Array()
+	var p1 := PackedFloat64Array()
+	var p4 := PackedFloat64Array()
+	for y in range(y0, 0):
+		var w: float = half(y)
+		var v: float = (y - LENS) / -LENS
+		vp.append(M.pow(1.0 - v, 1.6))
+		row.append(qs.size())
+		var l: int = int(floor(-w)) - 1
+		lo.append(l)
+		for x in range(l, int(ceil(w)) + 1):
+			var q: float = absf(x + 0.5) / w
+			qs.append(q)
+			p1.append(M.pow(1.0 - q, 2.0))
+			p4.append(M.pow(q, 4.0))
+	_beam = { y0 = y0, lo = lo, row = row, vp = vp, q = qs, p1 = p1, p4 = p4 }
+	return _beam
+
+static func floor_tables() -> Dictionary:
+	if not _floor.is_empty():
+		return _floor
+	var d := PackedFloat64Array()
+	var al := PackedFloat64Array()
+	for y in range(-6, 7):
+		for x in range(-int(BOTW), int(BOTW) + 1):
+			var dd: float = sqrt(M.pow((x + 0.5) / BOTW, 2.0) + M.pow((y + 0.5) / 5.5, 2.0))
+			var aa := 0.0
+			if dd <= 1.0:
+				aa = 0.2 + 0.55 * M.pow(1.0 - dd, 1.5)
+			d.append(dd)
+			al.append(aa)
+	_floor = { d = d, a = al }
+	return _floor
 
 static func half(y: float) -> float:
 	return M.lerp(BOTW, TOPW, M.clamp(y / LENS))
@@ -142,6 +185,10 @@ static func setup(o: Dictionary):
 		return _cache[key]
 	var PAL: Array = C.fit(o.palette, 8)
 	var ST: Array = C.fit(o.stone, 5)
+	var band := PackedFloat64Array()
+	band.resize(4)
+	for s in 4:
+		band[s] = (RNG.rand(o.seed, s, 7) - 0.5) * 1.4
 	var rn = RNG.Rng.new(o.seed)
 	var rocks := []
 	for i in 7:
@@ -156,7 +203,7 @@ static func setup(o: Dictionary):
 	for i in 16:
 		var s := rn.sign_r()
 		gh.add(rn.range(0, D), SIM.P.DUST, s * rn.range(14, 34), -rn.range(0, 3), -s * rn.range(6, 22), -rn.range(4, 14), rn.range(0.9, 1.5), C.mix(ST[3], PAL[5], 0.3), rn.range(2.6, 4.4))
-	_cache[key] = { pal = PAL, st = ST, rocks = rocks, g = gh }
+	_cache[key] = { pal = PAL, st = ST, rocks = rocks, g = gh, band = band }
 	return _cache[key]
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
@@ -165,11 +212,16 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var ST: Array = su.st
 	var rocks: Array = su.rocks
 	var gh = su.g
+	var FT := floor_tables()
+	var fd: PackedFloat64Array = FT.d
+	var fa: PackedFloat64Array = FT.a
+	var j := 0
 	for y in range(-6, 7):
 		for x in range(-int(BOTW), int(BOTW) + 1):
-			var d: float = sqrt(M.pow((x + 0.5) / BOTW, 2.0) + M.pow((y + 0.5) / 5.5, 2.0))
+			var d: float = fd[j]
 			if d <= 1.0:
-				p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], 0.2 + 0.55 * M.pow(1.0 - d, 1.5))
+				p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], fa[j])
+			j += 1
 	hoop(p, 0, BOTW + 1.0, PAL[5], true)
 	gh.at(t).draw(p, "back")
 	for r in rocks:
@@ -189,25 +241,48 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var H: Array = C.fit(o.hull, 6)
 	var ph: float = t / D
 	var pod_y: float = LENS - 5.0 + 1.5 * M.sin(M.TAU * 2.0 * ph)
-	for y in range(int(ceil(LENS + 3.0)), 0):
+	var BT := beam_tables()
+	var y0: int = BT.y0
+	var tlo: PackedInt32Array = BT.lo
+	var trow: PackedInt32Array = BT.row
+	var tvp: PackedFloat64Array = BT.vp
+	var tq: PackedFloat64Array = BT.q
+	var tp1: PackedFloat64Array = BT.p1
+	var tp4: PackedFloat64Array = BT.p4
+	var band: PackedFloat64Array = su.band
+	var curb := PackedFloat64Array()
+	curb.resize(4)
+	for s in 4:
+		curb[s] = 0.12 * M.sin(M.TAU * ph + s * 1.7)
+	for y in range(y0, 0):
+		var ri: int = y - y0
 		var w: float = half(y)
 		var v: float = (y - LENS) / -LENS
+		var pv: float = tvp[ri]
+		var hi: float = 1.0 + 1.2 / w
+		var rim: float = 1.0 - 1.0 / w
 		var pulse: bool = LIB.jmod(v * 3.2 + ph * 6.0, 1.0) < 0.08
-		for x in range(int(floor(-w)) - 1, int(ceil(w)) + 1):
-			var q: float = absf(x + 0.5) / w
-			if q > 1.0 + 1.2 / w:
+		var base: int = trow[ri]
+		var l: int = tlo[ri]
+		for i in int(ceil(w)) + 1 - l:
+			var x: int = l + i
+			var j: int = base + i
+			var q: float = tq[j]
+			if q > hi:
 				continue
 			if q > 1.0:
 				p.dot(x, y, PAL[4], 0.6 - 0.3 * v)
-			elif q > 1.0 - 1.0 / w:
+			elif q > rim:
 				p.px(x, y, C.WHITE if v < 0.2 else (PAL[6] if v < 0.45 else PAL[5]))
 			else:
+				var xf: float = (x + 0.5) / w
 				var curtain := false
 				for s in 4:
-					if absf((x + 0.5) / w - (RNG.rand(o.seed, s, 7) - 0.5) * 1.4 - 0.12 * M.sin(M.TAU * ph + s * 1.7)) < 0.045:
+					if absf(xf - band[s] - curb[s]) < 0.045:
 						curtain = true
-				var core: float = M.pow(1.0 - q, 2.0) * M.pow(1.0 - v, 1.6)
-				var a: float = 0.08 + 0.22 * M.pow(q, 4.0) + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
+						break
+				var core: float = tp1[j] * pv
+				var a: float = 0.08 + 0.22 * tp4[j] + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
 				p.blend(x + 0.5, y + 0.5, C.WHITE if core > 0.45 else (PAL[5] if curtain or pulse or v < 0.35 else PAL[4]), M.clamp(a))
 		if (y & 3) == 0:
 			for s in [-1, 1]:

@@ -58,9 +58,13 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Cc := C.fit(o.palette, 8)
 	var P := pools(S)
 	var haze: int = C.mix(Cc[0], Cc[1], 0.6)
+	var haze_a := PackedFloat64Array()
+	haze_a.resize(172)
+	for yy in range(-171, 1):
+		haze_a[yy + 171] = 0.3 + 0.26 * M.smooth(-170.0, 0.0, yy + 0.5)
 	L.pixel_pass(p, META, -170.0, -0.5, func(x: float, y: float, out) -> void:
 		out.c = haze
-		out.a = 0.3 + 0.26 * M.smooth(-170.0, 0.0, y)
+		out.a = haze_a[clampi(int(floor(y)) + 171, 0, 171)]
 		out.b = 1)
 	wet_floor(q, t, S, Cc, P)
 	for li in 3:
@@ -182,8 +186,12 @@ static func mist(p, t: float, S, Cc: Array) -> void:
 	var Mf := L.field(S + 9, 256, 128, [4, 8, 16, 32])
 	var drift: float = (256.0 * t) / D
 	var crest := C.mix(Cc[4], Cc[5], 0.5)
+	var prof_rows := PackedFloat64Array()
+	prof_rows.resize(34)
+	for yy in range(-22, 12):
+		prof_rows[yy + 22] = M.smooth(-22.0, -4.0, yy + 0.5) * (1.0 - M.smooth(7.0, 10.0, yy + 0.5))
 	var dens := func(x: float, y: float) -> float:
-		var prof: float = M.smooth(-22.0, -4.0, y) * (1.0 - M.smooth(7.0, 10.0, y))
+		var prof: float = prof_rows[clampi(int(floor(y)) + 22, 0, 33)]
 		return prof * (0.62 + (L.sample(Mf, x * 0.45 + drift, y * 4.0 + 30.0) - 0.5) * 2.0)
 	L.pixel_pass(p, META, -20.0, 9.0, func(x: float, y: float, out) -> void:
 		var d: float = dens.call(x, y)

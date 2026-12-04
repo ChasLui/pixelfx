@@ -122,13 +122,20 @@ static func clip(p, meta: Dictionary):
 static func bayer(x: float, y: float) -> float:
 	return BAYER[((int(floor(y)) & 3) << 2) | (int(floor(x)) & 3)]
 
+class Out extends RefCounted:
+	var c
+	var a: float = 1.0
+	var b = 0
+	var l = 0
+	var k: float = 0.0
+
 static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) -> void:
 	var B := box(meta)
 	var ya := maxf(float(B.y0), floor(y0))
 	var yb := minf(float(B.y1) - 1.0, ceil(y1))
 	if ya > yb:
 		return
-	var o := { c = 0, a = 1.0, b = 0, l = 0, k = 0.0 }
+	var o := Out.new()
 	if p.sn != 0.0:
 		var q = clip(p, meta)
 		for y in range(int(ya), int(yb) + 1):
