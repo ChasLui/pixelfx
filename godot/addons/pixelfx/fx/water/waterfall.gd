@@ -33,10 +33,58 @@ const POOL := [56.0, 11.0]
 
 static var ROCKS: Dictionary = {}
 
+static var CACHE := {}
+
+static func _grid(px: int, py: int, ix0: int, ix1: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	if px != 0:
+		ix0 = 0
+		ix1 = px - 1
+	if py != 0:
+		iy0 = 0
+		iy1 = py - 1
+	var key := "%d:%d:%d:%d:%d:%d:%s" % [px, py, ix0, ix1, iy0, iy1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var nx := ix1 - ix0 + 1
+	var g := PackedFloat64Array()
+	g.resize(nx * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * nx
+		for ix in range(ix0, ix1 + 1):
+			g[o + ix - ix0] = RNG.rand(float(ix), float(iy), seed)
+	CACHE[key] = g
+	return g
+
+static func _col(n0: int, n1: int, seed) -> PackedFloat64Array:
+	var key := "r:%d:%d:%s" % [n0, n1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(n1 - n0 + 1)
+	for i in range(n0, n1 + 1):
+		g[i - n0] = RNG.rand(i, seed)
+	CACHE[key] = g
+	return g
+
 static func half_w(W: float, d: float, H: float) -> float:
 	return W + 3.2 * M.pow(M.clamp(d / H), 1.6)
 
 static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> void:
+	var X0 := -int(W) - 8
+	var X1 := int(W) + 8
+	var g0 := int(floorf(X0 * 1.618 + 0.31))
+	var g1 := int(floorf(X1 * 1.618 + 0.31)) + 1
+	var gD := _grid(0, 20, g0, g1, 0, 19, S)
+	var nxd := g1 - g0 + 1
+	var q0 := int(floorf((X0 + 0.5 + 40.0) / 3.0))
+	var q1 := int(floorf((X1 + 0.5 + 40.0) / 3.0))
+	var b0 := int(floorf(q0 * 2.7))
+	var b1 := int(floorf(q1 * 2.7)) + 1
+	var gB := _grid(0, 6, b0, b1, 0, 5, S + 1)
+	var nxb := b1 - b0 + 1
+	var rd := _col(X0, X1, S + 60)
 	for y in range(int(-H) + 2, 0):
 		var d := y + 0.5 + H
 		var v := d / H
@@ -49,6 +97,16 @@ static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> voi
 		var fan := M.tile_noise(3, s * 0.8 - ph * 4.0, 0, 4, S + 61) * 1.6 if split > 0.0 else 0.0
 		var sd := s * 1.5 - ph * 20.0
 		var sb := s * 0.45 - ph * 6.0
+		var yd := floorf(sd)
+		var fd := sd - yd
+		var uyd := fd * fd * (3.0 - 2.0 * fd)
+		var od0 := int(fposmod(yd, 20.0)) * nxd
+		var od1 := int(fposmod(yd + 1.0, 20.0)) * nxd
+		var yb := floorf(sb)
+		var fb := sb - yb
+		var uyb := fb * fb * (3.0 - 2.0 * fb)
+		var ob0 := int(fposmod(yb, 6.0)) * nxb
+		var ob1 := int(fposmod(yb + 1.0, 6.0)) * nxb
 		for X in range(-int(W) - 8, int(W) + 9):
 			var x := X + 0.5
 			var hw := hw0 + (wl if x < 0.0 else wr)
@@ -62,11 +120,21 @@ static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> voi
 				if f > 1.0 - 0.46 * split:
 					continue
 				edge = f < 0.2
-			var dash := M.tile_noise(X * 1.618 + 0.31, sd, 0, 20, S)
-			if RNG.rand(X, S + 60) < 0.48 and e < 0.86 and not edge:
+			var xd := X * 1.618 + 0.31
+			var ixd := floorf(xd)
+			var fxd := xd - ixd
+			var uxd := fxd * fxd * (3.0 - 2.0 * fxd)
+			var cd := int(ixd) - g0
+			var dash: float = lerp(lerp(gD[od0 + cd], gD[od0 + cd + 1], uxd), lerp(gD[od1 + cd], gD[od1 + cd + 1], uxd), uyd) * 2.0 - 1.0
+			if rd[X + int(W) + 8] < 0.48 and e < 0.86 and not edge:
 				p.blend(x, y + 0.5, PAL[4] if dash > 0.45 else (PAL[3] if glass > 0.5 else PAL[2]), 0.7 if dash > 0.45 else 0.42 + 0.15 * v)
 				continue
-			var broad := M.tile_noise(floorf((x + 40.0) / 3.0) * 2.7, sb, 0, 6, S + 1)
+			var xb := floorf((x + 40.0) / 3.0) * 2.7
+			var ixb := floorf(xb)
+			var fxb := xb - ixb
+			var uxb := fxb * fxb * (3.0 - 2.0 * fxb)
+			var cb := int(ixb) - b0
+			var broad: float = lerp(lerp(gB[ob0 + cb], gB[ob0 + cb + 1], uxb), lerp(gB[ob1 + cb], gB[ob1 + cb + 1], uxb), uyb) * 2.0 - 1.0
 			var b := -0.34 + 0.46 * v + 0.3 * broad - glass * 0.5 + 0.35 * M.smooth(0.7, 1.0, e) * (1.0 if x < 0.0 else 0.3) - (0.12 * e if x > 0.0 else 0.0) + (0.3 if edge else 0.0)
 			if dash > 0.2 - 0.22 * v:
 				b += 0.36 + 0.7 * (dash - 0.2)
@@ -141,6 +209,10 @@ static func outcrop(p, PAL: Array, ph: float, H: float, W: float, S: float) -> v
 		var k := 1.0 - sqrt(M.pow((x + 4.0) / (W + 22.0), 2.0) + M.pow((y + H) / 20.0, 2.0))
 		if k > 0.0:
 			p.blend_px(sx, sy, ST[0], 0.4 * minf(1.0, k * 3.0)))
+	var w0 := int(floorf(x0 * 0.9)) - 1
+	var w1 := int(floorf(x1 * 0.9)) + 1
+	var gW := _grid(0, 8, w0, w1, 0, 7, S + 71)
+	var nxw := w1 - w0 + 1
 	for j in hgt:
 		for i in w:
 			var k: int = id[j * w + i]
@@ -166,8 +238,21 @@ static func outcrop(p, PAL: Array, ph: float, H: float, W: float, S: float) -> v
 				c = ST[5]
 			if wet:
 				c = ST[4] if l > 0.9 else (ST[3] if l > 0.64 else (ST[2] if l > 0.3 else ST[1]))
-				if l > 0.3 and M.tile_noise(x * 0.9, y * 0.6 - ph * 8.0, 0, 8, S + 71) > 0.42:
-					c = PAL[6] if l > 0.6 else PAL[4]
+				if l > 0.3:
+					var xw := x * 0.9
+					var ixw := floorf(xw)
+					var fxw := xw - ixw
+					var uxw := fxw * fxw * (3.0 - 2.0 * fxw)
+					var yw := y * 0.6 - ph * 8.0
+					var iyw := floorf(yw)
+					var fyw := yw - iyw
+					var uyw := fyw * fyw * (3.0 - 2.0 * fyw)
+					var ow0 := int(fposmod(iyw, 8.0)) * nxw
+					var ow1 := int(fposmod(iyw + 1.0, 8.0)) * nxw
+					var cw := int(ixw) - w0
+					var vw: float = lerp(lerp(gW[ow0 + cw], gW[ow0 + cw + 1], uxw), lerp(gW[ow1 + cw], gW[ow1 + cw + 1], uxw), uyw) * 2.0 - 1.0
+					if vw > 0.42:
+						c = PAL[6] if l > 0.6 else PAL[4]
 			p.px(x, y, c)
 	for q in 3:
 		var lp: Array = lumps[q % 2]
@@ -195,18 +280,57 @@ static func outcrop(p, PAL: Array, ph: float, H: float, W: float, S: float) -> v
 
 static func river(p, PAL: Array, ph: float, H: float, W: float, S: float) -> void:
 	var top := -H - 6.0
+	var e0 := int(floorf((-W - 2.5) * 0.3)) - 1
+	var e1 := int(floorf((W + 3.5) * 0.3)) + 1
+	var gB := _grid(0, 0, e0, e1, 4, 5, S + 62)
+	var nxe := e1 - e0 + 1
+	var f0 := int(floorf((-W - 2.5) * 0.32)) - 1
+	var f1 := int(floorf((W + 3.5) * 0.32)) + 1
+	var gN := _grid(0, 8, f0, f1, 0, 7, S + 3)
+	var nxf := f1 - f0 + 1
 	p.shade(-W - 3.0, top, W + 3.0, -H, func(x: float, y: float, out) -> void:
-		var back := top + 1.5 + M.tile_noise(x * 0.3, 4, 0, 0, S + 62) * 1.5
+		var xb := x * 0.3
+		var ixb := floorf(xb)
+		var fxb := xb - ixb
+		var uxb := fxb * fxb * (3.0 - 2.0 * fxb)
+		var cb := int(ixb) - e0
+		var back: float = top + 1.5 + (lerp(lerp(gB[cb], gB[cb + 1], uxb), lerp(gB[nxe + cb], gB[nxe + cb + 1], uxb), 0.0) * 2.0 - 1.0) * 1.5
 		var v := (y - back) / (-H - back)
 		var hw := W + 2.0 - (1.0 - v) * 3.0
 		if y < back or absf(x) > hw:
 			return
-		var n := M.tile_noise(x * 0.32, (y - top) * 0.7 - ph * 8.0, 0, 8, S + 3)
+		var yn := (y - top) * 0.7 - ph * 8.0
+		var iyn := floorf(yn)
+		var fyn := yn - iyn
+		var uyn := fyn * fyn * (3.0 - 2.0 * fyn)
+		var on0 := int(fposmod(iyn, 8.0)) * nxf
+		var on1 := int(fposmod(iyn + 1.0, 8.0)) * nxf
+		var xn := x * 0.32
+		var ixn := floorf(xn)
+		var fxn := xn - ixn
+		var uxn := fxn * fxn * (3.0 - 2.0 * fxn)
+		var cn := int(ixn) - f0
+		var n: float = lerp(lerp(gN[on0 + cn], gN[on0 + cn + 1], uxn), lerp(gN[on1 + cn], gN[on1 + cn + 1], uxn), uyn) * 2.0 - 1.0
 		out.c = PAL[6] if n > 0.66 else (PAL[5] if n > 0.4 else (PAL[3] if v < 0.5 else PAL[4])))
 
 static func curl(p, PAL: Array, ph: float, H: float, W: float, S: float) -> void:
+	var c0 := int(floorf(-int(W) * 0.45)) - 1
+	var c1 := int(floorf(int(W) * 0.45)) + 1
+	var gC := _grid(0, 4, c0, c1, 0, 3, S + 4)
+	var nxc := c1 - c0 + 1
+	var yc := ph * 4.0
+	var iyc := floorf(yc)
+	var fyc := yc - iyc
+	var uyc := fyc * fyc * (3.0 - 2.0 * fyc)
+	var oc := int(fposmod(iyc, 4.0)) * nxc
+	var oc1 := int(fposmod(iyc + 1.0, 4.0)) * nxc
 	for x in range(-int(W), int(W) + 1):
-		var g := M.tile_noise(x * 0.45, ph * 4.0, 0, 4, S + 4)
+		var xc := x * 0.45
+		var ixc := floorf(xc)
+		var fxc := xc - ixc
+		var uxc := fxc * fxc * (3.0 - 2.0 * fxc)
+		var cc := int(ixc) - c0
+		var g: float = lerp(lerp(gC[oc + cc], gC[oc + cc + 1], uxc), lerp(gC[oc1 + cc], gC[oc1 + cc + 1], uxc), uyc) * 2.0 - 1.0
 		p.px(x, -H - 1.0, PAL[4])
 		p.px(x, -H, C.WHITE)
 		p.px(x, -H + 1.0, PAL[6] if g > 0.2 else PAL[5])
@@ -255,8 +379,23 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 		var g := M.sin(ph * M.TAU * 2.0 + i * 2.4)
 		if g > 0.2:
 			p.px(x, y, PAL[6] if g > 0.8 else PAL[4])
+	var p0 := int(floorf((-W - 2.5) * 0.9)) - 1
+	var p1 := int(floorf((W + 3.5) * 0.9)) + 1
+	var gP := _grid(0, 6, p0, p1, 0, 5, S + 6)
+	var nxp := p1 - p0 + 1
 	p.shade(-W - 3.0, 3, W + 3.0, 10, func(x: float, y: float, out) -> void:
-		var n := M.tile_noise(x * 0.9, (y - 3.0) * 0.35 + ph * 6.0, 0, 6, S + 6)
+		var xp := x * 0.9
+		var ixp := floorf(xp)
+		var fxp := xp - ixp
+		var uxp := fxp * fxp * (3.0 - 2.0 * fxp)
+		var yp := (y - 3.0) * 0.35 + ph * 6.0
+		var iyp := floorf(yp)
+		var fyp := yp - iyp
+		var uyp := fyp * fyp * (3.0 - 2.0 * fyp)
+		var op0 := int(fposmod(iyp, 6.0)) * nxp
+		var op1 := int(fposmod(iyp + 1.0, 6.0)) * nxp
+		var cp := int(ixp) - p0
+		var n: float = lerp(lerp(gP[op0 + cp], gP[op0 + cp + 1], uxp), lerp(gP[op1 + cp], gP[op1 + cp + 1], uxp), uyp) * 2.0 - 1.0
 		var k := 1.0 - (y - 3.0) / 7.0
 		if absf(x) > W + 2.0 - (y - 3.0) * 0.4 or n < 0.25 + (1.0 - k) * 0.4:
 			return
@@ -264,14 +403,78 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 
 static func foam(p, PAL: Array, t: float, ph: float, W: float, S: float) -> void:
 	var R := W + 10.0
+	var qa := -W - 9.5
+	var qb := W + 10.5
+	var l0 := int(floorf(qa * 0.22)) - 1
+	var l1 := int(floorf(qb * 0.22)) + 1
+	var gL := _grid(0, 6, l0, l1, 0, 5, S + 7)
+	var nxl := l1 - l0 + 1
+	var m0 := int(floorf(qa * 0.55 + 9.0)) - 1
+	var m1 := int(floorf(qb * 0.55 + 9.0)) + 1
+	var gM := _grid(0, 12, m0, m1, 0, 11, S + 8)
+	var nxm := m1 - m0 + 1
+	var a0 := int(floorf(qa * 0.5)) - 1
+	var a1 := int(floorf(qb * 0.5)) + 1
+	var gN := _grid(0, 10, a0, a1, 0, 9, S + 9)
+	var nxn := a1 - a0 + 1
+	var z0 := int(floorf(qa * 0.42 + 3.0)) - 1
+	var z1 := int(floorf(qb * 0.42 + 3.0)) + 1
+	var gB := _grid(0, 8, z0, z1, 0, 7, S + 12)
+	var nxb := z1 - z0 + 1
+	var yl := ph * 6.0
+	var iyl := floorf(yl)
+	var fyl := yl - iyl
+	var uyl := fyl * fyl * (3.0 - 2.0 * fyl)
+	var ol := int(fposmod(iyl, 6.0)) * nxl
+	var ol1 := int(fposmod(iyl + 1.0, 6.0)) * nxl
+	var ym := ph * 12.0
+	var iym := floorf(ym)
+	var fym := ym - iym
+	var uym := fym * fym * (3.0 - 2.0 * fym)
+	var om := int(fposmod(iym, 12.0)) * nxm
+	var om1 := int(fposmod(iym + 1.0, 12.0)) * nxm
 	p.shade(-R, -13, R, 3, func(x: float, y: float, out) -> void:
 		var ax := absf(x)
-		var lump := M.tile_noise(x * 0.22, ph * 6.0, 0, 6, S + 7) * 3.0 + M.tile_noise(x * 0.55 + 9.0, ph * 12.0, 0, 12, S + 8) * 1.5
+		var xl := x * 0.22
+		var ixl := floorf(xl)
+		var fxl := xl - ixl
+		var uxl := fxl * fxl * (3.0 - 2.0 * fxl)
+		var cl := int(ixl) - l0
+		var nl: float = lerp(lerp(gL[ol + cl], gL[ol + cl + 1], uxl), lerp(gL[ol1 + cl], gL[ol1 + cl + 1], uxl), uyl) * 2.0 - 1.0
+		var xm := x * 0.55 + 9.0
+		var ixm := floorf(xm)
+		var fxm := xm - ixm
+		var uxm := fxm * fxm * (3.0 - 2.0 * fxm)
+		var cm := int(ixm) - m0
+		var nm: float = lerp(lerp(gM[om + cm], gM[om + cm + 1], uxm), lerp(gM[om1 + cm], gM[om1 + cm + 1], uxm), uym) * 2.0 - 1.0
+		var lump := nl * 3.0 + nm * 1.5
 		var top := -8.0 + lump + M.pow(ax / R, 2.0) * 7.0
 		if ax > R - maxf(0.0, -y - 1.0) * 0.6 or y < top:
 			return
-		var n := M.tile_noise(x * 0.5, (y - top) * 0.5 - ph * 10.0, 0, 10, S + 9)
-		var boil := M.tile_noise(x * 0.42 + 3.0, y * 0.42 - ph * 8.0, 0, 8, S + 12)
+		var xnn := x * 0.5
+		var ixnn := floorf(xnn)
+		var fxnn := xnn - ixnn
+		var uxnn := fxnn * fxnn * (3.0 - 2.0 * fxnn)
+		var ynn := (y - top) * 0.5 - ph * 10.0
+		var iynn := floorf(ynn)
+		var fynn := ynn - iynn
+		var uynn := fynn * fynn * (3.0 - 2.0 * fynn)
+		var on0 := int(fposmod(iynn, 10.0)) * nxn
+		var on1 := int(fposmod(iynn + 1.0, 10.0)) * nxn
+		var cnn := int(ixnn) - a0
+		var n: float = lerp(lerp(gN[on0 + cnn], gN[on0 + cnn + 1], uxnn), lerp(gN[on1 + cnn], gN[on1 + cnn + 1], uxnn), uynn) * 2.0 - 1.0
+		var xbb := x * 0.42 + 3.0
+		var ixbb := floorf(xbb)
+		var fxbb := xbb - ixbb
+		var uxbb := fxbb * fxbb * (3.0 - 2.0 * fxbb)
+		var ybb := y * 0.42 - ph * 8.0
+		var iybb := floorf(ybb)
+		var fybb := ybb - iybb
+		var uybb := fybb * fybb * (3.0 - 2.0 * fybb)
+		var ob0 := int(fposmod(iybb, 8.0)) * nxb
+		var ob1 := int(fposmod(iybb + 1.0, 8.0)) * nxb
+		var cbb := int(ixbb) - z0
+		var boil: float = lerp(lerp(gB[ob0 + cbb], gB[ob0 + cbb + 1], uxbb), lerp(gB[ob1 + cbb], gB[ob1 + cbb + 1], uxbb), uybb) * 2.0 - 1.0
 		var u := y - top
 		if y > 1.0:
 			out.c = PAL[5] if n > 0.0 else PAL[4]
