@@ -28,10 +28,18 @@ through `PX.create_fx` (20 warm frames): **39.1–39.4 ms per frame**, while the
 The effect math is 154 ms (79 %). The floor alone is 2.4× the 60 fps budget, so the sky/ambient family cannot reach
 60 fps live at 320×180; its ceiling is about 26 fps.
 
-Precipitation floor, measured the same way on a copy of `weather/rain.gd` with the `L.trips` callback and all four
-`pixel_pass` lambda bodies replaced by `pass`: **54.6–57.4 ms per frame** (0.95 µs per pixel), against 221–259 ms for
-the original. The drop strokes are the bulk of the difference, but the empty traverse of the passes still costs 3.3×
-the 60 fps budget, so this family cannot reach 60 fps either; its ceiling is about 18 fps.
+Precipitation split, measured on `weather/rain.gd` copies in one interleaved run (20 warm frames each, two rounds):
+
+| Rain variant | ms per frame |
+|---|---|
+| original | 186–192 |
+| three `pixel_pass` bodies emptied, `L.trips` intact | 74–78 |
+| passes and the `L.trips` callback body emptied | 42–44 |
+
+So the machinery floor is 42–44 ms (0.74 µs per pixel, close to the fog figure), the pass math is 31 ms, and the drop
+strokes with their field samples are 112 ms (60 %). The floor alone is 2.6× the 60 fps budget, so this family cannot
+reach 60 fps either; its ceiling is about 23 fps. Do not quote the intermediate 74 ms line as a floor: it still
+contains every drop.
 
 Reaching 60 fps needs one of: pre-rendered frame sheets (0 ms per frame, the default gallery path), a GPU shader
 variant (per-pixel cost drops to nanoseconds, but the frames stop matching the CPU reference), or a canvas of at most
