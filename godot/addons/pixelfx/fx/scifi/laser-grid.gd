@@ -29,6 +29,40 @@ const SLIDE := [[-14.0, 8.0, 1.0, 0.0], [-31.0, 12.0, 2.0, 1.3], [-48.0, 9.0, 1.
 
 static var _cache := {}
 
+static var _nz := {}
+
+static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%d:%s" % [px, iy0, iy1, seed]
+	var hit: PackedFloat64Array = _nz.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(iy), seed)
+	_nz[key] = g
+	return g
+
+static func _tile(g: PackedFloat64Array, px: int, iy0: int, x: float, y: float) -> float:
+	var ix := floorf(x)
+	var fx := x - ix
+	var ux := fx * fx * (3.0 - 2.0 * fx)
+	var iy := floorf(y)
+	var fy := y - iy
+	var uy := fy * fy * (3.0 - 2.0 * fy)
+	var o := (int(iy) - iy0) * px
+	var m0 := int(fposmod(ix, float(px)))
+	var m1 := int(fposmod(ix + 1.0, float(px)))
+	var a := g[o + m0]
+	var b := g[o + m1]
+	var c := g[o + px + m0]
+	var d := g[o + px + m1]
+	var l0 := a + (b - a) * ux
+	var l1 := c + (d - c) * ux
+	return (l0 + (l1 - l0) * uy) * 2.0 - 1.0
+
 static func sweep_x(t: float, s: int) -> float:
 	return s * (34.0 - 68.0 * (0.5 - 0.5 * M.cos(M.TAU * (t / D) + (0.0 if s > 0 else 1.9))))
 
@@ -56,11 +90,21 @@ static func laser(p, b: Array, PAL: Array, t: float, seed) -> void:
 		p.line(x0 + s * ox, y0 + s * oy, x1 + s * ox, y1 + s * oy, PAL[4] if s < 0 else PAL[3])
 	p.line(x0, y0, x1, y1, func(u: float, _v: float) -> int: return PAL[6] if LIB.jmod(u * 5.0 - t * 3.0, 1.0) < 0.12 else C.WHITE)
 	var L: float = sqrt(M.pow(x1 - x0, 2.0) + M.pow(y1 - y0, 2.0))
+	var g0 := _grid(4, -6, 1, seed)
+	var g1 := _grid(8, -12, 1, seed + 101)
+	var g2 := _grid(16, -24, 1, seed + 202)
+	var st := (t / D) * 4.0
 	var d := 0.0
 	while d <= L:
 		var x: float = M.lerp(x0, x1, d / L)
 		var y: float = M.lerp(y0, y1, d / L)
-		var h: float = 0.5 + 0.5 * M.tile_fbm(x / 14.0 + (t / D) * 4.0, y / 10.0, 4.0, 0.0, seed)
+		var xb := x / 14.0 + st
+		var yb := y / 10.0
+		var s0 := 0.0
+		s0 += _tile(g0, 4, -6, xb, yb) * 0.5
+		s0 += _tile(g1, 8, -12, xb * 2.0, yb * 2.0) * 0.25
+		s0 += _tile(g2, 16, -24, xb * 4.0, yb * 4.0) * 0.125
+		var h: float = 0.5 + 0.5 * (s0 / 0.875)
 		p.glow(x, y, 6.0 + 4.0 * h, PAL[3], 0.14 + 0.3 * h * h)
 		d += 5.0
 
@@ -165,7 +209,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		p.glow(gx, -2, 20, PAL[3], 0.12)
 		gx += 20.0
 	var ph: float = t / D
+	var gA := _grid(3, -9, 1, S + 7)
+	var gB := _grid(6, -18, 1, S + 108)
 	for y in range(-60, 0):
+		var vy := (y + 0.5) / 7.0 + 0.4 * M.sin(M.TAU * ph)
+		var ly := floorf(vy)
+		var fy := vy - ly
+		var uy := fy * fy * (3.0 - 2.0 * fy)
+		var ry := (int(ly) + 9) * 3
+		var vy2 := vy * 2.0
+		var ly2 := floorf(vy2)
+		var fy2 := vy2 - ly2
+		var uy2 := fy2 * fy2 * (3.0 - 2.0 * fy2)
+		var ry2 := (int(ly2) + 18) * 6
 		for x in range(int(-IN) + 1, int(IN)):
 			var d := 99.0
 			for b in B:
@@ -173,7 +229,33 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			if d > 11.0:
 				continue
 			var low: float = 0.35 + 0.65 * M.clamp((y + 60.0) / 50.0)
-			var n: float = 0.5 + 0.5 * M.tile_fbm((x + 0.5) / 18.0 + ph * 3.0, (y + 0.5) / 7.0 + 0.4 * M.sin(M.TAU * ph), 3.0, 0.0, S + 7, 2)
+			var vx := (x + 0.5) / 18.0 + ph * 3.0
+			var lx := floorf(vx)
+			var fx := vx - lx
+			var ux := fx * fx * (3.0 - 2.0 * fx)
+			var mx0 := int(fposmod(lx, 3.0))
+			var mx1 := int(fposmod(lx + 1.0, 3.0))
+			var p00 := gA[ry + mx0]
+			var p01 := gA[ry + mx1]
+			var p10 := gA[ry + 3 + mx0]
+			var p11 := gA[ry + 3 + mx1]
+			var w0 := p00 + (p01 - p00) * ux
+			var w1 := p10 + (p11 - p10) * ux
+			var n0 := (w0 + (w1 - w0) * uy) * 2.0 - 1.0
+			var vx2 := vx * 2.0
+			var lx2 := floorf(vx2)
+			var fx2 := vx2 - lx2
+			var ux2 := fx2 * fx2 * (3.0 - 2.0 * fx2)
+			var qx0 := int(fposmod(lx2, 6.0))
+			var qx1 := int(fposmod(lx2 + 1.0, 6.0))
+			var q00 := gB[ry2 + qx0]
+			var q01 := gB[ry2 + qx1]
+			var q10 := gB[ry2 + 6 + qx0]
+			var q11 := gB[ry2 + 6 + qx1]
+			var z0 := q00 + (q01 - q00) * ux2
+			var z1 := q10 + (q11 - q10) * ux2
+			var n1 := (z0 + (z1 - z0) * uy2) * 2.0 - 1.0
+			var n: float = 0.5 + 0.5 * ((n0 * 0.5 + n1 * 0.25) / 0.75)
 			var dens: float = M.clamp((n - 0.42) * 2.2) * low
 			if dens <= 0.02:
 				continue

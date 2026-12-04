@@ -48,20 +48,56 @@ class Geo extends RefCounted:
 static func geo(o: Dictionary, t: float) -> Geo:
 	return Geo.new(o.height, t)
 
+static var CACHE := {}
+
+static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%d:%s" % [px, iy0, iy1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(iy), seed)
+	CACHE[key] = g
+	return g
+
 static func body(p, C: Array, Dst: Array, g: Geo, t: float, seed) -> void:
 	var FH := g.FH
-	for y in range(-int(ceil(FH)) + 2, 1):
+	var y0 := -int(ceil(FH)) + 2
+	var ry0 := int(floorf(float(y0) * 0.34))
+	var nz := _grid(6, ry0, 1, seed)
+	for y in range(y0, 1):
 		var u := -float(y) / FH
 		var cx := g.ax(u)
 		var r := g.rad(u)
 		var K := 2 + (1 if RNG.rand(y, seed) < 0.35 else 0)
 		var rot := (MATH.TAU * K * t) / META.duration
 		var fade := minf(1.0, u * 8.0 + 0.25) * (1.0 - MATH.smooth(0.9, 1.02, u))
+		var vy := y * 0.34
+		var ly := floorf(vy)
+		var fy := vy - ly
+		var uy := fy * fy * (3.0 - 2.0 * fy)
+		var oy := (int(ly) - ry0) * 6
 		for x in range(int(floor(cx - r)), int(ceil(cx + r)) + 1):
 			var c := (x + 0.5 - cx) / r
 			if absf(c) > 1.0:
 				continue
-			var n := MATH.tile_noise(((MATH.acos(c) + rot) * 6.0) / MATH.TAU, y * 0.34, 6, 0, seed)
+			var sx := ((MATH.acos(c) + rot) * 6.0) / MATH.TAU
+			var jx := floorf(sx)
+			var fx := sx - jx
+			var ux := fx * fx * (3.0 - 2.0 * fx)
+			var m0 := int(fposmod(jx, 6.0))
+			var m1 := int(fposmod(jx + 1.0, 6.0))
+			var a0 := nz[oy + m0]
+			var a1 := nz[oy + m1]
+			var a2 := nz[oy + 6 + m0]
+			var a3 := nz[oy + 6 + m1]
+			var e0 := a0 + (a1 - a0) * ux
+			var e1 := a2 + (a3 - a2) * ux
+			var n := (e0 + (e1 - e0) * uy) * 2.0 - 1.0
 			var v := -c * 0.55 + 0.15 + n * 0.55
 			var col: int
 			if v > 0.6:

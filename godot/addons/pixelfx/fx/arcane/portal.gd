@@ -29,6 +29,22 @@ const D := 2.4
 static func _wrap_pi(a: float) -> float:
 	return a - M.TAU * floor((a + PI) / M.TAU)
 
+static var CACHE := {}
+
+static func _grid(px: int, py: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%s" % [px, py, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * py)
+	for my in py:
+		var o := my * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(my), seed)
+	CACHE[key] = g
+	return g
+
 static func setup(t: float, o: Dictionary) -> Dictionary:
 	var F: Array = C.fit(o.palette, 8)
 	var rx: float = o.width
@@ -36,8 +52,27 @@ static func setup(t: float, o: Dictionary) -> Dictionary:
 	var ph := t / D
 	var S: int = o.seed
 	var CY := -(ry + 5.0)
+	var gN := _grid(10, 4, S)
+	var ny := ph * 4.0
+	var jny := floorf(ny)
+	var fny := ny - jny
+	var uny := fny * fny * (3.0 - 2.0 * fny)
+	var on0 := int(fposmod(jny, 4.0)) * 10
+	var on1 := int(fposmod(jny + 1.0, 4.0)) * 10
 	var rim = func(th: float) -> float:
-		return 1.0 + 0.05 * M.tile_noise((th / M.TAU) * 10.0 + ph * 10.0, ph * 4.0, 10.0, 4.0, S) + 0.018 * M.sin(th * 3.0 - ph * M.TAU * 2.0)
+		var vx := (th / M.TAU) * 10.0 + ph * 10.0
+		var jx := floorf(vx)
+		var fx := vx - jx
+		var ux := fx * fx * (3.0 - 2.0 * fx)
+		var m0 := int(fposmod(jx, 10.0))
+		var m1 := int(fposmod(jx + 1.0, 10.0))
+		var n0 := gN[on0 + m0]
+		var n1 := gN[on0 + m1]
+		var n2 := gN[on1 + m0]
+		var n3 := gN[on1 + m1]
+		var t0 := n0 + (n1 - n0) * ux
+		var t1 := n2 + (n3 - n2) * ux
+		return 1.0 + 0.05 * ((t0 + (t1 - t0) * uny) * 2.0 - 1.0) + 0.018 * M.sin(th * 3.0 - ph * M.TAU * 2.0)
 	var at = func(th: float, rho: float) -> Array:
 		var out := maxf(0.0, rho - 1.0)
 		var k := minf(1.0, rho)

@@ -22,6 +22,24 @@ const META := {
 }
 
 const SINK := 9.0
+const ROW0 := -1
+const ROW1 := -2
+
+static var CACHE := {}
+
+static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%d:%s" % [px, iy0, iy1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(iy), seed)
+	CACHE[key] = g
+	return g
 
 static func puff(p, col: Array, x: float, y: float, r: float, a: float, k: float, front: bool) -> void:
 	var body: int = col[5] if front else col[4]
@@ -36,6 +54,8 @@ static func gust(p, col: Array, t: float, o: Dictionary) -> void:
 	var ph := t / META.duration
 	var sp := M.tan(o.spread) * 1.08
 	var S = o.seed
+	var g0 := _grid(10, ROW0, 14, S)
+	var g1 := _grid(20, ROW1, 28, S + 101)
 	p.each(2.0, -46.0, 170.0, 46.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var u := x / 170.0
 		var hw := 2.5 + x * sp
@@ -43,7 +63,43 @@ static func gust(p, col: Array, t: float, o: Dictionary) -> void:
 		var v := (y - yc) / hw
 		if v * v >= 1.0 or u >= 1.0:
 			return
-		var n := M.tile_fbm(x * 0.055 - ph * 10.0, (y - yc) * 0.15 + 7.0, 10.0, 0.0, S, 2)
+		var xa := x * 0.055 - ph * 10.0
+		var ya := (y - yc) * 0.15 + 7.0
+		var xi0 := floorf(xa)
+		var fx0 := xa - xi0
+		var ux0 := fx0 * fx0 * (3.0 - 2.0 * fx0)
+		var yi0 := floorf(ya)
+		var fy0 := ya - yi0
+		var uy0 := fy0 * fy0 * (3.0 - 2.0 * fy0)
+		var o0 := (int(yi0) - ROW0) * 10
+		var m00 := int(fposmod(xi0, 10.0))
+		var m01 := int(fposmod(xi0 + 1.0, 10.0))
+		var a0 := g0[o0 + m00]
+		var b0 := g0[o0 + m01]
+		var c0 := g0[o0 + 10 + m00]
+		var d0 := g0[o0 + 10 + m01]
+		var p0 := a0 + (b0 - a0) * ux0
+		var q0 := c0 + (d0 - c0) * ux0
+		var t0 := (p0 + (q0 - p0) * uy0) * 2.0 - 1.0
+		var xb := xa * 2.0
+		var yb := ya * 2.0
+		var xi1 := floorf(xb)
+		var fx1 := xb - xi1
+		var ux1 := fx1 * fx1 * (3.0 - 2.0 * fx1)
+		var yi1 := floorf(yb)
+		var fy1 := yb - yi1
+		var uy1 := fy1 * fy1 * (3.0 - 2.0 * fy1)
+		var o1 := (int(yi1) - ROW1) * 20
+		var m10 := int(fposmod(xi1, 20.0))
+		var m11 := int(fposmod(xi1 + 1.0, 20.0))
+		var a1 := g1[o1 + m10]
+		var b1 := g1[o1 + m11]
+		var c1 := g1[o1 + 20 + m10]
+		var d1 := g1[o1 + 20 + m11]
+		var p1 := a1 + (b1 - a1) * ux1
+		var q1 := c1 + (d1 - c1) * ux1
+		var t1 := (p1 + (q1 - p1) * uy1) * 2.0 - 1.0
+		var n := (t0 * 0.5 + t1 * 0.25) / 0.75
 		var edge := (1.0 - v * v) * (u / 0.08 if u < 0.08 else 1.0) * M.pow(1.0 - u, 0.8)
 		var d := M.clamp(0.5 + n * 1.3 + (1.0 - absf(v)) * 0.35 * M.pow(1.0 - u, 1.5)) * edge
 		if d < 0.08:

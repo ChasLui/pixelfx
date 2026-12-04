@@ -30,6 +30,22 @@ const SHEETS := [
 	{ h = 16.0, e = 1.04, a = 0.56, dim = 0, flow = 8, n = 3, back = false },
 ]
 
+static var CACHE := {}
+
+static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%d:%s" % [px, iy0, iy1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(iy), seed)
+	CACHE[key] = g
+	return g
+
 static func tongues(sh: Dictionary, si: int, E: float, ph: float) -> Array:
 	var out := []
 	for s in [-1, 1]:
@@ -55,15 +71,35 @@ static func sheet(p, C: Array, sh: Dictionary, si: int, E: float, t: float, seed
 	var T := tongues(sh, si, E, ph)
 	var d: int = sh.dim
 	var X := int(ceil(E * 1.25))
+	var fw := int(sh.flow)
+	var iy0 := int(floorf(float(-int(ceilf(float(sh.h))) - 1) * 0.55))
+	var lg := _grid(fw, iy0, 1, seed + 9 + si)
 	for x in range(-X, X + 1):
 		var H := height(sh, si, E, x + 0.5, ph, T, seed)
 		if H < 0.6:
 			continue
 		var top := -int(MATH.jround(H))
+		var sx := 1.0 if x == 0 else float(sign(x))
+		var vx := x * 0.05 - ph * float(fw) * sx
+		var jx := floorf(vx)
+		var fx := vx - jx
+		var ux := fx * fx * (3.0 - 2.0 * fx)
+		var m0 := int(fposmod(jx, float(fw)))
+		var m1 := int(fposmod(jx + 1.0, float(fw)))
 		for y in range(top, 2):
 			var v := MATH.clamp(-float(y) / H)
-			var sx := 1.0 if x == 0 else float(sign(x))
-			var streak := 0.7 + 0.3 * MATH.tile_noise(x * 0.05 - ph * float(sh.flow) * sx, y * 0.55, int(sh.flow), 0, seed + 9 + si)
+			var vy := y * 0.55
+			var jy := floorf(vy)
+			var fy := vy - jy
+			var uy := fy * fy * (3.0 - 2.0 * fy)
+			var ro := (int(jy) - iy0) * fw
+			var s0 := lg[ro + m0]
+			var s1 := lg[ro + m1]
+			var s2 := lg[ro + fw + m0]
+			var s3 := lg[ro + fw + m1]
+			var t0 := s0 + (s1 - s0) * ux
+			var t1 := s2 + (s3 - s2) * ux
+			var streak := 0.7 + 0.3 * ((t0 + (t1 - t0) * uy) * 2.0 - 1.0)
 			var lv := v - (streak - 0.7) * 0.6
 			var c: int
 			if y == top:
