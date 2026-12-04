@@ -4,6 +4,8 @@ pixelfx is a Node library of pixel art effects, packaged as a skill for Claude C
 (`.codex-plugin/`, `.agents/plugins/`) and Antigravity (`.antigravity-plugin/`). pi installs the repo as a package,
 which exposes `skills/`; opencode, dsh and omp read `.agents/skills/pixelfx`, a copy of `skills/pixelfx/SKILL.md`.
 
+Measured performance facts live in `CONTEXT.md`: the per-pixel budget, the noise lattice cache, and what does not pay.
+
 ## Commands
 
 | Task | Command |
