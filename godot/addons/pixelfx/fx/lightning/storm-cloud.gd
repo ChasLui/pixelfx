@@ -59,6 +59,22 @@ static func ensure_grid() -> void:
 		GY.resize(GW * GH)
 		LIT.resize(GW * GH)
 
+static var CACHE := {}
+
+static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
+	var key := "%d:%d:%d:%s" % [px, iy0, iy1, seed]
+	var hit: PackedFloat64Array = CACHE.get(key, PackedFloat64Array())
+	if not hit.is_empty():
+		return hit
+	var g := PackedFloat64Array()
+	g.resize(px * (iy1 - iy0 + 1))
+	for iy in range(iy0, iy1 + 1):
+		var o := (iy - iy0) * px
+		for mx in px:
+			g[o + mx] = RNG.rand(float(mx), float(iy), seed)
+	CACHE[key] = g
+	return g
+
 static func billows(seed, ph: float) -> Array:
 	var out := []
 	for i in BILLOWS.size():
@@ -81,6 +97,15 @@ static func billows(seed, ph: float) -> Array:
 
 static func cloud(p, B: Array, ph: float, seed, K: Array, PAL: Array, flashes: Dictionary) -> void:
 	ensure_grid()
+	var cya := H0 + 0.5
+	var cyb := H0 + GH - 0.5
+	var r0F := int(floorf(cya * 0.21))
+	var r0I := int(floorf(cya * 0.16))
+	var r0L := int(floorf(cya * 0.2))
+	var gB := _grid(9, 3, 3, seed + 5)
+	var gF := _grid(18, r0F, int(floorf(cyb * 0.21)) + 1, seed)
+	var gI := _grid(12, r0I, int(floorf(cyb * 0.16)) + 1, seed + 9)
+	var gL := _grid(14, r0L, int(floorf(cyb * 0.2)) + 1, seed + 3)
 	var total := GW * GH
 	for i in total:
 		FIELD[i] = 0.0
@@ -119,13 +144,46 @@ static func cloud(p, B: Array, ph: float, seed, K: Array, PAL: Array, flashes: D
 	var n := K.size()
 	for y in GH:
 		var cy := y + H0 + 0.5
+		var vyf := cy * 0.21
+		var lyf := floorf(vyf)
+		var fyf := vyf - lyf
+		var uyf := fyf * fyf * (3.0 - 2.0 * fyf)
+		var oyf := (int(lyf) - r0F) * 18
+		var vyi := cy * 0.16
+		var lyi := floorf(vyi)
+		var fyi := vyi - lyi
+		var uyi := fyi * fyi * (3.0 - 2.0 * fyi)
+		var oyi := (int(lyi) - r0I) * 12
+		var vyl := cy * 0.2
+		var lyl := floorf(vyl)
+		var fyl := vyl - lyl
+		var uyl := fyl * fyl * (3.0 - 2.0 * fyl)
+		var oyl := (int(lyl) - r0L) * 14
 		for x in GW:
 			var j := y * GW + x
 			if FIELD[j] < TH - 0.06:
 				continue
 			var cx := x + W0 + 0.5
-			var base := BASE + 1.5 * M.tile_noise(cx * 0.12 + 9.0 * ph, 3.0, 9.0, 0.0, seed + 5)
-			var F := FIELD[j] * (1.0 - M.smooth(base - 3.0, base, cy)) + 0.05 * M.tile_noise(cx * 0.21 + 18.0 * ph, cy * 0.21, 18.0, 0.0, seed)
+			var ub := cx * 0.12 + 9.0 * ph
+			var jb := floorf(ub)
+			var fb := ub - jb
+			var xb := fb * fb * (3.0 - 2.0 * fb)
+			var mb0 := int(fposmod(jb, 9.0))
+			var mb1 := int(fposmod(jb + 1.0, 9.0))
+			var base := BASE + 1.5 * ((gB[mb0] + (gB[mb1] - gB[mb0]) * xb) * 2.0 - 1.0)
+			var uf := cx * 0.21 + 18.0 * ph
+			var jf := floorf(uf)
+			var ff := uf - jf
+			var xf := ff * ff * (3.0 - 2.0 * ff)
+			var mf0 := int(fposmod(jf, 18.0))
+			var mf1 := int(fposmod(jf + 1.0, 18.0))
+			var cf0 := gF[oyf + mf0]
+			var cf1 := gF[oyf + mf1]
+			var cf2 := gF[oyf + 18 + mf0]
+			var cf3 := gF[oyf + 18 + mf1]
+			var rt0 := cf0 + (cf1 - cf0) * xf
+			var rt1 := cf2 + (cf3 - cf2) * xf
+			var F := FIELD[j] * (1.0 - M.smooth(base - 3.0, base, cy)) + 0.05 * ((rt0 + (rt1 - rt0) * uyf) * 2.0 - 1.0)
 			if F < TH:
 				continue
 			var gl := sqrt(GX[j] * GX[j] + GY[j] * GY[j])
@@ -134,13 +192,37 @@ static func cloud(p, B: Array, ph: float, seed, K: Array, PAL: Array, flashes: D
 			var lam := -(GX[j] * 0.42 + GY[j] * 0.9) / gl
 			var edge := minf(1.0, gl * 5.0) * (1.0 if F < TH + 0.08 else 0.55)
 			var h := 1.0 - 2.0 * M.clamp((cy - TOP) / (BASE - TOP))
-			var i := 2.7 + 2.2 * h + 1.3 * lam * edge + 0.4 * M.tile_noise(cx * 0.16 + 12.0 * ph, cy * 0.16, 12.0, 0.0, seed + 9)
+			var ui := cx * 0.16 + 12.0 * ph
+			var ji := floorf(ui)
+			var fi := ui - ji
+			var xi := fi * fi * (3.0 - 2.0 * fi)
+			var mi0 := int(fposmod(ji, 12.0))
+			var mi1 := int(fposmod(ji + 1.0, 12.0))
+			var ci0 := gI[oyi + mi0]
+			var ci1 := gI[oyi + mi1]
+			var ci2 := gI[oyi + 12 + mi0]
+			var ci3 := gI[oyi + 12 + mi1]
+			var st0 := ci0 + (ci1 - ci0) * xi
+			var st1 := ci2 + (ci3 - ci2) * xi
+			var i := 2.7 + 2.2 * h + 1.3 * lam * edge + 0.4 * ((st0 + (st1 - st0) * uyi) * 2.0 - 1.0)
 			if F < TH + 0.05 and lam > 0.3 and h > -0.5:
 				i += 1.0
 			if cy > base - 6.0:
 				i -= 1.0
 			var idx := int(M.clamp(M.jround(i), 0.0, n - 1))
-			var L := LIT[j] * (0.7 + 0.6 * M.tile_noise(cx * 0.2 - 14.0 * ph, cy * 0.2, 14.0, 0.0, seed + 3))
+			var ul := cx * 0.2 - 14.0 * ph
+			var jl := floorf(ul)
+			var fl := ul - jl
+			var xl := fl * fl * (3.0 - 2.0 * fl)
+			var ml0 := int(fposmod(jl, 14.0))
+			var ml1 := int(fposmod(jl + 1.0, 14.0))
+			var cl0 := gL[oyl + ml0]
+			var cl1 := gL[oyl + ml1]
+			var cl2 := gL[oyl + 14 + ml0]
+			var cl3 := gL[oyl + 14 + ml1]
+			var tt0 := cl0 + (cl1 - cl0) * xl
+			var tt1 := cl2 + (cl3 - cl2) * xl
+			var L := LIT[j] * (0.7 + 0.6 * ((tt0 + (tt1 - tt0) * uyl) * 2.0 - 1.0))
 			if L > 0.12:
 				idx = mini(ramp.size() - 1, idx + int(M.jround(L * 5.5)))
 			p.px(cx, cy, ramp[idx])
@@ -160,12 +242,31 @@ static func scud(p, ph: float, seed, K: Array) -> void:
 		var y_end := int(floor(y0 + ry + 1.0))
 		var x_start := int(floor(xc - rx - 1.0))
 		var x_end := int(floor(xc + rx + 1.0))
+		var ly := int(floorf((y + 0.5) * 0.5))
+		var gS := _grid(10, ly, int(floorf((y_end + 0.5) * 0.5)) + 1, seed + 20 + w)
 		while y <= y_end:
 			var dy := (y + 0.5 - y0) / ry
+			var vy := (y + 0.5) * 0.5
+			var jy := floorf(vy)
+			var fyy := vy - jy
+			var uyy := fyy * fyy * (3.0 - 2.0 * fyy)
+			var oy := (int(jy) - ly) * 10
 			var x := x_start
 			while x <= x_end:
 				var dx := (x + 0.5 - xc) / rx
-				var nz := M.tile_noise((x + 0.5) * 0.35 + 10.0 * ph + w * 7.0, (y + 0.5) * 0.5, 10.0, 0.0, seed + 20 + w)
+				var vx := (x + 0.5) * 0.35 + 10.0 * ph + w * 7.0
+				var jx := floorf(vx)
+				var fxx := vx - jx
+				var uxx := fxx * fxx * (3.0 - 2.0 * fxx)
+				var ms0 := int(fposmod(jx, 10.0))
+				var ms1 := int(fposmod(jx + 1.0, 10.0))
+				var sc0 := gS[oy + ms0]
+				var sc1 := gS[oy + ms1]
+				var sc2 := gS[oy + 10 + ms0]
+				var sc3 := gS[oy + 10 + ms1]
+				var zt0 := sc0 + (sc1 - sc0) * uxx
+				var zt1 := sc2 + (sc3 - sc2) * uxx
+				var nz := (zt0 + (zt1 - zt0) * uyy) * 2.0 - 1.0
 				var v := (1.0 - dx * dx - dy * dy) * a + 0.6 * nz - 0.25
 				if v > 0.0:
 					p.blend(x + 0.5, y + 0.5, K[2] if v > 0.4 else K[3], minf(0.6, 0.2 + v * 0.7))
