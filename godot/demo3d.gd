@@ -6,8 +6,8 @@ const MANAGER_PATH := "res://addons/pixelfx3d/manager_3d.gd"
 const LIB_PATH := "res://addons/pixelfx3d/core/library_3d.gd"
 const MESHES_PATH := "res://addons/pixelfx3d/core/meshes_3d.gd"
 
-const ERDTREE_ANG := -1.48
-const ERDTREE_DIST := 105.0
+const ERDTREE_ANG := -1.46
+const ERDTREE_DIST := 114.0
 
 var _manager = null
 var _lib = null
@@ -18,6 +18,17 @@ var _cur_handle: int = -1
 var _stress_mode: bool = false
 var _stress_slots: Array[Dictionary] = []
 var _brazier_lights: Array[Dictionary] = []
+
+var _caster_root: Node3D = null
+var _enemy_root: Node3D = null
+var _caster_knight: Node3D = null
+var _enemy_knight: Node3D = null
+var _caster_base_pos: Vector3 = Vector3(0.0, 0.0, 0.0)
+var _enemy_base_pos: Vector3 = Vector3(3.2, 0.0, 0.0)
+var _cur_fx_id: String = ""
+var _cur_fx_cat: String = ""
+var _cur_hit_time: float = -1.0
+var _cur_fx_elapsed: float = 0.0
 
 var _cam: Camera3D
 var _cam_yaw: float = 0.42
@@ -107,6 +118,12 @@ float hash21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
+vec2 hash22(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.xx + p3.yz) * p3.zy);
+}
+
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -130,116 +147,245 @@ float fbm(vec2 p) {
 	return v;
 }
 
+// Multi-scale lunar impact crater relief (returns vec2(height_delta, rim_highlight))
+vec2 lunar_craters(vec2 uv, float scale) {
+	vec2 gp = uv * scale;
+	vec2 id = floor(gp);
+	vec2 f = fract(gp);
+	float relief = 0.0;
+	float rim = 0.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 off = vec2(float(x), float(y));
+			vec2 cid = id + off;
+			vec2 rnd = hash22(cid);
+			if (rnd.x > 0.36) {
+				vec2 center = off + 0.18 + rnd * 0.64;
+				float rad = 0.16 + hash21(cid + 19.7) * 0.28;
+				float d = length(f - center) / rad;
+				if (d < 1.35) {
+					float bowl = smoothstep(1.0, 0.15, d) * -0.55;
+					float wall = exp(-pow((d - 0.96) * 5.2, 2.0)) * 0.42;
+					relief += (bowl + wall) * (0.55 + 0.45 * rnd.y);
+					rim += wall;
+				}
+			}
+		}
+	}
+	return vec2(relief, rim);
+}
+
 void sky() {
 	vec3 dir = normalize(EYEDIR);
 	float ey = dir.y;
 
-	// Deep obsidian-indigo zenith (#05060D) -> moody burnished twilight amber-ash horizon (#261912)
-	// Tight vertical ramp so hero-shot sky band (ey = 0.05..0.20) shows rich indigo twilight above amber horizon!
-	vec3 zenith_col = vec3(0.004, 0.006, 0.020);
-	vec3 mid_col = vec3(0.014, 0.017, 0.042);
-	vec3 horizon_col = vec3(0.068, 0.036, 0.022);
-	vec3 ground_col = vec3(0.007, 0.006, 0.011);
+	// Erdtree direction (ERDTREE_ANG = -1.46, crown centered around elevation ~0.125)
+	vec3 erdtree_dir = normalize(vec3(0.110, 0.125, -0.986));
+	vec2 erd_xz = normalize(erdtree_dir.xz);
+	vec2 dir_xz = normalize(dir.xz + vec2(1e-5, 0.0));
+	float az_erd = max(0.0, dot(dir_xz, erd_xz));
 
-	float h_band = pow(max(0.0, 1.0 - clamp(ey * 2.2, 0.0, 1.0)), 3.2);
-	float z_band = smoothstep(0.03, 0.24, ey);
+	// Deep nocturnal Leyndell indigo zenith -> moody violet-slate mid -> directional molten-amber horizon
+	vec3 zenith_col = vec3(0.0020, 0.0048, 0.024);
+	vec3 mid_col = vec3(0.010, 0.015, 0.048);
+	vec3 horizon_cool = vec3(0.022, 0.020, 0.042);
+	vec3 horizon_warm = vec3(0.135, 0.060, 0.022);
+	vec3 horizon_col = mix(horizon_cool, horizon_warm, pow(az_erd, 2.0));
+	vec3 abyss_col = vec3(0.010, 0.012, 0.024);
+
+	float h_band = pow(max(0.0, 1.0 - clamp(ey * 2.6, 0.0, 1.0)), 2.9);
+	float z_band = smoothstep(0.022, 0.24, ey);
 	vec3 col = mix(mid_col, zenith_col, z_band);
 	col = mix(col, horizon_col, h_band);
 
 	if (ey < 0.0) {
-		float g_fade = smoothstep(0.0, -0.16, ey);
-		col = mix(horizon_col * 0.65, ground_col, g_fade);
+		float g_fade = smoothstep(0.0, -0.18, ey);
+		col = mix(horizon_col * 0.62, abyss_col, g_fade);
 	}
 
-	// Focused moody golden atmospheric glow behind the distant Erdtree (ang ~ -1.48)
-	vec3 erdtree_dir = normalize(vec3(0.090, 0.095, -0.991));
+	// Seamless distant horizon cloud-bank belt bridging 3D cloud sea cleanly into sky (eliminates flat horizon seam)
+	float hor_belt = exp(-pow((ey - 0.012) * 28.0, 2.0));
+	if (hor_belt > 0.005) {
+		float az_ang = (dot(dir.xz, dir.xz) > 1e-8) ? atan(dir.z, dir.x) : 0.0;
+		float h_wave1 = fbm(vec2(az_ang * 4.2 + TIME * 0.006, ey * 16.0 + 1.3));
+		float h_wave2 = vnoise(vec2(az_ang * 11.5 - TIME * 0.009, ey * 24.0));
+		float h_puff = smoothstep(0.32, 0.78, h_wave1 * 0.72 + h_wave2 * 0.28);
+		vec3 belt_dark = vec3(0.022, 0.024, 0.048);
+		vec3 belt_lit = mix(vec3(0.065, 0.062, 0.095), vec3(0.38, 0.21, 0.078), pow(az_erd, 1.7));
+		vec3 belt_col = mix(belt_dark, belt_lit, h_puff * smoothstep(-0.02, 0.032, ey));
+		col = mix(col, belt_col, hor_belt * (0.45 + 0.45 * h_puff));
+	}
+
+	// Atmospheric golden Erdtree scattering glow
 	float erd_dot = max(0.0, dot(dir, erdtree_dir));
-	float erd_wide = pow(erd_dot, 8.0) * smoothstep(-0.06, 0.16, ey);
-	float erd_core = pow(erd_dot, 28.0) * smoothstep(-0.02, 0.14, ey);
-	float erd_band = pow(max(0.0, dot(normalize(vec2(dir.x, dir.z) + vec2(1e-5, 0.0)), normalize(vec2(0.090, -0.991)))), 4.0);
-	col += vec3(0.13, 0.068, 0.020) * erd_wide * 0.65;
-	col += vec3(0.42, 0.24, 0.060) * erd_core * 0.58;
-	col += vec3(0.095, 0.048, 0.018) * erd_band * pow(max(0.0, 1.0 - abs(ey) * 5.2), 2.5) * 0.45;
+	float erd_wide = pow(erd_dot, 6.5) * smoothstep(-0.08, 0.18, ey);
+	float erd_mid = pow(erd_dot, 22.0) * smoothstep(-0.04, 0.16, ey);
+	float erd_core = pow(erd_dot, 68.0) * smoothstep(-0.02, 0.14, ey);
+	col += vec3(0.16, 0.075, 0.022) * erd_wide * 0.62;
+	col += vec3(0.44, 0.23, 0.058) * erd_mid * 0.52;
+	col += vec3(0.72, 0.46, 0.15) * erd_core * 0.45;
+	col += vec3(0.11, 0.050, 0.016) * pow(az_erd, 3.8) * pow(max(0.0, 1.0 - abs(ey) * 5.6), 2.4) * 0.48;
 
-	// Layered drifting procedural storm clouds lit from underneath by Erdtree gold
+	// Faint golden crepuscular god-rays fanning from the Erdtree behind distant clouds
+	float crep_rays = 0.0;
+	if (!AT_CUBEMAP_PASS && erd_dot > 0.55) {
+		vec3 e_right = normalize(cross(vec3(0.0, 1.0, 0.0), erdtree_dir));
+		vec3 e_up = normalize(cross(erdtree_dir, e_right));
+		vec3 e_delta = dir - erdtree_dir * erd_dot;
+		vec2 ep = vec2(dot(e_delta, e_right), dot(e_delta, e_up));
+		float ray_r = length(ep);
+		float ray_ang = (ray_r > 1e-5) ? atan(ep.y, ep.x) : 0.0;
+		float r_n1 = vnoise(vec2(ray_ang * 7.5 + 1.4, 0.8 + TIME * 0.012));
+		float r_n2 = vnoise(vec2(ray_ang * 16.5 - 2.2, 2.3 - TIME * 0.008));
+		float shafts = pow(clamp(r_n1 * 0.62 + r_n2 * 0.38, 0.0, 1.0), 2.2);
+		float up_fan = smoothstep(-0.10, 0.09, ep.y);
+		float radial_fade = smoothstep(0.025, 0.12, ray_r) * exp(-ray_r * 2.55);
+		crep_rays = shafts * up_fan * radial_fade;
+		col += vec3(0.55, 0.34, 0.10) * crep_rays * 0.32;
+	}
+
+	// Layered drifting twilight storm clouds + high-altitude wispy cirrus
 	float cloud_alpha = 0.0;
-	if (ey > 0.004) {
-		vec2 dome_uv = dir.xz / (ey + 0.16);
-		float horizon_mask = smoothstep(0.004, 0.050, ey) * smoothstep(0.80, 0.18, ey);
+	float cirrus_alpha = 0.0;
+	if (ey > 0.003) {
+		vec2 dome_uv = dir.xz / (ey + 0.17);
+		float horizon_mask = smoothstep(0.003, 0.048, ey) * smoothstep(0.84, 0.16, ey);
 
-		vec2 uv1 = dome_uv * 0.46 + vec2(TIME * 0.007, -TIME * 0.004);
-		float warp1 = fbm(uv1 * 0.85 + vec2(2.1, -1.4));
-		float c1 = fbm(uv1 + vec2(warp1 * 0.95, -warp1 * 0.65));
+		vec2 uv1 = dome_uv * 0.44 + vec2(TIME * 0.006, -TIME * 0.0035);
+		float warp1 = fbm(uv1 * 0.82 + vec2(2.1, -1.4));
+		float c1 = fbm(uv1 + vec2(warp1 * 0.92, -warp1 * 0.62));
 
-		vec2 uv2 = dome_uv * 1.02 + vec2(-TIME * 0.011, TIME * 0.006);
-		float c2 = fbm(uv2 + vec2(c1 * 0.70, 1.3));
+		vec2 uv2 = dome_uv * 1.04 + vec2(-TIME * 0.010, TIME * 0.005);
+		float c2 = fbm(uv2 + vec2(c1 * 0.68, 1.3));
 
-		float density1 = smoothstep(0.40, 0.74, c1);
-		float density2 = smoothstep(0.46, 0.80, c2) * 0.65;
+		float density1 = smoothstep(0.42, 0.76, c1);
+		float density2 = smoothstep(0.48, 0.82, c2) * 0.62;
 		float clouds = clamp(density1 + density2 * (1.0 - density1 * 0.45), 0.0, 1.0) * horizon_mask;
 		cloud_alpha = clouds;
 
-		// Dramatic burnished gold under-lighting on storm cloud undersides facing Erdtree
-		vec2 to_erd = normalize(erdtree_dir.xz) * 0.24;
-		float c_lit = fbm(uv1 + to_erd + vec2(warp1 * 0.95, -warp1 * 0.65));
-		float under_rim = clamp((c1 - c_lit) * 2.8 + 0.26, 0.0, 1.0);
-		float erd_facing = 0.18 + 0.82 * pow(max(0.0, dot(dir, erdtree_dir)), 2.4);
+		// Burnished gold under-lighting on storm cloud rims facing Erdtree
+		vec2 to_erd = erd_xz * 0.24;
+		float c_lit = fbm(uv1 + to_erd + vec2(warp1 * 0.92, -warp1 * 0.62));
+		float under_rim = clamp((c1 - c_lit) * 3.1 + 0.24, 0.0, 1.0);
+		float erd_facing = 0.14 + 0.86 * pow(erd_dot, 2.2);
 
-		vec3 cloud_dark = vec3(0.010, 0.013, 0.028);
-		vec3 cloud_mid = vec3(0.030, 0.030, 0.052);
-		vec3 cloud_gold = vec3(0.42, 0.22, 0.068);
+		vec3 cloud_dark = vec3(0.008, 0.012, 0.028);
+		vec3 cloud_mid = vec3(0.026, 0.028, 0.052);
+		vec3 cloud_gold = vec3(0.48, 0.25, 0.072);
 
 		vec3 cloud_col = mix(cloud_dark, cloud_mid, density2);
-		float gold_kiss = under_rim * erd_facing * (0.24 + 0.76 * (1.0 - smoothstep(0.04, 0.26, ey)));
-		cloud_col = mix(cloud_col, cloud_gold, clamp(gold_kiss * 0.56, 0.0, 0.72));
+		float gold_kiss = under_rim * erd_facing * (0.24 + 0.76 * (1.0 - smoothstep(0.04, 0.25, ey)));
+		cloud_col = mix(cloud_col, cloud_gold, clamp(gold_kiss * 0.62, 0.0, 0.78));
+		col = mix(col, cloud_col, clouds * 0.86);
 
-		col = mix(col, cloud_col, clouds * 0.88);
+		// High-altitude wispy twilight cirrus filaments (softly veil the moon & upper sky)
+		vec2 c_uv = dome_uv * vec2(0.62, 1.75) + vec2(TIME * 0.008, -TIME * 0.0025);
+		float cw = fbm(c_uv * 0.7 + vec2(-1.8, 3.2));
+		float cn = fbm(c_uv + vec2(cw * 1.15, -cw * 0.35));
+		cirrus_alpha = smoothstep(0.46, 0.80, cn) * smoothstep(0.04, 0.14, ey) * smoothstep(0.65, 0.18, ey) * 0.68;
+		vec3 cirrus_col = mix(vec3(0.045, 0.052, 0.088), vec3(0.32, 0.21, 0.11), pow(erd_dot, 2.5) * 0.72);
+		col = mix(col, cirrus_col, cirrus_alpha * 0.42);
 	}
 
-	// Faint scattered starfield high above (skipped in cubemap IBL pass for clean reflections)
-	if (!AT_CUBEMAP_PASS && ey > 0.05) {
-		vec2 sky_proj = dir.xz / (ey + 0.28);
-		vec2 cell_uv = sky_proj * 98.0;
+	// Crisp twinkling twilight starfield high in clear indigo sky
+	if (!AT_CUBEMAP_PASS && ey > 0.045) {
+		vec2 sky_proj = dir.xz / (ey + 0.26);
+		vec2 cell_uv = sky_proj * 108.0;
 		vec2 cid = floor(cell_uv);
 		vec2 cf = fract(cell_uv) - 0.5;
 		float rnd = hash21(cid);
-		if (rnd > 0.942) {
-			vec2 jitter = vec2(hash21(cid + 17.3) - 0.5, hash21(cid + 43.1) - 0.5) * 0.56;
+		if (rnd > 0.935) {
+			vec2 jitter = vec2(hash21(cid + 17.3) - 0.5, hash21(cid + 43.1) - 0.5) * 0.58;
 			float d = length(cf - jitter);
-			float star = smoothstep(0.11, 0.015, d);
-			float twinkle = 0.74 + 0.26 * sin(TIME * (1.4 + fract(rnd * 37.0) * 2.4) + rnd * 90.0);
-			float alt_fade = smoothstep(0.05, 0.16, ey);
-			vec3 star_tint = mix(vec3(0.76, 0.84, 1.0), vec3(1.0, 0.88, 0.68), fract(rnd * 113.0));
-			col += star_tint * star * twinkle * alt_fade * (1.0 - cloud_alpha * 0.85) * 0.95;
+			float star_sz = mix(0.065, 0.125, fract(rnd * 29.0));
+			float star = smoothstep(star_sz, 0.012, d);
+			float twinkle = 0.72 + 0.28 * sin(TIME * (1.3 + fract(rnd * 37.0) * 2.5) + rnd * 90.0);
+			float alt_fade = smoothstep(0.045, 0.15, ey);
+			vec3 star_tint = mix(vec3(0.74, 0.84, 1.0), vec3(1.0, 0.90, 0.72), fract(rnd * 113.0));
+			float sky_clear = (1.0 - cloud_alpha * 0.85) * (1.0 - cirrus_alpha * 0.55);
+			col += star_tint * star * twinkle * alt_fade * sky_clear * 0.92;
 		}
 	}
 
-	// Pale tarnished crescent moon perched cleanly in open indigo twilight sky between HUD & Erdtree
-	vec3 moon_dir = normalize(vec3(-0.215, 0.095, -0.972));
+	// Photorealistic tarnished-silver Elden Ring twilight moon with 3D spherical lighting,
+	// lunar maria, impact craters, soft limb-darkening, Earthshine & drifting cirrus veiling
+	vec3 moon_dir = normalize(vec3(-0.172, 0.128, -0.977));
 	float m_dot = dot(dir, moon_dir);
-	if (m_dot > 0.84) {
-		vec3 m_right = normalize(cross(vec3(0.0, 1.0, 0.0), moon_dir));
-		vec3 m_up = normalize(cross(moon_dir, m_right));
+	if (m_dot > 0.80) {
+		// m_right points toward screen-right (+X) when facing -Z
+		vec3 m_right = normalize(cross(moon_dir, vec3(0.0, 1.0, 0.0)));
+		vec3 m_up = normalize(cross(m_right, moon_dir));
 		vec3 delta = dir - moon_dir * m_dot;
 		vec2 mp = vec2(dot(delta, m_right), dot(delta, m_up));
 		float md = length(mp);
 
-		// Soft pale moonlit halo
-		float halo = exp(-md * 18.0) * 0.22 + exp(-md * 5.8) * 0.05;
-		col += vec3(0.42, 0.52, 0.72) * halo * (1.0 - cloud_alpha * 0.50);
+		// Multi-scale atmospheric lunar corona & subtle twilight ice-halo ring
+		float inner_halo = exp(-md * 25.0) * 0.26;
+		float corona_ring = exp(-pow((md - 0.068) * 30.0, 2.0)) * 0.042;
+		float wide_halo = exp(-md * 6.5) * 0.075;
+		float cirrus_scatter = cirrus_alpha * exp(-md * 10.5) * 0.34;
+		vec3 halo_col = vec3(0.46, 0.58, 0.82) * (inner_halo + wide_halo)
+			+ vec3(0.72, 0.76, 0.88) * (corona_ring + cirrus_scatter);
+		col += halo_col * (1.0 - cloud_alpha * 0.38);
 
 		if (!AT_CUBEMAP_PASS) {
-			float r_moon = 0.025;
-			float disc = smoothstep(r_moon, r_moon - 0.0018, md);
+			float r_moon = 0.035;
+			float disc = smoothstep(r_moon + 0.0012, r_moon - 0.0012, md);
 			if (disc > 0.001) {
-				float shadow_d = length(mp - vec2(0.0112, 0.0068));
-				float crescent = disc * smoothstep(r_moon * 0.84, r_moon * 0.96, shadow_d);
-				float maria = vnoise(mp * 110.0 + vec2(3.2, -1.7));
-				vec3 moon_col = mix(vec3(0.78, 0.76, 0.70), vec3(1.00, 0.96, 0.86), maria * 0.48 + 0.52);
-				vec3 dark_limb = vec3(0.020, 0.026, 0.048);
-				float vis = 1.0 - cloud_alpha * 0.45;
-				col = mix(col, dark_limb, disc * 0.55 * vis);
-				col += moon_col * crescent * 1.35 * vis;
+				vec2 lp = mp / r_moon;
+				float r2 = dot(lp, lp);
+				float z_s = sqrt(max(0.0, 1.0 - r2));
+				vec3 n_sph = normalize(vec3(lp.x, lp.y, z_s));
+
+				// Spherical projection UV so maria & craters curve realistically around the globe
+				vec2 muv = lp / (0.62 + 0.38 * z_s);
+
+				// Dark basaltic lunar maria + highland regolith + 2-scale impact craters
+				float maria_n = fbm(muv * 2.45 + vec2(0.72, -0.52));
+				float maria = smoothstep(0.38, 0.70, maria_n);
+				float highland = fbm(muv * 7.6 + vec2(-2.1, 3.4));
+				vec2 cr1 = lunar_craters(muv + vec2(0.18, -0.12), 4.8);
+				vec2 cr2 = lunar_craters(muv + vec2(-0.42, 0.31), 11.0);
+				float crater_h = cr1.x * 0.62 + cr2.x * 0.38;
+				float crater_rim = clamp(cr1.y * 0.52 + cr2.y * 0.36, 0.0, 1.0);
+
+				// Finite-difference crater slope for realistic grazing light along the lunar terminator
+				vec2 cr_dx = lunar_craters(muv + vec2(0.18 + 0.014, -0.12), 4.8);
+				vec2 cr_dy = lunar_craters(muv + vec2(0.18, -0.12 + 0.014), 4.8);
+				vec3 n_lunar = normalize(n_sph + vec3((cr1.x - cr_dx.x) * 1.35, (cr1.x - cr_dy.x) * 1.35, 0.0));
+
+				// Sunlight from the Erdtree/right-lower side -> natural sculptural crescent-gibbous phase!
+				vec3 sun_l = normalize(vec3(0.84, -0.20, 0.14));
+				float ndl = dot(n_lunar, sun_l);
+				float term = smoothstep(-0.07, 0.17, ndl);
+				float lit = term * pow(clamp(ndl * 0.84 + 0.16, 0.0, 1.0), 0.66);
+
+				// Soft limb-darkening & subtle silver atmospheric rim
+				float limb = pow(clamp(z_s, 0.0, 1.0), 0.38);
+				float lit_rim = pow(1.0 - clamp(z_s, 0.0, 1.0), 2.5) * smoothstep(-0.02, 0.35, ndl) * 0.24;
+
+				// Tarnished antique silver-ivory highlands & deep slate-basalt lunar seas
+				vec3 sea_col = vec3(0.30, 0.33, 0.40);
+				vec3 high_col = vec3(0.88, 0.86, 0.81);
+				vec3 regolith = mix(high_col, sea_col, maria * 0.64);
+				regolith *= 0.88 + 0.24 * highland + crater_h * 0.20;
+				regolith += vec3(0.18, 0.17, 0.16) * crater_rim * term;
+
+				// Warm silver-ivory lit face + cool twilight indigo Earthshine on shadowed hemisphere
+				vec3 sun_tint = vec3(1.04, 0.98, 0.89);
+				vec3 earthshine_col = vec3(0.068, 0.095, 0.185) * (0.48 + 0.52 * (1.0 - maria * 0.45)) * (0.45 + 0.55 * limb);
+
+				vec3 moon_surface = regolith * sun_tint * lit * (0.56 + 0.44 * limb) * 1.28
+					+ vec3(0.92, 0.94, 1.0) * lit_rim
+					+ earthshine_col * (1.0 - term * 0.88);
+
+				// Delicate drifting high-altitude twilight cirrus veil across the lower lunar limb
+				float moon_wisp = smoothstep(0.42, 0.78, fbm(lp * vec2(1.4, 3.6) + vec2(TIME * 0.035 + 1.2, -0.6)));
+				float veil = clamp(cirrus_alpha * 0.58 + moon_wisp * 0.32 * smoothstep(0.45, -0.75, lp.y) + cloud_alpha * 0.42, 0.0, 0.78);
+				vec3 veil_col = mix(col, vec3(0.34, 0.38, 0.52), 0.52);
+				vec3 moon_final = mix(moon_surface, veil_col, veil);
+
+				col = mix(col, moon_final, disc);
 			}
 		}
 	}
@@ -264,47 +410,62 @@ func _build_environment() -> void:
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.62
-	env.ambient_light_color = Color(0.14, 0.13, 0.15)
-	env.ambient_light_energy = 0.36
+	env.ambient_light_sky_contribution = 0.64
+	env.ambient_light_color = Color(0.14, 0.14, 0.18)
+	env.ambient_light_energy = 0.38
+
+	# Lightweight SSAO to ground knights' sabatons, colonnade plinths, fallen drums & braziers
+	env.ssao_enabled = true
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 1.45
+	env.ssao_power = 1.40
+	env.ssao_detail = 0.45
+	env.ssao_horizon = 0.06
+	env.ssao_sharpness = 0.98
+	env.ssao_light_affect = 0.16
 
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96
-	env.tonemap_white = 8.5
+	env.tonemap_exposure = 0.98
+	env.tonemap_white = 7.8
 
+	# Refined dual-threshold cinematic bloom so highlights gleam without blowing out
 	env.glow_enabled = true
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.18
+	env.glow_normalized = true
+	env.glow_bloom = 0.13
+	env.glow_hdr_threshold = 1.16
 	env.glow_hdr_scale = 2.0
-	env.glow_intensity = 0.52
+	env.glow_hdr_luminance_cap = 10.0
+	env.glow_intensity = 0.56
+	env.glow_strength = 0.88
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.set_glow_level(1, 0.45)
-	env.set_glow_level(2, 0.75)
-	env.set_glow_level(3, 0.52)
-	env.set_glow_level(4, 0.26)
+	env.set_glow_level(1, 0.36)
+	env.set_glow_level(2, 0.74)
+	env.set_glow_level(3, 0.58)
+	env.set_glow_level(4, 0.32)
+	env.set_glow_level(5, 0.14)
 
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.085, 0.062, 0.058)
-	env.fog_light_energy = 0.40
-	env.fog_sun_scatter = 0.05
-	env.fog_density = 0.0095
-	env.fog_aerial_perspective = 0.65
+	env.fog_light_color = Color(0.068, 0.054, 0.072)
+	env.fog_light_energy = 0.46
+	env.fog_sun_scatter = 0.08
+	env.fog_density = 0.0056
+	env.fog_aerial_perspective = 0.72
 
 	we.environment = env
 	add_child(we)
 
-	# Low-angle golden Erdtree rim DirectionalLight3D (angled cleanly so it rims knights without blinding floor glare)
+	# Low-angle golden Erdtree rim DirectionalLight3D
 	var rim := DirectionalLight3D.new()
 	rim.name = "ErdtreeRimLight"
-	rim.light_color = Color(1.0, 0.78, 0.45)
-	rim.light_energy = 0.76
+	rim.light_color = Color(1.0, 0.80, 0.48)
+	rim.light_energy = 0.84
 	rim.shadow_enabled = true
-	rim.shadow_blur = 2.4
-	rim.shadow_bias = 0.04
+	rim.shadow_blur = 2.2
+	rim.shadow_bias = 0.035
 	rim.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	rim.directional_shadow_max_distance = 72.0
-	var rim_ang := ERDTREE_ANG + 0.34
+	var rim_ang := ERDTREE_ANG + 0.32
 	var rim_dir := Vector3(-cos(rim_ang), -0.44, -sin(rim_ang)).normalized()
 	rim.basis = Basis.looking_at(rim_dir, Vector3.UP)
 	add_child(rim)
@@ -312,19 +473,147 @@ func _build_environment() -> void:
 	# Cool moonlit indigo fill DirectionalLight3D modeling dark armor shadow planes
 	var fill := DirectionalLight3D.new()
 	fill.name = "MoonIndigoFillLight"
-	fill.light_color = Color(0.44, 0.56, 0.86)
-	fill.light_energy = 0.38
+	fill.light_color = Color(0.46, 0.60, 0.92)
+	fill.light_energy = 0.42
 	fill.shadow_enabled = false
 	var fill_dir := Vector3(0.56, -0.58, 0.59).normalized()
 	fill.basis = Basis.looking_at(fill_dir, Vector3.UP)
 	add_child(fill)
 
 
-func _make_arena_floor_material() -> ShaderMaterial:
+func _bake_stone_pbr_textures() -> Dictionary:
+	# Bake a crisp 512x512 seamless procedural weathered ashlar basalt PBR ImageTexture pair ONCE:
+	# - albedo: RGB weathered dark basalt + chisel mineral grain, A = grime/moss crevice mask
+	# - normal_rough: RGB tangent-space normal map, A = micro-roughness
+	const SZ := 512
+	const N := SZ * SZ
+
+	var n_macro := FastNoiseLite.new()
+	n_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_macro.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n_macro.fractal_octaves = 4
+	n_macro.fractal_lacunarity = 2.05
+	n_macro.fractal_gain = 0.52
+	n_macro.frequency = 0.014
+	n_macro.seed = 104729
+
+	var n_cell := FastNoiseLite.new()
+	n_cell.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n_cell.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	n_cell.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	n_cell.cellular_jitter = 0.85
+	n_cell.frequency = 0.032
+	n_cell.seed = 204913
+
+	var n_grain := FastNoiseLite.new()
+	n_grain.noise_type = FastNoiseLite.TYPE_PERLIN
+	n_grain.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n_grain.fractal_octaves = 3
+	n_grain.frequency = 0.095
+	n_grain.seed = 309127
+
+	var n_moss := FastNoiseLite.new()
+	n_moss.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_moss.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n_moss.fractal_octaves = 3
+	n_moss.frequency = 0.020
+	n_moss.seed = 419231
+
+	var d_macro := n_macro.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
+	var d_cell := n_cell.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
+	var d_grain := n_grain.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
+	var d_moss := n_moss.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
+
+	var height_bytes := PackedByteArray()
+	height_bytes.resize(N)
+	var albedo_bytes := PackedByteArray()
+	albedo_bytes.resize(N * 4)
+	var rough_bytes := PackedByteArray()
+	rough_bytes.resize(N)
+
+	const INV255 := 1.0 / 255.0
+	for y in SZ:
+		var row_off := y * SZ
+		# Subtle dressed-stone horizontal ashlar tooling courses (4 seamless courses across 512px)
+		var y_mod := y & 127
+		var ashlar_y := 1.0
+		if y_mod < 4:
+			ashlar_y = float(y_mod) * 0.25
+		elif y_mod > 123:
+			ashlar_y = float(127 - y_mod) * 0.25
+		var course_shift := (y >> 7) * 64
+
+		for x in SZ:
+			var idx := row_off + x
+			var x_mod := (x + course_shift) & 127
+			var ashlar_x := 1.0
+			if x_mod < 3:
+				ashlar_x = float(x_mod) * 0.3333
+			elif x_mod > 124:
+				ashlar_x = float(127 - x_mod) * 0.3333
+			var block_seam := ashlar_x * ashlar_y
+
+			var mac := float(d_macro[idx]) * INV255
+			var cel := float(d_cell[idx]) * INV255
+			var grn := float(d_grain[idx]) * INV255
+			var mos := float(d_moss[idx]) * INV255
+
+			# Pitted basalt cavities & micro-fractures from cellular distance2-sub
+			var pit := clampf((cel - 0.08) * 3.8, 0.0, 1.0)
+			# Subtle horizontal chisel dressing marks
+			var chisel := 0.5 + 0.5 * sin(float(x) * 0.14726 + mac * 5.2 + float(y) * 0.04909)
+			var h_val := (0.42 * mac + 0.28 * pit + 0.22 * grn + 0.08 * chisel) * (0.78 + 0.22 * block_seam)
+			height_bytes[idx] = clampi(int(h_val * 255.0), 0, 255)
+
+			# Grime & crevice moss accumulation in low cavities and ashlar micro-seams
+			var cavity := clampf(1.0 - pit * 0.85, 0.0, 1.0)
+			var grime_a := clampf((1.0 - block_seam) * 0.65 + cavity * 0.45 + maxf(0.0, mos - 0.42) * 1.15, 0.0, 1.0)
+
+			# Weathered Leyndell ashlar basalt albedo with warm mineral flecks & slate cool tones
+			var shade := (0.64 + 0.44 * mac) * (0.82 + 0.26 * grn) * (0.78 + 0.22 * pit) * (0.74 + 0.26 * block_seam)
+			var r_f := clampf(shade * (0.48 + 0.08 * chisel) - grime_a * 0.06, 0.05, 0.95)
+			var g_f := clampf(shade * (0.47 + 0.06 * grn) + maxf(0.0, mos - 0.55) * 0.08, 0.05, 0.95)
+			var b_f := clampf(shade * (0.51 - 0.04 * mac) - grime_a * 0.07, 0.05, 0.95)
+
+			var o4 := idx * 4
+			albedo_bytes[o4] = int(r_f * 255.0)
+			albedo_bytes[o4 + 1] = int(g_f * 255.0)
+			albedo_bytes[o4 + 2] = int(b_f * 255.0)
+			albedo_bytes[o4 + 3] = int(grime_a * 255.0)
+
+			# Micro-roughness: worn stone tops smoother, cavities/grime rougher
+			var rough_f := clampf(0.54 + cavity * 0.24 + (1.0 - block_seam) * 0.22 + (0.5 - grn) * 0.16 + grime_a * 0.14, 0.26, 0.96)
+			rough_bytes[idx] = int(rough_f * 255.0)
+
+	var albedo_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGBA8, albedo_bytes)
+	albedo_img.generate_mipmaps()
+	var albedo_tex := ImageTexture.create_from_image(albedo_img)
+
+	# Native C++ Sobel normal-map conversion from seamless height field, then pack roughness into Alpha
+	var norm_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_L8, height_bytes)
+	norm_img.bump_map_to_normal_map(4.8)
+	norm_img.convert(Image.FORMAT_RGBA8)
+	var norm_bytes := norm_img.get_data()
+	for i in N:
+		norm_bytes[i * 4 + 3] = rough_bytes[i]
+	var norm_rough_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGBA8, norm_bytes)
+	norm_rough_img.generate_mipmaps()
+	var norm_rough_tex := ImageTexture.create_from_image(norm_rough_img)
+
+	return {
+		"albedo": albedo_tex,
+		"normal_rough": norm_rough_tex,
+	}
+
+
+func _make_arena_floor_material(stone_tex: Dictionary) -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
 render_mode cull_back;
+
+uniform sampler2D u_stone_albedo : filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_stone_norm_rough : filter_linear_mipmap, repeat_enable;
 
 varying vec3 world_pos;
 varying vec3 world_norm;
@@ -363,11 +652,11 @@ float inlay_pattern(vec2 p, float r, float ang) {
 	float outer2 = smoothstep(0.060, 0.010, abs(r - 14.62));
 
 	// Dueling circle double ring (r = 5.50 & 5.16)
-	float duel1 = smoothstep(0.085, 0.014, abs(r - 5.50));
-	float duel2 = smoothstep(0.055, 0.010, abs(r - 5.16));
+	float duel1 = smoothstep(0.088, 0.014, abs(r - 5.50));
+	float duel2 = smoothstep(0.056, 0.010, abs(r - 5.16));
 
 	// Inner sanctum ring (r = 2.45)
-	float inner1 = smoothstep(0.055, 0.010, abs(r - 2.45));
+	float inner1 = smoothstep(0.056, 0.010, abs(r - 2.45));
 
 	// Engraved compass serifs along dueling band (24 ticks) & outer band (36 ticks)
 	float tick_a24 = abs(fract((ang + 3.14159265) / 6.2831853 * 24.0 + 0.5) - 0.5);
@@ -380,15 +669,14 @@ float inlay_pattern(vec2 p, float r, float ang) {
 	float rib_a = abs(fract((ang + 3.14159265) / 6.2831853 * 8.0 + 0.5) - 0.5) * max(r, 1.0) * 0.7854;
 	float radial_ribs = smoothstep(0.052, 0.012, rib_a) * smoothstep(5.45, 5.75, r) * smoothstep(14.70, 14.40, r);
 
-	// Subtle geometric Great Rune interlocking arcs inside the dueling circle (r <= 5.15)
+	// Geometric Great Rune interlocking arcs inside the dueling circle (r <= 5.15)
 	float inside_duel = smoothstep(5.20, 5.05, r);
 	float gr1 = smoothstep(0.052, 0.010, abs(length(p - vec2(0.0, -1.05)) - 2.35));
 	float gr2 = smoothstep(0.052, 0.010, abs(length(p - vec2(-0.92, 0.78)) - 2.25));
 	float gr3 = smoothstep(0.052, 0.010, abs(length(p - vec2(0.92, 0.78)) - 2.25));
-	// Lower basin arc & vertical Rune spine bar
 	float gr_arc = smoothstep(0.050, 0.010, abs(length(p - vec2(0.0, 2.35)) - 2.95)) * smoothstep(0.4, 2.2, p.y);
 	float gr_spine = smoothstep(0.048, 0.010, abs(p.x)) * smoothstep(4.65, 4.35, abs(p.y));
-	float great_rune = max(max(gr1, max(gr2, gr3)), max(gr_arc, gr_spine)) * inside_duel * 0.82;
+	float great_rune = max(max(gr1, max(gr2, gr3)), max(gr_arc, gr_spine)) * inside_duel * 0.85;
 
 	float gold = max(max(outer1, outer2), max(duel1, duel2));
 	gold = max(gold, max(inner1, max(duel_ticks, outer_ticks)));
@@ -396,7 +684,7 @@ float inlay_pattern(vec2 p, float r, float ang) {
 	return clamp(gold, 0.0, 1.0);
 }
 
-float floor_height(vec2 p, out float out_mortar, out float out_stone_h, out float out_crack, out float out_gold) {
+float floor_height(vec2 p, out float out_mortar, out float out_stone_h, out float out_gold) {
 	float r = length(p);
 	float ang = r > 1e-5 ? atan(p.y, p.x) : 0.0;
 
@@ -409,26 +697,14 @@ float floor_height(vec2 p, out float out_mortar, out float out_stone_h, out floa
 
 	out_stone_h = hash21(vec2(ring_id, seg_id));
 
-	// Chiseled beveled flagstone joints
-	float seam_r = smoothstep(0.0, 0.048, ring_f) * smoothstep(0.0, 0.048, 1.0 - ring_f);
-	float seam_a = smoothstep(0.0, 0.042, seg_f) * smoothstep(0.0, 0.042, 1.0 - seg_f);
+	// Crisp chiseled beveled Leyndell flagstone joints
+	float seam_r = smoothstep(0.0, 0.052, ring_f) * smoothstep(0.0, 0.052, 1.0 - ring_f);
+	float seam_a = smoothstep(0.0, 0.046, seg_f) * smoothstep(0.0, 0.046, 1.0 - seg_f);
 	out_mortar = seam_r * seam_a;
 
-	// Subtle weathered stone pitting & fine angular micro-fissures (no embossed contour loops)
-	float micro_pit = vnoise(p * 3.4) * 0.55 + vnoise(p * 8.2) * 0.45;
-	float fissure_n = abs(vnoise(p * 2.9 + vec2(vnoise(p * 6.5) * 0.8, -vnoise(p * 6.5 + 3.1) * 0.8)) * 2.0 - 1.0);
-	out_crack = (1.0 - smoothstep(0.006, 0.026, fissure_n)) * smoothstep(0.55, 0.85, vnoise(p * 0.42 + vec2(5.1, 1.9))) * out_mortar;
-
-	// Chisel micro-grain
-	float grain = micro_pit * 0.65 + vnoise(p * 14.5) * 0.35;
-
-	// Gold inlay sits flush with subtle chiseled edge
 	out_gold = inlay_pattern(p, r, ang);
 
-	float h = out_mortar * (0.58 + 0.16 * out_stone_h)
-		+ (grain - 0.5) * 0.11 * out_mortar
-		- out_crack * 0.025
-		+ out_gold * 0.045;
+	float h = out_mortar * (0.62 + 0.14 * out_stone_h) + out_gold * 0.055;
 	return h;
 }
 
@@ -443,82 +719,101 @@ void fragment() {
 
 	float mortar = 1.0;
 	float stone_h = 0.5;
-	float crack = 0.0;
 	float gold_raw = 0.0;
-	float h0 = floor_height(p, mortar, stone_h, crack, gold_raw);
+	float h0 = floor_height(p, mortar, stone_h, gold_raw);
 
-	// Analytical finite-difference normal mapping across flagstones, seams, cracks & chisel grain
-	float eps = 0.018;
-	float d1; float d2; float d3; float d4;
-	float hx = floor_height(p + vec2(eps, 0.0), d1, d2, d3, d4);
-	float hz = floor_height(p + vec2(0.0, eps), d1, d2, d3, d4);
-	vec2 grad = vec2(hx - h0, hz - h0) / eps;
+	// Analytical finite-difference bevel normals for radial flagstones & Great Rune inlay
+	float eps = 0.016;
+	float d1; float d2; float d3;
+	float hx = floor_height(p + vec2(eps, 0.0), d1, d2, d3);
+	float hz = floor_height(p + vec2(0.0, eps), d1, d2, d3);
+	vec2 bevel_grad = vec2(hx - h0, hz - h0) / eps;
 
-	float n_fine = fbm(p * 0.55);
-	float n_micro = fbm(p * 2.9);
+	// Dual-scale seamless 512x512 baked ashlar basalt PBR textures (eliminates tiling across 64m arena)
+	vec2 uv_macro = p * 0.175 + vec2(stone_h * 0.31, stone_h * 0.19);
+	vec2 uv_micro = p * 0.62;
+	vec4 tex_a_mac = texture(u_stone_albedo, uv_macro);
+	vec4 tex_a_mic = texture(u_stone_albedo, uv_micro);
+	vec4 tex_nr_mac = texture(u_stone_norm_rough, uv_macro);
+	vec4 tex_nr_mic = texture(u_stone_norm_rough, uv_micro);
 
-	// Damp weathered puddle basins (localized pockets that reflect VFX & Erdtree cleanly without glare blowout)
-	float basin_n = fbm(p * 0.22 + vec2(-2.7, 3.9));
-	float puddle_raw = smoothstep(0.57, 0.70, basin_n - stone_h * 0.08);
-	float puddle_ring_bias = smoothstep(1.2, 2.8, r) * smoothstep(29.0, 22.0, r);
-	float puddle = clamp(puddle_raw * puddle_ring_bias * (1.0 - gold_raw * 0.70), 0.0, 1.0);
+	vec3 baked_alb = mix(tex_a_mac.rgb, tex_a_mic.rgb, 0.45);
+	float baked_grime = clamp(tex_a_mac.a * 0.60 + tex_a_mic.a * 0.40, 0.0, 1.0);
+	float baked_rough = clamp(tex_nr_mac.a * 0.55 + tex_nr_mic.a * 0.45, 0.25, 0.96);
 
-	// Drifted volcanic ash piles & outer mossy seams
-	float ash_n = fbm(p * 0.19 + vec2(4.1, 2.7));
-	float ash_mask = smoothstep(0.50, 0.82, ash_n) * (1.0 - puddle * 0.92);
-	float moss_n = fbm(p * 0.26 + vec2(-7.3, 5.2));
-	float moss_seam = mix(1.0, 0.30, mortar);
-	float moss_mask = smoothstep(0.46, 0.80, moss_n) * smoothstep(5.8, 17.5, r) * moss_seam * (1.0 - puddle * 0.8);
+	// Unpack tangent-space micro-normals from baked 512x512 seamless normal map
+	vec2 n_mac = (tex_nr_mac.rg * 2.0 - 1.0);
+	vec2 n_mic = (tex_nr_mic.rg * 2.0 - 1.0);
+	vec2 tex_grad = n_mac * 0.58 + n_mic * 0.42;
 
-	// Weathered dark basalt stone albedo
-	vec3 basalt_dark = vec3(0.044, 0.044, 0.052);
-	vec3 basalt_light = vec3(0.098, 0.092, 0.088);
-	vec3 col = mix(basalt_dark, basalt_light, stone_h * 0.56 + n_fine * 0.44);
-	vec3 ash_col = vec3(0.155, 0.140, 0.124);
-	vec3 moss_col = vec3(0.044, 0.074, 0.046);
+	float n_fine = fbm(p * 0.42);
 
-	col = mix(col, ash_col, ash_mask * 0.38);
-	col = mix(col, moss_col, moss_mask * 0.42);
-	col *= mix(0.38, 1.0, mortar);
-	col *= mix(1.0, 0.58, clamp(crack, 0.0, 1.0));
-	col *= 0.86 + 0.28 * n_micro;
+	// Smooth reflective rain-damp puddle basins (clean dark mirror pools catching braziers & VFX)
+	float basin_n = fbm(p * 0.21 + vec2(-2.7, 3.9));
+	float puddle_raw = smoothstep(0.55, 0.68, basin_n - stone_h * 0.07);
+	float puddle_ring_bias = smoothstep(1.1, 2.6, r) * smoothstep(29.5, 22.0, r);
+	float puddle = clamp(puddle_raw * puddle_ring_bias * (1.0 - gold_raw * 0.72), 0.0, 1.0);
+	float damp_halo = smoothstep(0.46, 0.62, basin_n - stone_h * 0.05) * puddle_ring_bias;
 
-	// Tarnished-gold Elden Ring sanctuary medallion inlay
-	float patina = 0.48 + 0.52 * n_micro;
-	float gold_inlay = gold_raw * patina * (1.0 - ash_mask * 0.40);
-	vec3 gold_col = mix(vec3(0.38, 0.27, 0.10), vec3(0.72, 0.53, 0.21), n_micro);
-	col = mix(col, gold_col, clamp(gold_inlay * 0.82, 0.0, 0.88));
+	// Drifted volcanic ash & outer mossy mortar crevices
+	float ash_n = fbm(p * 0.18 + vec2(4.1, 2.7));
+	float ash_mask = smoothstep(0.52, 0.84, ash_n) * (1.0 - damp_halo * 0.88);
+	float moss_n = fbm(p * 0.24 + vec2(-7.3, 5.2));
+	float moss_seam = mix(1.0, 0.24, mortar);
+	float moss_mask = smoothstep(0.42, 0.78, moss_n + baked_grime * 0.18) * smoothstep(5.4, 16.5, r) * moss_seam * (1.0 - puddle * 0.85);
 
-	// Wet basalt darkening inside puddles
-	col *= mix(1.0, 0.52, puddle);
+	// Weathered dark Leyndell basalt albedo driven by baked 512x512 stone grain
+	vec3 basalt_tint = mix(vec3(0.095, 0.096, 0.112), vec3(0.185, 0.175, 0.165), stone_h * 0.55 + n_fine * 0.45);
+	vec3 col = basalt_tint * (0.42 + 1.25 * baked_alb);
+	vec3 ash_col = vec3(0.155, 0.140, 0.125);
+	vec3 moss_col = vec3(0.038, 0.068, 0.042);
 
-	// Outer arena cliff drop vignette
-	float edge_fade = smoothstep(32.0, 28.5, r);
-	col *= mix(0.45, 1.0, edge_fade);
+	col = mix(col, ash_col, ash_mask * 0.34);
+	col = mix(col, moss_col, moss_mask * 0.46);
+	float dist_mortar_soft = smoothstep(10.0, 28.0, r);
+	col *= mix(mix(0.36, 0.56, dist_mortar_soft), 1.0, mortar);
+	col *= mix(1.0, 0.78, baked_grime * 0.45);
 
-	// Flatten normal inside standing rainwater puddles; crisp chiseled relief on dry basalt
+	// Tarnished-gold Great Rune sanctuary medallion inlay with brushed patina
+	float patina = 0.52 + 0.48 * tex_a_mic.r;
+	float gold_inlay = gold_raw * patina * (1.0 - ash_mask * 0.35);
+	vec3 gold_col = mix(vec3(0.40, 0.28, 0.10), vec3(0.78, 0.58, 0.22), tex_a_mic.r);
+	col = mix(col, gold_col, clamp(gold_inlay * 0.88, 0.0, 0.92));
+
+	// Darken damp halo & standing rain puddles
+	col *= mix(1.0, 0.74, damp_halo * 0.5);
+	col *= mix(1.0, 0.48, puddle);
+
+	// Outer cliff drop vignette
+	float edge_fade = smoothstep(32.0, 28.2, r);
+	col *= mix(0.42, 1.0, edge_fade);
+
+	// Compose bevel normal + baked 512x512 stone micro-normal; mirror-flat inside rain puddles
 	float top_mask = smoothstep(0.60, 0.95, world_norm.y);
-	vec2 eff_grad = mix(grad * 0.085, vec2(0.0), puddle * 0.90);
+	vec2 combined_grad = bevel_grad * 0.11 + tex_grad * 0.34 * mix(1.0, 0.35, gold_inlay);
+	vec2 eff_grad = mix(combined_grad, vec2(0.0), puddle * 0.96);
 	vec3 n_top = normalize(vec3(-eff_grad.x, 1.0, -eff_grad.y));
 	vec3 n_world = normalize(mix(world_norm, n_top, top_mask));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 
-	float dry_rough = clamp(0.56 + (1.0 - mortar) * 0.30 + ash_mask * 0.22 + crack * 0.14 - n_micro * 0.12 - gold_inlay * 0.24, 0.30, 0.95);
-	float wet_rough = mix(0.18, 0.12, puddle);
+	float dry_rough = clamp(baked_rough * 0.84 + (1.0 - mortar) * 0.26 + ash_mask * 0.18 - gold_inlay * 0.28 - damp_halo * 0.14, 0.24, 0.96);
+	float wet_rough = mix(0.14, 0.075, puddle);
 
 	ALBEDO = col;
-	METALLIC = mix(mix(0.05, 0.76, gold_inlay), 0.10, puddle * 0.65);
+	METALLIC = mix(mix(0.05, 0.82, gold_inlay), 0.12, puddle * 0.65);
 	ROUGHNESS = mix(dry_rough, wet_rough, puddle);
-	SPECULAR = mix(0.46, 0.80, puddle);
-	EMISSION = gold_col * gold_inlay * 0.14;
+	SPECULAR = mix(0.48, 0.88, max(puddle, damp_halo * 0.45));
+	EMISSION = gold_col * gold_inlay * 0.15;
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
+	mat.set_shader_parameter("u_stone_albedo", stone_tex["albedo"])
+	mat.set_shader_parameter("u_stone_norm_rough", stone_tex["normal_rough"])
 	return mat
 
 
-func _make_gothic_stone_material(base_tint: Color, moss_strength := 0.35) -> ShaderMaterial:
+func _make_gothic_stone_material(base_tint: Color, moss_strength := 0.35, stone_tex: Dictionary = {}) -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
@@ -526,6 +821,9 @@ render_mode cull_back;
 
 uniform vec3 base_tint = vec3(0.11, 0.10, 0.095);
 uniform float moss_strength = 0.35;
+uniform float use_stone_tex = 0.0;
+uniform sampler2D u_stone_albedo : filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_stone_norm_rough : filter_linear_mipmap, repeat_enable;
 
 varying vec3 world_pos;
 varying vec3 world_norm;
@@ -567,26 +865,45 @@ void fragment() {
 	float n2 = vnoise(tri_uv * 4.2);
 
 	vec3 stone = base_tint * (0.72 + 0.56 * n1) * (0.88 + 0.24 * n2);
-	stone *= mix(0.68, 1.0, course);
+	float rough_val = clamp(0.84 - n2 * 0.14, 0.56, 0.96);
+
+	if (use_stone_tex > 0.5) {
+		vec4 ta = texture(u_stone_albedo, tri_uv * 0.34);
+		vec4 tnr = texture(u_stone_norm_rough, tri_uv * 0.34);
+		stone = base_tint * (0.45 + 1.30 * ta.rgb) * (0.82 + 0.34 * n1);
+		rough_val = clamp(tnr.a * 0.92, 0.44, 0.96);
+		vec2 ng = (tnr.rg * 2.0 - 1.0) * 0.24;
+		vec3 up_ref = abs(world_norm.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+		vec3 t_ax = normalize(cross(up_ref, world_norm));
+		vec3 b_ax = normalize(cross(world_norm, t_ax));
+		vec3 perturbed = normalize(world_norm + t_ax * ng.x + b_ax * ng.y);
+		NORMAL = normalize((VIEW_MATRIX * vec4(perturbed, 0.0)).xyz);
+	}
+
+	stone *= mix(0.66, 1.0, course);
 
 	// Drifted volcanic ash on upward-facing carved ledges
 	float ash_top = smoothstep(0.55, 0.92, world_norm.y) * smoothstep(0.35, 0.78, n1);
-	stone = mix(stone, vec3(0.17, 0.155, 0.138), ash_top * 0.45);
+	stone = mix(stone, vec3(0.165, 0.150, 0.136), ash_top * 0.42);
 
 	// Moss creeping near column bases
-	float moss = smoothstep(1.8, 0.15, world_pos.y) * smoothstep(0.40, 0.78, n1) * moss_strength;
-	stone = mix(stone, vec3(0.045, 0.072, 0.045), moss);
+	float moss = smoothstep(1.85, 0.15, world_pos.y) * smoothstep(0.40, 0.78, n1) * moss_strength;
+	stone = mix(stone, vec3(0.042, 0.072, 0.044), moss);
 
 	ALBEDO = stone;
-	METALLIC = 0.06;
-	ROUGHNESS = clamp(0.84 - n2 * 0.14 + ash_top * 0.10, 0.58, 0.96);
-	SPECULAR = 0.42;
+	METALLIC = 0.07;
+	ROUGHNESS = clamp(rough_val + ash_top * 0.10, 0.44, 0.96);
+	SPECULAR = 0.44;
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	mat.set_shader_parameter("base_tint", Vector3(base_tint.r, base_tint.g, base_tint.b))
 	mat.set_shader_parameter("moss_strength", moss_strength)
+	if stone_tex.has("albedo") and stone_tex.has("normal_rough"):
+		mat.set_shader_parameter("use_stone_tex", 1.0)
+		mat.set_shader_parameter("u_stone_albedo", stone_tex["albedo"])
+		mat.set_shader_parameter("u_stone_norm_rough", stone_tex["normal_rough"])
 	return mat
 
 
@@ -617,28 +934,41 @@ void vertex() {
 }
 
 void fragment() {
-	// Vertical spiral bark striations & luminous golden sap veins
-	vec2 bark_uv = vec2(UV.x * 16.0 + UV.y * 1.8, UV.y * 4.5);
-	float stria = vnoise(bark_uv * vec2(1.0, 0.55)) * 0.65 + vnoise(bark_uv * vec2(2.6, 1.2)) * 0.35;
-	float sap_vein = smoothstep(0.62, 0.88, stria);
+	// Organic gnarled golden-bark channels & patchy glowing filigree sap veins (no uniform pinstripes)
+	float warp_x = vnoise(vec2(UV.x * 5.0, UV.y * 3.2)) * 1.35;
+	vec2 bark_uv = vec2(UV.x * 14.0 + UV.y * 2.6 + warp_x, UV.y * 5.2);
+	float stria1 = vnoise(bark_uv * vec2(1.0, 0.45));
+	float stria2 = vnoise(bark_uv * vec2(2.4, 0.85) + vec2(0.0, -TIME * 0.06));
+	float bark_ridge = stria1 * 0.65 + stria2 * 0.35;
+
+	float vein_patch = smoothstep(0.32, 0.78, vnoise(vec2(UV.x * 6.5 + 1.7, UV.y * 2.4 - 0.8)));
+	float vein_line = 1.0 - abs(fract(UV.x * 6.0 + UV.y * 1.6 + stria1 * 0.85 + warp_x * 0.4) - 0.5) * 2.0;
+	float filigree = pow(clamp(vein_line, 0.0, 1.0), 4.8) * vein_patch * smoothstep(0.34, 0.78, stria2);
+	float sap_vein = max(smoothstep(0.58, 0.88, bark_ridge) * 0.72, filigree * 1.05);
 
 	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float fresnel = pow(max(0.0, 1.0 - ndv), 2.2);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.4);
 
-	// Gentle living golden pulse
-	float pulse = 0.90 + 0.10 * sin(TIME * 0.95 + world_pos.y * 0.22);
+	// Living ascending golden grace pulse
+	float pulse = 0.90 + 0.10 * sin(TIME * 1.05 - world_pos.y * 0.22);
 
-	// Soft mist blend at the roots so it rises organically from the misty twilight chasm
-	float root_mist = smoothstep(-4.8, 3.6, world_pos.y);
+	// Soft blend at deep roots where trunk rises out of the sea of clouds
+	float root_vis = smoothstep(-9.8, -0.5, world_pos.y);
+	float height_glow = smoothstep(-4.0, 18.0, world_pos.y);
 
-	vec3 wood_col = mix(vec3(0.18, 0.095, 0.022), vec3(0.46, 0.26, 0.060), stria);
-	vec3 mist_col = vec3(0.065, 0.042, 0.034);
-	vec3 glow_col = mix(vec3(0.95, 0.54, 0.10), vec3(1.45, 1.02, 0.34), sap_vein * 0.65 + fresnel * 0.55);
+	vec3 wood_dark = vec3(0.16, 0.085, 0.022);
+	vec3 wood_gold = vec3(0.56, 0.32, 0.070);
+	vec3 wood_col = mix(wood_dark, wood_gold, bark_ridge);
+	vec3 cloud_mist = vec3(0.065, 0.046, 0.052);
 
-	ALBEDO = mix(mist_col, wood_col, root_mist);
-	ROUGHNESS = 0.70;
-	METALLIC = 0.12;
-	float emit_str = (0.55 + 0.58 * sap_vein + 0.95 * fresnel) * pulse * smoothstep(-3.8, 2.8, world_pos.y);
+	vec3 emit_amber = vec3(0.92, 0.48, 0.08);
+	vec3 emit_hot = vec3(1.68, 1.16, 0.36);
+	vec3 glow_col = mix(emit_amber, emit_hot, clamp(filigree * 0.75 + fresnel * 0.48 + height_glow * 0.35, 0.0, 1.0));
+
+	ALBEDO = mix(cloud_mist, wood_col, root_vis);
+	ROUGHNESS = 0.64;
+	METALLIC = 0.22;
+	float emit_str = (0.58 + 0.65 * sap_vein + 0.72 * fresnel) * pulse * root_vis * (0.76 + 0.42 * height_glow);
 	EMISSION = glow_col * emit_str;
 }
 """
@@ -647,13 +977,14 @@ void fragment() {
 	return mat
 
 
-func _make_erdtree_canopy_material() -> ShaderMaterial:
+func _make_erdtree_frond_material() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_never;
+render_mode unshaded, cull_disabled, depth_draw_never;
 
 varying vec3 world_pos;
+varying float v_seed;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -674,7 +1005,205 @@ float fbm(vec2 p) {
 	float a = 0.5;
 	for (int i = 0; i < 3; i++) {
 		v += a * vnoise(p);
-		p *= 2.1;
+		p *= 2.08;
+		a *= 0.5;
+	}
+	return v;
+}
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float sway_w = pow(clamp(UV.y, 0.0, 1.0), 1.35);
+	float phase = wp.x * 0.14 + wp.z * 0.11 + wp.y * 0.09;
+	VERTEX.x += sin(TIME * 0.90 + phase) * 0.36 * sway_w;
+	VERTEX.z += cos(TIME * 0.75 + phase * 1.3) * 0.28 * sway_w;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_seed = fract(sin(dot(floor(wp.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void fragment() {
+	// Lush translucent golden Erdtree leaf-bough drapes with wispy weeping fringes (NO hard blobs, NO palm spikes)
+	vec2 uv = UV;
+	float x_fade = smoothstep(0.0, 0.22, uv.x) * smoothstep(1.0, 0.78, uv.x);
+	float top_fade = smoothstep(0.0, 0.14, uv.y);
+
+	// Soft lush dappled foliage canopy above transitioning into delicate hanging golden leaf strands below
+	vec2 canopy_uv = vec2(uv.x * 6.2 + world_pos.x * 0.08, uv.y * 3.8 + world_pos.y * 0.05);
+	vec2 strand_uv = vec2(uv.x * 10.5 + world_pos.z * 0.08, uv.y * 2.1 - TIME * 0.014);
+	float canopy_vol = fbm(canopy_uv);
+	float strands = fbm(strand_uv);
+	float fine_leaves = vnoise(vec2(uv.x * 22.0 + world_pos.x * 0.14, uv.y * 16.0 + canopy_vol * 1.3));
+	float sparkle = smoothstep(0.74, 0.95, vnoise(vec2(uv.x * 34.0, uv.y * 20.0 - TIME * 0.16)));
+
+	float density_field = mix(canopy_vol * 0.75 + fine_leaves * 0.35, strands * 0.65 + fine_leaves * 0.42, smoothstep(0.35, 0.85, uv.y));
+	float hem_cutoff = 0.66 + 0.34 * strands;
+	float bot_fade = smoothstep(hem_cutoff, hem_cutoff - 0.34, uv.y);
+	float leaf_mask = smoothstep(0.20, 0.66, density_field);
+
+	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float view_soft = smoothstep(0.04, 0.28, ndv);
+
+	float alpha = x_fade * top_fade * bot_fade * leaf_mask * view_soft * 0.84;
+	if (alpha < 0.015) {
+		discard;
+	}
+
+	float height_t = smoothstep(4.0, 23.0, world_pos.y);
+	float crown_sun = smoothstep(0.65, 0.08, uv.y);
+	float pulse = 0.93 + 0.07 * sin(TIME * 0.85 + world_pos.y * 0.15 + v_seed * 6.28);
+
+	// Rich molten Elden Ring Erdtree amber-gold palette (deep burnished gold core -> luminous sunlit gold tips)
+	vec3 amber_deep = vec3(0.66, 0.27, 0.032);
+	vec3 gold_rich = vec3(1.42, 0.82, 0.14);
+	vec3 crown_incand = vec3(1.98, 1.44, 0.48);
+
+	vec3 col = mix(amber_deep, gold_rich, clamp(canopy_vol * 0.52 + height_t * 0.38 + crown_sun * 0.34, 0.0, 1.0));
+	col = mix(col, crown_incand, clamp(sparkle * 0.65 + height_t * 0.30 * crown_sun + fine_leaves * 0.20, 0.0, 1.0));
+
+	ALBEDO = col * pulse;
+	ALPHA = clamp(alpha, 0.0, 0.86);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
+
+
+func _make_erdtree_grace_ribbon_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+varying vec3 world_pos;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 41.3);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void vertex() {
+	float h_t = clamp(UV.y, 0.0, 1.0);
+	VERTEX.x += sin(TIME * 0.85 + h_t * 4.2 + VERTEX.z * 0.25) * 0.45 * h_t;
+	VERTEX.z += cos(TIME * 0.72 + h_t * 3.6 - VERTEX.x * 0.25) * 0.45 * h_t;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	// Rising ethereal golden energy filaments ascending from the Erdtree crown into twilight sky
+	float x_env = sin(clamp(UV.x, 0.0, 1.0) * 3.14159265);
+	x_env = pow(max(0.0, x_env), 1.7);
+	float y_env = smoothstep(0.0, 0.18, UV.y) * smoothstep(1.0, 0.22, UV.y);
+
+	float flow1 = vnoise(vec2(UV.x * 5.0, UV.y * 4.5 - TIME * 0.42));
+	float flow2 = vnoise(vec2(UV.x * 11.0 + 2.3, UV.y * 9.0 - TIME * 0.78));
+	float filament = smoothstep(0.28, 0.86, flow1 * 0.65 + flow2 * 0.45);
+
+	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float view_soft = smoothstep(0.04, 0.28, ndv);
+
+	float strength = x_env * y_env * filament * view_soft;
+	vec3 col = mix(vec3(1.10, 0.65, 0.14), vec3(1.85, 1.46, 0.72), flow2);
+
+	ALBEDO = col * strength * 0.46;
+	ALPHA = clamp(strength * 0.52, 0.0, 0.55);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
+
+
+func _make_erdtree_halo_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+void vertex() {
+	// Full camera-facing soft billboard preserving node scale (zero hard sphere silhouette)
+	vec3 sc = vec3(
+		length(MODEL_MATRIX[0].xyz),
+		length(MODEL_MATRIX[1].xyz),
+		length(MODEL_MATRIX[2].xyz)
+	);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(INV_VIEW_MATRIX[0].xyz * sc.x, 0.0),
+		vec4(INV_VIEW_MATRIX[1].xyz * sc.y, 0.0),
+		vec4(INV_VIEW_MATRIX[2].xyz * sc.z, 0.0),
+		MODEL_MATRIX[3]
+	);
+}
+
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float r2 = dot(p, p);
+	float r = sqrt(r2);
+	float ang = (r > 1e-5) ? atan(p.y, p.x) : 0.0;
+
+	// Smooth Gaussian atmospheric halo + subtle cathedral ray shimmer
+	float gauss = exp(-r2 * 4.2) * smoothstep(1.0, 0.28, r);
+	float rays = 0.88 + 0.12 * sin(ang * 9.0 + TIME * 0.25) * cos(ang * 5.0 - TIME * 0.18);
+	float pulse = 0.92 + 0.08 * sin(TIME * 0.75);
+
+	vec3 inner_col = vec3(1.25, 0.88, 0.32);
+	vec3 outer_col = vec3(0.68, 0.34, 0.07);
+	vec3 col = mix(inner_col, outer_col, smoothstep(0.0, 0.72, r));
+
+	ALBEDO = col * gauss * rays * pulse * 0.30;
+	ALPHA = clamp(gauss * 0.34, 0.0, 0.36);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
+
+
+func _make_cloud_sea_material(layer_speed: float, layer_alpha: float, warm_boost: float, seed_off: Vector2) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+
+uniform float u_speed = 0.012;
+uniform float u_alpha = 0.84;
+uniform float u_warm_boost = 1.0;
+uniform vec2 u_seed_off = vec2(0.0, 0.0);
+uniform float u_inner_r = 28.0;
+uniform float u_outer_r = 165.0;
+
+varying vec3 world_pos;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.31, 311.73));
+	p += dot(p, p + 34.57);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	mat2 rot = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p);
+		p = rot * p * 2.02 + vec2(1.7, 2.9);
 		a *= 0.5;
 	}
 	return v;
@@ -685,54 +1214,120 @@ void vertex() {
 }
 
 void fragment() {
-	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	// Dense drooping golden-leaf canopy boughs + fine dappled leaf clusters (never hollow rings)
-	vec2 frond_uv = vec2((world_pos.x + world_pos.z * 0.6) * 0.55, world_pos.y * 0.24 - TIME * 0.022);
-	float foliage = fbm(frond_uv * 1.65);
-	float leaf_fine = vnoise(frond_uv * 5.8 + vec2(1.7, TIME * 0.06));
+	vec2 p = world_pos.xz;
+	float r = length(p);
+	float inner_fade = smoothstep(u_inner_r, u_inner_r + 14.0, r);
+	float outer_fade = smoothstep(u_outer_r, u_outer_r - 36.0, r);
+	float radial_env = inner_fade * outer_fade;
+	if (radial_env < 0.005) {
+		discard;
+	}
 
-	float edge_soft = smoothstep(0.04, 0.42, ndv);
-	float rim_glow = pow(max(0.0, 1.0 - ndv), 2.1);
-	float pulse = 0.93 + 0.07 * sin(TIME * 0.85 + world_pos.x * 0.12 + world_pos.y * 0.15);
+	vec2 drift = vec2(TIME * u_speed, -TIME * u_speed * 0.55);
+	vec2 uv_c = p * 0.024 + u_seed_off + drift;
+	float warp = fbm(uv_c * 0.72 + vec2(3.1, -2.4));
+	float c0 = fbm(uv_c + vec2(warp * 0.85, -warp * 0.60));
+	float c_detail = vnoise(p * 0.085 - drift * 1.8 + vec2(warp * 1.2, 0.7));
 
-	vec3 amber_deep = vec3(0.58, 0.28, 0.045);
-	vec3 gold_bright = vec3(1.25, 0.78, 0.19);
-	vec3 crown_hot = vec3(1.58, 1.16, 0.44);
+	float billow = smoothstep(0.26, 0.76, c0 * 0.78 + c_detail * 0.22);
 
-	float height_t = smoothstep(7.0, 20.5, world_pos.y);
-	vec3 col = mix(amber_deep, gold_bright, clamp(foliage * 0.68 + height_t * 0.38, 0.0, 1.0));
-	col = mix(col, crown_hot, clamp(rim_glow * 0.48 + smoothstep(0.60, 0.90, leaf_fine) * 0.42, 0.0, 1.0));
+	// Directional derivative lighting facing the golden Erdtree & cool moon
+	vec2 erd_dir = normalize(vec2(0.110, -0.986));
+	vec2 moon_dir = normalize(vec2(-0.228, -0.966));
+	vec2 p_dir = normalize(p + vec2(1e-4, 0.0));
+	float erd_az = pow(max(0.0, dot(p_dir, erd_dir)), 1.75);
+	float moon_az = pow(max(0.0, dot(p_dir, moon_dir)), 2.2);
 
-	float density = mix(0.68, 1.0, smoothstep(0.18, 0.65, foliage));
-	float alpha = edge_soft * density * 0.86;
-	ALBEDO = col * pulse;
-	ALPHA = clamp(alpha, 0.0, 0.88);
+	float c_towards_erd = fbm(uv_c + erd_dir * 0.22 + vec2(warp * 0.85, -warp * 0.60));
+	float crest_lit = clamp((c0 - c_towards_erd) * 3.4 + 0.34, 0.0, 1.0);
+
+	// Deep nocturnal indigo cloud troughs -> smoky twilight violet -> sunlit molten-gold crests
+	vec3 trough_col = vec3(0.015, 0.019, 0.042);
+	vec3 mid_col = vec3(0.044, 0.042, 0.068);
+	vec3 gold_rim = vec3(0.46, 0.25, 0.082) * u_warm_boost;
+	vec3 moon_rim = vec3(0.14, 0.18, 0.30);
+
+	vec3 col = mix(trough_col, mid_col, billow);
+	float gold_kiss = crest_lit * (0.18 + 0.82 * erd_az) * smoothstep(26.0, 75.0, r);
+	col = mix(col, gold_rim, clamp(gold_kiss * 0.66, 0.0, 0.82));
+	col += moon_rim * crest_lit * moon_az * 0.32;
+
+	// Blend gently into twilight horizon mist at extreme outer distance
+	vec3 horizon_mist = mix(vec3(0.024, 0.022, 0.042), vec3(0.11, 0.055, 0.026), erd_az);
+	float dist_blend = smoothstep(82.0, u_outer_r - 12.0, r);
+	col = mix(col, horizon_mist, dist_blend * 0.55);
+
+	ALBEDO = col;
+	ALPHA = clamp(billow * radial_env * u_alpha, 0.0, 0.96);
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
+	mat.set_shader_parameter("u_speed", layer_speed)
+	mat.set_shader_parameter("u_alpha", layer_alpha)
+	mat.set_shader_parameter("u_warm_boost", warm_boost)
+	mat.set_shader_parameter("u_seed_off", seed_off)
 	return mat
 
 
-func _make_erdtree_aura_material() -> ShaderMaterial:
+func _make_cloud_bank_material() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_back, depth_draw_never;
+render_mode unshaded, cull_disabled, depth_draw_never;
 
 varying vec3 world_pos;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 31.3);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 3; i++) {
+		v += a * vnoise(p);
+		p *= 2.04;
+		a *= 0.5;
+	}
+	return v;
+}
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float bell = pow(ndv, 2.35);
-	float pulse = 0.90 + 0.10 * sin(TIME * 0.75 + world_pos.y * 0.10);
-	vec3 aura_col = vec3(0.95, 0.62, 0.17);
-	ALBEDO = aura_col * bell * pulse * 0.34;
-	ALPHA = clamp(bell * 0.42, 0.0, 0.45);
+	vec2 uv = UV;
+	float x_env = smoothstep(0.0, 0.28, uv.x) * smoothstep(1.0, 0.72, uv.x);
+	float y_env = smoothstep(0.0, 0.34, uv.y) * smoothstep(1.0, 0.26, uv.y);
+
+	float n1 = fbm(vec2(uv.x * 3.8 + TIME * 0.015 + world_pos.x * 0.03, uv.y * 2.6));
+	float puff = smoothstep(0.28, 0.78, n1) * x_env * y_env;
+	if (puff < 0.01) {
+		discard;
+	}
+
+	vec2 erd_dir = normalize(vec2(0.110, -0.986));
+	float erd_az = pow(max(0.0, dot(normalize(world_pos.xz + vec2(1e-4, 0.0)), erd_dir)), 1.8);
+	float top_lit = smoothstep(0.25, 0.88, 1.0 - uv.y);
+
+	vec3 base_c = vec3(0.022, 0.025, 0.050);
+	vec3 rim_c = mix(vec3(0.09, 0.11, 0.19), vec3(0.42, 0.23, 0.085), erd_az);
+	vec3 col = mix(base_c, rim_c, top_lit * (0.45 + 0.55 * n1));
+
+	ALBEDO = col;
+	ALPHA = clamp(puff * 0.62, 0.0, 0.68);
 }
 """
 	var mat := ShaderMaterial.new()
@@ -749,24 +1344,42 @@ render_mode cull_back;
 varying vec3 world_pos;
 varying vec3 world_norm;
 
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 37.9);
+	return fract(p.x * p.y);
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
-	vec3 erd_dir = normalize(vec3(0.090, 0.22, -0.97));
-	float rim = pow(max(0.0, dot(world_norm, erd_dir)), 2.2);
-	float mist_h = smoothstep(-5.0, 14.0, world_pos.y);
+	vec3 erd_dir = normalize(vec3(0.110, 0.24, -0.96));
+	vec3 moon_dir = normalize(vec3(-0.228, 0.22, -0.95));
+	float rim_erd = pow(max(0.0, dot(world_norm, erd_dir)), 2.0);
+	float rim_moon = pow(max(0.0, dot(world_norm, moon_dir)), 2.6);
+	float mist_h = smoothstep(-6.5, 13.5, world_pos.y);
 
-	vec3 rock = vec3(0.040, 0.036, 0.044);
-	vec3 mist = vec3(0.115, 0.078, 0.058);
+	vec3 rock = vec3(0.032, 0.030, 0.042);
+	vec3 mist = vec3(0.055, 0.045, 0.062);
 	vec3 col = mix(mist, rock, mist_h);
 
+	// Faint distant citadel warm torch/lancet window glints on vertical masonry faces
+	float is_wall = 1.0 - smoothstep(0.35, 0.72, abs(world_norm.y));
+	vec2 win_grid = vec2(world_pos.x * 0.42 + world_pos.z * 0.42, world_pos.y * 0.35);
+	vec2 wid = floor(win_grid);
+	vec2 wf = fract(win_grid) - 0.5;
+	float wrnd = hash21(wid);
+	float win_slit = step(0.92, wrnd) * smoothstep(0.14, 0.04, abs(wf.x)) * smoothstep(0.28, 0.06, abs(wf.y)) * is_wall * smoothstep(1.0, 9.0, world_pos.y);
+
 	ALBEDO = col;
-	ROUGHNESS = 0.94;
-	METALLIC = 0.04;
-	EMISSION = vec3(0.42, 0.24, 0.08) * rim * mist_h * 0.35;
+	ROUGHNESS = 0.92;
+	METALLIC = 0.05;
+	EMISSION = vec3(0.48, 0.27, 0.09) * rim_erd * mist_h * 0.42
+		+ vec3(0.14, 0.20, 0.36) * rim_moon * mist_h * 0.24
+		+ vec3(1.15, 0.70, 0.24) * win_slit * 0.55;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -801,20 +1414,20 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = local_pos.xz * 7.5;
+	vec2 p = local_pos.xz * 7.8;
 	float n1 = vnoise(p);
-	float n2 = vnoise(p * 2.3 + vec2(TIME * 0.25, -TIME * 0.18));
-	float crack = 1.0 - smoothstep(0.18, 0.56, n1);
-	float breathe = 0.78 + 0.22 * sin(TIME * 3.4 + n1 * 6.28318);
-	float radial = smoothstep(0.48, 0.06, length(local_pos.xz));
+	float n2 = vnoise(p * 2.4 + vec2(TIME * 0.32, -TIME * 0.22));
+	float crack = 1.0 - smoothstep(0.16, 0.58, n1);
+	float breathe = 0.78 + 0.22 * sin(TIME * 3.8 + n1 * 6.28318);
+	float radial = smoothstep(0.48, 0.04, length(local_pos.xz));
 
-	vec3 char_col = vec3(0.04, 0.032, 0.030);
-	vec3 ember_hot = mix(vec3(1.15, 0.32, 0.04), vec3(1.75, 0.92, 0.24), n2);
-	float glow = clamp((crack * 0.85 + 0.22) * radial * breathe, 0.0, 1.0);
+	vec3 char_col = vec3(0.035, 0.028, 0.026);
+	vec3 ember_hot = mix(vec3(1.35, 0.36, 0.04), vec3(2.15, 1.18, 0.34), n2);
+	float glow = clamp((crack * 0.88 + 0.28) * radial * breathe, 0.0, 1.0);
 
 	ALBEDO = char_col;
-	ROUGHNESS = 0.88;
-	EMISSION = ember_hot * glow * 1.45;
+	ROUGHNESS = 0.86;
+	EMISSION = ember_hot * glow * 1.85;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -822,11 +1435,29 @@ void fragment() {
 	return mat
 
 
-func _make_brazier_flame_material() -> ShaderMaterial:
+func _make_brazier_flame_material(billboard_y: bool = true) -> ShaderMaterial:
 	var sh := Shader.new()
+	var bill_code := ""
+	if billboard_y:
+		bill_code = """
+	vec3 world_origin = MODEL_MATRIX[3].xyz;
+	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - world_origin;
+	to_cam.y = 0.0;
+	vec3 fwd = length(to_cam) > 1e-4 ? normalize(to_cam) : vec3(0.0, 0.0, 1.0);
+	vec3 right_v = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(right_v * sc.x, 0.0),
+		vec4(vec3(0.0, 1.0, 0.0) * sc.y, 0.0),
+		vec4(fwd * sc.z, 0.0),
+		vec4(world_origin, 1.0)
+	);
+"""
 	sh.code = """
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+varying float v_phase;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -842,26 +1473,112 @@ float vnoise(vec2 p) {
 		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+void vertex() {
+	v_phase = MODEL_MATRIX[3].x * 1.7 + MODEL_MATRIX[3].z * 2.3;
+%s
+}
+
 void fragment() {
 	vec2 uv = UV;
 	float y = 1.0 - uv.y;
 	float x_c = (uv.x - 0.5) * 2.0;
+	float t = TIME + v_phase;
 
-	float sway = sin(TIME * 5.2 + y * 4.5) * 0.14 * y;
-	float n1 = vnoise(vec2((uv.x + sway) * 3.8, y * 4.2 - TIME * 2.6));
-	float n2 = vnoise(vec2((uv.x - sway * 0.5) * 7.2, y * 7.0 - TIME * 4.1));
-	float turb = n1 * 0.65 + n2 * 0.35;
+	// Multi-tongue lively Gothic brazier flame
+	float sway = sin(t * 5.6 + y * 5.2) * 0.16 * y + cos(t * 9.4 - y * 7.8) * 0.06 * y;
+	float n1 = vnoise(vec2((uv.x + sway * 0.6) * 4.2, y * 4.8 - t * 3.4));
+	float n2 = vnoise(vec2((uv.x - sway * 0.4) * 8.6, y * 8.5 - t * 5.6));
+	float turb = n1 * 0.62 + n2 * 0.38;
 
-	float width = mix(0.82, 0.08, pow(max(0.0, y), 0.72));
-	float shape = smoothstep(width, width * 0.12, abs(x_c + sway + (turb - 0.5) * 0.45 * y));
-	float v_mask = smoothstep(0.0, 0.16, y) * smoothstep(1.0, 0.25, y);
-	float flame = shape * v_mask * smoothstep(0.20, 0.78, turb + (1.0 - y) * 0.35);
+	// Split flame into central roaring main tongue + two flanking licking wisps
+	float main_w = mix(0.86, 0.06, pow(max(0.0, y), 0.72));
+	float main_t = smoothstep(main_w, main_w * 0.12, abs(x_c + sway + (turb - 0.5) * 0.52 * y));
+	float side_l = smoothstep(0.36, 0.06, abs(x_c + 0.34 - sway * 0.7 + (n2 - 0.5) * 0.28)) * smoothstep(0.76, 0.18, y);
+	float side_r = smoothstep(0.36, 0.06, abs(x_c - 0.34 + sway * 0.6 + (n1 - 0.5) * 0.28)) * smoothstep(0.72, 0.18, y);
+	float shape = max(main_t, max(side_l, side_r) * 0.78);
 
-	vec3 col = mix(vec3(1.10, 0.26, 0.03), vec3(1.55, 0.78, 0.18), smoothstep(0.25, 0.78, flame));
-	col = mix(col, vec3(1.75, 1.25, 0.55), smoothstep(0.68, 0.96, flame * (1.0 - y * 0.6)));
+	float v_mask = smoothstep(0.0, 0.14, y) * smoothstep(1.0, 0.18, y);
+	float flame = shape * v_mask * smoothstep(0.16, 0.74, turb + (1.0 - y) * 0.48);
 
-	ALBEDO = col * flame * 0.95;
-	ALPHA = clamp(flame * 0.85, 0.0, 0.90);
+	// Incandescent white-gold heart -> molten amber-orange -> deep crimson curling tips
+	vec3 tip_col = vec3(1.25, 0.22, 0.02);
+	vec3 mid_col = vec3(1.85, 0.84, 0.16);
+	vec3 hot_col = vec3(2.35, 1.85, 0.96);
+	vec3 col = mix(tip_col, mid_col, smoothstep(0.18, 0.68, flame));
+	col = mix(col, hot_col, smoothstep(0.62, 0.95, flame * (1.0 - y * 0.55)));
+
+	ALBEDO = col * flame * 1.18;
+	ALPHA = clamp(flame * 0.94, 0.0, 0.96);
+}
+""" % bill_code
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
+
+
+func _make_brazier_ember_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+varying float v_phase;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 45.3);
+	return fract(p.x * p.y);
+}
+
+void vertex() {
+	v_phase = MODEL_MATRIX[3].x * 2.1 - MODEL_MATRIX[3].z * 1.3;
+	vec3 world_origin = MODEL_MATRIX[3].xyz;
+	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - world_origin;
+	to_cam.y = 0.0;
+	vec3 fwd = length(to_cam) > 1e-4 ? normalize(to_cam) : vec3(0.0, 0.0, 1.0);
+	vec3 right_v = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(right_v * sc.x, 0.0),
+		vec4(vec3(0.0, 1.0, 0.0) * sc.y, 0.0),
+		vec4(fwd * sc.z, 0.0),
+		vec4(world_origin, 1.0)
+	);
+}
+
+void fragment() {
+	vec2 uv = UV;
+	float y = 1.0 - uv.y;
+	float x_c = (uv.x - 0.5) * 2.0;
+	float t = TIME + v_phase;
+
+	// Soft warm atmospheric torchlight halo above the fire bowl
+	float halo_d = length(vec2(x_c * 1.15, (y - 0.24) * 1.55));
+	float halo = exp(-halo_d * halo_d * 3.8) * 0.24;
+
+	// Rising drifting glowing ember motes & heat shimmer sparks
+	float sparks = 0.0;
+	for (int i = 0; i < 2; i++) {
+		float fi = float(i);
+		vec2 grid = vec2(6.5 + fi * 4.0, 8.0 + fi * 4.5);
+		vec2 suv = vec2(uv.x + sin(y * 5.0 + t * (1.8 + fi) + fi * 2.1) * 0.08, y - t * (0.45 + fi * 0.22));
+		vec2 cell = floor(suv * grid);
+		vec2 cf = fract(suv * grid) - 0.5;
+		float rnd = hash21(cell + vec2(fi * 17.3, v_phase));
+		if (rnd > 0.72) {
+			vec2 off = vec2(hash21(cell + 13.7) - 0.5, hash21(cell + 29.1) - 0.5) * 0.65;
+			float d = length((cf - off) * vec2(1.0, 0.65));
+			float spark = smoothstep(0.16, 0.02, d) * smoothstep(0.04, 0.22, y) * smoothstep(0.98, 0.30, y);
+			float x_keep = smoothstep(0.95, 0.25, abs(x_c));
+			float flicker = 0.65 + 0.35 * sin(t * 14.0 + rnd * 40.0);
+			sparks += spark * x_keep * flicker;
+		}
+	}
+
+	vec3 col = vec3(1.15, 0.45, 0.08) * halo + vec3(2.2, 1.35, 0.42) * sparks * 1.35;
+	float alpha = clamp(halo * 0.9 + sparks, 0.0, 0.95);
+	ALBEDO = col;
+	ALPHA = alpha;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -1086,11 +1803,106 @@ func _build_crag_mesh(base_r: float, height: float, seed_val: int) -> ArrayMesh:
 	return _build_array_mesh(verts, norms, uvs, indices)
 
 
+func _append_weeping_frond_curtain(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	top_center: Vector3,
+	width_dir: Vector3,
+	out_dir: Vector3,
+	width: float,
+	drop: float,
+	bow: float,
+	flare: float
+) -> void:
+	# Curved, cupped vertical weeping leaf-curtain ribbon (UV.y = 0 at bough top, 1 at trailing tip)
+	var cols := 5
+	var rows := 7
+	var base_v := verts.size()
+	var stride := cols + 1
+	var w_dir := width_dir.normalized()
+	var o_dir := out_dir.normalized()
+	if o_dir.length_squared() < 1e-4:
+		o_dir = Vector3.FORWARD
+
+	for r in range(rows + 1):
+		var v := float(r) / float(rows)
+		# Gentle tapering silhouette near the hanging bottom, slightly wider in upper-middle drape
+		var row_w := width * (0.72 + 0.36 * sin(v * PI * 0.78)) * (1.0 - 0.32 * pow(v, 1.8))
+		var y_off := -drop * v
+		# Graceful weeping arch outward then gently cascading downward
+		var out_off := sin(v * PI * 0.65) * flare + bow * (1.0 - pow(v * 2.0 - 1.0, 2.0)) * 0.45
+		for c in range(cols + 1):
+			var u := float(c) / float(cols)
+			var xc := (u - 0.5) * 2.0
+			# Subtle horizontal cupping so the curtain reads volumetrically from side angles
+			var cup := (1.0 - xc * xc) * bow
+			var arch_y := (1.0 - xc * xc) * (width * 0.12) * (1.0 - v * 0.65)
+			var pos := top_center + w_dir * (xc * row_w * 0.5) + o_dir * (out_off + cup) + Vector3(0.0, y_off + arch_y, 0.0)
+			var nrm := (o_dir + w_dir * (xc * 0.35) + Vector3(0.0, 0.18 * (1.0 - v), 0.0)).normalized()
+			verts.append(pos)
+			norms.append(nrm)
+			uvs.append(Vector2(u, v))
+
+	for r in range(rows):
+		var r0 := base_v + r * stride
+		var r1 := base_v + (r + 1) * stride
+		for c in range(cols):
+			var a := r0 + c
+			var b := r1 + c
+			var cc := r1 + c + 1
+			var d := r0 + c + 1
+			indices.append(a); indices.append(d); indices.append(cc)
+			indices.append(a); indices.append(cc); indices.append(b)
+
+
+func _append_grace_ribbon(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	ang_start: float,
+	radius_bot: float,
+	radius_top: float,
+	y_bot: float,
+	y_top: float,
+	twist: float,
+	ribbon_w: float
+) -> void:
+	# Rising spiraling translucent golden energy ribbon ascending from Erdtree into twilight sky
+	var steps := 14
+	var base_v := verts.size()
+	for i in range(steps + 1):
+		var v := float(i) / float(steps)
+		var ang := ang_start + twist * v
+		var rad := lerpf(radius_bot, radius_top, pow(v, 0.85))
+		var y := lerpf(y_bot, y_top, v)
+		var ca := cos(ang)
+		var sa := sin(ang)
+		var center := Vector3(ca * rad, y, sa * rad)
+		var tan_dir := Vector3(-sa, 0.0, ca)
+		var rad_dir := Vector3(ca, 0.0, sa)
+		var w_half := ribbon_w * 0.5 * (0.65 + 0.55 * sin(v * PI))
+		verts.append(center - tan_dir * w_half)
+		norms.append(rad_dir)
+		uvs.append(Vector2(0.0, v))
+		verts.append(center + tan_dir * w_half)
+		norms.append(rad_dir)
+		uvs.append(Vector2(1.0, v))
+
+	for i in range(steps):
+		var r0 := base_v + i * 2
+		var r1 := base_v + (i + 1) * 2
+		indices.append(r0); indices.append(r0 + 1); indices.append(r1 + 1)
+		indices.append(r0); indices.append(r1 + 1); indices.append(r1)
+
+
 func _build_erdtree(arena: Node3D) -> void:
 	var erd_root := Node3D.new()
 	erd_root.name = "DistantErdtree"
-	erd_root.position = Vector3(cos(ERDTREE_ANG) * ERDTREE_DIST, -4.5, sin(ERDTREE_ANG) * ERDTREE_DIST)
-	# Orient gracefully so wide sweeping boughs frame the arena camera
+	# Deep base nested inside the sea of clouds; soaring cathedral crown reaches high into twilight sky
+	erd_root.position = Vector3(cos(ERDTREE_ANG) * ERDTREE_DIST, -10.5, sin(ERDTREE_ANG) * ERDTREE_DIST)
 	erd_root.rotation.y = -ERDTREE_ANG + PI * 0.5
 	arena.add_child(erd_root)
 
@@ -1099,71 +1911,121 @@ func _build_erdtree(arena: Node3D) -> void:
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 
-	# 1. Monumental twisted golden trunk (proportioned so entire trunk + boughs + crown sit in hero frame!)
+	# 1. Monolithic soaring fluted cathedral central heart-trunk rising from the cloud chasm
 	var trunk_pts: Array[Vector3] = [
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(0.45, 3.6, 0.20),
-		Vector3(-0.30, 7.6, -0.15),
-		Vector3(0.18, 11.4, 0.12),
-		Vector3(-0.10, 14.8, 0.0),
-		Vector3(0.08, 17.8, -0.08),
+		Vector3(0.0, -2.5, 0.0),
+		Vector3(0.28, 3.8, 0.14),
+		Vector3(-0.22, 10.4, -0.10),
+		Vector3(0.16, 16.6, 0.08),
+		Vector3(-0.08, 22.4, -0.05),
+		Vector3(0.04, 27.8, 0.0),
+		Vector3(0.0, 32.8, 0.0),
 	]
-	var trunk_rad: Array[float] = [4.4, 2.8, 2.15, 1.65, 1.10, 0.48]
-	_append_curved_limb(verts, norms, uvs, indices, trunk_pts, trunk_rad, 16, 7, 0.10)
+	var trunk_rad: Array[float] = [5.40, 3.45, 2.38, 1.82, 1.28, 0.68, 0.20]
+	_append_curved_limb(verts, norms, uvs, indices, trunk_pts, trunk_rad, 18, 10, 0.14)
 
-	# 2. 5 Flared buttress roots sweeping down into the valley mist
-	for r_idx in 5:
-		var ra := float(r_idx) / 5.0 * TAU + 0.35
-		var ca := cos(ra)
-		var sa := sin(ra)
-		var root_pts: Array[Vector3] = [
-			Vector3(ca * 1.5, 5.2, sa * 1.5),
-			Vector3(ca * 3.5, 2.4, sa * 3.5),
-			Vector3(ca * 6.0, 0.2, sa * 6.0),
-			Vector3(ca * 8.2, -1.8, sa * 8.2),
-		]
-		var root_rad: Array[float] = [1.45, 1.12, 0.78, 0.40]
-		_append_curved_limb(verts, norms, uvs, indices, root_pts, root_rad, 8, 4, 0.08)
+	# 2. 6 Colossal sculpted buttress roots hugged tightly into the trunk waist & flaring smoothly into the clouds
+	for r_idx in 6:
+		var ra0 := float(r_idx) / 6.0 * TAU + 0.30
+		var root_pts: Array[Vector3] = []
+		var root_rads: Array[float] = []
+		var steps := 7
+		for s in range(steps):
+			var t := float(s) / float(steps - 1)
+			var ang := ra0 + t * 0.78
+			# Stay closely embraced against the main trunk above y = 5, flaring broadly at base into clouds
+			var rad := lerpf(9.6, 1.25, pow(t, 0.44))
+			var y := lerpf(-2.8, 17.5, t)
+			root_pts.append(Vector3(cos(ang) * rad, y, sin(ang) * rad))
+			root_rads.append(lerpf(1.55, 0.72, t))
+		_append_curved_limb(verts, norms, uvs, indices, root_pts, root_rads, 9, 5, 0.09)
 
-	# 3. 8 Sweeping primary diverging boughs forming the iconic broad Erdtree crown
-	var bough_defs := [
-		{"a": 0.08, "y0": 10.2, "reach": 14.2, "top": 18.8, "r0": 1.25},
-		{"a": 3.06, "y0": 10.4, "reach": 14.6, "top": 19.2, "r0": 1.28},
-		{"a": 0.72, "y0": 11.8, "reach": 11.8, "top": 21.2, "r0": 1.08},
-		{"a": 2.42, "y0": 12.0, "reach": 12.0, "top": 21.5, "r0": 1.10},
-		{"a": -0.68, "y0": 11.2, "reach": 11.4, "top": 20.4, "r0": 1.02},
-		{"a": -2.46, "y0": 11.4, "reach": 11.6, "top": 20.8, "r0": 1.05},
-		{"a": 1.48, "y0": 13.0, "reach": 8.6, "top": 22.8, "r0": 0.88},
-		{"a": -1.58, "y0": 12.8, "reach": 8.8, "top": 22.4, "r0": 0.88},
+	# Collect foliage drape anchor definitions along every soaring bough (ZERO spheres!)
+	var f_verts := PackedVector3Array()
+	var f_norms := PackedVector3Array()
+	var f_uvs := PackedVector2Array()
+	var f_indices := PackedInt32Array()
+
+	# 3. Three ascending tiers of soaring gothic-cathedral weeping boughs (majestic layered Erdtree silhouette!)
+	var bough_tiers := [
+		# Tier 1: Grand sweeping lower cathedral arches
+		{"a": 0.06, "y0": 14.6, "reach": 14.2, "apex": 24.4, "tip_y": 21.8, "r0": 1.05, "drop": 9.2, "w": 8.4},
+		{"a": 3.08, "y0": 14.8, "reach": 14.8, "apex": 24.8, "tip_y": 22.2, "r0": 1.08, "drop": 9.4, "w": 8.6},
+		{"a": 0.84, "y0": 15.4, "reach": 12.6, "apex": 25.0, "tip_y": 22.8, "r0": 0.94, "drop": 8.6, "w": 7.8},
+		{"a": 2.30, "y0": 15.2, "reach": 12.8, "apex": 25.2, "tip_y": 22.8, "r0": 0.94, "drop": 8.6, "w": 7.8},
+		{"a": -0.78, "y0": 15.0, "reach": 12.2, "apex": 24.4, "tip_y": 22.2, "r0": 0.92, "drop": 8.4, "w": 7.6},
+		{"a": -2.36, "y0": 15.1, "reach": 12.4, "apex": 24.6, "tip_y": 22.4, "r0": 0.92, "drop": 8.4, "w": 7.6},
+		# Tier 2: High cathedral rib boughs forming a lush gilded mid-crown
+		{"a": 0.34, "y0": 19.0, "reach": 11.8, "apex": 30.2, "tip_y": 28.6, "r0": 0.84, "drop": 9.6, "w": 8.2},
+		{"a": 2.80, "y0": 19.2, "reach": 12.0, "apex": 30.6, "tip_y": 28.8, "r0": 0.84, "drop": 9.8, "w": 8.2},
+		{"a": 1.32, "y0": 19.8, "reach": 10.2, "apex": 31.0, "tip_y": 29.4, "r0": 0.78, "drop": 9.0, "w": 7.6},
+		{"a": -1.36, "y0": 19.6, "reach": 10.4, "apex": 30.8, "tip_y": 29.2, "r0": 0.78, "drop": 9.0, "w": 7.6},
+		{"a": -0.44, "y0": 19.4, "reach": 11.2, "apex": 30.0, "tip_y": 28.4, "r0": 0.80, "drop": 9.2, "w": 7.8},
+		{"a": -2.70, "y0": 19.5, "reach": 11.4, "apex": 30.4, "tip_y": 28.6, "r0": 0.80, "drop": 9.2, "w": 7.8},
+		# Tier 3: Soaring cathedral spire crown tapering gracefully skyward
+		{"a": 0.15, "y0": 24.2, "reach": 7.8, "apex": 34.8, "tip_y": 34.2, "r0": 0.62, "drop": 9.2, "w": 7.6},
+		{"a": 2.98, "y0": 24.4, "reach": 8.0, "apex": 35.2, "tip_y": 34.6, "r0": 0.62, "drop": 9.4, "w": 7.6},
+		{"a": 1.12, "y0": 25.2, "reach": 6.6, "apex": 36.0, "tip_y": 35.4, "r0": 0.56, "drop": 8.8, "w": 7.0},
+		{"a": -1.16, "y0": 25.0, "reach": 6.6, "apex": 35.8, "tip_y": 35.2, "r0": 0.56, "drop": 8.8, "w": 7.0},
+		{"a": 2.08, "y0": 25.8, "reach": 5.8, "apex": 36.8, "tip_y": 36.4, "r0": 0.50, "drop": 8.6, "w": 6.8},
+		{"a": -2.10, "y0": 25.8, "reach": 5.8, "apex": 36.6, "tip_y": 36.2, "r0": 0.50, "drop": 8.6, "w": 6.8},
 	]
-	for bd in bough_defs:
+
+	for idx in bough_tiers.size():
+		var bd: Dictionary = bough_tiers[idx]
 		var a: float = float(bd["a"])
 		var y0: float = float(bd["y0"])
 		var reach: float = float(bd["reach"])
-		var top: float = float(bd["top"])
+		var apex: float = float(bd["apex"])
+		var tip_y: float = float(bd["tip_y"])
 		var r0: float = float(bd["r0"])
+		var drop: float = float(bd["drop"])
+		var fw: float = float(bd["w"])
+
 		var dir2 := Vector3(cos(a), 0.0, sin(a))
 		var side2 := Vector3(-sin(a), 0.0, cos(a))
 
+		# Graceful gothic-cathedral S-arch bough curve
 		var b_pts: Array[Vector3] = [
-			Vector3(0.0, y0, 0.0) + dir2 * 0.7,
-			dir2 * (reach * 0.34) + side2 * 0.65 + Vector3(0.0, lerpf(y0, top, 0.34), 0.0),
-			dir2 * (reach * 0.72) - side2 * 0.35 + Vector3(0.0, lerpf(y0, top, 0.72), 0.0),
-			dir2 * reach + Vector3(0.0, top, 0.0),
+			Vector3(0.0, y0, 0.0) + dir2 * 0.65,
+			dir2 * (reach * 0.28) + side2 * 0.45 + Vector3(0.0, lerpf(y0, apex, 0.52), 0.0),
+			dir2 * (reach * 0.64) - side2 * 0.25 + Vector3(0.0, apex, 0.0),
+			dir2 * (reach * 0.88) + Vector3(0.0, lerpf(apex, tip_y, 0.42), 0.0),
+			dir2 * reach + Vector3(0.0, tip_y, 0.0),
 		]
-		var b_rad: Array[float] = [r0, r0 * 0.72, r0 * 0.44, r0 * 0.16]
-		_append_curved_limb(verts, norms, uvs, indices, b_pts, b_rad, 9, 4, 0.06)
+		var b_rad: Array[float] = [r0, r0 * 0.72, r0 * 0.48, r0 * 0.26, r0 * 0.10]
+		_append_curved_limb(verts, norms, uvs, indices, b_pts, b_rad, 8, 4, 0.07)
 
-		# Forked secondary upper branchlet
+		# Forked ascending gothic filigree branchlet
 		var fork_start := b_pts[1]
-		var fork_dir := (dir2 * 0.75 + side2 * 0.55).normalized()
+		var fork_dir := (dir2 * 0.72 + side2 * 0.48).normalized()
 		var f_pts: Array[Vector3] = [
 			fork_start,
-			fork_start + fork_dir * (reach * 0.30) + Vector3(0.0, 2.8, 0.0),
-			fork_start + fork_dir * (reach * 0.54) + Vector3(0.0, 5.2, 0.0),
+			fork_start + fork_dir * (reach * 0.28) + Vector3(0.0, 3.8, 0.0),
+			fork_start + fork_dir * (reach * 0.50) + Vector3(0.0, 6.2, 0.0),
 		]
-		var f_rad: Array[float] = [r0 * 0.50, r0 * 0.28, r0 * 0.10]
+		var f_rad: Array[float] = [r0 * 0.46, r0 * 0.24, r0 * 0.08]
 		_append_curved_limb(verts, norms, uvs, indices, f_pts, f_rad, 6, 0, 0.0)
+
+		# Rich multi-layered arched golden foliage drapes along inner, mid & outer bough
+		var p_in := b_pts[1] + Vector3(0.0, 2.2, 0.0)
+		var p_mid := b_pts[2] + Vector3(0.0, 0.85, 0.0)
+		var p_tip := b_pts[4] + Vector3(0.0, 0.55, 0.0)
+		var p_fork := f_pts[2] + Vector3(0.0, 0.65, 0.0)
+
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, p_tip, side2, dir2, fw * 1.12, drop * 1.05, 1.55, 1.85)
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, p_tip - dir2 * 1.0, (side2 * 0.55 + dir2 * 0.83).normalized(), (dir2 * 0.55 - side2 * 0.83).normalized(), fw * 1.02, drop * 0.96, 1.25, 1.35)
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, p_mid, side2, dir2, fw * 1.28, drop * 0.96, 1.65, 1.25)
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, p_in, (side2 * 0.80 + dir2 * 0.60).normalized(), (dir2 * 0.80 - side2 * 0.60).normalized(), fw * 1.15, drop * 0.82, 1.35, 0.95)
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, p_fork, (side2 * 0.72 - dir2 * 0.69).normalized(), (dir2 * 0.72 + side2 * 0.69).normalized(), fw * 0.98, drop * 0.88, 1.20, 1.05)
+
+	# Central soaring cathedral spire pinnacle drapes (lush golden radiant crown)
+	for s_i in 8:
+		var sa := float(s_i) / 8.0 * TAU + 0.22
+		var s_dir := Vector3(cos(sa), 0.0, sin(sa))
+		var s_side := Vector3(-sin(sa), 0.0, cos(sa))
+		var top_anchor := s_dir * (2.6 + float(s_i % 2) * 1.4) + Vector3(0.0, 37.6 + float(s_i % 3) * 1.2, 0.0)
+		_append_weeping_frond_curtain(f_verts, f_norms, f_uvs, f_indices, top_anchor, s_side, s_dir, 7.6, 12.2, 1.7, 1.6)
 
 	var trunk_mi := MeshInstance3D.new()
 	trunk_mi.name = "ErdtreeTrunkAndBoughs"
@@ -1172,76 +2034,248 @@ func _build_erdtree(arena: Node3D) -> void:
 	trunk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	erd_root.add_child(trunk_mi)
 
-	# 4. Layered translucent golden-amber volumetric canopy fronds nestled along boughs (regal Erdtree dome)
-	var canopy_mat := _make_erdtree_canopy_material()
-	var canopy_clusters := [
-		# Sweeping lower weeping fronds
-		{"pos": Vector3(-11.4, 16.4, 0.6), "scale": Vector3(6.8, 4.4, 5.8)},
-		{"pos": Vector3(11.2, 16.6, -0.5), "scale": Vector3(6.8, 4.5, 5.8)},
-		{"pos": Vector3(-8.2, 18.6, 4.2), "scale": Vector3(6.8, 4.8, 6.0)},
-		{"pos": Vector3(8.2, 18.8, 3.8), "scale": Vector3(6.8, 4.8, 5.8)},
-		{"pos": Vector3(-8.0, 18.4, -4.4), "scale": Vector3(6.6, 4.6, 5.8)},
-		{"pos": Vector3(8.2, 18.6, -4.2), "scale": Vector3(6.6, 4.8, 5.8)},
-		# Broad radiant mid-crown
-		{"pos": Vector3(-4.6, 20.4, 1.2), "scale": Vector3(7.6, 5.2, 6.8)},
-		{"pos": Vector3(4.8, 20.6, -1.0), "scale": Vector3(7.6, 5.2, 6.8)},
-		{"pos": Vector3(0.0, 19.6, 5.4), "scale": Vector3(7.2, 4.8, 6.2)},
-		{"pos": Vector3(0.0, 19.4, -5.4), "scale": Vector3(7.2, 4.8, 6.2)},
-		# Majestic glowing apex crown
-		{"pos": Vector3(0.0, 22.8, 0.0), "scale": Vector3(8.8, 5.4, 7.6)},
-		{"pos": Vector3(-3.4, 22.2, -1.5), "scale": Vector3(6.4, 4.4, 5.6)},
-		{"pos": Vector3(3.4, 22.4, 1.5), "scale": Vector3(6.4, 4.4, 5.6)},
+	# Single batched ArrayMesh for all cascading translucent golden leaf curtains
+	var fronds_mi := MeshInstance3D.new()
+	fronds_mi.name = "ErdtreeFoliageCurtains"
+	fronds_mi.mesh = _build_array_mesh(f_verts, f_norms, f_uvs, f_indices)
+	fronds_mi.material_override = _make_erdtree_frond_material()
+	fronds_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	erd_root.add_child(fronds_mi)
+
+	# 4. Rising ethereal golden grace energy ribbons ascending from trunk & crown
+	var g_verts := PackedVector3Array()
+	var g_norms := PackedVector3Array()
+	var g_uvs := PackedVector2Array()
+	var g_indices := PackedInt32Array()
+	for gr_i in 8:
+		var ga := float(gr_i) / 8.0 * TAU + 0.15
+		var r_bot := 2.6 + float(gr_i % 3) * 1.8
+		var r_top := 5.4 + float(gr_i % 3) * 2.4
+		var y_b := 6.0 + float(gr_i % 2) * 5.0
+		var y_t := 35.5 + float(gr_i % 3) * 2.8
+		var twist := 0.95 if (gr_i % 2 == 0) else -0.85
+		_append_grace_ribbon(g_verts, g_norms, g_uvs, g_indices, ga, r_bot, r_top, y_b, y_t, twist, 2.8)
+
+	var grace_mi := MeshInstance3D.new()
+	grace_mi.name = "ErdtreeGraceRibbons"
+	grace_mi.mesh = _build_array_mesh(g_verts, g_norms, g_uvs, g_indices)
+	grace_mi.material_override = _make_erdtree_grace_ribbon_material()
+	grace_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	erd_root.add_child(grace_mi)
+
+	# 5. Soft camera-facing Gaussian atmospheric sky-blending halo (NO bulbous sphere edges!)
+	var halo_mat := _make_erdtree_halo_material()
+	var halo_quad := QuadMesh.new()
+	halo_quad.size = Vector2(1.0, 1.0)
+
+	var crown_halo := MeshInstance3D.new()
+	crown_halo.name = "ErdtreeCrownHalo"
+	crown_halo.mesh = halo_quad
+	crown_halo.position = Vector3(0.0, 26.0, -2.5)
+	crown_halo.scale = Vector3(38.0, 42.0, 1.0)
+	crown_halo.material_override = halo_mat
+	crown_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	erd_root.add_child(crown_halo)
+
+	var trunk_halo := MeshInstance3D.new()
+	trunk_halo.name = "ErdtreeTrunkHalo"
+	trunk_halo.mesh = halo_quad
+	trunk_halo.position = Vector3(0.0, 13.5, -2.0)
+	trunk_halo.scale = Vector3(22.0, 28.0, 1.0)
+	trunk_halo.material_override = halo_mat
+	trunk_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	erd_root.add_child(trunk_halo)
+
+
+func _build_cloud_ring_mesh(r_in: float, r_out: float, segs_r: int, segs_a: int, wave_amp: float, seed_val: int) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var stride := segs_a + 1
+
+	for ir in range(segs_r + 1):
+		var vr := float(ir) / float(segs_r)
+		var rad := lerpf(r_in, r_out, pow(vr, 1.15))
+		for ia in range(segs_a + 1):
+			var ua := float(ia) / float(segs_a)
+			var theta := ua * TAU
+			var ca := cos(theta)
+			var sa := sin(theta)
+			# Sculpted gentle rolling billow height so cloud sea has 3D horizon swells
+			var swell := sin(theta * 5.0 + float(seed_val) * 0.7 + vr * 4.2) * 0.55 \
+				+ cos(theta * 11.0 - float(seed_val) * 1.3 + vr * 7.5) * 0.35
+			var y := swell * wave_amp * sin(vr * PI)
+			verts.append(Vector3(ca * rad, y, sa * rad))
+			norms.append(Vector3.UP)
+			uvs.append(Vector2(ua * 6.0, vr * 4.0))
+
+	for ir in range(segs_r):
+		var r0 := ir * stride
+		var r1 := (ir + 1) * stride
+		for ia in range(segs_a):
+			var a := r0 + ia
+			var b := r1 + ia
+			var c := r1 + ia + 1
+			var d := r0 + ia + 1
+			indices.append(a); indices.append(d); indices.append(c)
+			indices.append(a); indices.append(c); indices.append(b)
+
+	return _build_array_mesh(verts, norms, uvs, indices)
+
+
+func _build_cloud_sea(arena: Node3D) -> void:
+	var sea_root := Node3D.new()
+	sea_root.name = "VolumetricCloudSea"
+	arena.add_child(sea_root)
+
+	# 3 multi-layered gently drifting sunlit twilight cloud-sea decks surrounding & below the sanctuary
+	var deck_specs := [
+		{"name": "CloudDeckUpper", "y": -1.25, "r_in": 27.5, "r_out": 162.0, "wave": 1.65, "speed": 0.011, "alpha": 0.68, "warm": 1.28, "off": Vector2(1.4, -2.1), "seed": 11},
+		{"name": "CloudDeckMid", "y": -3.95, "r_in": 24.0, "r_out": 174.0, "wave": 2.35, "speed": -0.008, "alpha": 0.90, "warm": 1.12, "off": Vector2(-5.2, 3.7), "seed": 23},
+		{"name": "CloudDeckAbyss", "y": -8.20, "r_in": 20.0, "r_out": 186.0, "wave": 2.80, "speed": 0.0055, "alpha": 0.96, "warm": 0.90, "off": Vector2(8.6, 6.2), "seed": 37},
 	]
-	var sp_mesh := SphereMesh.new()
-	sp_mesh.radius = 1.0
-	sp_mesh.height = 2.0
-	sp_mesh.radial_segments = 20
-	sp_mesh.rings = 12
+	for ds in deck_specs:
+		var mi := MeshInstance3D.new()
+		mi.name = str(ds["name"])
+		mi.mesh = _build_cloud_ring_mesh(float(ds["r_in"]), float(ds["r_out"]), 14, 56, float(ds["wave"]), int(ds["seed"]))
+		mi.position = Vector3(0.0, float(ds["y"]), 0.0)
+		var mat := _make_cloud_sea_material(float(ds["speed"]), float(ds["alpha"]), float(ds["warm"]), ds["off"])
+		mat.set_shader_parameter("u_inner_r", float(ds["r_in"]))
+		mat.set_shader_parameter("u_outer_r", float(ds["r_out"]))
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sea_root.add_child(mi)
 
-	for idx in canopy_clusters.size():
-		var cc: Dictionary = canopy_clusters[idx]
-		var c_mi := MeshInstance3D.new()
-		c_mi.name = "ErdtreeCanopy_%d" % idx
-		c_mi.mesh = sp_mesh
-		c_mi.position = cc["pos"]
-		c_mi.scale = cc["scale"]
-		c_mi.material_override = canopy_mat
-		c_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		erd_root.add_child(c_mi)
-
-	# 5. Soft outer additive golden-amber aura veil enveloping the crown
-	var aura_mat := _make_erdtree_aura_material()
-	var aura_crown := MeshInstance3D.new()
-	aura_crown.name = "ErdtreeAuraCrown"
-	aura_crown.mesh = sp_mesh
-	aura_crown.position = Vector3(0.0, 19.6, 0.0)
-	aura_crown.scale = Vector3(21.0, 11.8, 16.5)
-	aura_crown.material_override = aura_mat
-	aura_crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	erd_root.add_child(aura_crown)
-
-	var aura_trunk := MeshInstance3D.new()
-	aura_trunk.name = "ErdtreeAuraTrunk"
-	aura_trunk.mesh = sp_mesh
-	aura_trunk.position = Vector3(0.0, 10.0, 0.0)
-	aura_trunk.scale = Vector3(7.4, 10.5, 7.4)
-	aura_trunk.material_override = aura_mat
-	aura_trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	erd_root.add_child(aura_trunk)
+	# Soft rising volumetric horizon cloud-billow banks hugging the perimeter, citadel bases & Erdtree roots
+	var bank_mat := _make_cloud_bank_material()
+	var bank_quad := QuadMesh.new()
+	bank_quad.size = Vector2(1.0, 1.0)
+	var bank_count := 20
+	for bi in bank_count:
+		var ang := float(bi) / float(bank_count) * TAU + 0.10
+		var dist := 62.0 + float(bi % 4) * 16.0
+		var b_mi := MeshInstance3D.new()
+		b_mi.name = "HorizonCloudBank_%d" % bi
+		b_mi.mesh = bank_quad
+		var bank_h := 14.5 + float(bi % 4) * 3.4
+		var bank_w := 52.0 + float(bi % 3) * 14.0
+		b_mi.position = Vector3(cos(ang) * dist, -0.5 + float(bi % 3) * 1.4, sin(ang) * dist)
+		b_mi.rotation.y = -ang + PI * 0.5
+		b_mi.scale = Vector3(bank_w, bank_h, 1.0)
+		b_mi.material_override = bank_mat
+		b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sea_root.add_child(b_mi)
 
 
-func _build_distant_silhouettes(arena: Node3D) -> void:
+func _build_citadel_tower(parent: Node3D, mat: Material, base_w: float, tower_h: float, ruined: bool, seed_val: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+
+	# Stepped Farum Azula / Leyndell Gothic buttressed keep shaft
+	var base_box := BoxMesh.new()
+	base_box.size = Vector3(base_w * 1.35, tower_h * 0.42, base_w * 1.35)
+	var base_mi := MeshInstance3D.new()
+	base_mi.mesh = base_box
+	base_mi.position = Vector3(0.0, tower_h * 0.21, 0.0)
+	base_mi.material_override = mat
+	base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(base_mi)
+
+	var shaft_box := BoxMesh.new()
+	shaft_box.size = Vector3(base_w, tower_h * 0.58, base_w)
+	var shaft_mi := MeshInstance3D.new()
+	shaft_mi.mesh = shaft_box
+	shaft_mi.position = Vector3(0.0, tower_h * 0.62, 0.0)
+	shaft_mi.material_override = mat
+	shaft_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(shaft_mi)
+
+	# 4 corner Gothic flying-buttress fins
+	var fin_box := BoxMesh.new()
+	fin_box.size = Vector3(base_w * 0.34, tower_h * 0.72, base_w * 0.52)
+	for f_i in 4:
+		var fa := float(f_i) * PI * 0.5 + PI * 0.25
+		var fin := MeshInstance3D.new()
+		fin.mesh = fin_box
+		fin.position = Vector3(cos(fa) * base_w * 0.68, tower_h * 0.34, sin(fa) * base_w * 0.68)
+		fin.rotation.y = -fa
+		fin.material_override = mat
+		fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(fin)
+
+	# Tall gothic cathedral spire crown OR shattered jagged crenellations
+	if not ruined:
+		var spire := MeshInstance3D.new()
+		var sp_cyl := CylinderMesh.new()
+		sp_cyl.top_radius = 0.08
+		sp_cyl.bottom_radius = base_w * 0.56
+		sp_cyl.height = tower_h * 0.44
+		sp_cyl.radial_segments = 6
+		spire.mesh = sp_cyl
+		spire.position = Vector3(0.0, tower_h * 0.91 + tower_h * 0.22, 0.0)
+		spire.material_override = mat
+		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(spire)
+
+		# Flanking slim gothic corner pinnacles
+		var pin_cyl := CylinderMesh.new()
+		pin_cyl.top_radius = 0.05
+		pin_cyl.bottom_radius = base_w * 0.16
+		pin_cyl.height = tower_h * 0.24
+		pin_cyl.radial_segments = 5
+		for p_i in 4:
+			var pa := float(p_i) * PI * 0.5
+			var pin := MeshInstance3D.new()
+			pin.mesh = pin_cyl
+			pin.position = Vector3(cos(pa) * base_w * 0.52, tower_h * 0.92 + tower_h * 0.10, sin(pa) * base_w * 0.52)
+			pin.material_override = mat
+			pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(pin)
+	else:
+		# Jagged broken cathedral parapet teeth & floating Farum Azula stone shards suspended nearby
+		for j_i in 4:
+			var ja := float(j_i) * PI * 0.5 + 0.3
+			var tooth := MeshInstance3D.new()
+			var t_box := BoxMesh.new()
+			var th := tower_h * rng.randf_range(0.10, 0.24)
+			t_box.size = Vector3(base_w * 0.32, th, base_w * 0.32)
+			tooth.mesh = t_box
+			tooth.position = Vector3(cos(ja) * base_w * 0.36, tower_h * 0.90 + th * 0.4, sin(ja) * base_w * 0.36)
+			tooth.rotation.z = rng.randf_range(-0.10, 0.10)
+			tooth.material_override = mat
+			tooth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(tooth)
+
+		# Suspended Farum Azula shattered masonry fragments drifting in the storm
+		for sh_i in 3:
+			var shard := MeshInstance3D.new()
+			var s_box := BoxMesh.new()
+			s_box.size = Vector3(rng.randf_range(1.1, 2.2), rng.randf_range(0.7, 1.5), rng.randf_range(1.0, 2.0))
+			shard.mesh = s_box
+			shard.position = Vector3(
+				rng.randf_range(-base_w * 1.4, base_w * 1.4),
+				tower_h * rng.randf_range(0.88, 1.24),
+				rng.randf_range(-base_w * 1.1, base_w * 1.1)
+			)
+			shard.rotation = Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.0, TAU), rng.randf_range(-0.5, 0.5))
+			shard.material_override = mat
+			shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(shard)
+
+
+func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 	var crag_mat := _make_distant_crag_material()
-	var bridge_mat := _make_gothic_stone_material(Color(0.068, 0.062, 0.065), 0.12)
+	var bridge_mat := _make_gothic_stone_material(Color(0.062, 0.058, 0.066), 0.14, stone_tex)
 
-	# Flanking Farum Azula / Leyndell gothic mountain crags (leaving clean framing vista around Erdtree)
+	# Flanking Farum Azula / Leyndell gothic mountain crags (leaving majestic framing vista around Erdtree & Moon)
 	var crag_specs := [
-		{"ang": -2.42, "dist": 88.0, "r": 7.5, "h": 27.0, "seed": 701},
-		{"ang": -2.02, "dist": 96.0, "r": 8.4, "h": 31.0, "seed": 702},
-		{"ang": -1.80, "dist": 102.0, "r": 5.8, "h": 19.5, "seed": 703},
-		{"ang": -1.14, "dist": 98.0, "r": 6.4, "h": 22.0, "seed": 704},
-		{"ang": -0.82, "dist": 90.0, "r": 8.2, "h": 28.5, "seed": 705},
-		{"ang": -0.35, "dist": 86.0, "r": 7.0, "h": 23.0, "seed": 706},
+		{"ang": -2.44, "dist": 90.0, "r": 7.6, "h": 27.0, "seed": 701},
+		{"ang": -2.06, "dist": 98.0, "r": 8.0, "h": 29.0, "seed": 702},
+		{"ang": -1.78, "dist": 106.0, "r": 5.4, "h": 17.5, "seed": 703},
+		{"ang": -1.10, "dist": 100.0, "r": 6.2, "h": 21.0, "seed": 704},
+		{"ang": -0.78, "dist": 92.0, "r": 8.4, "h": 29.5, "seed": 705},
+		{"ang": -0.32, "dist": 88.0, "r": 7.2, "h": 24.0, "seed": 706},
 		{"ang": 0.72, "dist": 92.0, "r": 7.8, "h": 25.0, "seed": 707},
 		{"ang": 2.38, "dist": 90.0, "r": 8.0, "h": 26.5, "seed": 708},
 		{"ang": 2.88, "dist": 94.0, "r": 6.8, "h": 21.0, "seed": 709},
@@ -1253,17 +2287,37 @@ func _build_distant_silhouettes(arena: Node3D) -> void:
 		var crag := MeshInstance3D.new()
 		crag.name = "DistantCrag_%d" % idx
 		crag.mesh = _build_crag_mesh(float(cs["r"]), float(cs["h"]), int(cs["seed"]))
-		crag.position = Vector3(cos(ang) * dist, -5.5, sin(ang) * dist)
+		crag.position = Vector3(cos(ang) * dist, -6.5, sin(ang) * dist)
 		crag.rotation.y = -ang + float(idx) * 0.45
 		crag.material_override = crag_mat
 		crag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arena.add_child(crag)
 
-	# 3 Broken Gothic Viaduct / Bridge Arch Spans fading into twilight mist
+	# Crumbling Farum Azula / Leyndell Gothic Citadel Spire-Towers rising out of the sea of clouds
+	var citadel_specs := [
+		{"ang": -2.26, "dist": 76.0, "w": 4.2, "h": 22.0, "ruined": true, "seed": 811},
+		{"ang": -1.94, "dist": 86.0, "w": 3.8, "h": 24.5, "ruined": false, "seed": 822},
+		{"ang": -1.23, "dist": 84.0, "w": 3.8, "h": 22.5, "ruined": false, "seed": 828},
+		{"ang": -1.12, "dist": 76.0, "w": 4.5, "h": 25.5, "ruined": true, "seed": 833},
+		{"ang": -0.88, "dist": 74.0, "w": 4.0, "h": 21.0, "ruined": true, "seed": 844},
+		{"ang": 2.66, "dist": 80.0, "w": 4.2, "h": 23.0, "ruined": true, "seed": 855},
+	]
+	for c_idx in citadel_specs.size():
+		var ct: Dictionary = citadel_specs[c_idx]
+		var ang: float = float(ct["ang"])
+		var dist: float = float(ct["dist"])
+		var c_root := Node3D.new()
+		c_root.name = "DistantCitadel_%d" % c_idx
+		c_root.position = Vector3(cos(ang) * dist, -7.2, sin(ang) * dist)
+		c_root.rotation.y = -ang + 0.35
+		arena.add_child(c_root)
+		_build_citadel_tower(c_root, crag_mat, float(ct["w"]), float(ct["h"]), bool(ct["ruined"]), int(ct["seed"]))
+
+	# 3 Broken Gothic Viaduct / Bridge Arch Spans rising from the cloud sea
 	var bridge_specs := [
-		{"ang": -2.14, "dist": 58.0, "yaw": 0.42, "span": 8.4, "pier_h": 11.2},
-		{"ang": -0.96, "dist": 62.0, "yaw": -0.52, "span": 8.2, "pier_h": 11.5},
-		{"ang": 2.52, "dist": 64.0, "yaw": 0.85, "span": 8.4, "pier_h": 11.0},
+		{"ang": -2.14, "dist": 58.0, "yaw": 0.42, "span": 8.4, "pier_h": 12.2},
+		{"ang": -0.98, "dist": 62.0, "yaw": -0.52, "span": 8.2, "pier_h": 12.6},
+		{"ang": 2.52, "dist": 64.0, "yaw": 0.85, "span": 8.4, "pier_h": 12.0},
 	]
 	for b_idx in bridge_specs.size():
 		var bs: Dictionary = bridge_specs[b_idx]
@@ -1274,7 +2328,7 @@ func _build_distant_silhouettes(arena: Node3D) -> void:
 
 		var b_root := Node3D.new()
 		b_root.name = "BrokenBridge_%d" % b_idx
-		b_root.position = Vector3(cos(ang) * dist, -6.0, sin(ang) * dist)
+		b_root.position = Vector3(cos(ang) * dist, -7.0, sin(ang) * dist)
 		b_root.rotation.y = float(bs["yaw"])
 		arena.add_child(b_root)
 
@@ -1317,7 +2371,7 @@ func _build_distant_silhouettes(arena: Node3D) -> void:
 		b_root.add_child(deck)
 
 
-func _build_iron_braziers(arena: Node3D) -> void:
+func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 	_brazier_lights.clear()
 
 	var iron_mat := StandardMaterial3D.new()
@@ -1326,13 +2380,15 @@ func _build_iron_braziers(arena: Node3D) -> void:
 	iron_mat.roughness = 0.42
 
 	var bronze_trim := StandardMaterial3D.new()
-	bronze_trim.albedo_color = Color(0.36, 0.27, 0.14)
-	bronze_trim.metallic = 0.84
-	bronze_trim.roughness = 0.36
+	bronze_trim.albedo_color = Color(0.38, 0.28, 0.14)
+	bronze_trim.metallic = 0.86
+	bronze_trim.roughness = 0.34
 
-	var stone_ped_mat := _make_gothic_stone_material(Color(0.095, 0.090, 0.088), 0.25)
+	var stone_ped_mat := _make_gothic_stone_material(Color(0.095, 0.090, 0.088), 0.25, stone_tex)
 	var coal_mat := _make_ember_coal_material()
-	var flame_mat := _make_brazier_flame_material()
+	var flame_bill_mat := _make_brazier_flame_material(true)
+	var flame_cross_mat := _make_brazier_flame_material(false)
+	var ember_mat := _make_brazier_ember_material()
 
 	# 4 standing wrought-iron braziers cleanly framing the dueling circle at r = 10.5m
 	var brazier_angles := [-2.35, -0.78, 0.78, 2.35]
@@ -1374,8 +2430,14 @@ func _build_iron_braziers(arena: Node3D) -> void:
 	spike_mesh.height = 0.22
 	spike_mesh.radial_segments = 5
 
-	var flame_quad := QuadMesh.new()
-	flame_quad.size = Vector2(0.76, 0.88)
+	var hero_flame_quad := QuadMesh.new()
+	hero_flame_quad.size = Vector2(0.88, 1.42)
+
+	var inner_flame_quad := QuadMesh.new()
+	inner_flame_quad.size = Vector2(0.72, 1.12)
+
+	var ember_quad := QuadMesh.new()
+	ember_quad.size = Vector2(1.42, 2.35)
 
 	for i in brazier_angles.size():
 		var ang: float = brazier_angles[i]
@@ -1440,30 +2502,48 @@ func _build_iron_braziers(arena: Node3D) -> void:
 		coals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		b_root.add_child(coals)
 
-		# 2 crossed flickering flame-veil planes inside the bowl
+		# Vivid Y-billboard hero flame tongue
+		var flame_bill := MeshInstance3D.new()
+		flame_bill.mesh = hero_flame_quad
+		flame_bill.position = Vector3(0.0, 2.02, 0.0)
+		flame_bill.material_override = flame_bill_mat
+		flame_bill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b_root.add_child(flame_bill)
+
+		# 2 crossed volumetric flickering inner flame tongues
 		for f_i in 2:
 			var flame := MeshInstance3D.new()
-			flame.mesh = flame_quad
-			flame.position = Vector3(0.0, 1.78, 0.0)
+			flame.mesh = inner_flame_quad
+			flame.position = Vector3(0.0, 1.88, 0.0)
 			flame.rotation.y = float(f_i) * PI * 0.5 + 0.35
-			flame.material_override = flame_mat
+			flame.material_override = flame_cross_mat
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			b_root.add_child(flame)
 
-		# Warm flickering OmniLight3D casting atmospheric firelight across outer flagstones
+		# Rising ember shimmer & warm atmospheric heat-glow billboard
+		var embers := MeshInstance3D.new()
+		embers.mesh = ember_quad
+		embers.position = Vector3(0.0, 2.45, 0.0)
+		embers.material_override = ember_mat
+		embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b_root.add_child(embers)
+
+		# Warm dancing OmniLight3D casting rich flickering firelight across wet flagstones & columns
 		var light := OmniLight3D.new()
 		light.name = "BrazierLight_%d" % i
-		light.position = Vector3(0.0, 1.72, 0.0)
-		light.light_color = Color("#FF8C36")
-		light.light_energy = 1.95
-		light.omni_range = 8.6
-		light.omni_attenuation = 1.55
+		var base_lpos := Vector3(0.0, 1.86, 0.0)
+		light.position = base_lpos
+		light.light_color = Color("#FF8D32")
+		light.light_energy = 2.65
+		light.omni_range = 11.8
+		light.omni_attenuation = 1.45
 		light.shadow_enabled = false
 		b_root.add_child(light)
 
 		_brazier_lights.append({
 			"light": light,
-			"base_energy": 1.95,
+			"base_energy": 2.65,
+			"base_pos": base_lpos,
 			"phase": float(i) * 1.93 + 0.4,
 		})
 
@@ -1473,7 +2553,10 @@ func _build_arena() -> void:
 	arena.name = "BossArena"
 	add_child(arena)
 
-	# 1. Normal-mapped weathered basalt & inlaid tarnished-gold sanctuary floor
+	# Bake 512x512 seamless weathered ashlar basalt PBR ImageTexture pair ONCE
+	var stone_tex := _bake_stone_pbr_textures()
+
+	# 1. Baked PBR + normal-mapped weathered Leyndell basalt & inlaid tarnished-gold sanctuary floor
 	var floor_mi := MeshInstance3D.new()
 	floor_mi.name = "ArenaFloor"
 	var cyl := CylinderMesh.new()
@@ -1483,12 +2566,12 @@ func _build_arena() -> void:
 	cyl.radial_segments = 72
 	floor_mi.mesh = cyl
 	floor_mi.position = Vector3(0.0, -0.8, 0.0)
-	floor_mi.material_override = _make_arena_floor_material()
+	floor_mi.material_override = _make_arena_floor_material(stone_tex)
 	arena.add_child(floor_mi)
 
-	var stone_dark_mat := _make_gothic_stone_material(Color(0.088, 0.083, 0.082), 0.38)
-	var stone_trim_mat := _make_gothic_stone_material(Color(0.125, 0.114, 0.102), 0.26)
-	var stone_rubble_mat := _make_gothic_stone_material(Color(0.076, 0.072, 0.070), 0.44)
+	var stone_dark_mat := _make_gothic_stone_material(Color(0.092, 0.088, 0.088), 0.38, stone_tex)
+	var stone_trim_mat := _make_gothic_stone_material(Color(0.130, 0.118, 0.106), 0.26, stone_tex)
+	var stone_rubble_mat := _make_gothic_stone_material(Color(0.080, 0.076, 0.074), 0.44, stone_tex)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 421973
@@ -1662,12 +2745,15 @@ func _build_arena() -> void:
 		arch_mi.material_override = stone_trim_mat
 		arena.add_child(arch_mi)
 
-	# 5. Four wrought-iron standing braziers with flickering firelight
-	_build_iron_braziers(arena)
+	# 5. Four wrought-iron standing braziers with vivid flames, embers & dancing firelight
+	_build_iron_braziers(arena, stone_tex)
 
-	# 6. Majestic distant Golden Erdtree & flanking Farum Azula crags + broken bridge arches
+	# 6. Multi-layered volumetric sea of clouds surrounding & below the floating sanctuary
+	_build_cloud_sea(arena)
+
+	# 7. Colossal Cathedral Erdtree & flanking Farum Azula crags + citadel spires + broken viaducts
 	_build_erdtree(arena)
-	_build_distant_silhouettes(arena)
+	_build_distant_silhouettes(arena, stone_tex)
 
 
 func _build_tarnished_fallback(parent: Node3D, is_enemy: bool) -> void:
@@ -1759,7 +2845,7 @@ func _build_tarnished_fallback(parent: Node3D, is_enemy: bool) -> void:
 	parent.add_child(guard)
 
 
-func _spawn_tarnished_dummy(mlib, parent: Node3D, is_enemy: bool) -> void:
+func _spawn_tarnished_dummy(mlib, parent: Node3D, is_enemy: bool) -> Node3D:
 	if mlib != null and mlib.has_method("build_tarnished_dummy"):
 		var takes_two := false
 		for m in mlib.get_script_method_list():
@@ -1768,29 +2854,34 @@ func _spawn_tarnished_dummy(mlib, parent: Node3D, is_enemy: bool) -> void:
 				if args.size() >= 2:
 					takes_two = true
 				break
-		if takes_two:
-			mlib.build_tarnished_dummy(parent, is_enemy)
-		else:
-			mlib.build_tarnished_dummy(parent)
+		var res = mlib.build_tarnished_dummy(parent, is_enemy) if takes_two else mlib.build_tarnished_dummy(parent)
+		if res is Node3D:
+			return res
 	else:
 		_build_tarnished_fallback(parent, is_enemy)
+	for ch in parent.get_children():
+		if ch is Node3D:
+			return ch
+	return null
 
 
 func _build_dummies() -> void:
 	var mlib = load(MESHES_PATH) if ResourceLoader.exists(MESHES_PATH) else null
 
-	var caster := Node3D.new()
-	caster.name = "TarnishedCaster"
-	caster.position = Vector3(0.0, 0.0, 0.0)
-	add_child(caster)
-	_spawn_tarnished_dummy(mlib, caster, false)
+	_caster_base_pos = Vector3(0.0, 0.0, 0.0)
+	_caster_root = Node3D.new()
+	_caster_root.name = "TarnishedCaster"
+	_caster_root.position = _caster_base_pos
+	add_child(_caster_root)
+	_caster_knight = _spawn_tarnished_dummy(mlib, _caster_root, false)
 
-	var enemy := Node3D.new()
-	enemy.name = "ArenaEnemyDummy"
-	enemy.position = Vector3(3.2, 0.0, 0.0)
-	enemy.rotation.y = PI
-	add_child(enemy)
-	_spawn_tarnished_dummy(mlib, enemy, true)
+	_enemy_base_pos = Vector3(3.2, 0.0, 0.0)
+	_enemy_root = Node3D.new()
+	_enemy_root.name = "ArenaEnemyDummy"
+	_enemy_root.position = _enemy_base_pos
+	_enemy_root.rotation.y = PI
+	add_child(_enemy_root)
+	_enemy_knight = _spawn_tarnished_dummy(mlib, _enemy_root, true)
 
 
 func _build_camera() -> void:
@@ -1994,8 +3085,12 @@ func _play_index(idx: int) -> void:
 	_cur_idx = posmod(idx, _ids.size())
 	var id := _ids[_cur_idx]
 	var meta: Dictionary = _lib.meta_of(id)
+	_cur_fx_id = id
+	_cur_fx_cat = id.get_slice("/", 0)
 	_cur_duration = maxf(0.1, float(meta.get("duration", 1.0)))
+	_cur_hit_time = float(meta.get("hit_time", -1.0))
 	_cur_loop = bool(meta.get("loop", false))
+	_cur_fx_elapsed = 0.0
 	_replay_timer = 0.0
 
 	var pos := Vector3(0.0, 0.0, 0.0)
@@ -2131,12 +3226,154 @@ func _update_brazier_lights(dt: float) -> void:
 	_env_time += dt
 	for entry in _brazier_lights:
 		var l: OmniLight3D = entry["light"]
-		if l == null:
+		if not is_instance_valid(l):
 			continue
 		var ph: float = float(entry["phase"])
 		var base_e: float = float(entry["base_energy"])
-		var flicker := 1.0 + 0.11 * sin(_env_time * 5.7 + ph) + 0.06 * sin(_env_time * 13.1 + ph * 2.3) + 0.04 * cos(_env_time * 21.4 + ph * 0.7)
+		var flicker := 1.0 + 0.14 * sin(_env_time * 5.9 + ph) + 0.08 * sin(_env_time * 13.7 + ph * 2.3) + 0.05 * cos(_env_time * 22.1 + ph * 0.7)
 		l.light_energy = base_e * flicker
+		if entry.has("base_pos"):
+			var bp: Vector3 = entry["base_pos"]
+			l.position = bp + Vector3(
+				sin(_env_time * 7.3 + ph) * 0.045,
+				cos(_env_time * 9.8 + ph * 1.4) * 0.035,
+				cos(_env_time * 6.5 + ph * 0.9) * 0.045
+			)
+
+
+func _category_ember_color(cat: String) -> Color:
+	match cat:
+		"shadow":
+			return Color(1.0, 0.16, 0.22)
+		"ice", "water":
+			return Color(0.38, 0.82, 1.0)
+		"lightning":
+			return Color(1.0, 0.86, 0.32)
+		"arcane", "scifi":
+			return Color(0.45, 0.68, 1.0)
+		"poison", "nature":
+			return Color(0.46, 0.92, 0.34)
+		"fire", "explosions", "earth":
+			return Color(1.0, 0.44, 0.12)
+		"melee", "impacts":
+			return Color(0.62, 0.84, 1.0)
+		_:
+			return Color(1.0, 0.78, 0.32)
+
+
+func _apply_knight_shader_hooks(
+	wrapper: Node3D,
+	knight: Node3D,
+	base_wind: float,
+	gust_amp: float,
+	ember_glow: float,
+	ember_col: Color,
+	torso_pitch: float,
+	weapon_swing: float
+) -> void:
+	var targets: Array[Node3D] = []
+	if is_instance_valid(knight):
+		targets.append(knight)
+	if is_instance_valid(wrapper):
+		targets.append(wrapper)
+
+	for node in targets:
+		if node.has_meta("cloak_mat"):
+			var cm = node.get_meta("cloak_mat")
+			if cm is ShaderMaterial:
+				cm.set_shader_parameter("wind_gust", gust_amp)
+				cm.set_shader_parameter("u_wind_amp", base_wind + gust_amp * 1.45)
+				cm.set_shader_parameter("u_gust", gust_amp)
+		if node.has_meta("weapon_mat"):
+			var wm = node.get_meta("weapon_mat")
+			if wm is ShaderMaterial:
+				wm.set_shader_parameter("ember_glow", ember_glow)
+				wm.set_shader_parameter("ember_color", ember_col)
+				wm.set_shader_parameter("u_ember_glow", ember_glow)
+				wm.set_shader_parameter("u_emission_energy", ember_glow)
+			elif wm is StandardMaterial3D:
+				wm.emission_enabled = ember_glow > 0.02
+				wm.emission = ember_col
+				wm.emission_energy_multiplier = ember_glow
+		if node.has_meta("torso_pivot"):
+			var tp = node.get_meta("torso_pivot")
+			if is_instance_valid(tp) and tp is Node3D:
+				tp.rotation.z = -torso_pitch
+		if node.has_meta("weapon_pivot"):
+			var wp = node.get_meta("weapon_pivot")
+			if is_instance_valid(wp) and wp is Node3D:
+				wp.rotation.z = weapon_swing
+
+
+func _update_knight_life(t_fx: float) -> void:
+	# Subtle idle breathing bob + combat-synced lunge, enemy recoil, cape shockwave gust & weapon ember glow
+	var caster_breath := sin(_env_time * 2.15) * 0.011
+	var enemy_breath := sin(_env_time * 1.80 + 1.55) * 0.010
+
+	var lunge_x := 0.0
+	var caster_pitch := sin(_env_time * 2.15 - 0.35) * 0.012
+	var caster_yaw := 0.0
+	var caster_lift := 0.0
+	var caster_wswing := 0.0
+
+	var recoil_x := 0.0
+	var enemy_pitch := sin(_env_time * 1.80 + 1.1) * 0.010
+	var enemy_yaw := PI
+	var enemy_wswing := 0.0
+
+	var shock_gust := 0.0
+	var weapon_ember := 0.0
+	var ember_col := _category_ember_color(_cur_fx_cat)
+
+	if not _stress_mode and not _cur_fx_cat.is_empty():
+		var hit_t := _cur_hit_time if _cur_hit_time > 0.0 else _cur_duration * 0.34
+		var dt_h := t_fx - hit_t
+
+		# Shockwave gust peaks right at hit_time and decays smoothly
+		if dt_h >= -0.05 and dt_h < 0.75:
+			shock_gust = exp(-pow(maxf(0.0, dt_h) / 0.24, 2.0)) * smoothstep(-0.05, 0.02, dt_h)
+
+		match _cur_fx_cat:
+			"melee", "impacts", "fire", "lightning", "shadow", "earth", "explosions", "ice", "water", "wind", "arcane", "poison":
+				# Subtle anticipation pullback just before hit_time -> crisp strike lunge -> smooth recovery
+				var windup := exp(-pow((dt_h + 0.14) / 0.09, 2.0)) * 0.055
+				var strike := exp(-pow((dt_h - 0.04) / 0.16, 2.0)) * 0.13
+				lunge_x = strike - windup
+				caster_pitch += (strike * 0.45 - windup * 0.35)
+				caster_yaw = -strike * 0.55 + windup * 0.45
+				caster_wswing = -strike * 1.15 + windup * 1.60
+				weapon_ember = clampf(0.25 + shock_gust * 1.45 + windup * 3.5, 0.0, 1.8)
+
+				# Enemy braces and recoils subtly backward right as impact lands
+				var rec := exp(-pow((dt_h - 0.08) / 0.22, 2.0)) * smoothstep(-0.02, 0.04, dt_h)
+				recoil_x = rec * 0.12
+				enemy_pitch -= rec * 0.075
+				enemy_yaw = PI + rec * 0.08
+				enemy_wswing = rec * 0.35
+			"ui", "status", "pickups":
+				# Ceremonial grace channeling lift
+				var chan := exp(-pow((dt_h - 0.10) / 0.38, 2.0))
+				caster_lift = chan * 0.022
+				caster_pitch -= chan * 0.032
+				caster_wswing = chan * 0.16
+				shock_gust = maxf(shock_gust, chan * 0.65)
+				weapon_ember = chan * 1.15
+			"weather":
+				# Calm stoic stance with gentle wind ripple across cloaks
+				shock_gust = 0.28 + 0.16 * sin(_env_time * 1.4)
+			_:
+				pass
+
+	if is_instance_valid(_caster_root):
+		_caster_root.position = _caster_base_pos + Vector3(lunge_x, caster_breath + caster_lift, 0.0)
+		_caster_root.rotation = Vector3(0.0, caster_yaw, -caster_pitch)
+
+	if is_instance_valid(_enemy_root):
+		_enemy_root.position = _enemy_base_pos + Vector3(recoil_x, enemy_breath, 0.0)
+		_enemy_root.rotation = Vector3(0.0, enemy_yaw, enemy_pitch)
+
+	_apply_knight_shader_hooks(_caster_root, _caster_knight, 1.0, shock_gust, weapon_ember, ember_col, caster_pitch * 0.7, caster_wswing)
+	_apply_knight_shader_hooks(_enemy_root, _enemy_knight, 1.15, shock_gust * 0.92, weapon_ember * 0.25, ember_col, -enemy_pitch * 0.7, enemy_wswing)
 
 
 func _process(delta: float) -> void:
@@ -2145,6 +3382,7 @@ func _process(delta: float) -> void:
 
 	var dt := minf(delta, 0.05)
 	_shake_phase += dt
+	_cur_fx_elapsed += dt
 	_update_brazier_lights(dt)
 
 	if _stress_mode:
@@ -2161,6 +3399,8 @@ func _process(delta: float) -> void:
 		_replay_timer += dt
 		if _replay_timer > _cur_duration + 0.55:
 			_play_index(_cur_idx)
+
+	_update_knight_life(_cur_fx_elapsed)
 
 	var t0_us := Time.get_ticks_usec()
 	var total_prims: int = _manager.step(dt, _cam.global_position)
@@ -2223,6 +3463,13 @@ func _run_capture_sequence() -> void:
 		var hit_t := float(meta.get("hit_time", -1.0))
 		var t_peak := hit_t if hit_t > 0.0 else dur * 0.42
 		var pos := Vector3(2.8, 0.0, 0.0) if id.begins_with("impacts/") else Vector3.ZERO
+
+		_cur_fx_id = id
+		_cur_fx_cat = id.get_slice("/", 0)
+		_cur_duration = dur
+		_cur_hit_time = hit_t
+		_cur_fx_elapsed = t_peak
+		_update_knight_life(t_peak)
 
 		_frame_for_effect(id)
 		var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, 101 + maxi(0, idx))

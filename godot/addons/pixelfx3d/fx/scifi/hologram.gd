@@ -5,7 +5,7 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 const META := {
 	"id": "scifi/hologram",
 	"category": "scifi",
-	"theme": "nokron_holo_projector",
+	"theme": "Nokron Primeval Glintstone Orrery",
 	"duration": 4.0,
 	"loop": true,
 	"scale": 1.0,
@@ -19,77 +19,97 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["glintstone"],
 		"layers": [
-			# Floor hex-lens projector emitter plate
+			# Floor hex projector dais
 			S.decal({
 				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 11,
-				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [2.2, 1.0, 2.2], "scale1": [2.2, 1.0, 2.2],
-				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.1416, 0.0],
-				"c0": 2, "c1": 3, "hdr": 3.6, "style": S.DECAL_HEX,
+				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
+				"scale0": [2.4, 1.0, 2.4], "scale1": [2.5, 1.0, 2.5],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.5708, 0.0],
+				"c0": 1, "c1": 2, "hdr": 3.8, "style": S.DECAL_HEX,
 				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_LINEAR,
 			}),
-			# Upward translucent holographic light cone
+			# Inner Carian astrolabe sigil glowing at emitter focus
+			S.decal({
+				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 19,
+				"pos0": [0.0, 0.032, 0.0], "pos1": [0.0, 0.032, 0.0],
+				"scale0": [1.45, 1.0, 1.45], "scale1": [1.45, 1.0, 1.45],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, -3.1416, 0.0],
+				"c0": 2, "c1": 3, "hdr": 4.4, "style": S.DECAL_RUNE,
+				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_LINEAR,
+			}),
+			# Upward volumetric glintstone projection beam rising cleanly from floor
 			S.beam({
 				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 29,
-				"pos0": [0.0, 0.05, 0.0], "pos1": [0.0, 2.65, 0.0],
-				"scale0": [0.55, 1.0, 0.55], "scale1": [1.18, 1.0, 1.18],
-				"c0": 1, "c1": 2, "hdr": 2.4, "style": S.BEAM_PILLAR,
-				"speed": 2.2, "swirl": 0.8, "turbulence": 0.14,
-				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_LINEAR,
-			}),
-			# Slowly rotating central faceted astral relic wireframe model
-			S.solid({
-				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 47,
-				"pos0": [0.0, 1.42, 0.0], "pos1": [0.0, 1.42, 0.0],
-				"scale0": [0.48, 0.86, 0.48], "scale1": [0.48, 0.86, 0.48],
-				"rot0": [0.22, 0.0, 0.0], "rot1": [0.22, 6.2832, 0.0],
-				"c0": 2, "c1": 3, "hdr": 4.4, "style": S.SOLID_CRYSTAL,
-				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_LINEAR,
-			}),
-			# Translucent holographic field aura shell with subtle scanline ripple
-			S.shell({
-				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 71,
-				"pos0": [0.0, 1.42, 0.0], "pos1": [0.0, 1.42, 0.0],
-				"scale0": [0.85, 1.05, 0.85], "scale1": [0.88, 1.08, 0.88],
-				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, -3.1416, 0.0],
-				"c0": 2, "c1": 1, "hdr": 2.6, "turbulence": 0.32,
+				"pos0": [0.0, 0.02, 0.0], "pos1": [0.0, 2.85, 0.0],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.8, 0.0],
+				"scale0": [0.52, 1.0, 0.52], "scale1": [1.22, 1.0, 1.22],
+				"c0": 1, "c1": 2, "hdr": 2.3, "style": S.BEAM_PILLAR,
+				"speed": 2.2, "swirl": 1.2, "turbulence": 0.16,
 				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_PULSE,
 			}),
-			# Circling orbital data ring around the hologram model
+			# Suspended faceted glintstone artifact projected at center
+			S.solid({
+				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 47,
+				"pos0": [0.0, 1.44, 0.0], "pos1": [0.0, 1.54, 0.0],
+				"scale0": [0.46, 0.88, 0.46], "scale1": [0.48, 0.90, 0.48],
+				"rot0": [0.18, 0.0, 0.12], "rot1": [0.18, 6.2832, 0.12],
+				"c0": 2, "c1": 3, "hdr": 4.4, "style": S.SOLID_CRYSTAL,
+				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_PULSE,
+			}),
+			# Translucent hex-mesh holographic envelope
+			S.shell({
+				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 71,
+				"pos0": [0.0, 1.48, 0.0], "pos1": [0.0, 1.48, 0.0],
+				"scale0": [0.88, 1.08, 0.88], "scale1": [0.94, 1.14, 0.94],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, -2.4, 0.0],
+				"c0": 2, "c1": 3, "hdr": 2.4, "style": 1, "turbulence": 0.28,
+				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_PULSE,
+			}),
+			# Dual tilted astrolabe orbital data rings
 			S.ribbon({
 				"t0": 0.0, "t1": 1.0, "count": 2, "seed_off": 97,
-				"pos0": [0.0, 1.42, 0.0], "pos1": [0.0, 1.42, 0.0],
-				"scale0": [1.18, 0.16, 1.18], "scale1": [1.18, 0.16, 1.18],
-				"rot0": [0.25, 0.0, 0.0], "rot1": [0.25, 6.2832, 0.0],
-				"c0": 3, "c1": 2, "hdr": 4.2, "stretch": 0.5, "turbulence": 0.15,
-				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_LINEAR,
+				"pos0": [0.0, 1.48, 0.0], "pos1": [0.0, 1.48, 0.0],
+				"scale0": [1.22, 0.15, 1.22], "scale1": [1.22, 0.15, 1.22],
+				"rot0": [0.48, 0.0, 0.28], "rot1": [0.48, 6.2832, 0.28],
+				"c0": 3, "c1": 2, "hdr": 4.4, "spread": 0.35, "stretch": 0.52,
+				"turbulence": 0.14, "alpha_in": 0.02, "alpha_out": 0.02,
+				"ease": S.EASE_LINEAR,
 			}),
-			# Brief magenta chromatic tear jittering across the hologram
+			# Periodic holographic scan-jitter pulse
 			S.ribbon({
-				"t0": 0.62, "t1": 0.76, "count": 1, "seed_off": 131,
-				"pos0": [0.12, 1.25, 0.0], "pos1": [-0.12, 1.55, 0.0],
-				"scale0": [0.95, 0.12, 0.95], "scale1": [1.15, 0.08, 1.15],
-				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 4.0, 0.0],
-				"color": "#FF4FD8", "c1": 3, "hdr": 4.6, "stretch": 0.4,
-				"turbulence": 0.75, "alpha_in": 0.08, "alpha_out": 0.3,
-				"ease": S.EASE_PULSE,
+				"t0": 0.60, "t1": 0.76, "count": 1, "seed_off": 113,
+				"pos0": [0.10, 1.15, 0.0], "pos1": [-0.10, 1.78, 0.0],
+				"scale0": [1.02, 0.12, 1.02], "scale1": [1.14, 0.08, 1.14],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.1416, 0.0],
+				"c0": 3, "c1": 2, "hdr": 5.8, "stretch": 0.45, "turbulence": 0.75,
+				"alpha_in": 0.1, "alpha_out": 0.4, "ease": S.EASE_OUT_QUAD,
 			}),
-			# Rising scanline rune data motes floating inside projection cone
+			# Ascending holographic rune-glyphs floating inside the cone
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 24, "seed_off": 163,
-				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 2.4, 0.0],
-				"scale0": [0.14, 0.14, 0.14], "scale1": [0.04, 0.04, 0.04],
+				"t0": 0.0, "t1": 1.0, "count": 26, "seed_off": 131,
+				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 2.75, 0.0],
+				"scale0": [0.16, 0.16, 0.16], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "hdr": 4.2, "style": S.PARTICLE_RUNE,
-				"emit_mode": S.EMIT_CYLINDER, "spread": 0.75, "speed": 1.4,
-				"gravity": 1.1, "drag": 0.6, "swirl": 1.4,
-				"life_min": 0.45, "life_max": 0.95,
+				"emit_mode": S.EMIT_HELIX, "spread": 0.92, "speed": 0.9,
+				"gravity": 0.85, "drag": 0.5, "swirl": 1.6, "turbulence": 0.18,
+				"stretch": 1.0, "life_min": 0.45, "life_max": 0.9,
 			}),
-			# Cool cerulean projector glow light
+			# Fine glintstone stardust drifting around the projection
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 20, "seed_off": 157,
+				"pos0": [0.0, 0.45, 0.0], "pos1": [0.0, 2.55, 0.0],
+				"scale0": [0.11, 0.11, 0.11], "scale1": [0.025, 0.025, 0.025],
+				"c0": 3, "c1": 2, "hdr": 4.6, "style": S.PARTICLE_ORB,
+				"emit_mode": S.EMIT_CYLINDER, "spread": 1.15, "speed": 0.65,
+				"gravity": 0.45, "drag": 0.7, "swirl": 1.1, "turbulence": 0.25,
+				"stretch": 1.0, "life_min": 0.4, "life_max": 0.88,
+			}),
+			# Cool azure projector light
 			S.light({
 				"t0": 0.0, "t1": 1.0, "seed_off": 197,
-				"pos0": [0.0, 1.15, 0.0], "pos1": [0.0, 1.15, 0.0],
-				"c0": 2, "c1": 3, "hdr": 3.8, "light_range": 6.5,
-				"turbulence": 0.25, "ease": S.EASE_PULSE,
+				"pos0": [0.0, 1.45, 0.0], "pos1": [0.0, 1.45, 0.0],
+				"c0": 2, "c1": 3, "hdr": 3.8, "light_range": 7.4,
+				"turbulence": 0.14, "ease": S.EASE_PULSE,
 				"alpha_in": 0.02, "alpha_out": 0.02,
 			}),
 		],

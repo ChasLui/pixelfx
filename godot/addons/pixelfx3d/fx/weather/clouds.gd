@@ -5,7 +5,7 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 const META := {
 	"id": "weather/clouds",
 	"category": "weather",
-	"theme": "liurnia-twilight-clouds",
+	"theme": "Leyndell Twilight Low-Hanging Cloud Banks",
 	"duration": 12.0,
 	"loop": true,
 	"scale": 1.0,
@@ -19,63 +19,75 @@ static func spec() -> Dictionary:
 	return {
 		"palette": ["#101524", "#2E3C5C", "#7C92B8", "#DCE6F7"],
 		"layers": [
-			# High drifting twilight cloud bank rolling across the sky
+			# Upper billowing twilight storm-cloud canopy drifting slowly across sky
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 44, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 28, "seed_off": 11,
 				"batch_mode": S.MODE_ALPHA,
-				"pos0": [0.0, 8.4, -1.5], "pos1": [0.0, 8.4, -1.5],
-				"scale0": [2.8, 2.8, 2.8], "scale1": [3.4, 3.4, 3.4],
-				"c0": 1, "c1": 0, "alpha_in": 0.22, "alpha_out": 0.52,
-				"hdr": 0.45, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_BOX_RAIN,
-				"spread": 11.5, "speed": 1.25, "gravity": 0.0, "drag": 0.15,
-				"swirl": 0.35, "turbulence": 0.45, "life_min": 0.55, "life_max": 0.98,
+				"pos0": [-7.5, 7.2, 0.0], "pos1": [7.5, 7.4, 0.0],
+				"scale0": [2.2, 2.2, 2.2], "scale1": [3.8, 3.8, 3.8],
+				"color": "#26334F", "alpha_in": 0.22, "alpha_out": 0.35,
+				"hdr": 0.58, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_LINE,
+				"spread": 4.2, "speed": 0.55, "gravity": 0.04, "drag": 0.6,
+				"turbulence": 0.32, "stretch": 1.0,
+				"life_min": 0.55, "life_max": 0.95,
 			}),
-			# Silver moonlit upper cloud crests glowing along the rims
+			# Mid-altitude silver-rimmed Leyndell cloud strata catching twilight glow
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 24, "seed_off": 29,
+				"t0": 0.0, "t1": 1.0, "count": 26, "seed_off": 29,
 				"batch_mode": S.MODE_ALPHA,
-				"pos0": [0.0, 8.9, -1.6], "pos1": [0.0, 8.9, -1.6],
-				"scale0": [2.1, 2.1, 2.1], "scale1": [2.6, 2.6, 2.6],
-				"c0": 2, "c1": 1, "alpha_in": 0.22, "alpha_out": 0.52,
-				"hdr": 0.55, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_BOX_RAIN,
-				"spread": 10.5, "speed": 1.15, "gravity": 0.0, "drag": 0.15,
-				"swirl": 0.35, "turbulence": 0.35, "life_min": 0.55, "life_max": 0.98,
+				"pos0": [-6.8, 5.6, -1.2], "pos1": [6.8, 5.8, 1.2],
+				"scale0": [1.85, 1.85, 1.85], "scale1": [3.2, 3.2, 3.2],
+				"color": "#5D7399", "alpha_in": 0.22, "alpha_out": 0.38,
+				"hdr": 0.66, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_LINE,
+				"spread": 3.8, "speed": 0.68, "gravity": 0.02, "drag": 0.6,
+				"turbulence": 0.38, "stretch": 1.0,
+				"life_min": 0.5, "life_max": 0.92,
 			}),
-			# Lower translucent drifting twilight wisps below the main canopy
+			# Low-hanging mountain-ridge vapour wisps skimming beneath the deck
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 24, "seed_off": 43,
+				"t0": 0.0, "t1": 1.0, "count": 20, "seed_off": 47,
 				"batch_mode": S.MODE_ALPHA,
-				"pos0": [0.0, 6.0, 0.4], "pos1": [0.0, 6.0, 0.4],
-				"scale0": [1.85, 1.85, 1.85], "scale1": [2.3, 2.3, 2.3],
-				"c0": 1, "c1": 0, "alpha_in": 0.22, "alpha_out": 0.52,
-				"hdr": 0.35, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_BOX_RAIN,
-				"spread": 10.0, "speed": 1.8, "gravity": 0.0, "drag": 0.2,
-				"swirl": 0.5, "turbulence": 0.5, "life_min": 0.5, "life_max": 0.95,
+				"pos0": [-6.0, 4.1, 0.4], "pos1": [6.0, 4.3, -0.4],
+				"scale0": [1.35, 1.35, 1.35], "scale1": [2.45, 2.45, 2.45],
+				"color": "#8CA3C4", "alpha_in": 0.24, "alpha_out": 0.42,
+				"hdr": 0.62, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_LINE,
+				"spread": 3.5, "speed": 0.78, "gravity": -0.02, "drag": 0.7,
+				"turbulence": 0.42, "stretch": 1.0,
+				"life_min": 0.48, "life_max": 0.9,
 			}),
-			# Pale full moon halo shining through the drifting twilight clouds
+			# Subtle silver moonlight canopy rim-glow filtering above the clouds
 			S.shell({
-				"t0": 0.0, "t1": 1.0, "seed_off": 61,
-				"pos0": [3.4, 9.4, -5.2], "pos1": [3.4, 9.4, -5.2],
-				"scale0": [1.65, 1.65, 1.65], "scale1": [1.95, 1.95, 1.95],
-				"c0": 1, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.05,
-				"hdr": 1.6, "turbulence": 0.18, "ease": S.EASE_PULSE,
+				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 67,
+				"pos0": [0.0, 7.6, -1.8], "pos1": [0.0, 7.6, -1.8],
+				"scale0": [6.2, 1.4, 5.2], "scale1": [6.8, 1.55, 5.6],
+				"c0": 2, "c1": 3, "hdr": 0.95, "turbulence": 0.32,
+				"alpha_in": 0.05, "alpha_out": 0.05, "ease": S.EASE_PULSE,
 			}),
-			# Soft moonbeam columns breaking between drifting cloud shelves
+			# Soft crepuscular moonlight shafts piercing breaks in the cloud cover
 			S.beam({
-				"t0": 0.0, "t1": 1.0, "count": 2, "seed_off": 79,
-				"pos0": [3.2, 9.0, -4.4], "pos1": [-0.5, 0.0, 0.8],
-				"scale0": [0.45, 1.0, 0.45], "scale1": [0.68, 1.0, 0.68],
-				"c0": 1, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.06,
-				"hdr": 0.85, "style": S.BEAM_PILLAR, "spread": 2.8,
-				"swirl": 0.25, "ease": S.EASE_PULSE,
+				"t0": 0.0, "t1": 1.0, "count": 2, "seed_off": 89,
+				"pos0": [-0.8, 0.0, 0.6], "pos1": [2.8, 9.5, -2.0],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 0.25, 0.0],
+				"scale0": [0.72, 1.0, 0.72], "scale1": [1.05, 1.0, 1.05],
+				"c0": 2, "c1": 3, "hdr": 0.78, "style": S.BEAM_PILLAR,
+				"spread": 3.2, "swirl": 0.22, "turbulence": 0.18,
+				"alpha_in": 0.05, "alpha_out": 0.05, "ease": S.EASE_PULSE,
 			}),
-			# Cool silver twilight moonlight across the arena
+			# Faint silver dappled cloud-break glow across the arena stone
+			S.decal({
+				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 127,
+				"pos0": [-0.5, 0.025, 0.4], "pos1": [0.5, 0.025, 0.2],
+				"scale0": [6.5, 1.0, 6.5], "scale1": [7.5, 1.0, 7.5],
+				"c0": 1, "c1": 2, "hdr": 1.1, "style": S.DECAL_GLOW,
+				"alpha_in": 0.05, "alpha_out": 0.05, "ease": S.EASE_PULSE,
+			}),
+			# Cool twilight overcast sky illumination
 			S.light({
-				"t0": 0.0, "t1": 1.0, "seed_off": 97,
-				"pos0": [2.0, 7.6, -2.0], "pos1": [2.0, 7.6, -2.0],
-				"c0": 2, "c1": 3, "alpha_in": 0.05, "alpha_out": 0.05,
-				"hdr": 2.2, "light_range": 20.0, "turbulence": 0.12,
-				"ease": S.EASE_PULSE,
+				"t0": 0.0, "t1": 1.0, "seed_off": 197,
+				"pos0": [0.0, 6.4, 0.0], "pos1": [0.0, 6.4, 0.0],
+				"c0": 2, "c1": 3, "hdr": 2.4, "light_range": 20.0,
+				"turbulence": 0.14, "ease": S.EASE_PULSE,
+				"alpha_in": 0.05, "alpha_out": 0.05,
 			}),
 		],
 	}

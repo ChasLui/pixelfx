@@ -5,7 +5,7 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 const META := {
 	"id": "pickups/gem-spin",
 	"category": "pickups",
-	"theme": "crimson-amber-jewel",
+	"theme": "Crimson Amber Medallion Jewel",
 	"duration": 2.4,
 	"loop": true,
 	"scale": 1.0,
@@ -15,71 +15,82 @@ const META := {
 	"flags": 0,
 }
 
+
 static func spec() -> Dictionary:
 	return {
-		"palette": ["#260512", "#A8143B", "#FF4E78", "#FFE6EC"],
+		"palette": ["#240510", "#A8143B", "#FF527E", "#FFECF0"],
 		"layers": [
-			# Faceted spinning royal ruby jewel
+			# Faceted spinning royal crimson medallion jewel
 			S.solid({
 				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 11,
-				"pos0": [0.0, 0.94, 0.0], "pos1": [0.0, 1.06, 0.0],
-				"scale0": [0.42, 0.56, 0.42], "scale1": [0.42, 0.56, 0.42],
+				"pos0": [0.0, 0.96, 0.0], "pos1": [0.0, 1.08, 0.0],
+				"scale0": [0.44, 0.58, 0.44], "scale1": [0.44, 0.58, 0.44],
 				"rot0": [0.12, 0.0, 0.0], "rot1": [0.12, 6.283, 0.0],
 				"c0": 2, "c1": 3, "alpha_in": 0.02, "alpha_out": 0.02,
-				"hdr": 3.2, "style": S.SOLID_CRYSTAL, "ease": S.EASE_LINEAR,
+				"hdr": 3.6, "style": S.SOLID_CRYSTAL, "ease": S.EASE_LINEAR,
 			}),
-			# Inner incandescent ruby heart
+			# Inner incandescent ruby heart pulsing softly
 			S.shell({
 				"t0": 0.0, "t1": 1.0, "seed_off": 23,
-				"pos0": [0.0, 0.98, 0.0], "pos1": [0.0, 0.98, 0.0],
-				"scale0": [0.28, 0.36, 0.28], "scale1": [0.36, 0.44, 0.36],
-				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.05,
-				"hdr": 4.2, "turbulence": 0.2, "ease": S.EASE_PULSE,
+				"pos0": [0.0, 1.00, 0.0], "pos1": [0.0, 1.00, 0.0],
+				"scale0": [0.30, 0.38, 0.30], "scale1": [0.40, 0.48, 0.40],
+				"c0": 3, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.04,
+				"hdr": 4.6, "turbulence": 0.22, "ease": S.EASE_PULSE,
 			}),
-			# Sweeping prismatic sheen ring orbiting the facets
+			# Twin counter-tilted prismatic sheen ribbons orbiting the jewel facets
 			S.ribbon({
-				"t0": 0.0, "t1": 1.0, "seed_off": 37,
-				"pos0": [0.0, 0.98, 0.0], "pos1": [0.0, 0.98, 0.0],
-				"scale0": [0.68, 0.22, 0.68], "scale1": [0.68, 0.22, 0.68],
-				"rot0": [0.38, 0.0, 0.22], "rot1": [0.38, 6.283, 0.22],
-				"c0": 2, "c1": 3, "alpha_in": 0.05, "alpha_out": 0.05,
-				"hdr": 3.4, "stretch": 0.35, "turbulence": 0.18, "ease": S.EASE_LINEAR,
+				"t0": 0.0, "t1": 1.0, "count": 2, "seed_off": 37,
+				"pos0": [0.0, 1.00, 0.0], "pos1": [0.0, 1.00, 0.0],
+				"scale0": [0.74, 0.22, 0.74], "scale1": [0.76, 0.22, 0.76],
+				"rot0": [0.42, 0.0, 0.24], "rot1": [0.42, 6.283, -0.24],
+				"c0": 2, "c1": 3, "alpha_in": 0.04, "alpha_out": 0.04,
+				"hdr": 4.0, "stretch": 0.42, "turbulence": 0.18, "ease": S.EASE_LINEAR,
 			}),
-			# Orbiting diamond-bright facet sparkles
+			# Orbiting diamond-bright facet cross-flares
 			S.stream({
 				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 53,
-				"pos0": [0.0, 0.98, 0.0], "pos1": [0.0, 1.05, 0.0],
-				"scale0": [0.18, 0.18, 0.18], "scale1": [0.02, 0.02, 0.02],
-				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.48,
-				"hdr": 5.2, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_ORBIT,
-				"spread": 0.72, "speed": 0.9, "gravity": 0.2, "drag": 0.8,
-				"swirl": 2.2, "turbulence": 0.35, "life_min": 0.35, "life_max": 0.85,
+				"pos0": [0.0, 1.00, 0.0], "pos1": [0.0, 1.08, 0.0],
+				"scale0": [0.24, 0.24, 0.24], "scale1": [0.025, 0.025, 0.025],
+				"c0": 3, "c1": 2, "alpha_in": 0.10, "alpha_out": 0.46,
+				"hdr": 5.8, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_ORBIT,
+				"spread": 0.76, "speed": 1.0, "gravity": 0.22, "drag": 0.78,
+				"swirl": 2.4, "turbulence": 0.35, "stretch": 1.0,
+				"life_min": 0.35, "life_max": 0.85,
 			}),
-			# Fine crimson stardust drifting gently upward
+			# Ascending royal micro-runes & crimson stardust
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 67,
-				"pos0": [0.0, 0.72, 0.0], "pos1": [0.0, 1.65, 0.0],
-				"scale0": [0.10, 0.10, 0.10], "scale1": [0.02, 0.02, 0.02],
-				"c0": 2, "c1": 1, "alpha_in": 0.14, "alpha_out": 0.45,
-				"hdr": 3.4, "style": S.PARTICLE_ORB, "emit_mode": S.EMIT_CYLINDER,
-				"spread": 0.52, "speed": 0.75, "gravity": 0.85, "drag": 0.5,
-				"swirl": 1.2, "life_min": 0.45, "life_max": 0.9,
+				"t0": 0.0, "t1": 1.0, "count": 10, "seed_off": 67,
+				"pos0": [0.0, 0.72, 0.0], "pos1": [0.0, 1.80, 0.0],
+				"scale0": [0.14, 0.14, 0.14], "scale1": [0.03, 0.03, 0.03],
+				"c0": 3, "c1": 1, "alpha_in": 0.14, "alpha_out": 0.46,
+				"hdr": 4.2, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_HELIX,
+				"spread": 0.58, "speed": 0.85, "gravity": 0.75, "drag": 0.55,
+				"swirl": 1.8, "stretch": 1.0, "life_min": 0.45, "life_max": 0.90,
 			}),
-			# Refracted ruby caustic pattern slowly turning across the floor
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 83,
+				"pos0": [0.0, 0.72, 0.0], "pos1": [0.0, 1.72, 0.0],
+				"scale0": [0.11, 0.11, 0.11], "scale1": [0.02, 0.02, 0.02],
+				"c0": 2, "c1": 3, "alpha_in": 0.14, "alpha_out": 0.45,
+				"hdr": 3.8, "style": S.PARTICLE_ORB, "emit_mode": S.EMIT_CYLINDER,
+				"spread": 0.54, "speed": 0.80, "gravity": 0.88, "drag": 0.50,
+				"swirl": 1.2, "stretch": 1.0, "life_min": 0.45, "life_max": 0.90,
+			}),
+			# Refracted crimson caustic rune pattern turning on the stone floor
 			S.decal({
-				"t0": 0.0, "t1": 1.0, "seed_off": 83,
+				"t0": 0.0, "t1": 1.0, "seed_off": 97,
 				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
-				"scale0": [1.25, 1.0, 1.25], "scale1": [1.4, 1.0, 1.4],
+				"scale0": [1.35, 1.0, 1.35], "scale1": [1.55, 1.0, 1.55],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.14, 0.0],
 				"c0": 1, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.04,
-				"hdr": 2.6, "style": S.DECAL_RUNE, "ease": S.EASE_LINEAR,
+				"hdr": 3.0, "style": S.DECAL_RUNE, "ease": S.EASE_LINEAR,
 			}),
 			# Glowing ruby pickup light
 			S.light({
-				"t0": 0.0, "t1": 1.0, "seed_off": 97,
-				"pos0": [0.0, 0.98, 0.0], "pos1": [0.0, 0.98, 0.0],
-				"c0": 2, "c1": 1, "alpha_in": 0.05, "alpha_out": 0.05,
-				"hdr": 3.5, "light_range": 6.2, "turbulence": 0.15,
+				"t0": 0.0, "t1": 1.0, "seed_off": 113,
+				"pos0": [0.0, 1.00, 0.0], "pos1": [0.0, 1.00, 0.0],
+				"c0": 2, "c1": 3, "alpha_in": 0.04, "alpha_out": 0.04,
+				"hdr": 4.2, "light_range": 7.0, "turbulence": 0.15,
 				"ease": S.EASE_PULSE,
 			}),
 		],
