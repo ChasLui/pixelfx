@@ -6,3 +6,5 @@ sheets/
 godot/.godot/
 godot/addons/pixelfx/native/libpixelfx_native.*
 godot/addons/pixelfx/native/pixelfx.gdextension
+godot/addons/pixelfx3d/native/libpixelfx3d_native.*
+godot/addons/pixelfx3d/native/pixelfx3d.gdextension
