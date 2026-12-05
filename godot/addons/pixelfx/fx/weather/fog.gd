@@ -131,6 +131,15 @@ static func bank(p, t: float, S, Cc: Array, n: int) -> void:
 		var yb: int = int(minf(9.0, ceil(b_bot)))
 		var bot_e0: float = b_bot - (14.0 if b_bot < 10.0 else 4.0)
 		var bot_e1: float = b_bot + 1.0
+		var nat = L.native()
+		if nat != null:
+			var pf_a := PackedFloat64Array([b_top, b_base, b_bot, b_sx, b_sy, b_alpha, b_warp, drift, boil, float(n * 70), lk_b2, lk_cr, bot_e0, bot_e1])
+			var ci_a := PackedInt32Array([tn0, tn1, tn2, crest, c5, c6, b_cf, ya, yb])
+			if nat.weather_fog_bank(Cbuf, Lbuf, lx0, lx1, fd, gd, BR, pf_a, ci_a, PW, PH, pox, poy, ptx, pty, pfx, fade, lk) != 0:
+				p.frame.light_y0 = 0
+				p.frame.light_y1 = PH - 1
+				p.frame.has_light = true
+			return
 		var inv_top: float = 1.0 / (b_base - b_top)
 		var inv_bot: float = 1.0 / (bot_e1 - bot_e0)
 		var bayer: PackedFloat64Array = L.BAYER
@@ -384,6 +393,13 @@ static func streaks(p, t: float, S, Cc: Array, front: int) -> void:
 		var fade: float = p.fade
 		var lk: float = p.lightK * fade
 		var fd: PackedFloat64Array = F.d
+		var nat = L.native()
+		if nat != null:
+			if nat.weather_fog_streaks(Cbuf, Lbuf, lx0, lx1, fd, PW, PH, pox, poy, ptx, pty, pfx, fade, lk, y0, y1, sx, drift, c4, c5) != 0:
+				p.frame.light_y0 = 0
+				p.frame.light_y1 = PH - 1
+				p.frame.has_light = true
+			return
 		var sx0_i: int = int(floor(ptx + (-160.0 + 0.5) * pfx))
 		var step_x: int = 1 if pfx > 0.0 else -1
 		var full_x: bool = step_x == 1 and sx0_i == pox and PW >= W

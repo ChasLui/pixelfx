@@ -81,10 +81,16 @@ class Inst extends RefCounted:
 	var t := 0.0
 	var hit := false
 	var last := []
+	var _h_i32 := PackedInt32Array()
+	var _rk_i32 := PackedInt32Array()
+	var _landed := PackedFloat64Array()
 
 	func _init(o: Dictionary) -> void:
 		H = LIB.hot_first(C.fit(o.palette, 9))
 		RK = C.fit(o.rock, 4)
+		_h_i32 = LIB._pack_i32(H)
+		_rk_i32 = LIB._pack_i32(RK)
+		_landed.resize(32 * 5)
 		st = SELF.stone(o.stone)
 		R = RNG.Rng.new(o.seed)
 		ps = SIM.Particles.new({ rng = R, ground = func(_x: float) -> float: return 0.0, sparks = [H[1], H[2], H[4], H[5]], onLand = _on_land })
@@ -107,6 +113,11 @@ class Inst extends RefCounted:
 		return [SELF.FROM_X * (1.0 - k), SELF.FROM_Y * (1.0 - k)]
 
 	func meteor(p, x: float, y: float, R0: float, cool: float, alpha := 1.0) -> void:
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.kfa_meteor_head(p.C, _h_i32, _rk_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(SELF.OUTLINE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, R0, cool, alpha, UX, UY]))
+				return
 		p.shade(x - R0 - 2, y - R0 - 2, x + R0 + 2, y + R0 + 2, func(px: float, py: float, o) -> void:
 			o.a = alpha
 			var dx: float = px - x
@@ -138,6 +149,12 @@ class Inst extends RefCounted:
 			return
 		var a := t - SELF.HIT
 		var end := 1.0 - M.smooth(SELF.META.duration - 1.0, SELF.META.duration - 0.15, t)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp_ly: int = nat.kfa_meteor_crater(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _h_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(SELF.SOOT), int(SELF.SOOT2), int(SELF.OUTLINE), int(st.light), int(st.shade)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, a, end]))
+				LIB._merge_ly(p, sp_ly)
+				return
 		var rx := 36.0 * minf(1.0, a / 0.08)
 		var ry := 6.0
 		for y in range(-1, 4):
@@ -232,7 +249,22 @@ class Inst extends RefCounted:
 				for i in 3:
 					ps.spawn(SIM.P.DUST, b.x + R.range(-1.5, 1.5), -0.5, R.sign_r() * R.range(8.0, 35.0), -R.range(2.0, 18.0), R.range(0.3, 0.6), st.dust, R.range(1.3, 2.6))
 		blazes.update(dt)
-		ps.update(dt)
+		var nat_u = M._get_nat()
+		if ps._soa_active and ps._const_ground and nat_u != null:
+			ps.t += dt
+			if ps._n > 0:
+				ps._ensure_cap(ps._n * 2 + 16)
+				var rs: int = R.s
+				var pst := PackedInt32Array([ps._n, ps._cap, rs - 0x100000000 if rs >= 0x80000000 else rs, 0, 32])
+				nat_u.kfa_meteor_ps_update(ps._k, ps._x, ps._y, ps._vx, ps._vy, ps._life, ps._max, ps._col, ps._sz, ps._sd, ps._delay, ps._flag, pst, PackedFloat64Array([ps.t, dt, ps._g_val]), _landed)
+				ps._n = pst[0]
+				R.s = int(pst[2]) & 0xFFFFFFFF
+				var lcnt := pst[3]
+				for li in lcnt:
+					var lo := li * 5
+					blazes.list.append({ x = _landed[lo], y = _landed[lo + 1], life = _landed[lo + 2], max = _landed[lo + 2], acc = _landed[lo + 4], power = _landed[lo + 3] })
+		else:
+			ps.update(dt)
 		lights.update(dt)
 
 	func draw_back(p, _t2: float, _o: Dictionary) -> void:
@@ -247,8 +279,34 @@ class Inst extends RefCounted:
 		var k: float = (t - SELF.HIT) / 0.5
 		if k > 0 and k < 1:
 			SIM.band(p, 0, 0.5, 110.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [st.body, st.light, H[4], H[1]], func(g: float) -> bool: return M.sin(g) >= 0, k < 0.12)
-		for b in bits.list:
-			SELF.rock(p, b, st)
+		var nb: int = bits.list.size()
+		if nb > 0:
+			var used_nat_r := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var bx := PackedFloat64Array()
+					var by := PackedFloat64Array()
+					var ba := PackedFloat64Array()
+					var bs := PackedFloat64Array()
+					var bl := PackedFloat64Array()
+					bx.resize(nb)
+					by.resize(nb)
+					ba.resize(nb)
+					bs.resize(nb)
+					bl.resize(nb)
+					for bi in nb:
+						var bd: Dictionary = bits.list[bi]
+						bx[bi] = float(bd.x)
+						by[bi] = float(bd.y)
+						ba[bi] = float(bd.a)
+						bs[bi] = float(bd.s)
+						bl[bi] = float(bd.life)
+					nat.kfa_fire_rock_batch(p.C, bx, by, ba, bs, bl, PackedInt32Array([nb, p.w, p.h, p.ox, p.oy, int(SELF.OUTLINE), int(st.light), int(st.body), int(st.shade)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade]))
+					used_nat_r = true
+			if not used_nat_r:
+				for b in bits.list:
+					SELF.rock(p, b, st)
 		if t < SELF.HIT:
 			var xy := pos(t)
 			var NZ := func(rate: float, seed, off: float) -> float:
@@ -258,7 +316,7 @@ class Inst extends RefCounted:
 			for i in rows.size():
 				var row: Array = rows[i]
 				var n: int = (S + i) * 13
-				LIB.flame_blade(p, xy[0] - UY * row[2], xy[1] + UX * row[2], -UX, -UY, row[0] * (0.85 + 0.25 * NZ.call(5, n, 0.0)), row[1], NZ.call(3, n + 3, 0.0) * 3.0, NZ, n, H, LIB.LAYERS, 0.5, 1.6)
+				LIB.flame_blade(p, xy[0] - UY * row[2], xy[1] + UX * row[2], -UX, -UY, row[0] * (0.85 + 0.25 * NZ.call(5, n, 0.0)), row[1], NZ.call(3, n + 3, 0.0) * 3.0, NZ, n, H, LIB.LAYERS, 0.5, 1.6, t, 0.0)
 			meteor(p, xy[0], xy[1], 6.5, 0.0)
 			p.glow(xy[0], xy[1], 46, GLOW, 0.55)
 			p.glow(xy[0], xy[1], 12, H[1], 0.4)

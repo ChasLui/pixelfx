@@ -39,29 +39,48 @@ static func ring(p, cx: float, cy: float, r: float, sy: float, k: float, C: Arra
 	var wob: float = opts.get("wob", 0.0)
 	if k <= 0.02 or r < 0.5:
 		return
-	for j in n:
-		var rr := r - j * gap
-		if rr < 0.6:
-			break
-		var kj := k * (1.0 - j * 0.42)
-		var m := maxi(6, int(ceil(rr * M.TAU * 1.3)))
-		var need := 1.15 - 2.3 * minf(1.0, kj * 1.25)
-		for i in m:
-			var a := (float(i) / m) * M.TAU
-			var s := M.sin(a)
-			var near: bool = s > 0.0
-			if (half > 0 and not near) or (half < 0 and near):
-				continue
-			if M.noise(a * 4.7 + seed * 13.1 + j * 5.3, seed) * 0.65 + M.noise(a * 11.3 + seed * 7.7, seed + 3.0) * 0.35 < need:
-				continue
-			var lit := kj * (1.0 if near else 0.7) * (0.88 - 0.12 * M.cos(a))
-			var c: int = CL.WHITE if (hot and near and j == 0) else C[6 if lit > 0.7 else (5 if lit > 0.38 else 4)]
-			var ra := (rr + wob * M.noise(a * 2.6 + seed * 1.9 + j, seed + 11.0)) if wob != 0.0 else rr
-			var x := cx + M.cos(a) * ra
-			var y := cy + s * ra * sy
-			p.dot(x, y, c)
-			if j == 0:
-				p.light(x, y, C[4], 0.3 * lit)
+	var done_nat := false
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var cp := PackedInt32Array()
+			cp.resize(C.size())
+			for ci in C.size():
+				cp[ci] = int(C[ci])
+			var sp: int = nat.water_ring(p.C, p.L, p.frame.light_x0, p.frame.light_x1, cp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, cx, cy, r, sy, k, n, gap, half, hot, seed, wob)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			done_nat = true
+	if not done_nat:
+		for j in n:
+			var rr := r - j * gap
+			if rr < 0.6:
+				break
+			var kj := k * (1.0 - j * 0.42)
+			var m := maxi(6, int(ceil(rr * M.TAU * 1.3)))
+			var need := 1.15 - 2.3 * minf(1.0, kj * 1.25)
+			for i in m:
+				var a := (float(i) / m) * M.TAU
+				var s := M.sin(a)
+				var near: bool = s > 0.0
+				if (half > 0 and not near) or (half < 0 and near):
+					continue
+				if M.noise(a * 4.7 + seed * 13.1 + j * 5.3, seed) * 0.65 + M.noise(a * 11.3 + seed * 7.7, seed + 3.0) * 0.35 < need:
+					continue
+				var lit := kj * (1.0 if near else 0.7) * (0.88 - 0.12 * M.cos(a))
+				var c: int = CL.WHITE if (hot and near and j == 0) else C[6 if lit > 0.7 else (5 if lit > 0.38 else 4)]
+				var ra := (rr + wob * M.noise(a * 2.6 + seed * 1.9 + j, seed + 11.0)) if wob != 0.0 else rr
+				var x := cx + M.cos(a) * ra
+				var y := cy + s * ra * sy
+				p.dot(x, y, c)
+				if j == 0:
+					p.light(x, y, C[4], 0.3 * lit)
 	if glint > 0.0 and half >= 0:
 		var x := cx + M.cos(2.05) * r
 		var y := cy + M.sin(2.05) * r * sy
@@ -71,6 +90,11 @@ static func ring(p, cx: float, cy: float, r: float, sy: float, k: float, C: Arra
 static func lace(p, cx: float, cy: float, rx: float, ry: float, k: float, C: Array, t: float, seed := 0.0) -> void:
 	if k <= 0.01 or rx < 1.0:
 		return
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.water_lace(p.C, int(C[6]), p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, cx, cy, rx, ry, k, t, seed)
+			return
 	var sy := ry / rx
 	p.shade(cx - rx, cy - ry, cx + rx, cy + ry, func(x: float, y: float, o) -> void:
 		var dx := (x - cx) / rx
@@ -238,7 +262,18 @@ class Mist extends RefCounted:
 			var a: float = m.a * minf(1.0, age / 0.12) * M.pow(1.0 - age, 1.4)
 			if a < 0.01:
 				continue
-			p.disc(m.x, m.y, r, m.c, func(d: float, _ang: float) -> float: return a * (1.0 - d * d) * (1.0 - d * 0.5))
-			p.disc(m.x - r * 0.2, m.y - r * 0.32, r * 0.55, CL.WHITE, func(d: float, _ang: float) -> float: return a * 0.25 * (1.0 - d) * (1.0 - d))
+			if p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null:
+				var nat = p._get_nat()
+				if r >= 0.5:
+					nat.disc_falloff(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, m.x, m.y, r, int(m.c), a * p.fade, 0)
+				else:
+					p.blend(m.x, m.y, m.c, a)
+				if r * 0.55 >= 0.5:
+					nat.disc_falloff(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, m.x - r * 0.2, m.y - r * 0.32, r * 0.55, CL.WHITE, a * 0.25 * p.fade, 1)
+				else:
+					p.blend(m.x - r * 0.2, m.y - r * 0.32, CL.WHITE, a * 0.25)
+			else:
+				p.disc(m.x, m.y, r, m.c, func(d: float, _ang: float) -> float: return a * (1.0 - d * d) * (1.0 - d * 0.5))
+				p.disc(m.x - r * 0.2, m.y - r * 0.32, r * 0.55, CL.WHITE, func(d: float, _ang: float) -> float: return a * 0.25 * (1.0 - d) * (1.0 - d))
 			if haze != null:
 				p.glow(m.x, m.y, r * 1.5, haze, (0.16 * a) / m.a * minf(1.0, m.a * 3.0))

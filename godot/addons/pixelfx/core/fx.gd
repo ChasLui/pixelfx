@@ -10,6 +10,15 @@ const REFS = preload("res://addons/pixelfx/core/refs.gd")
 const FADE := 0.3
 static var _div_lut := PackedByteArray()
 static var _threads := -1
+static var _nat = null
+static var _nat_checked := false
+
+static func native():
+	if not _nat_checked:
+		_nat_checked = true
+		if OS.get_environment("PFX_NO_NATIVE").is_empty() and ClassDB.class_exists(&"PixelfxNative"):
+			_nat = ClassDB.instantiate(&"PixelfxNative")
+	return _nat
 
 static func thread_count() -> int:
 	if _threads < 0:
@@ -243,6 +252,12 @@ static func composite(f, out: PackedByteArray, bg = null, light_k := 1.0) -> Pac
 	var C: PackedInt32Array = f.color
 	var L: PackedInt32Array = f.light
 	if bg == null:
+		var nat = native()
+		if nat != null:
+			if out.size() != n * 4:
+				out.resize(n * 4)
+			nat.composite_transparent(C, L, f.light_x0, f.light_x1, out, w, h, f.light_y0, f.light_y1, light_k, f.has_light)
+			return out
 		if not f.has_light or light_k <= 0.0:
 			out.resize(0)
 			out.append_array(C.to_byte_array())

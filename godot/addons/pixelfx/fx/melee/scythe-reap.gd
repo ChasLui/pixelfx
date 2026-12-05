@@ -140,32 +140,44 @@ class Inst extends RefCounted:
 		if U < 0.02 or k >= 1.0:
 			return
 		var ramp: Array = [PAL[0], PAL[0], PAL[1], PAL[2], PAL[3], PAL[4], PAL[5], PAL[6]] if half < 0 else PAL
-		LIB.smear(p, A, 0.0, U, W, func(u: float, r: float, out, _a: float) -> void:
-			var v: float = u / U
-			var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.7)), 0.55)
-			if w < 0.5:
-				return
-			var q: float = (A.R - r) / w
-			if q < 0.0 or q > 1.0:
-				return
-			var nn: float = RNG.rand(floor(u * 40.0), floor(r), 7.0)
-			if k > 0.0 and (u / A.span) < k * 1.2 - nn * 0.2:
-				return
-			var ci: int
-			if q < 0.08:
-				ci = 7
-			elif q < 0.16:
-				ci = 6
-			elif q < 0.25:
-				ci = 5
-			elif q < 0.4:
-				ci = 4
-			elif q < 0.62:
-				ci = 3
-			else:
-				ci = 2
-			out.c = ramp[(ci - 1) if (t > SELF.T1 and q < 0.2) else ci]
-			out.a = minf(1.0, v / 0.25), half)
+		var done_nat := false
+		if not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var rp := PackedInt32Array()
+				rp.resize(ramp.size())
+				for ri in ramp.size():
+					rp[ri] = int(ramp[ri])
+				var pf := PackedFloat64Array([float(A.cx), float(A.cy), float(A.R), float(A.sy), float(A.rot), float(A.a0), float(A.dir), float(A.k), U, W, float(A.span), k])
+				nat.melee_scythe_smear(p.C, rp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf, half, t > SELF.T1)
+				done_nat = true
+		if not done_nat:
+			LIB.smear(p, A, 0.0, U, W, func(u: float, r: float, out, _a: float) -> void:
+				var v: float = u / U
+				var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.7)), 0.55)
+				if w < 0.5:
+					return
+				var q: float = (A.R - r) / w
+				if q < 0.0 or q > 1.0:
+					return
+				var nn: float = RNG.rand(floor(u * 40.0), floor(r), 7.0)
+				if k > 0.0 and (u / A.span) < k * 1.2 - nn * 0.2:
+					return
+				var ci: int
+				if q < 0.08:
+					ci = 7
+				elif q < 0.16:
+					ci = 6
+				elif q < 0.25:
+					ci = 5
+				elif q < 0.4:
+					ci = 4
+				elif q < 0.62:
+					ci = 3
+				else:
+					ci = 2
+				out.c = ramp[(ci - 1) if (t > SELF.T1 and q < 0.2) else ci]
+				out.a = minf(1.0, v / 0.25), half)
 		LIB.glow_along(p, A, A.R - 2.0, maxf(0.0, k * 1.2 * A.span - 0.3), U, 14.0, PAL[5], func(u: float) -> float:
 			return 0.3 * (u / U), half, 0.25)
 

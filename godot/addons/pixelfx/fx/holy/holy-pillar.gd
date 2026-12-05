@@ -55,6 +55,9 @@ class Inst extends RefCounted:
 	const DMAX := PY - TOP
 
 	var PAL: Array
+	var _pal_p: PackedInt32Array
+	var _mt_f := PackedFloat64Array()
+	var _sh_f := PackedFloat64Array()
 	var WING: Array
 	var R
 	var ps
@@ -71,6 +74,7 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_p = PackedInt32Array(PAL)
 		var N := maxi(3, int(o.shafts))
 		R = RNG.Rng.new(o.seed)
 		var mid := (N - 1) / 2.0
@@ -88,6 +92,16 @@ class Inst extends RefCounted:
 			shafts.append({ th = th, spread = spread, b = b, ph = ph, far = far })
 		for i in 72:
 			motes.append({ x = R.range(-80.0, 80.0), y = R.range(0.0, 1.0), v = R.range(7.0, 18.0), amp = R.range(0.5, 2.5), f = R.range(0.6, 1.5), ph = R.range(0.0, M.TAU) })
+		_mt_f.resize(motes.size() * 6)
+		for mi in motes.size():
+			var m: Dictionary = motes[mi]
+			_mt_f[mi * 6] = float(m.x)
+			_mt_f[mi * 6 + 1] = float(m.y)
+			_mt_f[mi * 6 + 2] = float(m.v)
+			_mt_f[mi * 6 + 3] = float(m.amp)
+			_mt_f[mi * 6 + 4] = float(m.f)
+			_mt_f[mi * 6 + 5] = float(m.ph)
+		_sh_f.resize(shafts.size() * 5)
 		for i in 6:
 			var x: float = R.range(-46.0, 46.0)
 			var y: float = R.range(-150.0, -100.0)
@@ -185,6 +199,21 @@ class Inst extends RefCounted:
 		var p4g: float = float((p4 >> 8) & 255)
 		var p4b: float = float((p4 >> 16) & 255)
 		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		if direct:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp: int = nat.holy_pillar_fan(p.C, p.L, p._lx0, p._lx1, s_ca, s_ta, s_fr, s_sp, s_b, s_pd, PackedInt32Array([p.w, p.h, p.ox, p.oy, sn, int(ceil(TOP)), int(PY), 1 if pulse_on else 0, p4, p6, white]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, PY, lift, w_scale]))
+				if sp >= 0:
+					var ly0_f := sp & 0xFFFF
+					var ly1_f := sp >> 16
+					if ly0_f < p.frame.light_y0:
+						p.frame.light_y0 = ly0_f
+					if ly1_f > p.frame.light_y1:
+						p.frame.light_y1 = ly1_f
+					p.frame.has_light = true
+				if t > HIT - 0.05:
+					p.glow(0.0, PY - 3.0, 20.0, PAL[5], 0.5 * k)
+				return
 		var cbuf: PackedInt32Array = p.C
 		var lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0
@@ -339,12 +368,15 @@ class Inst extends RefCounted:
 			p.glow(0.0, SUN, minf(32.0, r * 3.0), PAL[4], 0.5)
 			p.glow(0.0, SUN, r * 1.4, C.WHITE, 0.35)
 			p.circle(0.0, SUN, r * 0.45, C.WHITE)
-			LIB.oval(p, 0.0, SUN, r * 0.62, r * 0.62, PAL[6], 1.0)
-			LIB.oval(p, 0.0, SUN, r, r, func(g: float) -> int: return C.WHITE if M.sin(g * 6.0 + spin * 4.0) > 0.5 else PAL[5], 1.0)
-			for j in 16:
-				var g := spin + (j * M.TAU) / 16.0
-				var l := 3.0 if j % 2 else 6.0
-				p.line(M.cos(g) * (r + 2.0), SUN + M.sin(g) * (r + 2.0), M.cos(g) * (r + 2.0 + l), SUN + M.sin(g) * (r + 2.0 + l), func(u: float, _v: float) -> int: return PAL[6] if u < 0.4 else PAL[4], func(u: float, _v: float) -> float: return 1.1 - u)
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				p._get_nat().khss_holy_pillar(p.C, p.L, p._lx0, p._lx1, _pal_p, _sh_f, _mt_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, r, SUN, spin]))
+			else:
+				LIB.oval(p, 0.0, SUN, r * 0.62, r * 0.62, PAL[6], 1.0)
+				LIB.oval(p, 0.0, SUN, r, r, func(g: float) -> int: return C.WHITE if M.sin(g * 6.0 + spin * 4.0) > 0.5 else PAL[5], 1.0)
+				for j in 16:
+					var g := spin + (j * M.TAU) / 16.0
+					var l := 3.0 if j % 2 else 6.0
+					p.line(M.cos(g) * (r + 2.0), SUN + M.sin(g) * (r + 2.0), M.cos(g) * (r + 2.0 + l), SUN + M.sin(g) * (r + 2.0 + l), func(u: float, _v: float) -> int: return PAL[6] if u < 0.4 else PAL[4], func(u: float, _v: float) -> float: return 1.1 - u)
 		if t > LIFT and t < LIFT + 0.3:
 			SIM.sparkle(p, 0.0, SUN, 10.0 * (1.0 - (t - LIFT) / 0.3), C.WHITE, PAL[5], 0.6)
 
@@ -356,33 +388,40 @@ class Inst extends RefCounted:
 		var out := 1.0 - M.smooth(SHUT + 0.4, SHUT + 1.0, t)
 		if out <= 0.0:
 			return
-		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
-		var burnt := func(g: float) -> bool: return absf(fposmod(g - PI / 2.0 + PI, M.TAU) - PI) <= u * PI + 0.01
-		var col := func(g: float, hot: bool) -> int:
-			if not burnt.call(g):
-				return 0
-			var flick := RNG.rand(int(M.jround(g * 40.0)), int(floor(t * 20.0))) < 0.18
-			if t < HIT + 0.08 or (flick and heat > 0.4):
-				return C.WHITE
-			if heat > 0.6:
-				return PAL[6] if hot else PAL[5]
-			if heat > 0.3:
-				return PAL[4]
-			if heat > 0.1:
-				return PAL[3]
-			return PAL[2]
-		var keep_burnt := func(g: float) -> bool: return keep.call(g) and burnt.call(g)
-		LIB.oval(p, 0.0, 0.0, RX, RX * SY, func(g: float) -> int: return col.call(g, true), out, keep_burnt)
-		LIB.oval(p, 0.0, 0.0, RX * 0.72, RX * 0.72 * SY, func(g: float) -> int: return col.call(g, false), out, keep_burnt)
-		for j in 12:
-			var g := t * 0.35 + (j * M.TAU) / 12.0
-			if not keep.call(g) or not burnt.call(g):
-				continue
-			var c: int = col.call(g, j % 2 == 0)
-			var r0 := RX * 0.78
-			var r1 := RX * (0.95 if j % 3 == 0 else 0.88)
-			if c != 0:
-				p.line(M.cos(g) * r0, M.sin(g) * r0 * SY, M.cos(g) * r1, M.sin(g) * r1 * SY, c, out)
+		var used_nat := false
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.khss_holy_pillar(p.C, p.L, p._lx0, p._lx1, _pal_p, _sh_f, _mt_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 1 if back else 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, RX, SY, HIT, SHUT]))
+				used_nat = true
+		if not used_nat:
+			var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
+			var burnt := func(g: float) -> bool: return absf(fposmod(g - PI / 2.0 + PI, M.TAU) - PI) <= u * PI + 0.01
+			var col := func(g: float, hot: bool) -> int:
+				if not burnt.call(g):
+					return 0
+				var flick := RNG.rand(int(M.jround(g * 40.0)), int(floor(t * 20.0))) < 0.18
+				if t < HIT + 0.08 or (flick and heat > 0.4):
+					return C.WHITE
+				if heat > 0.6:
+					return PAL[6] if hot else PAL[5]
+				if heat > 0.3:
+					return PAL[4]
+				if heat > 0.1:
+					return PAL[3]
+				return PAL[2]
+			var keep_burnt := func(g: float) -> bool: return keep.call(g) and burnt.call(g)
+			LIB.oval(p, 0.0, 0.0, RX, RX * SY, func(g: float) -> int: return col.call(g, true), out, keep_burnt)
+			LIB.oval(p, 0.0, 0.0, RX * 0.72, RX * 0.72 * SY, func(g: float) -> int: return col.call(g, false), out, keep_burnt)
+			for j in 12:
+				var g := t * 0.35 + (j * M.TAU) / 12.0
+				if not keep.call(g) or not burnt.call(g):
+					continue
+				var c: int = col.call(g, j % 2 == 0)
+				var r0 := RX * 0.78
+				var r1 := RX * (0.95 if j % 3 == 0 else 0.88)
+				if c != 0:
+					p.line(M.cos(g) * r0, M.sin(g) * r0 * SY, M.cos(g) * r1, M.sin(g) * r1 * SY, c, out)
 		if not back:
 			for i in range(-2, 3):
 				p.glow(i * RX * 0.45, -2.0, 16.0, PAL[4], (0.34 - absf(i) * 0.05) * out * (0.5 + 0.5 * heat))
@@ -444,14 +483,38 @@ class Inst extends RefCounted:
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
 		_sigil(p, false)
-		for m in motes:
-			var y := TOP + fposmod(m.y * DMAX + t * m.v, DMAX)
-			var x: float = m.x + M.sin(t * m.f + m.ph) * m.amp
-			var I := _light_at(x, y)
-			if I < 0.2:
-				continue
-			p.dot(x, y, C.WHITE if I > 0.7 else PAL[6], minf(1.0, I * 1.3))
-			p.light(x, y, PAL[5], 0.4 * minf(1.0, I))
+		var used_motes := false
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var sn := shafts.size()
+				for si in sn:
+					var s: Dictionary = shafts[si]
+					var a := _angle(s, t)
+					_sh_f[si * 5] = M.cos(a)
+					_sh_f[si * 5 + 1] = M.tan(a)
+					_sh_f[si * 5 + 2] = _front_d(s, t)
+					_sh_f[si * 5 + 3] = float(s.spread)
+					_sh_f[si * 5 + 4] = float(s.b)
+				var sp: int = nat.khss_holy_pillar(p.C, p.L, p._lx0, p._lx1, _pal_p, _sh_f, _mt_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, sn, motes.size()]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, TOP, PY, DMAX, _fade(t), _lift_d(t), M.lerp(1.0, 0.25, M.smooth(SHUT, LIFT, t))]))
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				used_motes = true
+		if not used_motes:
+			for m in motes:
+				var y := TOP + fposmod(m.y * DMAX + t * m.v, DMAX)
+				var x: float = m.x + M.sin(t * m.f + m.ph) * m.amp
+				var I := _light_at(x, y)
+				if I < 0.2:
+					continue
+				p.dot(x, y, C.WHITE if I > 0.7 else PAL[6], minf(1.0, I * 1.3))
+				p.light(x, y, PAL[5], 0.4 * minf(1.0, I))
 		_sun(p)
 		if t > HIT - 0.02 and t < HIT + 0.25:
 			SIM.sparkle(p, 0.0, PY - 2.0, 12.0 * (1.0 - (t - HIT) / 0.25), C.WHITE, PAL[5], 0.7)

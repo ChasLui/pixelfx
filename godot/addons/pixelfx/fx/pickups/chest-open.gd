@@ -214,6 +214,10 @@ static func paint_front(C8: Array, W: Array, g: float) -> void:
 	L.set_px(0, -6, C.scale(kh, 0.85))
 
 static func paint_chest(C8: Array, W: Array, th: float, g: float) -> void:
+	var nat = LIB.PX.native()
+	if nat != null:
+		nat.pickups_chest_paint(L.f.color, LIB._pi32(C8), LIB._pi32(W), LIB._pi32(IRON), PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy)]), PackedFloat64Array([th, g]))
+		return
 	if th > 1.2:
 		paint_lid(C8, W, th, g)
 		paint_hoard(C8, W, g)
@@ -522,6 +526,19 @@ class Inst extends RefCounted:
 			var tw: float = M.tan(r.w)
 			var x1: float = ox + dx * ln
 			var y1: float = oy + dy * ln
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var sp_r: int = nat.pickups_chest_ray(p.L, p._lx0, p._lx1, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(C8[6]), int(C8[5])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade * p.lightK, ox, oy, dx, dy, ln, tw, k, x1, y1]))
+					if sp_r >= 0:
+						var ly0_r := sp_r & 0xFFFF
+						var ly1_r := sp_r >> 16
+						if ly0_r < p.frame.light_y0:
+							p.frame.light_y0 = ly0_r
+						if ly1_r > p.frame.light_y1:
+							p.frame.light_y1 = ly1_r
+						p.frame.has_light = true
+					continue
 			p.shade(minf(ox, x1) - 8.0, minf(oy, y1) - 8.0, maxf(ox, x1) + 8.0, maxf(oy, y1) + 8.0, func(x: float, y: float, out) -> void:
 				var rx: float = x - ox
 				var ry: float = y - oy

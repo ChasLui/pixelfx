@@ -2,6 +2,9 @@ const C = preload("res://addons/pixelfx/core/color.gd")
 const M = preload("res://addons/pixelfx/core/math.gd")
 const RNG = preload("res://addons/pixelfx/core/rng.gd")
 const LIB = preload("res://addons/pixelfx/fx/lightning/_lib.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
+
+static var _DUMMY_I32 := PackedInt32Array([0])
 
 const META := {
 	name = "Tesla coil",
@@ -34,6 +37,7 @@ const CBOT := -12.0
 const FL := [1.0, 0.7, 0.95, 0.55, 0.85, 0.45, 0.7, 0.35]
 
 static var IRON: Array = C.ramp(["#120f18", "#1e1a27", "#2c2637", "#3f374d", "#5a5068"])
+static var IRON_I32 := PackedInt32Array()
 static var ASH: int = C.hex("#5b5566")
 
 static var TORUS_READY := false
@@ -84,6 +88,23 @@ static func root(phi: float, up := 0.0) -> Array:
 
 static func draw_coil(p, Cu: Array, lit: Array, PAL: Array) -> void:
 	var n := Cu.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			if IRON_I32.is_empty():
+				IRON_I32.resize(IRON.size())
+				for ii in IRON.size():
+					IRON_I32[ii] = int(IRON[ii])
+			var cu_i := PackedInt32Array()
+			cu_i.resize(n)
+			for ci in n:
+				cu_i[ci] = int(Cu[ci])
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.lightning_tesla_coil(p.C, cu_i, IRON_I32, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, n]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, CTOP, CBOT, float(lit[0]), float(lit[1])]))
+			return
 	p.shade(-14.0, -8.0, 14.0, 0.0, func(x: float, y: float, o) -> void:
 		if x < -13.0 or x > 13.0 or y < -7.0:
 			return
@@ -141,33 +162,37 @@ static func torus_map() -> Dictionary:
 	var h := int(ceil(TY + RR * SY + TR)) + 3 - y0
 	var z := PackedFloat32Array()
 	z.resize(w * h)
-	for i in z.size():
-		z[i] = -1e9
 	var nn := PackedFloat32Array()
 	nn.resize(w * h * 3)
-	for i in 480:
-		var phi := (i / 480.0) * M.TAU
-		var cp := M.cos(phi)
-		var sp := M.sin(phi)
-		for j in 96:
-			var psi := (j / 96.0) * M.TAU
-			var cs := M.cos(psi)
-			var ss := M.sin(psi)
-			var rr := RR + TR * cs
-			var X := rr * cp
-			var Y := TR * ss
-			var Z := rr * sp
-			var px := int(floor(X)) - x0
-			var py := int(floor(TY - Y * ca + Z * sa)) - y0
-			var d := Z * ca + Y * sa
-			if px < 0 or py < 0 or px >= w or py >= h:
-				continue
-			var k := py * w + px
-			if d > z[k]:
-				z[k] = d
-				nn[k * 3] = cs * cp
-				nn[k * 3 + 1] = ss
-				nn[k * 3 + 2] = cs * sp
+	var nat = FX.native()
+	if nat != null:
+		nat.lightning_tesla_torus(_DUMMY_I32, z, nn, _DUMMY_I32, _DUMMY_I32, PackedInt32Array([0, 0, 0, 0, 0, w, h, x0, y0, 0]), PackedFloat64Array([0.0, 0.0, 1.0, 1.0, RR, TR, TY, SY, 0.0, 0.0]))
+	else:
+		for i in z.size():
+			z[i] = -1e9
+		for i in 480:
+			var phi := (i / 480.0) * M.TAU
+			var cp := M.cos(phi)
+			var sp := M.sin(phi)
+			for j in 96:
+				var psi := (j / 96.0) * M.TAU
+				var cs := M.cos(psi)
+				var ss := M.sin(psi)
+				var rr := RR + TR * cs
+				var X := rr * cp
+				var Y := TR * ss
+				var Z := rr * sp
+				var px := int(floor(X)) - x0
+				var py := int(floor(TY - Y * ca + Z * sa)) - y0
+				var d := Z * ca + Y * sa
+				if px < 0 or py < 0 or px >= w or py >= h:
+					continue
+				var k := py * w + px
+				if d > z[k]:
+					z[k] = d
+					nn[k * 3] = cs * cp
+					nn[k * 3 + 1] = ss
+					nn[k * 3 + 2] = cs * sp
 	T_X0 = x0
 	T_Y0 = y0
 	T_W = w
@@ -182,6 +207,19 @@ static func torus_map() -> Dictionary:
 static func draw_torus(p, St: Array, PAL: Array, lit: Array) -> void:
 	var T := torus_map()
 	var m := St.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var st_i := PackedInt32Array()
+			st_i.resize(m)
+			for si in m:
+				st_i[si] = int(St[si])
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.lightning_tesla_torus(p.C, T.z, T.n, st_i, pal_i, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, T.W, T.H, T.X0, T.Y0, m]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, RR, TR, TY, SY, float(lit[0]), float(lit[1])]))
+			return
 	var kl := sqrt(0.55 * 0.55 + 0.75 * 0.75 + 0.45 * 0.45)
 	var kx := -0.55 / kl
 	var ky := 0.75 / kl

@@ -221,25 +221,58 @@ class Inst extends RefCounted:
 			p.glow(0, -12, 30, G[2], 0.3 * hold)
 			p.glow(0, -1, 22, G[3], 0.16 * hold)
 		if t < BREAK:
+			var sq := squeeze()
+			var nat = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+			var c_i := PackedInt32Array()
+			if nat != null:
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
 			for r in roots:
 				if t > float(r.at):
-					SELF.root(p, SELF.path(r, squeeze()), grow(r), C, true, 1.0)
+					if nat != null:
+						nat.nature_root_snare_root(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, NP, int(r.dir)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(r.th0), float(r.turns), float(r.r0), float(r.leg), float(r.h), sq, grow(r), 1.0, SY]))
+					else:
+						SELF.root(p, SELF.path(r, sq), grow(r), C, true, 1.0)
 		ps.draw(p, "back")
 
 	func draw(p, t2: float, o: Dictionary) -> void:
 		if t < BREAK:
+			var sq := squeeze()
+			var nat = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+			var c_i := PackedInt32Array()
+			if nat != null:
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
 			for r in roots:
 				if t <= float(r.at):
 					continue
-				var pts := SELF.path(r, squeeze())
 				var g := grow(r)
-				SELF.root(p, pts, g, C, false, 1.0)
-				for b in r.buds:
-					var q: Dictionary = pts[int(floor(b * NP))]
-					var lk := MATH.clamp((t - CINCH - 0.1 - b * 0.2) / 0.25)
-					if b > g or lk <= 0.0 or float(q.z) < 0.0:
-						continue
-					LIB.draw_leaf(p, float(q.x) + 2, float(q.y) - 2, 5.0 * lk, 1.6, -0.6 + MATH.sin(t * 5.0 + b * 9.0) * 0.2, 0.3, [G[0], G[1], G[2], G[3]])
+				if nat != null:
+					nat.nature_root_snare_root(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, NP, int(r.dir)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(r.th0), float(r.turns), float(r.r0), float(r.leg), float(r.h), sq, g, 1.0, SY]))
+					for b in r.buds:
+						var lk := MATH.clamp((t - CINCH - 0.1 - b * 0.2) / 0.25)
+						if b > g or lk <= 0.0:
+							continue
+						var s_b := float(int(floor(b * NP))) / NP
+						var th_b: float = float(r.th0) + r.dir * MATH.TAU * float(r.turns) * s_b
+						var sz_b := MATH.sin(th_b)
+						if sz_b < 0.0:
+							continue
+						var rad_b := MATH.lerp(r.r0, float(r.leg) - sq * 1.6, MATH.ease("outCubic", minf(1.0, s_b * 3.5)))
+						var qx := MATH.cos(th_b) * rad_b
+						var qy := -float(r.h) * MATH.pow(s_b, 1.05) + sz_b * rad_b * SY
+						LIB.draw_leaf(p, qx + 2, qy - 2, 5.0 * lk, 1.6, -0.6 + MATH.sin(t * 5.0 + b * 9.0) * 0.2, 0.3, [G[0], G[1], G[2], G[3]])
+				else:
+					var pts := SELF.path(r, sq)
+					SELF.root(p, pts, g, C, false, 1.0)
+					for b in r.buds:
+						var q: Dictionary = pts[int(floor(b * NP))]
+						var lk := MATH.clamp((t - CINCH - 0.1 - b * 0.2) / 0.25)
+						if b > g or lk <= 0.0 or float(q.z) < 0.0:
+							continue
+						LIB.draw_leaf(p, float(q.x) + 2, float(q.y) - 2, 5.0 * lk, 1.6, -0.6 + MATH.sin(t * 5.0 + b * 9.0) * 0.2, 0.3, [G[0], G[1], G[2], G[3]])
 			var e := t - CINCH
 			if e > 0.0 and e < 0.12:
 				for spot in [[-8, -6], [8, -10], [-7, -15]]:

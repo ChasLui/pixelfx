@@ -105,7 +105,31 @@ class Inst extends RefCounted:
 			tears[int(floor(-RNG.rand(SEED, slot, i) * r))] = (-1 if RNG.rand(SEED, slot, i, 1.0) < 0.5 else 1) * (2 + int(floor(RNG.rand(SEED, slot, i, 2.0) * 4.0)))
 			i += 1
 		var y := int(floor(-r))
-		while y <= int(ceil(ry)):
+		var y_end := int(ceil(ry))
+		var x_start := int(floor(-r))
+		var x_end := int(ceil(r))
+		var used_nat := false
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and y <= y_end:
+			var nat = p._get_nat()
+			if nat != null:
+				var shifts := PackedInt32Array()
+				shifts.resize(y_end - y + 1)
+				for ty_k in tears:
+					var idx_s: int = int(ty_k) - y
+					if idx_s >= 0 and idx_s < shifts.size():
+						shifts[idx_s] = int(tears[ty_k])
+				var pal_i := PackedInt32Array()
+				pal_i.resize(PAL.size())
+				for pi_i in PAL.size():
+					pal_i[pi_i] = int(PAL[pi_i])
+				nat.scifi_emp_dome(p.C, pal_i, shifts, PackedInt32Array([p.w, p.h, p.ox, p.oy, y, y_end, x_start, x_end, int(F), int(C.WHITE), 1 if near else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, r, ry, roll]))
+				if near:
+					for ty_k in tears:
+						var ty_i: int = int(ty_k)
+						if ty_i >= y and ty_i <= y_end and int(tears[ty_k]) != 0:
+							p.glow_line(-r, ty_i, r, ty_i, 4, PAL[5], 0.3)
+				used_nat = true
+		while not used_nat and y <= y_end:
 			var shift: int = tears.get(y, 0)
 			var x := int(floor(-r))
 			while x <= int(ceil(r)):
@@ -252,7 +276,7 @@ class Inst extends RefCounted:
 		if a >= 0.0 and a < 0.4:
 			var kk: float = a / 0.4
 			var rr: float = 6.0 + (RM + 14.0) * M.ease("outCubic", kk)
-			SIM.band(p, 0, 0, rr, 0.16, maxf(1.0, 3.0 * (1.0 - kk)), 1.2 - kk, [PAL[3], PAL[5], PAL[6], C.WHITE], func(_g: float) -> bool: return true, kk < 0.3)
+			SIM.band(p, 0, 0, rr, 0.16, maxf(1.0, 3.0 * (1.0 - kk)), 1.2 - kk, [PAL[3], PAL[5], PAL[6], C.WHITE], null, kk < 0.3)
 		if a >= 0.0 and a < 0.16:
 			SIM.sparkle(p, 0, -7, 10.0 * (1.0 - a / 0.16), PAL[6], PAL[5], 0.6)
 		for b in star:

@@ -64,6 +64,7 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/holy/_lib.gd")
 
 	var PAL: Array
+	var _pal_p: PackedInt32Array
 	var A: Dictionary
 	var S: Dictionary
 	var R
@@ -78,6 +79,7 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_p = PackedInt32Array(PAL)
 		A = o.actor
 		S = LIB.shape_of(A)
 		R = RNG.Rng.new(o.seed)
@@ -136,27 +138,30 @@ class Inst extends RefCounted:
 		var ux := (tx - bx) / L
 		var uy := (ty - by) / L
 		var W: float = pe.w * minf(1.0, b) * (0.35 + 0.65 * absf(sa))
-		var pad := W + 1.0
-		p.each(minf(bx, tx) - pad, minf(by, ty) - pad, maxf(bx, tx) + pad, maxf(by, ty) + pad, func(x: float, y: float, sx: int, sy: int) -> void:
-			var dx := x - bx
-			var dy := y - by
-			var u := (dx * ux + dy * uy) / L
-			if u < 0.0 or u > 1.0:
-				return
-			var hw := W * M.pow(M.sin(PI * M.pow(u, 0.6)), 0.7) + 0.2
-			var v := absf(-dx * uy + dy * ux) / hw
-			if v > 1.0:
-				return
-			if u > 0.9:
-				p.put(sx, sy, C.WHITE, 1.0)
-				return
-			if v > 0.7:
-				p.put(sx, sy, PAL[3] if u < 0.3 else (PAL[5] if u < 0.7 else PAL[6]), 1.0)
-				return
-			if v < 0.2 and u > 0.15 and u < 0.85:
-				p.put(sx, sy, PAL[5] if u < 0.55 else PAL[6], 0.75 if back else 0.85)
-				return
-			p.blend_px(sx, sy, PAL[3] if u < 0.45 else PAL[4], 0.6 if back else 0.45))
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			p._get_nat().khss_holy_heal(p.C, _pal_p, PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 1 if back else 0, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, bx, by, tx, ty, L, ux, uy, W]))
+		else:
+			var pad := W + 1.0
+			p.each(minf(bx, tx) - pad, minf(by, ty) - pad, maxf(bx, tx) + pad, maxf(by, ty) + pad, func(x: float, y: float, sx: int, sy: int) -> void:
+				var dx := x - bx
+				var dy := y - by
+				var u := (dx * ux + dy * uy) / L
+				if u < 0.0 or u > 1.0:
+					return
+				var hw := W * M.pow(M.sin(PI * M.pow(u, 0.6)), 0.7) + 0.2
+				var v := absf(-dx * uy + dy * ux) / hw
+				if v > 1.0:
+					return
+				if u > 0.9:
+					p.put(sx, sy, C.WHITE, 1.0)
+					return
+				if v > 0.7:
+					p.put(sx, sy, PAL[3] if u < 0.3 else (PAL[5] if u < 0.7 else PAL[6]), 1.0)
+					return
+				if v < 0.2 and u > 0.15 and u < 0.85:
+					p.put(sx, sy, PAL[5] if u < 0.55 else PAL[6], 0.75 if back else 0.85)
+					return
+				p.blend_px(sx, sy, PAL[3] if u < 0.45 else PAL[4], 0.6 if back else 0.45))
 		p.glow(tx, ty, 5.0, PAL[5], 0.35 * minf(1.0, b))
 
 	func _hoop(p, back: bool) -> void:
@@ -164,6 +169,14 @@ class Inst extends RefCounted:
 			return
 		var y := _hoop_y(t)
 		var r: float = _hoop_r(t) * (1.0 - (t - LIFT1) / 0.12 if t > LIFT1 else 1.0)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var nat = p._get_nat()
+			nat.khss_holy_heal(p.C, _pal_p, PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, 1 if back else 0, int(C.WHITE), int(PAL[6]), 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, y, r, r * SY, 0.8 if back else 1.0, 0.5]))
+			if not back:
+				nat.khss_holy_heal(p.C, _pal_p, PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, 0, int(PAL[4]), int(PAL[4]), 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, y + 1.0, r - 0.5, r * SY, 1.0, 2.0]))
+				for i in range(-2, 3):
+					p.glow(i * r * 0.45, y, 8.0, PAL[5], 0.32)
+			return
 		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
 		LIB.oval(p, 0.0, y, r, r * SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.5 else PAL[6], 0.8 if back else 1.0, keep)
 		if not back:
@@ -249,17 +262,20 @@ class Inst extends RefCounted:
 		if t < LIFT1 + 0.35:
 			var Y: float = 1.0 if t < LIFT0 else _hoop_y(t)
 			var done := t >= LIFT1
-			LIB.recolor(p, A, func(c: int, _x: int, y: int) -> int:
-				var d := y - Y
-				if not done and d < -0.5:
-					var l := C.luma(c) * 0.88
-					return C.mix(c, C.rgb(l * 236.0, l * 226.0, l * 222.0), 0.68 * drain)
-				if not done and d < 1.0:
-					return C.WHITE
-				if not done and d < 2.5:
-					return PAL[6]
-				var k: float = (0.45 * (1.0 - M.seg(t, LIFT1, LIFT1 + 0.35))) if done else (0.5 * M.exp(-(d - 2.5) / 5.0))
-				return C.mix(c, PAL[5], k) if k > 0.05 else 0)
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null and A.pixels.size() > 0:
+				p._get_nat().khss_holy_heal(p.C, _pal_p, A.pixels, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, A.mask.w, A.mask.h, A.x, A.y, 1 if done else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, Y, drain, t, LIFT1]))
+			else:
+				LIB.recolor(p, A, func(c: int, _x: int, y: int) -> int:
+					var d := y - Y
+					if not done and d < -0.5:
+						var l := C.luma(c) * 0.88
+						return C.mix(c, C.rgb(l * 236.0, l * 226.0, l * 222.0), 0.68 * drain)
+					if not done and d < 1.0:
+						return C.WHITE
+					if not done and d < 2.5:
+						return PAL[6]
+					var k: float = (0.45 * (1.0 - M.seg(t, LIFT1, LIFT1 + 0.35))) if done else (0.5 * M.exp(-(d - 2.5) / 5.0))
+					return C.mix(c, PAL[5], k) if k > 0.05 else 0)
 			if t > LIFT0 and not done:
 				p.glow(0.0, Y, 18.0, PAL[5], 0.35)
 		for k in NP:

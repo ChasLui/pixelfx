@@ -73,6 +73,9 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/scifi/_lib.gd")
 
 	var PAL: Array
+	var _pal_p: PackedInt32Array
+	var _body_i := PackedInt32Array()
+	var _body_f := PackedFloat64Array()
 	var W: float
 	var A: Dictionary
 	var SEED
@@ -90,6 +93,7 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_p = PackedInt32Array(PAL)
 		W = o.width
 		A = o.actor
 		SEED = o.seed
@@ -112,6 +116,17 @@ class Inst extends RefCounted:
 					rows[y] = [x, x]
 				else:
 					rows[y] = [mini(r[0], x), maxi(r[1], x)]
+		var nb := body.size()
+		_body_i.resize(maxi(1, nb) * 4)
+		_body_f.resize(maxi(1, nb) * 2)
+		for bi in nb:
+			var b: Dictionary = body[bi]
+			_body_i[bi * 4] = int(b.x)
+			_body_i[bi * 4 + 1] = int(b.y)
+			_body_i[bi * 4 + 2] = int(b.c)
+			_body_i[bi * 4 + 3] = 1 if b.edge else 0
+			_body_f[bi * 2] = float(b.ts)
+			_body_f[bi * 2 + 1] = float(b.j)
 
 	func _column(p) -> void:
 		var w: float = SELF.width_at(t, W)
@@ -125,6 +140,17 @@ class Inst extends RefCounted:
 		var hero: bool = t - SELF.SLAM < 0.07
 		var hollow: float = 0.78 * M.smooth(SELF.OPEN - 0.16, SELF.OPEN, t)
 		var thin: float = 1.0 - M.clamp((w - 1.5) / (W - 1.5))
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var sp: int = p._get_nat().khss_scifi_warp_in(p.C, p.L, p._lx0, p._lx1, _pal_p, _body_i, _body_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 1 if hero else 0, int(SEED)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, w, bottom, hollow, thin, t, SELF.TOP]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 		var x_min := int(floor(-w * 1.35))
 		var x_max := int(ceil(w * 1.35))
 		var inv_w := 1.0 / w
@@ -251,12 +277,15 @@ class Inst extends RefCounted:
 		if not near and on > 0.01:
 			var rx: float = W * 1.9 + (0.0 if t < SELF.SLAM else 2.0 * M.sin(t * 6.0))
 			var ry := 4.0
-			for y in range(-4, 5):
-				for x in range(int(floor(-rx)), int(ceil(rx)) + 1):
-					var d: float = sqrt(M.pow((x + 0.5) / rx, 2.0) + M.pow((y + 0.5) / ry, 2.0))
-					if d > 1.0:
-						continue
-					p.dot(x, y, PAL[7] if d < 0.35 else (PAL[6] if d < 0.6 else (PAL[5] if d < 0.85 else PAL[4])), on * M.clamp((1.05 - d) * 2.4))
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				p._get_nat().khss_scifi_warp_in(p.C, p.L, p._lx0, p._lx1, _pal_p, _body_i, _body_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, rx, ry, on]))
+			else:
+				for y in range(-4, 5):
+					for x in range(int(floor(-rx)), int(ceil(rx)) + 1):
+						var d: float = sqrt(M.pow((x + 0.5) / rx, 2.0) + M.pow((y + 0.5) / ry, 2.0))
+						if d > 1.0:
+							continue
+						p.dot(x, y, PAL[7] if d < 0.35 else (PAL[6] if d < 0.6 else (PAL[5] if d < 0.85 else PAL[4])), on * M.clamp((1.05 - d) * 2.4))
 			for x in [-rx * 0.6, 0.0, rx * 0.6]:
 				p.glow(x, -1, rx * 1.3, PAL[4], 0.3 * on)
 		var keep := func(g: float) -> bool: return (M.sin(g) >= 0.0) == near
@@ -274,6 +303,17 @@ class Inst extends RefCounted:
 
 	func _hero(p) -> void:
 		if t >= SELF.DONE or t < SELF.SCAN0 - 0.2:
+			return
+		if not body.is_empty() and not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var sp: int = p._get_nat().khss_scifi_warp_in(p.C, p.L, p._lx0, p._lx1, _pal_p, _body_i, _body_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, body.size()]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, SELF.COOL, SELF.SCAN0]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
 			return
 		var blink := int(floor(t * 24.0))
 		for b in body:

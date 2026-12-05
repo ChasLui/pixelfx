@@ -52,6 +52,23 @@ static func disk(X: float, Z: float, t: float):
 	return null
 
 static func hole(p, pal: Array, t: float, pulse: float) -> void:
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			var sp: int = nat.shadow_black_hole(p.C, p.L, p.frame.light_x0, p.frame.light_x1, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, pulse, ICE)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var RAMP := [pal[1], pal[2], pal[3], pal[4], pal[5], pal[6], pal[7], C.WHITE]
 	var n: int = RAMP.size()
 	var W: float = ROUT + 2.0

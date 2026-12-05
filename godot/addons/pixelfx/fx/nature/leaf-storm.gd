@@ -68,6 +68,23 @@ static func leaves(p, L: Array, t: float, seed, back: bool) -> void:
 			p.glow(x, yy, 5, L[o + 3], 0.35 * a))
 
 static func wind(p, C: Array, t: float, seed, back: bool) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			var sp: int = nat.nature_leaf_storm_wind(p.C, p.L, p._lx0, p._lx1, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if back else 0, int(seed), 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, META.duration, SY, TOP]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	for j in 16:
 		var R = RNG.rng(seed, j)
 		var y0: float = -R.range(4, TOP - 4)

@@ -44,6 +44,7 @@ class Inst extends RefCounted:
 	const TOP := -PI / 2
 
 	var PAL: Array
+	var _pal_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
 	var GO_PAL: Array
 	var Rg
 	var ps
@@ -62,6 +63,8 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		for ci in 8:
+			_pal_i32[ci] = int(PAL[ci])
 		GO_PAL = C.fit(o.go, 8)
 		Rg = RNG.Rng.new(o.seed)
 		ps = SIM.Particles.new({ rng = Rg, sparks = [PAL[7], PAL[6], PAL[5], PAL[3]] })
@@ -84,27 +87,43 @@ class Inst extends RefCounted:
 		return 9.0 if v <= d * 2.2 else -M.log(1 - (d * 2.2) / v) / 2.2
 
 	func timer(p, x: float, y: float, f: float, flash: bool) -> float:
-		p.ring(x, y, RAD + 4, 8, func(v: float, _ang: float) -> int: return PAL[0] if (v < 0.13 or v > 0.87) else PAL[1])
-		for j in 40:
-			var an: float = (j / 40.0) * M.TAU + t * 0.6
-			p.dot(x + M.cos(an) * (RAD - 6), y + M.sin(an) * (RAD - 6), PAL[2] if j % 5 else PAL[4], 1)
 		var head: float = TOP + M.TAU * (1 - f)
-		for i in 12:
-			var an: float = TOP + (i * M.TAU) / 12.0
-			var lit: bool = an >= head - 1e-6 or f >= 0.999
-			var near: bool = absf(an - head) < 0.2 and f < 0.999
-			var ca := M.cos(an)
-			var sa := M.sin(an)
-			p.line(x + ca * (RAD + 6), y + sa * (RAD + 6), x + ca * (RAD + 8), y + sa * (RAD + 8), C.WHITE if (flash or near) else (PAL[5] if lit else PAL[2]))
-		if f <= 0.002:
-			return head
-		p.arc(x, y, RAD + 2, 5, head, TOP + M.TAU, func(u: float, v: float) -> int:
-			var d := u * M.TAU * f
-			if flash or d < 0.1:
-				return C.WHITE
-			if d < 0.32:
-				return C.WHITE if v > 0.5 else PAL[6]
-			return PAL[6] if v > 0.75 else (PAL[5] if v > 0.4 else (PAL[4] if v > 0.15 else PAL[3])))
+		var nat_tm = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+		if nat_tm != null:
+			nat_tm.ui_countdown_timer(p.C, _pal_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if flash else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, RAD, f, TOP, head]))
+			for j in 40:
+				var an: float = (j / 40.0) * M.TAU + t * 0.6
+				p.dot(x + M.cos(an) * (RAD - 6), y + M.sin(an) * (RAD - 6), PAL[2] if j % 5 else PAL[4], 1)
+			for i in 12:
+				var an: float = TOP + (i * M.TAU) / 12.0
+				var lit: bool = an >= head - 1e-6 or f >= 0.999
+				var near: bool = absf(an - head) < 0.2 and f < 0.999
+				var ca := M.cos(an)
+				var sa := M.sin(an)
+				p.line(x + ca * (RAD + 6), y + sa * (RAD + 6), x + ca * (RAD + 8), y + sa * (RAD + 8), C.WHITE if (flash or near) else (PAL[5] if lit else PAL[2]))
+			if f <= 0.002:
+				return head
+		else:
+			p.ring(x, y, RAD + 4, 8, func(v: float, _ang: float) -> int: return PAL[0] if (v < 0.13 or v > 0.87) else PAL[1])
+			for j in 40:
+				var an: float = (j / 40.0) * M.TAU + t * 0.6
+				p.dot(x + M.cos(an) * (RAD - 6), y + M.sin(an) * (RAD - 6), PAL[2] if j % 5 else PAL[4], 1)
+			for i in 12:
+				var an: float = TOP + (i * M.TAU) / 12.0
+				var lit: bool = an >= head - 1e-6 or f >= 0.999
+				var near: bool = absf(an - head) < 0.2 and f < 0.999
+				var ca := M.cos(an)
+				var sa := M.sin(an)
+				p.line(x + ca * (RAD + 6), y + sa * (RAD + 6), x + ca * (RAD + 8), y + sa * (RAD + 8), C.WHITE if (flash or near) else (PAL[5] if lit else PAL[2]))
+			if f <= 0.002:
+				return head
+			p.arc(x, y, RAD + 2, 5, head, TOP + M.TAU, func(u: float, v: float) -> int:
+				var d := u * M.TAU * f
+				if flash or d < 0.1:
+					return C.WHITE
+				if d < 0.32:
+					return C.WHITE if v > 0.5 else PAL[6]
+				return PAL[6] if v > 0.75 else (PAL[5] if v > 0.4 else (PAL[4] if v > 0.15 else PAL[3])))
 		var an2 := head + 0.25
 		while an2 < TOP + M.TAU:
 			p.glow(x + M.cos(an2) * (RAD - 0.5), y + M.sin(an2) * (RAD - 0.5), 9, PAL[4], 0.12)

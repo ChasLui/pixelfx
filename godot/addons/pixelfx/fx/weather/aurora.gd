@@ -60,6 +60,10 @@ static func _buffers() -> void:
 static func blur(src: PackedFloat64Array, dst: PackedFloat64Array, r: int) -> void:
 	var n := float(2 * r + 1)
 	var tmp: PackedFloat64Array = TMP
+	var nat = L.native()
+	if nat != null:
+		nat.weather_aurora_blur(src, tmp, dst, W, H, r)
+		return
 	var nt: int = L.threads()
 	if nt > 1:
 		var gid1 := WorkerThreadPool.add_group_task(func(ti: int) -> void:
@@ -149,7 +153,23 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for i in 7:
 		GM.append(C.mix(G[i], U[i], 0.5))
 	var y0: int = B.y0
-	if p.sn == 0.0 and p.cs == 1.0:
+	if p.sn == 0.0 and p.cs == 1.0 and L.native() != null:
+		var nat = L.native()
+		var g_a := PackedInt32Array()
+		var gm_a := PackedInt32Array()
+		var u_a := PackedInt32Array()
+		g_a.resize(7)
+		gm_a.resize(7)
+		u_a.resize(7)
+		for ci in 7:
+			g_a[ci] = int(G[ci])
+			gm_a[ci] = int(GM[ci])
+			u_a[ci] = int(U[ci])
+		if nat.weather_aurora_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, I, HV, BL, g_a, gm_a, u_a, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.lightK * p.fade, y0) != 0:
+			p.frame.light_y0 = 0
+			p.frame.light_y1 = p.h - 1
+			p.frame.has_light = true
+	elif p.sn == 0.0 and p.cs == 1.0:
 		var Cbuf: PackedInt32Array = p.C
 		var Lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0
@@ -295,13 +315,26 @@ static func draw(p, t: float, o: Dictionary) -> void:
 				else:
 					R.l[xi] = G[4]
 				R.k[xi] = k)
-	for r in rays:
-		var n2 := int(M.jround(r.h))
-		for j in range(1, n2):
-			var u := j / float(n2)
-			var col: int = G[5] if u < 0.35 else (C.mix(G[5], U[5], 0.5) if u < 0.6 else U[5])
-			q.blend(r.x, r.hem - j, col, r.k * M.pow(1.0 - u, 1.3))
-		q.px(r.x, r.hem, G[6])
+	if not rays.is_empty():
+		if not q._clipped and q.sn == 0.0 and q.cs == 1.0 and L.native() != null:
+			var nr := rays.size()
+			var rf := PackedFloat64Array()
+			rf.resize(nr * 4)
+			for ri in nr:
+				var r: Dictionary = rays[ri]
+				rf[ri * 4 + 0] = float(r.x)
+				rf[ri * 4 + 1] = float(r.hem)
+				rf[ri * 4 + 2] = float(r.h)
+				rf[ri * 4 + 3] = float(r.k)
+			L.native().weather_aurora_rays(q.C, rf, PackedInt32Array([q.w, q.h, q.ox, q.oy, nr, int(G[5]), int(C.mix(G[5], U[5], 0.5)), int(U[5]), int(G[6])]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade]))
+		else:
+			for r in rays:
+				var n2 := int(M.jround(r.h))
+				for j in range(1, n2):
+					var u := j / float(n2)
+					var col: int = G[5] if u < 0.35 else (C.mix(G[5], U[5], 0.5) if u < 0.6 else U[5])
+					q.blend(r.x, r.hem - j, col, r.k * M.pow(1.0 - u, 1.3))
+				q.px(r.x, r.hem, G[6])
 
 static func curtain(q, c: Dictionary, n: int, t: float, F: Dictionary, breath: float, rays: Array, G: Array) -> void:
 	var X0 := -160.0
@@ -350,6 +383,16 @@ static func curtain(q, c: Dictionary, n: int, t: float, F: Dictionary, breath: f
 	var off1: float = -fast + n * 40.0
 	var off2: float = fast * 0.7 + n * 90.0
 	var off3: float = slow + n * 17.0
+	var nat = L.native()
+	if nat != null:
+		var pf_a := PackedFloat64Array([s0, s1, c_fold, c_flam, c_y, c_slope, c_amp, c_lam, c_rip, c_k, c_height, c_hue, ph0, ph1, ph2, ph_rip, off1, off2, off3])
+		var rout := PackedFloat64Array()
+		rout.resize(2048)
+		var rc: int = nat.weather_aurora_curtain(Ibuf, HVbuf, fd, prof, rout, pf_a, n)
+		for ri in rc:
+			var b4 := ri * 4
+			rays.append({ x = rout[b4], hem = rout[b4 + 1], h = rout[b4 + 2], k = rout[b4 + 3] })
+		return
 	var s: float = s0
 	while s < s1:
 		var x: float = s + c_fold * sin((M.TAU * s) / c_flam + ph0) + 5.0 * sin((M.TAU * s) / 64.0 + ph2)
@@ -460,6 +503,23 @@ static func curtain(q, c: Dictionary, n: int, t: float, F: Dictionary, breath: f
 		s += 0.5
 
 static func stars(q, t: float, S, G: Array, U: Array) -> void:
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var u_i := PackedInt32Array()
+			u_i.resize(U.size())
+			for ui in U.size():
+				u_i[ui] = int(U[ui])
+			var sp: int = nat.weather_aurora_stars(q.C, q.L, q._lx0, q._lx1, u_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S)]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	for i in 150:
 		var x: float = -160.0 + RNG.rand(S, i, 1) * 320.0
 		var y: float = -180.0 + RNG.rand(S, i, 2) * 175.0

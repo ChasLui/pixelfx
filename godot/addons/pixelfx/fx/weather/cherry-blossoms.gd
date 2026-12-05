@@ -52,11 +52,15 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Cc := C.fit(o.palette, 6)
 	var top: int = C.hex("#0e0a14")
 	var low: int = C.mix(C.hex("#1a0e1a"), Cc[0], 0.4)
-	L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
-		var k := (y + 170.0) / 180.0
-		R.c.fill(C.mix(top, low, k * k))
-		R.a.fill(0.3 + 0.12 * k)
-		R.b.fill(1))
+	var nat = L.native()
+	if nat != null and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		nat.weather_bg_grad(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, -170, 9, -160, 320, top, low, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 170.0, 180.0, 0.3, 0.12]))
+	else:
+		L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
+			var k := (y + 170.0) / 180.0
+			R.c.fill(C.mix(top, low, k * k))
+			R.a.fill(0.3 + 0.12 * k)
+			R.b.fill(1))
 	scatter(q, S, Cc)
 	petals(q, t, S, Cc, 0)
 
@@ -64,10 +68,43 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var q = L.clip(p, META)
 	var S = o.seed
 	var Cc := C.fit(o.palette, 6)
+	var nat = L.native()
+	if nat != null and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var cc_i := PackedInt32Array()
+		cc_i.resize(Cc.size())
+		for ci in Cc.size():
+			cc_i[ci] = int(Cc[ci])
+		var sp: int = nat.weather_cherry_pass(q.C, q.L, q._lx0, q._lx1, cc_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 1]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, FLOOR]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < q.frame.light_y0:
+				q.frame.light_y0 = ly0
+			if ly1 > q.frame.light_y1:
+				q.frame.light_y1 = ly1
+			q.frame.has_light = true
+		return
 	petals(q, t, S, Cc, 1)
 	blossoms(q, t, S, Cc)
 
 static func petals(q, t: float, S, Cc: Array, near: int) -> void:
+	if near == 0 and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var sp: int = nat.weather_cherry_pass(q.C, q.L, q._lx0, q._lx1, cc_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 0]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, FLOOR]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	var n := 54 if near != 0 else 90
 	var sd = S * 7 + near
 	L.trips(t, D, n, sd, 1.0, 2.0, func(u: float, k: int, m: int, i: int) -> void:
@@ -114,6 +151,11 @@ static func petal(q, x: float, y: float, len: float, ang: float, flip: float, Cc
 	var e := len + 1.0
 	var face: Array = [Cc[1], Cc[2], Cc[3]] if back else [Cc[2], Cc[3], Cc[4]]
 	var tip: int = Cc[3] if back else Cc[5]
+	if not (q is PetalRec) and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			nat.weather_cherry_petal(q.C, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade, x, y, len, ang, flip, int(face[0]), int(face[1]), int(face[2]), tip, a)
+			return
 	q.shade(x - e, y - e, x + e, y + e, func(px: float, py: float, out) -> void:
 		var dx: float = px - x
 		var dy: float = py - y
@@ -143,15 +185,46 @@ static func blossoms(q, t: float, S, Cc: Array) -> void:
 		q.glow(x, y, 8.0, Cc[4], 0.2))
 
 static func scatter(q, S, Cc: Array) -> void:
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			nat.weather_cherry_pass(q.C, q.L, q._lx0, q._lx1, cc_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 2]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, 0.0, D, FLOOR]))
+			return
 	var key := str(S) + str(Cc)
-	var px: Array = SCATTER.get(key, [])
-	if px.is_empty():
+	var entry = SCATTER.get(key)
+	if entry == null:
 		var rec := PetalRec.new()
 		for i in 46:
 			petal(rec, -164.0 + RNG.rand(S, i, 71) * 328.0, FLOOR + floor(RNG.rand(S, i, 72) * 3.0) * 2.0, 2.6 + RNG.rand(S, i, 73), (RNG.rand(S, i, 74) - 0.5) * 1.2, 0.5, Cc, 1.0)
-		px = rec.px
-		SCATTER[key] = px
+		var px: Array = rec.px
+		var n := px.size() >> 2
+		var xs := PackedFloat64Array()
+		var ys := PackedFloat64Array()
+		var cs := PackedInt32Array()
+		var as_ := PackedFloat64Array()
+		xs.resize(n)
+		ys.resize(n)
+		cs.resize(n)
+		as_.resize(n)
+		for k in n:
+			var o := k << 2
+			xs[k] = float(px[o])
+			ys[k] = float(px[o + 1])
+			cs[k] = int(px[o + 2])
+			as_[k] = float(px[o + 3])
+		entry = { px = px, xs = xs, ys = ys, cs = cs, as_ = as_, n = n }
+		SCATTER[key] = entry
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			nat.blit_dots_f64(q.C, entry.xs, entry.ys, entry.cs, entry.as_, entry.n, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade)
+			return
+	var px_a: Array = entry.px
 	var i := 0
-	while i < px.size():
-		q.dot(px[i], px[i + 1], px[i + 2], px[i + 3])
+	while i < px_a.size():
+		q.dot(px_a[i], px_a[i + 1], px_a[i + 2], px_a[i + 3])
 		i += 4

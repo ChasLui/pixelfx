@@ -168,9 +168,48 @@ export function composite(f, out, bg = null, lightK = 1) {
     }
     return out;
   }
-  const flat = typeof bg === "number", hasL = f.hasLight !== false && lightK > 0;
+  const flat = typeof bg === "number", hasL = f.hasLight !== false && lightK > 0, lk1 = lightK === 1;
+  const out32 = (out.byteOffset & 3) === 0 ? new Uint32Array(out.buffer, out.byteOffset, n) : null;
+  const bgOpaque = flat ? ((0xff000000 | (bg & 0xffffff)) >>> 0) : 0;
+  if (out32 && !hasL) {
+    for (let i = 0; i < n; i++) {
+      const c = C[i];
+      if (c === 0) { out32[i] = flat ? bgOpaque : ((0xff000000 | bg[i]) >>> 0); continue; }
+      const ca = c >>> 24;
+      if (ca === 255) { out32[i] = c; continue; }
+      const k = flat ? bg : bg[i], fv = ca / 255, ifv = 1 - fv;
+      const j = i * 4;
+      out[j] = (c & 255) * fv + (k & 255) * ifv;
+      out[j + 1] = ((c >>> 8) & 255) * fv + ((k >>> 8) & 255) * ifv;
+      out[j + 2] = ((c >>> 16) & 255) * fv + ((k >>> 16) & 255) * ifv;
+      out[j + 3] = 255;
+    }
+    return out;
+  }
   for (let i = 0; i < n; i++) {
     const c = C[i], l = hasL ? L[i] & 0xffffff : 0;
+    if (out32 && l === 0) {
+      if (c === 0) { out32[i] = flat ? bgOpaque : ((0xff000000 | bg[i]) >>> 0); continue; }
+      if ((c >>> 24) === 255) { out32[i] = c; continue; }
+    }
+    if (out32 && lk1) {
+      const ca = c >>> 24;
+      if (ca === 255) {
+        let r = (c & 255) + (l & 255); if (r > 255) r = 255;
+        let g = ((c >>> 8) & 255) + ((l >>> 8) & 255); if (g > 255) g = 255;
+        let b = ((c >>> 16) & 255) + ((l >>> 16) & 255); if (b > 255) b = 255;
+        out32[i] = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+        continue;
+      }
+      if (c === 0) {
+        const k = flat ? bg : bg[i];
+        let r = (k & 255) + (l & 255); if (r > 255) r = 255;
+        let g = ((k >>> 8) & 255) + ((l >>> 8) & 255); if (g > 255) g = 255;
+        let b = ((k >>> 16) & 255) + ((l >>> 16) & 255); if (b > 255) b = 255;
+        out32[i] = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+        continue;
+      }
+    }
     let r, g, b;
     const ca = c >>> 24;
     if (ca === 255) {

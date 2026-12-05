@@ -8,6 +8,29 @@ const SIM = preload("res://addons/pixelfx/core/sim.gd")
 static var OUTLINE: int = COLOR.hex("#1a1422")
 static var SOOT: int = COLOR.hex("#0d0a12")
 static var SOOT2: int = COLOR.hex("#17121d")
+static var _fr_buf := PackedInt32Array()
+static var _sm_buf := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
+static var _tmp_i32 := PackedInt32Array()
+static var _pi_buf := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
+static var _pf_buf := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+
+static func _apply_span(p, span: int) -> void:
+	if span >= 0:
+		var ly0 := span & 65535
+		var ly1 := span >> 16
+		if ly0 < p.frame.light_y0:
+			p.frame.light_y0 = ly0
+		if ly1 > p.frame.light_y1:
+			p.frame.light_y1 = ly1
+		p.frame.has_light = true
+
+static func _pack_into(buf: PackedInt32Array, arr: Array) -> PackedInt32Array:
+	var n := arr.size()
+	if buf.size() != n:
+		buf.resize(n)
+	for i in n:
+		buf[i] = int(arr[i])
+	return buf
 
 static func stone(c) -> Dictionary:
 	var col: int = COLOR.hex(c)
@@ -47,6 +70,8 @@ static func fire_ball(p, q: Dictionary, FR: Array) -> void:
 		p.glow(x, y, r * 2.4 + 2.0, c, 0.18 * k)
 
 static func draw_ps(p, ps, layer, FR: Array) -> void:
+	if ps.draw_native(p, layer, FR, 1):
+		return
 	var all: Array = ps.list
 	var fires := []
 	var rest := []
@@ -86,6 +111,8 @@ static func draft(ps, dt: float, o: Dictionary = {}) -> void:
 	var k: float = o.get("k", 1.0)
 	if k <= 0.0:
 		return
+	if ps.draft_soa(dt, x, top, w, up, squeeze, pull, low, reach, k):
+		return
 	for q in ps.list:
 		if q.delay > 0.0 or not _lifts(q.k) or q.y < top:
 			continue
@@ -100,6 +127,8 @@ static func draft(ps, dt: float, o: Dictionary = {}) -> void:
 			q.vx -= sign(dx) * pull * k * (1.0 - ax / reach) * dt
 
 static func cull(ps, x0: float, y0: float, x1: float, y1: float) -> void:
+	if ps.cull_soa(x0, y0, x1, y1):
+		return
 	var L: Array = ps.list
 	for i in range(L.size() - 1, -1, -1):
 		var q: Dictionary = L[i]
@@ -107,6 +136,8 @@ static func cull(ps, x0: float, y0: float, x1: float, y1: float) -> void:
 			L.remove_at(i)
 
 static func fade_edges(ps, x0: float, x1: float, w := 30.0, y1 := INF) -> void:
+	if ps.fade_edges_soa(x0, x1, w, y1):
+		return
 	var L: Array = ps.list
 	for i in range(L.size() - 1, -1, -1):
 		var q: Dictionary = L[i]
@@ -126,6 +157,18 @@ static func pool(p, x: float, y: float, rx: float, ry: float, c, k: float) -> vo
 	if k * fk <= 0.004:
 		return
 	if p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null and not p._clipped:
+			var span_p: int = nat.explosions_pool(p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y, rx, ry, int(c), k, fk)
+			if span_p >= 0:
+				var ly0_p := span_p & 0xFFFF
+				var ly1_p := span_p >> 16
+				if ly0_p < p.frame.light_y0:
+					p.frame.light_y0 = ly0_p
+				if ly1_p > p.frame.light_y1:
+					p.frame.light_y1 = ly1_p
+				p.frame.has_light = true
+			return
 		var ptx: float = p.tx
 		var pty: float = p.ty
 		var pfx: float = p.fx
@@ -228,6 +271,14 @@ static func scorch(p, HR: Array, t: float, rx0: float, cool: float, fade: float,
 	var rx: float = rx0 * minf(1.0, t / 0.08)
 	var ry: float = rows + 1.5
 	var n := HR.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var hr_a := _pack_into(_tmp_i32, HR)
+			var pi := PackedInt32Array([p.w, p.h, p.ox, p.oy, n, rows, SOOT, SOOT2, 1])
+			var pf := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, rx0, cool, fade, ry])
+			_apply_span(p, nat.explosions_scorch(p.C, p.L, p.frame.light_x0, p.frame.light_x1, hr_a, pi, pf))
+			return
 	for y in rows:
 		for x in range(int(floor(-rx)), int(ceil(rx)) + 1):
 			var dx: float = (x + 0.5) / rx
@@ -253,6 +304,32 @@ static func rock(p, b: Dictionary, st: Dictionary, FR: Array) -> void:
 	var lx: float = MATH.cos(b.a) * r * 0.4
 	var ly: float = MATH.sin(b.a) * r * 0.4
 	var heat: float = b.get("heat") if b.get("heat") != null else 0.0
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and FR.size() > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var fr_a := _pack_into(_fr_buf, FR)
+			_pi_buf[0] = p.w
+			_pi_buf[1] = p.h
+			_pi_buf[2] = p.ox
+			_pi_buf[3] = p.oy
+			_pi_buf[4] = FR.size()
+			_pi_buf[5] = OUTLINE
+			_pi_buf[6] = int(st.light)
+			_pi_buf[7] = int(st.body)
+			_pi_buf[8] = int(st.shade)
+			_pf_buf[0] = p.tx
+			_pf_buf[1] = p.ty
+			_pf_buf[2] = p.fx
+			_pf_buf[3] = p.fade
+			_pf_buf[4] = p.fade * p.lightK
+			_pf_buf[5] = float(b.x)
+			_pf_buf[6] = float(b.y)
+			_pf_buf[7] = float(b.s)
+			_pf_buf[8] = float(b.a)
+			_pf_buf[9] = float(b.life)
+			_pf_buf[10] = heat
+			_apply_span(p, nat.explosions_rock(p.C, p.L, p.frame.light_x0, p.frame.light_x1, fr_a, _pi_buf, _pf_buf))
+			return
 	p.shade(b.x - r - 1.0, b.y - r - 1.0, b.x + r + 1.0, b.y + r + 1.0, func(x: float, y: float, out) -> void:
 		var dx: float = x - b.x
 		var dy: float = y - b.y
@@ -283,6 +360,13 @@ static func glow_dome(p, x: float, y: float, R: float, w: float, c, k: float, bo
 	if k * fk <= 0.004:
 		return
 	if p.sn == 0.0 and p.cs == 1.0:
+		if not p._clipped:
+			var nat_gd = p._get_nat()
+			if nat_gd != null:
+				var pi_gd := PackedInt32Array([p.w, p.h, p.ox, p.oy, int(c)])
+				var pf_gd := PackedFloat64Array([p.tx, p.ty, p.fx, fk, x, y, R, w, k, float(box[0]), float(box[1]), float(box[2]), float(box[3])])
+				_apply_span(p, nat_gd.explosions_glow_dome(p.L, p.frame.light_x0, p.frame.light_x1, pi_gd, pf_gd))
+				return
 		var bx0: float = maxf(box[0], x - R - w)
 		var by0: float = maxf(box[1], y - R - w)
 		var bx1: float = minf(box[2], x + R + w)
@@ -391,6 +475,51 @@ static func trail(p, pts: Array, t: float, FR: Array, SM: Array, life := 0.5, w 
 			p.disc(q.x, q.y - age * 6.0, r, SM[mini(SM.size() - 1, 1 + int(floor(age * 3.0)))], 0.55 * (1.0 - age))
 
 static func draw_dirt(p, ps, layer) -> void:
+	if ps._soa_active and ps.draw_native(p, layer, null, 3):
+		if layer == "back":
+			return
+		var n_d: int = ps._n
+		if n_d <= 0:
+			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_d = p._get_nat()
+			if nat_d != null:
+				nat_d.explosions_draw_dirt_grit(p.C, ps._k, ps._x, ps._y, ps._vx, ps._vy, ps._life, ps._max, ps._col, ps._sz, ps._delay, PackedInt32Array([n_d, p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade]))
+				return
+		var dk: PackedInt32Array = ps._k
+		var dx: PackedFloat64Array = ps._x
+		var dy: PackedFloat64Array = ps._y
+		var dvx: PackedFloat64Array = ps._vx
+		var dvy: PackedFloat64Array = ps._vy
+		var dlife: PackedFloat64Array = ps._life
+		var dmax: PackedFloat64Array = ps._max
+		var dcol: PackedInt32Array = ps._col
+		var dsz: PackedFloat64Array = ps._sz
+		var ddly: PackedFloat64Array = ps._delay
+		for i in n_d:
+			if dk[i] != SIM.P.GRIT or ddly[i] > 0.0:
+				continue
+			var k: float = dlife[i] / dmax[i]
+			if k < 0.25 and k * 4.0 < 0.5:
+				continue
+			var qx: float = dx[i]
+			var qy: float = dy[i]
+			var qvx: float = dvx[i]
+			var qvy: float = dvy[i]
+			var qcol: int = dcol[i]
+			var sp: float = sqrt(qvx * qvx + qvy * qvy)
+			if sp > 140.0:
+				var L: float = minf(5.0, sp * 0.012)
+				var ux: float = qvx / sp
+				var uy: float = qvy / sp
+				p.line(qx - ux * L, qy - uy * L, qx, qy, func(u: float, _v: float) -> int: return COLOR.scale(qcol, 0.7) if u < 0.5 else qcol)
+			else:
+				p.px(qx, qy, qcol)
+				if dsz[i] >= 2.0:
+					p.px(qx + 1.0, qy, qcol)
+					p.px(qx, qy + 1.0, COLOR.scale(qcol, 0.8))
+					p.px(qx + 1.0, qy + 1.0, COLOR.scale(qcol, 0.7))
+		return
 	var all: Array = ps.list
 	var grit := []
 	var rest := []
@@ -427,6 +556,12 @@ static func crater(p, E: Array, x: float, r: float, k: float, a := 1.0) -> void:
 	if k <= 0.0 or a <= 0.0:
 		return
 	var n := E.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n >= 4:
+		var nat = p._get_nat()
+		if nat != null:
+			var ea := _pack_into(_tmp_i32, E)
+			nat.explosions_crater(p.C, ea, PackedInt32Array([p.w, p.h, p.ox, p.oy, n]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, r, k, a]))
+			return
 	var rx: float = r * k
 	var ry: float = maxf(1.5, r * 0.17 * k)
 	for py in range(-1, int(ceil(ry)) + 2):
@@ -461,6 +596,12 @@ static func crater(p, E: Array, x: float, r: float, k: float, a := 1.0) -> void:
 			p.dot(x + s * d, y, E[3] if RNG.rand(i, 11) < 0.5 else E[2], a)
 
 static func dome(p, F: Array, x: float, r: float, k: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and F.size() >= 7:
+		var nat = p._get_nat()
+		if nat != null:
+			var fa := _pack_into(_tmp_i32, F)
+			nat.explosions_dome(p.C, fa, PackedInt32Array([p.w, p.h, p.ox, p.oy, COLOR.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, r, k]))
+			return
 	var e: float = 1.4 / r
 	p.shade(x - r - 1.5, -r - 1.5, x + r + 1.5, 0.5, func(px: float, py: float, out) -> void:
 		var d: float = sqrt((px - x) * (px - x) + py * py) / r
@@ -531,6 +672,21 @@ static func lobe(p, x: float, y: float, r: float, FR: Array, SM: Array, fire: fl
 			sm4_g6 = COLOR.mix(sm4, fr6, 0.6)
 			sm3_g7 = COLOR.mix(sm3, fr7, 0.45)
 			sm4_g7 = COLOR.mix(sm4, fr7, 0.45)
+		var nat = p._get_nat()
+		if nat != null and not p._clipped:
+			var fr_a := _pack_into(_fr_buf, FR)
+			_sm_buf[0] = sm0
+			_sm_buf[1] = sm1
+			_sm_buf[2] = sm2
+			_sm_buf[3] = sm3
+			_sm_buf[4] = sm4
+			_sm_buf[5] = sm3_g6
+			_sm_buf[6] = sm4_g6
+			_sm_buf[7] = sm3_g7
+			_sm_buf[8] = sm4_g7
+			var span_pf: int = nat.explosions_puff(cbuf, lbuf, lx0, lx1, fr_a, n, _sm_buf, pw, p.h, pox, poy, ptx, pty, pfx, fd, lk, x, y, r, fire, glow, a, style, rim, seam, soft)
+			_apply_span(p, span_pf)
+			return
 		var a_solid: float = a * fd
 		var a_rim: float = a * soft * fd
 		var ly_min: int = p.h
@@ -712,6 +868,9 @@ class Plume extends RefCounted:
 	var t := 0.0
 	var roll := 0.0
 	var lobes: Array = []
+	var _lobes_f64 := PackedFloat64Array()
+	var _fr_i32 := PackedInt32Array()
+	var _sm_i32 := PackedInt32Array()
 	var onFray = null
 
 	func _init(R_, opts: Dictionary = {}) -> void:
@@ -729,13 +888,25 @@ class Plume extends RefCounted:
 		roll = 0.0
 		onFray = null
 		var nn: int = o.n
+		_lobes_f64.resize(maxi(1, nn * 9))
 		for i in nn:
-			lobes.append({
+			var q := {
 				th = MATH.TAU * fmod(i * 0.618034 + R.range(-0.08, 0.08), 1.0),
 				ph = (MATH.TAU * (i + R.range(-0.35, 0.35))) / float(nn),
 				j = R.range(-0.55, 0.12), s = R.range(o["size"][0], o["size"][1]), h = R.range(-0.22, 0.08),
 				dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.4), f = R.range(-0.9, 0.5), gv = R.range(0.55, 1.15),
-			})
+			}
+			lobes.append(q)
+			var b := i * 9
+			_lobes_f64[b + 0] = float(q.th)
+			_lobes_f64[b + 1] = float(q.ph)
+			_lobes_f64[b + 2] = float(q.j)
+			_lobes_f64[b + 3] = float(q.s)
+			_lobes_f64[b + 4] = float(q.h)
+			_lobes_f64[b + 5] = float(q.dx)
+			_lobes_f64[b + 6] = float(q.dy)
+			_lobes_f64[b + 7] = float(q.f)
+			_lobes_f64[b + 8] = float(q.gv)
 
 	func shape(tt := NAN) -> Dictionary:
 		var u: float = maxf(0.0, t if is_nan(tt) else tt)
@@ -806,6 +977,22 @@ class Plume extends RefCounted:
 		if t >= o.fade[1] + 0.5:
 			return
 		var S := shape(t)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and lobes.size() > 0:
+			var nat_pl = p._get_nat()
+			if nat_pl != null:
+				var fr_a := SELF._pack_into(_fr_i32, FR)
+				var sm_a := SELF._pack_into(_sm_i32, SM)
+				var pf_pl := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, roll, S.x, S.y, S.tube, S.ring, S.g, o.heat, o.cool, o.under, o.tilt, o.squash, o.swell, o.fade[0], o.fade[1], o.glow, o.spread])
+				if mid == null:
+					var pi_pl := PackedInt32Array([lobes.size(), FR.size(), SM.size(), p.w, p.h, p.ox, p.oy, int(o.style), 1 if o.inner else 0, 1 if o.hollow else 0, 0])
+					SELF._apply_span(p, nat_pl.explosions_plume_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _lobes_f64, fr_a, sm_a, pi_pl, pf_pl))
+				else:
+					var pi_b := PackedInt32Array([lobes.size(), FR.size(), SM.size(), p.w, p.h, p.ox, p.oy, int(o.style), 1 if o.inner else 0, 1 if o.hollow else 0, -1])
+					SELF._apply_span(p, nat_pl.explosions_plume_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _lobes_f64, fr_a, sm_a, pi_b, pf_pl))
+					mid.call()
+					var pi_f := PackedInt32Array([lobes.size(), FR.size(), SM.size(), p.w, p.h, p.ox, p.oy, int(o.style), 1 if o.inner else 0, 1 if o.hollow else 0, 1])
+					SELF._apply_span(p, nat_pl.explosions_plume_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _lobes_f64, fr_a, sm_a, pi_f, pf_pl))
+				return
 		var base: float = o.heat - o.cool * t
 		var span: float = S.ring + S.tube
 		if span == 0.0:
@@ -846,6 +1033,9 @@ class Column extends RefCounted:
 	var o: Dictionary
 	var t := 0.0
 	var lobes: Array = []
+	var _col_f64 := PackedFloat64Array()
+	var _fr_i32 := PackedInt32Array()
+	var _sm_i32 := PackedInt32Array()
 	var acc := 0.0
 
 	func _init(R_, opts: Dictionary = {}) -> void:
@@ -882,6 +1072,25 @@ class Column extends RefCounted:
 				lobes.remove_at(i)
 
 	func draw(p, top: float, FR: Array, SM: Array, fire: float, glow: float) -> void:
+		var nl := lobes.size()
+		if nl == 0:
+			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_cl = p._get_nat()
+			if nat_cl != null:
+				if _col_f64.size() < nl * 5:
+					_col_f64.resize(nl * 5)
+				for i in nl:
+					var b: Dictionary = lobes[i]
+					_col_f64[i * 5 + 0] = float(b.y)
+					_col_f64[i * 5 + 1] = float(b.x)
+					_col_f64[i * 5 + 2] = float(b.s)
+					_col_f64[i * 5 + 3] = float(b.ph)
+					_col_f64[i * 5 + 4] = float(b.a)
+				var fr_a := SELF._pack_into(_fr_i32, FR)
+				var sm_a := SELF._pack_into(_sm_i32, SM)
+				SELF._apply_span(p, nat_cl.explosions_column_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _col_f64, fr_a, sm_a, PackedInt32Array([nl, FR.size(), SM.size(), p.w, p.h, p.ox, p.oy, int(o.style)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, top, o.w, o.foot, o.sway, fire, glow])))
+				return
 		var L: float = maxf(10.0, -top)
 		var list := []
 		for i in lobes.size():

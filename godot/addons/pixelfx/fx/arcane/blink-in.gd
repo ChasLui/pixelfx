@@ -69,6 +69,14 @@ class Inst extends RefCounted:
 	var my: float
 	var COLS: Array
 	var bits := []
+	var _btx := PackedFloat64Array()
+	var _bty := PackedFloat64Array()
+	var _box := PackedFloat64Array()
+	var _boy := PackedFloat64Array()
+	var _bt0 := PackedFloat64Array()
+	var _bt1 := PackedFloat64Array()
+	var _bspin := PackedFloat64Array()
+	var _bc := PackedInt32Array()
 	var t := 0.0
 	var arrived := false
 
@@ -82,7 +90,15 @@ class Inst extends RefCounted:
 		mx = A.x + A.w / 2.0
 		my = A.y + A.h * 0.55
 		COLS = [C.WHITE, F[6], F[6], F[5], F[4]]
-		for _i in 230:
+		_btx.resize(230)
+		_bty.resize(230)
+		_box.resize(230)
+		_boy.resize(230)
+		_bt0.resize(230)
+		_bt1.resize(230)
+		_bspin.resize(230)
+		_bc.resize(230)
+		for bi in 230:
 			var a := R.range(0, M.TAU)
 			var d := R.range(16, 46)
 			var ty: float = A.y + R.range(3, A.h - 2)
@@ -94,7 +110,16 @@ class Inst extends RefCounted:
 			var t1 := LINE + R.range(-0.02, GROW)
 			var spin := R.range(0.8, 1.8) * R.sign_r()
 			var col = R.pick(COLS)
-			bits.append({ tx = tx, ty = ty, ox = M.cos(a) * d, oy = oy, t0 = t0, t1 = t1, spin = spin, c = col })
+			var ox := M.cos(a) * d
+			bits.append({ tx = tx, ty = ty, ox = ox, oy = oy, t0 = t0, t1 = t1, spin = spin, c = col })
+			_btx[bi] = tx
+			_bty[bi] = ty
+			_box[bi] = ox
+			_boy[bi] = oy
+			_bt0[bi] = t0
+			_bt1[bi] = t1
+			_bspin[bi] = spin
+			_bc[bi] = int(col)
 
 	func _at(b: Dictionary, tt: float) -> Array:
 		var k := M.clamp((tt - b.t0) / (b.t1 - b.t0))
@@ -146,19 +171,27 @@ class Inst extends RefCounted:
 		p.glow(0, -1, 26.0, F[5], 0.3 * (t / ARRIVE if t < ARRIVE else 1.0 - M.clamp((t - ARRIVE) / 0.5)))
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
-		for b in bits:
-			if t < b.t0 or t > b.t1 + 0.02:
-				continue
-			var q := _at(b, t)
-			var x: float = q[0]
-			var y: float = q[1]
-			var k: float = q[2]
-			p.dot(x, y, C.WHITE if k > 0.75 else b.c, minf(1.0, 0.35 + k * 2.0))
-			if k > 0.55:
-				var pv := _at(b, t - 0.015)
-				p.dot((x + pv[0]) / 2.0, (y + pv[1]) / 2.0, F[5], 0.8)
-			if k > 0.8:
-				p.glow(x, y, 3.0, F[6], 0.3)
+		var used_nat_b := false
+		if bits.size() > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp_ly: int = nat.kfa_blink_in_bits(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _btx, _bty, _box, _boy, _bt0, _bt1, _bspin, _bc, PackedInt32Array([bits.size(), p.w, p.h, p.ox, p.oy, int(F[5]), int(F[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t]))
+				LIB._merge_ly(p, sp_ly)
+				used_nat_b = true
+		if not used_nat_b:
+			for b in bits:
+				if t < b.t0 or t > b.t1 + 0.02:
+					continue
+				var q := _at(b, t)
+				var x: float = q[0]
+				var y: float = q[1]
+				var k: float = q[2]
+				p.dot(x, y, C.WHITE if k > 0.75 else b.c, minf(1.0, 0.35 + k * 2.0))
+				if k > 0.55:
+					var pv := _at(b, t - 0.015)
+					p.dot((x + pv[0]) / 2.0, (y + pv[1]) / 2.0, F[5], 0.8)
+				if k > 0.8:
+					p.glow(x, y, 3.0, F[6], 0.3)
 		if t >= LINE - 0.04 and t < LINE:
 			var q := (t - LINE + 0.04) / 0.04
 			SIM.sparkle(p, mx, my, 2.0 + 3.0 * q, F[6], F[5], 0.6)
@@ -185,12 +218,20 @@ class Inst extends RefCounted:
 			var f := int(floor(t * 30.0))
 			if k > 0.86:
 				LIB.squeezed(p, A, sh, 1.0, C.WHITE, F[6])
-			for y in A.h:
-				for x in A.w:
-					if _inside(x, y):
-						p.light(A.x + x, A.y + y, F[6], k * k * (0.3 if sh[y * A.w + x] == 1 else 0.8))
-					elif (_inside(x - 1, y) or _inside(x + 1, y) or _inside(x, y - 1) or _inside(x, y + 1)) and RNG.rand(x, y, f) < 0.85 * k:
-						p.px(A.x + x, A.y + y, C.WHITE if k > 0.5 and RNG.rand(x, y, 7) < 0.5 else F[6])
+			var used_nat_a := false
+			if A.w > 0 and A.h > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var sp_ly: int = nat.kfa_blink_in_arrive(p.C, p.L, p.frame.light_x0, p.frame.light_x1, A.mask.data, sh, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(A.w), int(A.h), int(A.x), int(A.y), f, int(F[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k]))
+					LIB._merge_ly(p, sp_ly)
+					used_nat_a = true
+			if not used_nat_a:
+				for y in A.h:
+					for x in A.w:
+						if _inside(x, y):
+							p.light(A.x + x, A.y + y, F[6], k * k * (0.3 if sh[y * A.w + x] == 1 else 0.8))
+						elif (_inside(x - 1, y) or _inside(x + 1, y) or _inside(x, y - 1) or _inside(x, y + 1)) and RNG.rand(x, y, f) < 0.85 * k:
+							p.px(A.x + x, A.y + y, C.WHITE if k > 0.5 and RNG.rand(x, y, 7) < 0.5 else F[6])
 			p.glow(mx, my, 34.0, F[5], 0.6 * k)
 		if t >= ARRIVE and t < ARRIVE + 0.2:
 			var q := (t - ARRIVE) / 0.2

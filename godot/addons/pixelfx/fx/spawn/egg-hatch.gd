@@ -65,6 +65,13 @@ class Inst extends RefCounted:
 	var cup_v := 0.0
 	var done := [false, false, false]
 	var CRUMBLE := 2.55
+	var _egg_c := PackedInt32Array()
+	var _egg_lit := PackedFloat64Array()
+	var _egg_crack := PackedInt32Array()
+	var _egg_near := PackedFloat64Array()
+	var _zig_i32 := PackedInt32Array()
+	var _f_i32 := PackedInt32Array()
+	var _g_i32 := PackedInt32Array()
 
 	func _init(o: Dictionary) -> void:
 		F = C.fit(o.palette, 6)
@@ -126,6 +133,32 @@ class Inst extends RefCounted:
 		ps = SIM.Particles.new({ rng = R, ground = func(_x: float) -> float: return 0.0, sparks = [C.WHITE, G[2], G[1], G[0]] })
 		lights = SIM.Lights.new()
 		bits = SIM.Bits.new({ ground = func(_x: float) -> float: return 0.0 })
+		_egg_c.resize(EW * EH)
+		_egg_c.fill(0)
+		_egg_lit.resize(EW * EH)
+		_egg_lit.fill(0.0)
+		_egg_crack.resize(EW * EH)
+		_egg_crack.fill(-1)
+		_egg_near.resize(3 * EW * EH)
+		_egg_near.fill(9.0)
+		for e in egg:
+			var idx: int = int(e.y) * EW + (int(e.x) + EW / 2)
+			_egg_c[idx] = int(e.c)
+			_egg_lit[idx] = float(e.lit)
+			var cs = _get_crack(e.x, e.y)
+			if cs != null:
+				_egg_crack[idx] = int(cs)
+			for s in 3:
+				_egg_near[s * EW * EH + idx] = float(near[s].get("%d,%d" % [e.x, e.y], 9.0))
+		_zig_i32.resize(zig.size())
+		for zi in zig.size():
+			_zig_i32[zi] = int(zig[zi])
+		_f_i32.resize(F.size())
+		for fi in F.size():
+			_f_i32[fi] = int(F[fi])
+		_g_i32.resize(G.size())
+		for gi in G.size():
+			_g_i32[gi] = int(G[gi])
 
 	func _has(x: int, y: int) -> bool:
 		return egg_at.has("%d,%d" % [x, y])
@@ -314,42 +347,57 @@ class Inst extends RefCounted:
 		var sa: float = M.sin(a)
 		var g: float = _inner(t)
 		if not crumbled:
-			p.shade(-12, -EH - 4, 12, 1, func(x: float, y: float, out) -> void:
-				var ux: int = int(floor(x * ca + y * sa))
-				var uy: int = int(floor(x * sa - y * ca))
-				var e = egg_at.get("%d,%d" % [ux, uy])
-				var inside: bool = e != null and not (popped and uy >= _zig_at(ux))
-				if not inside:
-					var n := false
-					for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-						var f = egg_at.get("%d,%d" % [ux + dd[0], uy + dd[1]])
-						if f != null and not (popped and uy + dd[1] >= _zig_at(ux + dd[0])):
-							n = true
-					if n and not (popped and uy >= _zig_at(ux) and uy <= _zig_at(ux) + 1):
-						out.c = F[0]
-					return
-				var cs = _get_crack(ux, uy)
-				if popped:
-					if uy >= _zig_at(ux) - 1:
-						out.c = C.WHITE if g > 0.9 else (G[2] if g > 0.4 else (G[1] if g > 0.12 else F[4]))
-						out.k = 0.25 * g
+			var used_nat_e := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var sp_ly: int = nat.kfa_egg_hatch_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _egg_c, _egg_lit, _egg_crack, _egg_near, _zig_i32, _f_i32, _g_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, st, 1 if popped else 0, SPK]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ca, sa, g, t, WOBBLES[0][0], WOBBLES[1][0], WOBBLES[2][0]]))
+					if sp_ly >= 0:
+						var ly0 := sp_ly & 0xFFFF
+						var ly1 := sp_ly >> 16
+						if ly0 < p.frame.light_y0:
+							p.frame.light_y0 = ly0
+						if ly1 > p.frame.light_y1:
+							p.frame.light_y1 = ly1
+						p.frame.has_light = true
+					used_nat_e = true
+			if not used_nat_e:
+				p.shade(-12, -EH - 4, 12, 1, func(x: float, y: float, out) -> void:
+					var ux: int = int(floor(x * ca + y * sa))
+					var uy: int = int(floor(x * sa - y * ca))
+					var e = egg_at.get("%d,%d" % [ux, uy])
+					var inside: bool = e != null and not (popped and uy >= _zig_at(ux))
+					if not inside:
+						var n := false
+						for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+							var f = egg_at.get("%d,%d" % [ux + dd[0], uy + dd[1]])
+							if f != null and not (popped and uy + dd[1] >= _zig_at(ux + dd[0])):
+								n = true
+						if n and not (popped and uy >= _zig_at(ux) and uy <= _zig_at(ux) + 1):
+							out.c = F[0]
+						return
+					var cs = _get_crack(ux, uy)
+					if popped:
+						if uy >= _zig_at(ux) - 1:
+							out.c = C.WHITE if g > 0.9 else (G[2] if g > 0.4 else (G[1] if g > 0.12 else F[4]))
+							out.k = 0.25 * g
+							out.l = G[1]
+						else:
+							out.c = e.c
+						return
+					if cs != null and cs < st:
+						var fresh: bool = t - WOBBLES[cs][0] < 0.17
+						out.c = C.WHITE if fresh else (G[1] if RNG.rand(ux, uy, int(t * 20)) < 0.25 + 0.1 * st else G[0])
+						out.k = 0.14 + 0.06 * st
 						out.l = G[1]
-					else:
-						out.c = e.c
-					return
-				if cs != null and cs < st:
-					var fresh: bool = t - WOBBLES[cs][0] < 0.17
-					out.c = C.WHITE if fresh else (G[1] if RNG.rand(ux, uy, int(t * 20)) < 0.25 + 0.1 * st else G[0])
-					out.k = 0.14 + 0.06 * st
-					out.l = G[1]
-					return
-				if _crack_less(ux, uy + 1, st) or _crack_less(ux + 1, uy, st):
-					out.c = F[2] if e.lit > 0.3 else F[1]
-					return
-				var dn: float = near[st - 1].get("%d,%d" % [ux, uy]) if st > 0 else 9.0
-				var k: float = minf(1.0, g * 1.5)
-				var base: int = C.mix(e.c, G[0], 0.05 * st * k) if st > 0 and e.c != SPK else e.c
-				out.c = C.mix(base, G[1], (0.32 if st >= 2 else 0.2) * k) if dn < 1.6 else (C.mix(base, G[1], 0.14 * k) if dn < 2.7 and st >= 2 else base))
+						return
+					if _crack_less(ux, uy + 1, st) or _crack_less(ux + 1, uy, st):
+						out.c = F[2] if e.lit > 0.3 else F[1]
+						return
+					var dn: float = near[st - 1].get("%d,%d" % [ux, uy]) if st > 0 else 9.0
+					var k: float = minf(1.0, g * 1.5)
+					var base: int = C.mix(e.c, G[0], 0.05 * st * k) if st > 0 and e.c != SPK else e.c
+					out.c = C.mix(base, G[1], (0.32 if st >= 2 else 0.2) * k) if dn < 1.6 else (C.mix(base, G[1], 0.14 * k) if dn < 2.7 and st >= 2 else base))
 		var q: float = t - POP
 		if popped and q < 1.2 and not crumbled and g > 0.22:
 			var k: float = M.clamp(q / 1.2)

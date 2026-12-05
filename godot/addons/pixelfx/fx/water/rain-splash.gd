@@ -103,39 +103,76 @@ static func draw_back(p, t: float, o) -> void:
 		var a := age_of(t, q.t0)
 		if a < 1.8:
 			list.append({ x = q.x, z = q.z, a = a, R = ring_r(a), k = ring_k(a) })
-	for Y in range(int(floor(-ry)), int(ceil(ry))):
-		var y := Y + 0.5
-		var z := y / SY
-		var act := []
-		for q in list:
-			if absf(z - q.z) <= q.R + 12.0:
-				act.append(q)
-		var far := (y + ry) / (2.0 * ry)
-		var dash_w := (1.5 + far * 4.0) * (0.35 + 0.65 * (0.5 + 0.5 * M.sin(Y * 1.73 + ph * M.TAU * 3.0 + M.sin(Y * 0.61) * 3.0)))
-		var h_prev := 0.0
-		for X in range(-88, 88):
-			var x := X + 0.5
-			var d := M.pow(x / RX, 2.0) + M.pow(y / ry, 2.0)
-			if d > 1.0:
-				continue
-			var edge := minf(1.0, (1.0 - d) * 6.0)
-			p.blend(x, y, PAL[0], (0.62 + 0.2 * far) * edge)
-			if far < 0.45:
-				p.blend(x, y, PAL[2], 0.3 * (1.0 - far / 0.45) * edge)
-			var h := field(x, z, act) if not act.is_empty() else 0.0
-			var hx := h - h_prev
-			h_prev = h
-			if h > 0.24:
-				p.blend(x, y, PAL[5] if h > 0.75 else PAL[4], minf(0.95, (h - 0.24) * 2.2) * edge)
-			elif h < -0.4:
-				p.blend(x, y, PAL[0], minf(0.85, (-h - 0.4) * 1.8) * edge)
-			if x < LAMP - 14.0 or x > LAMP + 14.0:
-				continue
-			var lx := absf(x - LAMP - hx * 9.0 - M.sin(y * 0.8 + ph * M.TAU * 2.0) * 1.4)
-			if lx < dash_w:
-				var k := (1.0 - lx / dash_w) * edge
-				p.px(X, Y, C.WHITE if k > 0.72 else (PAL[6] if k > 0.35 else PAL[5]))
-				p.light(x, y, PAL[5], 0.2 * k)
+	var done_nat := false
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var nd := list.size()
+			var dxa := PackedFloat64Array()
+			var dza := PackedFloat64Array()
+			var daa := PackedFloat64Array()
+			var dRa := PackedFloat64Array()
+			var dka := PackedFloat64Array()
+			dxa.resize(nd)
+			dza.resize(nd)
+			daa.resize(nd)
+			dRa.resize(nd)
+			dka.resize(nd)
+			for di in nd:
+				var qd: Dictionary = list[di]
+				dxa[di] = float(qd.x)
+				dza[di] = float(qd.z)
+				daa[di] = float(qd.a)
+				dRa[di] = float(qd.R)
+				dka[di] = float(qd.k)
+			var pp := PackedInt32Array()
+			pp.resize(PAL.size())
+			for pi in PAL.size():
+				pp[pi] = int(PAL[pi])
+			var sp: int = nat.water_rain_splash_puddle(p.C, p.L, p.frame.light_x0, p.frame.light_x1, pp, dxa, dza, daa, dRa, dka, nd, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			done_nat = true
+	if not done_nat:
+		for Y in range(int(floor(-ry)), int(ceil(ry))):
+			var y := Y + 0.5
+			var z := y / SY
+			var act := []
+			for q in list:
+				if absf(z - q.z) <= q.R + 12.0:
+					act.append(q)
+			var far := (y + ry) / (2.0 * ry)
+			var dash_w := (1.5 + far * 4.0) * (0.35 + 0.65 * (0.5 + 0.5 * M.sin(Y * 1.73 + ph * M.TAU * 3.0 + M.sin(Y * 0.61) * 3.0)))
+			var h_prev := 0.0
+			for X in range(-88, 88):
+				var x := X + 0.5
+				var d := M.pow(x / RX, 2.0) + M.pow(y / ry, 2.0)
+				if d > 1.0:
+					continue
+				var edge := minf(1.0, (1.0 - d) * 6.0)
+				p.blend(x, y, PAL[0], (0.62 + 0.2 * far) * edge)
+				if far < 0.45:
+					p.blend(x, y, PAL[2], 0.3 * (1.0 - far / 0.45) * edge)
+				var h := field(x, z, act) if not act.is_empty() else 0.0
+				var hx := h - h_prev
+				h_prev = h
+				if h > 0.24:
+					p.blend(x, y, PAL[5] if h > 0.75 else PAL[4], minf(0.95, (h - 0.24) * 2.2) * edge)
+				elif h < -0.4:
+					p.blend(x, y, PAL[0], minf(0.85, (-h - 0.4) * 1.8) * edge)
+				if x < LAMP - 14.0 or x > LAMP + 14.0:
+					continue
+				var lx := absf(x - LAMP - hx * 9.0 - M.sin(y * 0.8 + ph * M.TAU * 2.0) * 1.4)
+				if lx < dash_w:
+					var k := (1.0 - lx / dash_w) * edge
+					p.px(X, Y, C.WHITE if k > 0.72 else (PAL[6] if k > 0.35 else PAL[5]))
+					p.light(x, y, PAL[5], 0.2 * k)
 	for X in range(-82, 82):
 		var x := X + 0.5
 		var y := -sqrt(maxf(0.0, 1.0 - M.pow(x / RX, 2.0))) * ry

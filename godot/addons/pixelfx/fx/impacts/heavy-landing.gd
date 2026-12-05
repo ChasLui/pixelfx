@@ -154,9 +154,7 @@ class Inst extends RefCounted:
 	func draw_back(p, _tt: float, _o: Dictionary) -> void:
 		var fade: float = 1 - M.smooth(D - 0.5, D - 0.1, t)
 		SELF.dent(p, st, fade)
-		var grow := func(c) -> float: return c.len * M.ease("outCubic", M.clamp((t - c.t0) / 0.08))
-		var hm := func(_d: float) -> float: return 0.0
-		LIB.drawCracks(p, cracks, grow, hm, [C.WHITE, C.WHITE, C.WHITE, C.WHITE], LIB.SOOT, st.light, fade)
+		LIB.drawCracks_lin(p, cracks, t, 0.08, 0.0, [C.WHITE, C.WHITE, C.WHITE, C.WHITE], LIB.SOOT, st.light, fade)
 		rings(p, true)
 		back_ps.draw(p)
 

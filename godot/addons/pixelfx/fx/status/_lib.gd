@@ -6,6 +6,22 @@ const RNG = preload("res://addons/pixelfx/core/rng.gd")
 const SIM = preload("res://addons/pixelfx/core/sim.gd")
 
 const LAYERS := [[1.0, 1.0, 6], [0.76, 0.86, 4], [0.54, 0.68, 2], [0.3, 0.42, 0]]
+static var _DEF_LW := PackedFloat64Array([1.0, 0.76, 0.54, 0.3])
+static var _DEF_LH := PackedFloat64Array([1.0, 0.86, 0.68, 0.42])
+static var _DEF_RI := PackedInt32Array([6, 4, 2, 0])
+static var _sh_w := -1
+static var _sh_h := -1
+static var _sh_data := PackedByteArray()
+static var _sh_res := {}
+static var _ey_w := -1
+static var _ey_h := -1
+static var _ey_data := PackedByteArray()
+static var _ey_px := PackedInt32Array()
+static var _ey_res: Array = []
+static var _row_cache := {}
+static var _DUMMY_I32 := PackedInt32Array([0])
+static var _DUMMY_F64 := PackedFloat64Array([0.0])
+static var _DUMMY_BA := PackedByteArray([0])
 
 static func on_mask(m: Dictionary, x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < m.w and y < m.h and m.data[y * m.w + x] > 0
@@ -14,6 +30,9 @@ static func shape(a: Dictionary) -> Dictionary:
 	var m: Dictionary = a.mask
 	var mw: int = m.w
 	var mh: int = m.h
+	var mdata: PackedByteArray = m.data
+	if mw == _sh_w and mh == _sh_h and mdata == _sh_data:
+		return _sh_res
 	var body: Array = []
 	var up: Array = []
 	var side: Array = []
@@ -58,10 +77,21 @@ static func shape(a: Dictionary) -> Dictionary:
 				if l2 == 0.0:
 					l2 = 1.0
 				outline.append([x, y, nx / l2, ny / l2])
-	return {
+	var body_xy := PackedInt32Array()
+	body_xy.resize(maxi(1, body.size()) * 2)
+	for bi in body.size():
+		body_xy[bi * 2] = int(body[bi][0])
+		body_xy[bi * 2 + 1] = int(body[bi][1])
+	var mask_f := PackedFloat64Array()
+	mask_f.resize(maxi(1, mw * mh))
+	for mi in mw * mh:
+		mask_f[mi] = 1.0 if mdata[mi] > 0 else 0.0
+	var res := {
 		w = mw,
 		h = mh,
 		body = body,
+		body_xy = body_xy,
+		mask_f = mask_f,
 		up = up,
 		side = side,
 		outline = outline,
@@ -69,6 +99,11 @@ static func shape(a: Dictionary) -> Dictionary:
 		rows = rows,
 		on = func(x: int, y: int) -> bool: return on_mask(m, x, y),
 	}
+	_sh_w = mw
+	_sh_h = mh
+	_sh_data = mdata
+	_sh_res = res
+	return res
 
 static func color_at(a: Dictionary, x: int, y: int) -> int:
 	if a.get("pixels") != null:
@@ -98,6 +133,35 @@ static func travel(v: float, g: float, d: float, a: float) -> float:
 static func tongue(p, x: float, y: float, h: float, w: float, sx: float, F: Array, t: float, D: float, n: int, layers: Array = LAYERS) -> void:
 	if h < 1.0:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var f_i := PackedInt32Array()
+			f_i.resize(F.size())
+			for fi in F.size():
+				f_i[fi] = int(F[fi])
+			var lw_a: PackedFloat64Array
+			var lh_a: PackedFloat64Array
+			var ri_a: PackedInt32Array
+			var nL := layers.size()
+			if layers == LAYERS:
+				lw_a = _DEF_LW
+				lh_a = _DEF_LH
+				ri_a = _DEF_RI
+			else:
+				lw_a = PackedFloat64Array()
+				lh_a = PackedFloat64Array()
+				ri_a = PackedInt32Array()
+				lw_a.resize(nL)
+				lh_a.resize(nL)
+				ri_a.resize(nL)
+				for li in nL:
+					var ly: Array = layers[li]
+					lw_a[li] = float(ly[0])
+					lh_a[li] = float(ly[1])
+					ri_a[li] = int(ly[2])
+			nat.status_tongue(p.C, f_i, lw_a, lh_a, ri_a, nL, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, h, w, sx, t, D, n)
+			return
 	for ly in layers:
 		var lw: float = ly[0]
 		var lh: float = ly[1]
@@ -175,6 +239,41 @@ static func haze(p, x: float, y: float, rx: float, ry: float, col, a: float) -> 
 			if d < 1.0:
 				p.blend(px, py, col, a * (1.0 - d))
 
+static func pack_rows(rows: Array) -> PackedByteArray:
+	var key := str(rows)
+	if _row_cache.has(key):
+		return _row_cache[key]
+	var bh := rows.size()
+	var bw: int = (rows[0] as String).length()
+	var ba := PackedByteArray()
+	ba.resize(maxi(1, bw * bh))
+	for y in bh:
+		var r: String = rows[y]
+		for x in bw:
+			ba[y * bw + x] = r.unicode_at(x)
+	_row_cache[key] = ba
+	return ba
+
+static func floor_light(p, x0: float, y0: float, x1: float, y1: float, cx: float, cy: float, rx: float, ry: float, col: int, k_scale: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_status_effects(p.C, p.L, p._lx0, p._lx1, _DUMMY_I32, _DUMMY_I32, _DUMMY_I32, _DUMMY_F64, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, col]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, x0, y0, x1, y1, cx, cy, rx, ry, k_scale]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
+	p.shade(x0, y0, x1, y1, func(px: float, py: float, out) -> void:
+		var d := sqrt(M.pow((px - cx) / rx, 2.0) + M.pow((py - cy) / ry, 2.0))
+		if d < 1.0:
+			out.l = col
+			out.k = k_scale * (1.0 - d) * (1.0 - d))
+
 static func bitmap(rows: Array, k := 1, flip := false) -> Callable:
 	var h := rows.size()
 	var w: int = (rows[0] as String).length()
@@ -242,6 +341,10 @@ static func eyes(a: Dictionary) -> Array:
 			var y: int = e[1]
 			planted.append({ x0 = x, x1 = x, y0 = y, y1 = y + 1, px = [[x, y], [x, y + 1]], skin = color_at(a, x, y) })
 		return planted
+	var m_e: Dictionary = a.mask
+	var px_e: PackedInt32Array = a.pixels if a.get("pixels") != null else PackedInt32Array()
+	if m_e.w == _ey_w and m_e.h == _ey_h and m_e.data == _ey_data and px_e == _ey_px:
+		return _ey_res
 	var S := shape(a)
 	var W: int = S.w
 	var mw: int = S.w
@@ -309,6 +412,11 @@ static func eyes(a: Dictionary) -> Array:
 	list.sort_custom(func(p1: Dictionary, p2: Dictionary) -> bool: return p1.x0 < p2.x0)
 	if list.size() > 2:
 		list = []
+	_ey_w = m_e.w
+	_ey_h = m_e.h
+	_ey_data = m_e.data
+	_ey_px = px_e
+	_ey_res = list
 	return list
 
 static func _px_has(px: Array, x: int, y: int) -> bool:

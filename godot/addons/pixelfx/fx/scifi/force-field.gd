@@ -4,6 +4,7 @@ const M = preload("res://addons/pixelfx/core/math.gd")
 const SIM = preload("res://addons/pixelfx/core/sim.gd")
 const SH = preload("res://addons/pixelfx/core/shapes.gd")
 const LIB = preload("res://addons/pixelfx/fx/scifi/_lib.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
 
 const META := {
 	name = "Force field",
@@ -169,8 +170,60 @@ static func _glint_times(R: float, S, near: bool, pk: Dictionary) -> PackedFloat
 	_glint_cache[key] = out
 	return out
 
+static func _build_shell_side(nat, R: float, side: int) -> Dictionary:
+	var N := int(ceil(R)) + 1
+	var cap := (2 * N + 1) * (N + int(ceil(R * SA)) + 2)
+	var xs := PackedInt32Array()
+	var ys := PackedInt32Array()
+	var Xs := PackedFloat64Array()
+	var Ys := PackedFloat64Array()
+	var Zs := PackedFloat64Array()
+	var lons := PackedFloat64Array()
+	var lats := PackedFloat64Array()
+	var qs := PackedInt32Array()
+	var rs := PackedInt32Array()
+	var e4s := PackedFloat64Array()
+	var rims := PackedFloat64Array()
+	var ffs := PackedFloat64Array()
+	var sils := PackedFloat64Array()
+	var flags := PackedByteArray()
+	xs.resize(cap)
+	ys.resize(cap)
+	Xs.resize(cap)
+	Ys.resize(cap)
+	Zs.resize(cap)
+	lons.resize(cap)
+	lats.resize(cap)
+	qs.resize(cap)
+	rs.resize(cap)
+	e4s.resize(cap)
+	rims.resize(cap)
+	ffs.resize(cap)
+	sils.resize(cap)
+	flags.resize(cap)
+	var cnt: int = nat.scifi_force_field_shell(xs, ys, Xs, Ys, Zs, lons, lats, qs, rs, e4s, rims, ffs, sils, flags, side, PackedFloat64Array([R, CA, SA, G, KY]))
+	xs.resize(cnt)
+	ys.resize(cnt)
+	Xs.resize(cnt)
+	Ys.resize(cnt)
+	Zs.resize(cnt)
+	lons.resize(cnt)
+	lats.resize(cnt)
+	qs.resize(cnt)
+	rs.resize(cnt)
+	e4s.resize(cnt)
+	rims.resize(cnt)
+	ffs.resize(cnt)
+	sils.resize(cnt)
+	flags.resize(cnt)
+	return { n = cnt, x = xs, y = ys, X = Xs, Y = Ys, Z = Zs, lon = lons, lat = lats, q = qs, r = rs, e4 = e4s, rim = rims, ff = ffs, sil = sils, fl = flags }
+
 static func shell(R: float) -> Dictionary:
 	if _shells.has(R):
+		return _shells[R]
+	var nat = FX.native()
+	if nat != null:
+		_shells[R] = { near = _build_shell_side(nat, R, 1), far = _build_shell_side(nat, R, -1) }
 		return _shells[R]
 	var near := []
 	var far := []
@@ -377,6 +430,25 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 	var white: int = C.WHITE
 	var ph_tau: float = ph * M.TAU
 	var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+	if direct:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_p := PackedInt32Array()
+			pal_p.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_p[pi_i] = int(PAL[pi_i])
+			var pi_a := PackedInt32Array([n, p.w, p.h, p.ox, p.oy, active_n, 1 if near else 0])
+			var pf_a := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, ph_tau, scan_lat, scan_k, s0_nx, s0_ny, s0_nz, s0_f, s0_k, s0_age, s0_hr, s0_hpow, s1_nx, s1_ny, s1_nz, s1_f, s1_k, s1_age, s1_hr, s1_hpow])
+			var sp: int = nat.scifi_force_field_dome(p.C, p.L, p.frame.light_x0, p.frame.light_x1, xs, ys, Xs, Ys, Zs, lons, lats, e4s, rims, ffs, sils, flags, gt, pal_p, pi_a, pf_a)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var cbuf: PackedInt32Array = p.C
 	var lbuf: PackedInt32Array = p.L
 	var lx0: PackedInt32Array = p.frame.light_x0
@@ -572,7 +644,7 @@ static func draw_shell(p, t: float, o: Dictionary, PAL: Array, near: bool) -> vo
 
 static func draw_foot(p, t: float, PAL: Array, R: float, near: bool) -> void:
 	var keep := func(g: float) -> bool: return (M.sin(g) >= 0.0) == near
-	SIM.band(p, 0, 0, R + 1, SA, 2.0, 1.0, [PAL[1], PAL[3], PAL[5], PAL[6]], keep)
+	SIM.band_half(p, 0, 0, R + 1, SA, 2.0, 1.0, [PAL[1], PAL[3], PAL[5], PAL[6]], 1 if near else -1)
 	for i in 10:
 		var g := (i / 10.0) * M.TAU + 0.31
 		if not keep.call(g):

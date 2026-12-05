@@ -9,6 +9,9 @@ const FX = preload("res://addons/pixelfx/core/fx.gd")
 static func threads() -> int:
 	return FX.thread_count()
 
+static func native():
+	return FX.native()
+
 static var BAYER := PackedFloat64Array([
 	(0 + 0.5) / 16.0, (8 + 0.5) / 16.0, (2 + 0.5) / 16.0, (10 + 0.5) / 16.0,
 	(12 + 0.5) / 16.0, (4 + 0.5) / 16.0, (14 + 0.5) / 16.0, (6 + 0.5) / 16.0,
@@ -243,13 +246,13 @@ static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) 
 
 static func _row_buffers(w: int) -> Dictionary:
 	if ROW.is_empty() or ROW.w != w:
-		var c := PackedInt64Array()
+		var c := PackedInt32Array()
 		c.resize(w)
 		var a := PackedFloat64Array()
 		a.resize(w)
 		var b := PackedInt32Array()
 		b.resize(w)
-		var l := PackedInt64Array()
+		var l := PackedInt32Array()
 		l.resize(w)
 		var k := PackedFloat64Array()
 		k.resize(w)
@@ -263,10 +266,10 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 	var ya := maxf(float(B.y0), floor(y0))
 	var yb := minf(float(B.y1) - 1.0, ceil(y1))
 	_row_buffers(w)
-	var rc: PackedInt64Array = ROW.c
+	var rc: PackedInt32Array = ROW.c
 	var ra: PackedFloat64Array = ROW.a
 	var rb: PackedInt32Array = ROW.b
-	var rl: PackedInt64Array = ROW.l
+	var rl: PackedInt32Array = ROW.l
 	var rk: PackedFloat64Array = ROW.k
 	if p.sn != 0.0:
 		var q = clip(p, meta)
@@ -302,6 +305,7 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 	var step_x: int = 1 if fx > 0.0 else -1
 	var ly_min: int = Hh
 	var ly_max: int = -1
+	var nat = native()
 	for y in range(int(ya), int(yb) + 1):
 		rc.fill(0)
 		rk.fill(0.0)
@@ -311,6 +315,13 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 		var sy := int(floor(ty + y + 0.5))
 		var ry: int = sy - oy
 		if ry < 0 or ry >= Hh:
+			continue
+		if nat != null:
+			if nat.weather_row_commit(Cbuf, Lbuf, lx0, lx1, rc, ra, rb, rl, rk, W, Hh, ox, oy, sy, sx0_i, step_x, w, fade, lk) != 0:
+				if ry < ly_min:
+					ly_min = ry
+				if ry > ly_max:
+					ly_max = ry
 			continue
 		var row: int = ry * W
 		var by := (sy & 3) << 2
@@ -381,6 +392,16 @@ static func field(seed, w := 256, h := 128, cells := [4, 8, 16, 32]) -> Dictiona
 		return FIELDS[key]
 	var d := PackedFloat64Array()
 	d.resize(w * h)
+	var nat = FX.native()
+	if nat != null:
+		var ca := PackedInt32Array()
+		ca.resize(cells.size())
+		for ci in cells.size():
+			ca[ci] = int(cells[ci])
+		nat.weather_field(d, w, h, ca, cells.size(), int(seed))
+		var Fn := { w = w, h = h, d = d }
+		FIELDS[key] = Fn
+		return Fn
 	var amp := 0.5
 	var total := 0.0
 	var octs := []

@@ -26,6 +26,7 @@ const SOULS := 4
 const TRAVEL := 1.45
 
 static var LN: Array = []
+static var _LN_F := PackedFloat64Array()
 
 static func wrapd(x: float) -> float:
 	return fposmod(fmod(x, D) + D, D)
@@ -59,26 +60,33 @@ static func vessel(p, pal: Array, t: float, f: float) -> float:
 	var W := 9.0
 	var UP := 14.0
 	var DN := 12.0
-	p.shade(-W - 1.0, y0 - UP - 1.0, W + 1.0, y0 + DN + 1.0, func(x: float, y: float, out) -> void:
-		var dy: float = y - y0
-		var half: float = W * (1.0 + dy / UP) if dy < 0.0 else W * (1.0 - dy / DN)
-		if half <= 0.0 or absf(x) > half + 0.6:
-			return
-		if absf(x) > half - 0.4:
-			out.c = pal[6] if f > 0.5 else pal[1]
-			return
-		var ridge: bool = absf(x + dy * 0.12) < 0.6
-		var heart: bool = absf(x) + absf(dy - 1.0) < 2.6 + f * 1.5
-		if heart:
-			out.c = C.WHITE if f > 0.4 else pal[6]
-			return
-		if ridge:
-			out.c = pal[7] if f > 0.3 else pal[5]
-			return
-		if x < 0.0:
-			out.c = (pal[5] if f > 0.2 else pal[4]) if dy < 0.0 else pal[3]
-		else:
-			out.c = pal[2] if dy < 0.0 else pal[1])
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.khss_shadow_soul_drain(p.C, PackedInt32Array(pal), PackedFloat64Array([0.0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, D, VY, y0, f]))
+			used_nat = true
+	if not used_nat:
+		p.shade(-W - 1.0, y0 - UP - 1.0, W + 1.0, y0 + DN + 1.0, func(x: float, y: float, out) -> void:
+			var dy: float = y - y0
+			var half: float = W * (1.0 + dy / UP) if dy < 0.0 else W * (1.0 - dy / DN)
+			if half <= 0.0 or absf(x) > half + 0.6:
+				return
+			if absf(x) > half - 0.4:
+				out.c = pal[6] if f > 0.5 else pal[1]
+				return
+			var ridge: bool = absf(x + dy * 0.12) < 0.6
+			var heart: bool = absf(x) + absf(dy - 1.0) < 2.6 + f * 1.5
+			if heart:
+				out.c = C.WHITE if f > 0.4 else pal[6]
+				return
+			if ridge:
+				out.c = pal[7] if f > 0.3 else pal[5]
+				return
+			if x < 0.0:
+				out.c = (pal[5] if f > 0.2 else pal[4]) if dy < 0.0 else pal[3]
+			else:
+				out.c = pal[2] if dy < 0.0 else pal[1])
 	p.glow(0, y0, 30.0 + 14.0 * f, pal[5], 0.5 + 0.5 * f)
 	p.glow(0, y0 + 1.0, 8, C.WHITE, 0.25 + 0.6 * f)
 	return y0
@@ -86,24 +94,39 @@ static func vessel(p, pal: Array, t: float, f: float) -> float:
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var C8 := C.fit(o.palette, 8)
 	if LN.is_empty():
+		_LN_F.resize(LINES * 6)
 		for i in LINES:
-			LN.append(line(i))
-	for i in LINES:
-		var L: Dictionary = LN[i]
-		var ph: float = wrapd(t + i * 0.37) / D
-		var px = null
-		var py = null
-		var u := 0.0
-		while u <= 1.0001:
-			var xy: Array = along(L, u)
-			var dash: float = fposmod(u * 5.0 - ph * 10.0 + i * 0.3, 1.0)
-			if px != null:
-				p.line(px, py, xy[0], xy[1], C8[3] if u > 0.6 else C8[2], 0.4 + 0.6 * u)
-			if dash < 0.18:
-				p.px(xy[0], xy[1], C8[7] if u > 0.7 else (C8[6] if u > 0.35 else C8[5]))
-			px = xy[0]
-			py = xy[1]
-			u += 0.01
+			var l := line(i)
+			LN.append(l)
+			_LN_F[i * 6] = float(l.sx)
+			_LN_F[i * 6 + 1] = float(l.sy)
+			_LN_F[i * 6 + 2] = float(l.c1x)
+			_LN_F[i * 6 + 3] = float(l.c1y)
+			_LN_F[i * 6 + 4] = float(l.c2x)
+			_LN_F[i * 6 + 5] = float(l.c2y)
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.khss_shadow_soul_drain(p.C, PackedInt32Array(C8), _LN_F, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, LINES]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, D, VY]))
+			used_nat = true
+	if not used_nat:
+		for i in LINES:
+			var L: Dictionary = LN[i]
+			var ph: float = wrapd(t + i * 0.37) / D
+			var px = null
+			var py = null
+			var u := 0.0
+			while u <= 1.0001:
+				var xy: Array = along(L, u)
+				var dash: float = fposmod(u * 5.0 - ph * 10.0 + i * 0.3, 1.0)
+				if px != null:
+					p.line(px, py, xy[0], xy[1], C8[3] if u > 0.6 else C8[2], 0.4 + 0.6 * u)
+				if dash < 0.18:
+					p.px(xy[0], xy[1], C8[7] if u > 0.7 else (C8[6] if u > 0.35 else C8[5]))
+				px = xy[0]
+				py = xy[1]
+				u += 0.01
 	p.glow(10, VY, 40, C8[4], 0.22)
 
 static func draw(p, t: float, o: Dictionary) -> void:

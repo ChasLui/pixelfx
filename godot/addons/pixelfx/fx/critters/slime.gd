@@ -78,6 +78,11 @@ static func inside(P: Dictionary, x: float, y: float) -> bool:
 	return hw >= 0.0 and absf(x - P.lean * v * P.H) <= hw
 
 static func body(g, PAL: Array, P: Dictionary) -> void:
+	g.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_slime_body(g.c, g.a, g.tag, LIB._pi32(PAL), PackedInt32Array([g.x0, g.y0, g.w, g.h]), PackedFloat64Array([P.by, P.lean, P.rnd, P.W, P.H]))
+		return
 	var yb: float = P.by - 1.0
 	var half: float = P.W / 2.0 + 3.0
 	var cx: float = P.lean * 0.45 * P.H
@@ -85,7 +90,6 @@ static func body(g, PAL: Array, P: Dictionary) -> void:
 	var lx: float = cx - P.W * 0.24
 	var ly: float = cy - P.H * 0.36
 	var lit := func(x: float, y: float, k: float) -> bool: return inside(P, lx + (x - lx) / k, ly + (y - ly) / k)
-	g.clear()
 	g.shade(-half, yb - P.H - 1.0, half, yb, func(x: float, y: float, out):
 		if not inside(P, x, y):
 			return 0
@@ -204,7 +208,11 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	body(g, PAL, P)
 	face(g, PAL, P, t)
 	bubble_in(g, PAL, P, t)
-	g.outline(func(_x: float, _y: float, nx: int, ny: int) -> int: return PAL[1] if ny < 0 and nx <= 0 and _y < yb - P.H * 0.5 else PAL[0])
+	var nat_o = LIB.FX.native()
+	if nat_o != null:
+		nat_o.critters_slime_outline(g.c, g.a, g.tag, PackedInt32Array([g.x0, g.y0, g.w, g.h, int(PAL[0]), int(PAL[1])]), yb - P.H * 0.5)
+	else:
+		g.outline(func(_x: float, _y: float, nx: int, ny: int) -> int: return PAL[1] if ny < 0 and nx <= 0 and _y < yb - P.H * 0.5 else PAL[0])
 	g.draw(p)
 	if t >= POP and t < POP + 0.16:
 		var k: float = (t - POP) / 0.16

@@ -14,6 +14,62 @@ const HALF := 512
 static var GRID := PackedByteArray()
 static var HIT: Array = []
 
+static func _apply_light_span(p, span: int) -> void:
+	if span < 0:
+		return
+	var ly0 := span & 65535
+	var ly1 := span >> 16
+	if ly0 < p.frame.light_y0:
+		p.frame.light_y0 = ly0
+	if ly1 > p.frame.light_y1:
+		p.frame.light_y1 = ly1
+	p.frame.has_light = true
+
+static func _pack_bolt(b: Dictionary) -> Array:
+	var cached = b.get("_nat_packed")
+	if cached != null:
+		return cached
+	var paths: Array = b.paths
+	var n_paths := paths.size()
+	if n_paths == 0:
+		return []
+	var total := 0
+	for q in paths:
+		total += (q.pts as Array).size()
+	if total == 0:
+		return []
+	var pts_xy := PackedFloat64Array()
+	pts_xy.resize(total * 2)
+	var path_off := PackedInt32Array()
+	path_off.resize(n_paths * 2)
+	var path_w := PackedFloat64Array()
+	path_w.resize(n_paths)
+	var cur := 0
+	for qi in n_paths:
+		var q: Dictionary = paths[qi]
+		var pts: Array = q.pts
+		var plen := pts.size()
+		path_off[qi * 2] = cur
+		path_off[qi * 2 + 1] = plen
+		path_w[qi] = float(q.w)
+		for pi in plen:
+			var pt: Array = pts[pi]
+			var idx := (cur + pi) * 2
+			pts_xy[idx] = float(pt[0])
+			pts_xy[idx + 1] = float(pt[1])
+		cur += plen
+	var packed := [pts_xy, path_off, path_w, n_paths]
+	b["_nat_packed"] = packed
+	return packed
+
+static func _pack_cols(cols: Array) -> PackedInt32Array:
+	var n := cols.size()
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = int(cols[i])
+	return out
+
 static func zigzag(R, x0: float, y0: float, x1: float, y1: float, jag := 0.32, forks := 0.35, w := 1.0, depth := 0) -> Dictionary:
 	var out := { paths = [] }
 	var L := sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
@@ -181,6 +237,24 @@ static func stroke(p, b: Dictionary, k: float, cols: Array, s := 1.0, o := {}) -
 	if k <= 0.02:
 		return
 	var lk: float = o.get("light", 0.5)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and cols.size() >= 8:
+		var nat = p._get_nat()
+		if nat != null:
+			var packed := _pack_bolt(b)
+			if not packed.is_empty():
+				var cols_i := _pack_cols(cols)
+				var has_upto := 1 if o.has("upTo") else 0
+				var has_miny := 1 if o.has("minY") else 0
+				var hero_f := 1 if o.get("hero", false) else 0
+				var core_r: float = float(o.get("core", 0.0)) if o.get("core", 0) else 0.0
+				var a_val: float = float(o.get("a", 1.0))
+				var upto_v: float = float(o.upTo) if has_upto != 0 else 1.0
+				var miny_v: float = float(o.minY) if has_miny != 0 else 0.0
+				var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, packed[3], hero_f, has_upto, has_miny])
+				var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, s, lk, core_r, a_val, upto_v, miny_v])
+				var span: int = nat.lightning_stroke(p.C, p.L, p.frame.light_x0, p.frame.light_x1, packed[0], packed[1], packed[2], cols_i, pi32, pf64)
+				_apply_light_span(p, span)
+			return
 	for q in b.paths:
 		var trunk: bool = q.w >= 1
 		if not trunk and k < 0.5:
@@ -219,6 +293,17 @@ static func stroke(p, b: Dictionary, k: float, cols: Array, s := 1.0, o := {}) -
 static func crackle(p, b: Dictionary, k: float, cols: Array, glow_k := 0.5, a := 1.0) -> void:
 	if k <= 0.02:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and cols.size() >= 8:
+		var nat = p._get_nat()
+		if nat != null:
+			var packed := _pack_bolt(b)
+			if not packed.is_empty():
+				var cols_i := _pack_cols(cols)
+				var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, packed[3]])
+				var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, glow_k, a])
+				var span: int = nat.lightning_crackle(p.C, p.L, p.frame.light_x0, p.frame.light_x1, packed[0], packed[1], packed[2], cols_i, pi32, pf64)
+				_apply_light_span(p, span)
+			return
 	for q in b.paths:
 		var thick: bool = q.w >= 1
 		var pts: Array = q.pts
@@ -260,6 +345,14 @@ static func scorch(p, cx: float, cy: float, rx: float, T0: float, fade := 1.0, r
 	var ryv: float = ry if ry >= 0.0 else maxf(2.5, rx * 0.12)
 	var F := SIM.FIRE_RAMP
 	var n := F.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, n, int(SOOT), int(SOOT2)])
+			var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, cx, cy, rx, ryv, T0, fade])
+			var span: int = nat.lightning_scorch(p.C, p.L, p.frame.light_x0, p.frame.light_x1, SIM.FIRE_I32, pi32, pf64)
+			_apply_light_span(p, span)
+			return
 	for y in range(int(floor(cy)), int(floor(cy + ryv)) + 1):
 		for x in range(int(floor(cx - rx)), int(ceil(cx + rx)) + 1):
 			var dx := (x + 0.5 - cx) / rx

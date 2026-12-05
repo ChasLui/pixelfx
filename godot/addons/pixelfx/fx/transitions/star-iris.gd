@@ -59,6 +59,8 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/transitions/_lib.gd")
 
 	var PAL: Array
+	var _pal_i32 := PackedInt32Array()
+	var _pts_f64 := PackedFloat64Array()
 	var ink: int
 	var R
 	var ps
@@ -73,6 +75,10 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_i32.resize(8)
+		for pi_i in 8:
+			_pal_i32[pi_i] = int(PAL[pi_i])
+		_pts_f64.resize(20)
 		ink = C.hex(o.color)
 		R = RNG.Rng.new(o.seed)
 		var focus: Array = o.focus
@@ -122,67 +128,82 @@ class Inst extends RefCounted:
 			LIB.rect(p0, 0, 0, LIB.W, LIB.H, ink)
 		elif s.r < SELF.RMAX - 2.0:
 			var pts := SELF.points(fx, fy, s.r, s.a)
-			for y in LIB.H:
-				var yc: float = y + 0.5
-				var xs := []
-				var j := 9
+			var nat_si = p0._get_nat() if (p.exact and not p0._clipped and p0.sn == 0.0 and p0.cs == 1.0) else null
+			if nat_si != null:
+				for pi_k in 10:
+					_pts_f64[pi_k * 2] = float(pts[pi_k][0])
+					_pts_f64[pi_k * 2 + 1] = float(pts[pi_k][1])
+				var sp_si: int = nat_si.transitions_star_iris(p0.C, p0.L, p0.frame.light_x0, p0.frame.light_x1, _pts_f64, _pal_i32, PackedInt32Array([p0.w, p0.h, p0.ox, p0.oy, ink, C.WHITE]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, p0.fade * p0.lightK, SELF.RW]))
+				if sp_si >= 0:
+					var ly0 := sp_si & 65535
+					var ly1 := sp_si >> 16
+					if ly0 < p0.frame.light_y0:
+						p0.frame.light_y0 = ly0
+					if ly1 > p0.frame.light_y1:
+						p0.frame.light_y1 = ly1
+					p0.frame.has_light = true
+			else:
+				for y in LIB.H:
+					var yc: float = y + 0.5
+					var xs := []
+					var j := 9
+					for i in 10:
+						var xi: float = pts[i][0]
+						var yi: float = pts[i][1]
+						var xj: float = pts[j][0]
+						var yj: float = pts[j][1]
+						if (yi > yc) != (yj > yc):
+							xs.append(xi + ((yc - yi) * (xj - xi)) / (yj - yi))
+						j = i
+					xs.sort()
+					var x := 0
+					var k := 0
+					while k + 1 < xs.size():
+						var a: int = clampi(int(M.jround(xs[k])), 0, LIB.W)
+						if a > x:
+							LIB.rect(p0, x, y, a - x, 1, ink)
+						x = maxi(x, clampi(int(M.jround(xs[k + 1])), 0, LIB.W))
+						k += 2
+					if x < LIB.W:
+						LIB.rect(p0, x, y, LIB.W - x, 1, ink)
+				var j2 := 9
 				for i in 10:
-					var xi: float = pts[i][0]
-					var yi: float = pts[i][1]
-					var xj: float = pts[j][0]
-					var yj: float = pts[j][1]
-					if (yi > yc) != (yj > yc):
-						xs.append(xi + ((yc - yi) * (xj - xi)) / (yj - yi))
-					j = i
-				xs.sort()
-				var x := 0
-				var k := 0
-				while k + 1 < xs.size():
-					var a: int = clampi(int(M.jround(xs[k])), 0, LIB.W)
-					if a > x:
-						LIB.rect(p0, x, y, a - x, 1, ink)
-					x = maxi(x, clampi(int(M.jround(xs[k + 1])), 0, LIB.W))
-					k += 2
-				if x < LIB.W:
-					LIB.rect(p0, x, y, LIB.W - x, 1, ink)
-			var j2 := 9
-			for i in 10:
-				var ax: float = pts[j2][0]
-				var ay: float = pts[j2][1]
-				var bx: float = pts[i][0]
-				var by: float = pts[i][1]
-				j2 = i
-				var L: float = sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
-				if L < 0.5:
-					continue
-				var ux: float = (bx - ax) / L
-				var uy: float = (by - ay) / L
-				var nx: float = -uy
-				var ny: float = ux
-				var lit: bool = nx * -0.6 + ny * -0.8 > 0.1
-				var sx := 0.0
-				while sx <= L:
-					var x0: float = ax + ux * sx
-					var y0: float = ay + uy * sx
-					if x0 < -SELF.RW or y0 < -SELF.RW or x0 > LIB.W + SELF.RW or y0 > LIB.H + SELF.RW:
-						sx += 0.5
+					var ax: float = pts[j2][0]
+					var ay: float = pts[j2][1]
+					var bx: float = pts[i][0]
+					var by: float = pts[i][1]
+					j2 = i
+					var L: float = sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+					if L < 0.5:
 						continue
-					var d := 0.0
-					while d < SELF.RW:
-						var col: int
-						if d < 1.0:
-							col = C.WHITE if lit else PAL[6]
-						elif d < 2.0:
-							col = PAL[5]
-						elif d < 3.0:
-							col = PAL[4]
-						else:
-							col = PAL[3]
-						p.px(x0 + nx * d, y0 + ny * d, col)
-						d += 0.5
-					if fmod(sx, 2.0) == 0.0:
-						p.light(x0, y0, PAL[5], 0.5)
-					sx += 0.5
+					var ux: float = (bx - ax) / L
+					var uy: float = (by - ay) / L
+					var nx: float = -uy
+					var ny: float = ux
+					var lit: bool = nx * -0.6 + ny * -0.8 > 0.1
+					var sx := 0.0
+					while sx <= L:
+						var x0: float = ax + ux * sx
+						var y0: float = ay + uy * sx
+						if x0 < -SELF.RW or y0 < -SELF.RW or x0 > LIB.W + SELF.RW or y0 > LIB.H + SELF.RW:
+							sx += 0.5
+							continue
+						var d := 0.0
+						while d < SELF.RW:
+							var col: int
+							if d < 1.0:
+								col = C.WHITE if lit else PAL[6]
+							elif d < 2.0:
+								col = PAL[5]
+							elif d < 3.0:
+								col = PAL[4]
+							else:
+								col = PAL[3]
+							p.px(x0 + nx * d, y0 + ny * d, col)
+							d += 0.5
+						if fmod(sx, 2.0) == 0.0:
+							p.light(x0, y0, PAL[5], 0.5)
+						sx += 0.5
 			for i in range(0, 10, 2):
 				var x: float = pts[i][0]
 				var y: float = pts[i][1]

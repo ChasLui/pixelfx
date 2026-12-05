@@ -87,14 +87,29 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var T: float = META.duration
 	var ph: float = t / T
 	LIB.pool(p, 0.5, 0.0, 34.0, 5.0, C8[4], 0.14)
-	p.shade(-30.0, -0.5, 31.0, 6.0, func(x: float, y: float, out) -> void:
-		var dx: float = (x - 0.5) / 30.0
-		var dy: float = y / 6.0
-		var d: float = dx * dx + dy * dy
-		if d >= 1.0:
-			return
-		out.l = C8[5]
-		out.k = 0.4 * M.pow(1.0 - sqrt(d), 2.0))
+	var handled_floor := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_f: int = nat.pickups_loot_beam_column(p.C, p.L, p._lx0, p._lx1, LIB._pi32(C8), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, 0.0, 0.0, 0.0, H]))
+			if sp_f >= 0:
+				var ly0_f := sp_f & 0xFFFF
+				var ly1_f := sp_f >> 16
+				if ly0_f < p.frame.light_y0:
+					p.frame.light_y0 = ly0_f
+				if ly1_f > p.frame.light_y1:
+					p.frame.light_y1 = ly1_f
+				p.frame.has_light = true
+			handled_floor = true
+	if not handled_floor:
+		p.shade(-30.0, -0.5, 31.0, 6.0, func(x: float, y: float, out) -> void:
+			var dx: float = (x - 0.5) / 30.0
+			var dy: float = y / 6.0
+			var d: float = dx * dx + dy * dy
+			if d >= 1.0:
+				return
+			out.l = C8[5]
+			out.k = 0.4 * M.pow(1.0 - sqrt(d), 2.0))
 	var x := -16
 	while x <= 16:
 		var q: float = absf(x) / 16.5
@@ -146,54 +161,69 @@ static func column(p, C8: Array, t: float, T: float) -> void:
 		k += 1
 	var gq: float = (ph - 0.22) / 0.42
 	var gh: float = 4.0 + (H - 4.0) * M.ease("inQuad", gq) if gq > 0.0 and gq < 1.0 else -100.0
-	var shimmer := int(floor(ph * 24.0))
-	var y := -1
-	while y >= -int(H):
-		var h: float = -y - 0.5
-		var u: float = h / H
-		var fade: float = 1.0 - M.smooth(0.25, 1.0, u)
-		var w: float = (4.2 * (1.0 - 0.45 * u) + 3.2 * M.exp(-h / 7.0)) * (1.0 + 0.2 * beat[0])
-		var seg: int = int(floor(h / 3.0 + RNG.rand(int(floor(h / 9.0)), 5) * 2.0))
-		var flick := int(floor(ph * 12.0))
-		if u > 0.66 and RNG.rand(seg, flick, 7) > 1.75 - u * 1.65:
+	var handled_col := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_c: int = nat.pickups_loot_beam_column(p.C, p.L, p._lx0, p._lx1, LIB._pi32(C8), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, beat[0], gh, H]))
+			if sp_c >= 0:
+				var ly0_c := sp_c & 0xFFFF
+				var ly1_c := sp_c >> 16
+				if ly0_c < p.frame.light_y0:
+					p.frame.light_y0 = ly0_c
+				if ly1_c > p.frame.light_y1:
+					p.frame.light_y1 = ly1_c
+				p.frame.has_light = true
+			handled_col = true
+	if not handled_col:
+		var shimmer := int(floor(ph * 24.0))
+		var y := -1
+		while y >= -int(H):
+			var h: float = -y - 0.5
+			var u: float = h / H
+			var fade: float = 1.0 - M.smooth(0.25, 1.0, u)
+			var w: float = (4.2 * (1.0 - 0.45 * u) + 3.2 * M.exp(-h / 7.0)) * (1.0 + 0.2 * beat[0])
+			var seg: int = int(floor(h / 3.0 + RNG.rand(int(floor(h / 9.0)), 5) * 2.0))
+			var flick := int(floor(ph * 12.0))
+			if u > 0.66 and RNG.rand(seg, flick, 7) > 1.75 - u * 1.65:
+				y -= 1
+				continue
+			var thread: bool = u > 0.58 and RNG.rand(seg, flick, 9) < (u - 0.58) * 3.0
+			var climb_v: int = 1 if LIB.wrap(h / 30.0 - ph * 3.0, 1.0) < 0.1 else 0
+			var trail: float = 1.0 - (gh - h) / 18.0 if gh - h > 0.0 and gh - h < 18.0 else 0.0
+			var X: int = 0 if thread else int(ceil(w * 1.6))
+			var x := -X
+			while x <= X:
+				var q: float = absf(x) / w
+				var cw: float = 0.2 + 0.18 * (1.0 - M.smooth(0.0, 0.5, u))
+				var lvl: int = 0 if q < cw else (1 if q < 0.47 else (2 if q < 0.72 else (3 if q < 1.0 else 4)))
+				var s := 0
+				while s < 3:
+					var sx: float = (s - 1) * w * 0.55 + M.sin(h * 0.09 + ph * M.TAU * (s + 1) + s * 2) * 0.9
+					if absf(x - sx) < 0.5:
+						lvl = maxi(0, lvl - 1)
+					s += 1
+				if RNG.rand(y, shimmer, 3) < 0.05 and lvl > 0:
+					lvl -= 1
+				if q < 0.72:
+					lvl = maxi(0, lvl - climb_v - (1 if trail > 0.3 else 0))
+				var a: float = 1.0 if lvl <= 2 else ((1.55 - q) / 0.75) * fade * 1.2
+				if a > 0.0:
+					var cc: int
+					if thread:
+						cc = C8[6] if u > 0.85 else C.WHITE
+					elif lvl == 0:
+						cc = C8[6] if u > 0.8 else C.WHITE
+					else:
+						cc = C8[7 - lvl]
+					p.dot(x, y, cc, a)
+				x += 1
+			var near: float = M.smooth(8.0, 20.0, h)
+			if (y & 3) == 0:
+				p.glow(0.5, y, w * 2.6 + 6.0, C8[5], 0.36 * near * (0.3 + 0.7 * fade) * (1.0 + 0.4 * beat[0]))
+			if (y & 15) == 0:
+				p.glow(0.5, y, 34.0, C8[4], 0.2 * near * (0.25 + 0.75 * fade))
 			y -= 1
-			continue
-		var thread: bool = u > 0.58 and RNG.rand(seg, flick, 9) < (u - 0.58) * 3.0
-		var climb_v: int = 1 if LIB.wrap(h / 30.0 - ph * 3.0, 1.0) < 0.1 else 0
-		var trail: float = 1.0 - (gh - h) / 18.0 if gh - h > 0.0 and gh - h < 18.0 else 0.0
-		var X: int = 0 if thread else int(ceil(w * 1.6))
-		var x := -X
-		while x <= X:
-			var q: float = absf(x) / w
-			var cw: float = 0.2 + 0.18 * (1.0 - M.smooth(0.0, 0.5, u))
-			var lvl: int = 0 if q < cw else (1 if q < 0.47 else (2 if q < 0.72 else (3 if q < 1.0 else 4)))
-			var s := 0
-			while s < 3:
-				var sx: float = (s - 1) * w * 0.55 + M.sin(h * 0.09 + ph * M.TAU * (s + 1) + s * 2) * 0.9
-				if absf(x - sx) < 0.5:
-					lvl = maxi(0, lvl - 1)
-				s += 1
-			if RNG.rand(y, shimmer, 3) < 0.05 and lvl > 0:
-				lvl -= 1
-			if q < 0.72:
-				lvl = maxi(0, lvl - climb_v - (1 if trail > 0.3 else 0))
-			var a: float = 1.0 if lvl <= 2 else ((1.55 - q) / 0.75) * fade * 1.2
-			if a > 0.0:
-				var cc: int
-				if thread:
-					cc = C8[6] if u > 0.85 else C.WHITE
-				elif lvl == 0:
-					cc = C8[6] if u > 0.8 else C.WHITE
-				else:
-					cc = C8[7 - lvl]
-				p.dot(x, y, cc, a)
-			x += 1
-		var near: float = M.smooth(8.0, 20.0, h)
-		if (y & 3) == 0:
-			p.glow(0.5, y, w * 2.6 + 6.0, C8[5], 0.36 * near * (0.3 + 0.7 * fade) * (1.0 + 0.4 * beat[0]))
-		if (y & 15) == 0:
-			p.glow(0.5, y, 34.0, C8[4], 0.2 * near * (0.25 + 0.75 * fade))
-		y -= 1
 	if gh > 0.0:
 		LIB.glint(p, 0.0, -gh, 3.5 * (1.0 - gq * 0.5), C8[6], 0.6)
 		p.glow(0.5, -gh, 14.0, C8[5], 0.45)

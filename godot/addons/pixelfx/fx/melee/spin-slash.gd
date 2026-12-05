@@ -70,6 +70,8 @@ class Inst extends RefCounted:
 	var W := 16.0
 	var WE := 5.0
 	var DIM: Array
+	var PAL_I32: PackedInt32Array
+	var DIM_I32: PackedInt32Array
 	var t := 0.0
 	var closed := false
 	var last_u := 0.0
@@ -86,6 +88,13 @@ class Inst extends RefCounted:
 		E.R = R0 * 0.8
 		E.k = 0.1
 		DIM = [PAL[0], PAL[0], PAL[1], PAL[2], PAL[3], PAL[4], PAL[5]]
+		PAL_I32 = PackedInt32Array()
+		DIM_I32 = PackedInt32Array()
+		PAL_I32.resize(n)
+		DIM_I32.resize(n)
+		for ri in n:
+			PAL_I32[ri] = int(PAL[ri])
+			DIM_I32[ri] = int(DIM[ri])
 
 	func _turn(tt: float) -> float:
 		return 1.0 - M.pow(1.0 - M.clamp(tt / SELF.SW), 1.6)
@@ -98,6 +107,13 @@ class Inst extends RefCounted:
 		var ramp: Array = DIM if half < 0 else PAL
 		if U < 0.02 or t - lag > SELF.SW + 0.02:
 			return
+		if not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var rp: PackedInt32Array = DIM_I32 if half < 0 else PAL_I32
+				var pf := PackedFloat64Array([float(s.cx), float(s.cy), float(s.R), float(s.sy), float(s.rot), float(s.a0), float(s.dir), float(s.k), U, w0, t - lag, SELF.SW])
+				nat.melee_spin_body_smear(p.C, rp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf, half, rim)
+				return
 		LIB.smear(p, s, 0.0, U, w0, func(u: float, r: float, out, _a: float) -> void:
 			var age: float = t - lag - _passed_at(u / M.TAU)
 			var lead: float = U - u
@@ -127,17 +143,34 @@ class Inst extends RefCounted:
 			var S: Dictionary = A.duplicate()
 			S.R = R
 			var step: int = 6 if f < 0.13 else (5 if f < 0.3 else (4 if f < 0.55 else 3))
-			LIB.smear(p, S, 0.0, M.TAU, th, func(u: float, r: float, out, _a: float) -> void:
-				var q: float = (R - r) / th
-				if q < 0.0 or q > 1.0:
-					return
-				out.c = (C.WHITE if q < 0.6 else ramp[5]) if f < 0.13 else (ramp[step] if q < 0.45 else ramp[step - 1])
-				out.a = 1.0 if f < 0.4 else 1.3 - f, half)
+			var done_fl := false
+			if not p._clipped:
+				var nat = p._get_nat()
+				if nat != null:
+					var rp: PackedInt32Array = DIM_I32 if half < 0 else PAL_I32
+					var pf := PackedFloat64Array([float(S.cx), float(S.cy), float(S.R), float(S.sy), float(S.rot), float(S.a0), float(S.dir), float(S.k), th, f])
+					nat.melee_spin_flare_smear(p.C, rp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf, half, int(C.WHITE))
+					done_fl = true
+			if not done_fl:
+				LIB.smear(p, S, 0.0, M.TAU, th, func(u: float, r: float, out, _a: float) -> void:
+					var q: float = (R - r) / th
+					if q < 0.0 or q > 1.0:
+						return
+					out.c = (C.WHITE if q < 0.6 else ramp[5]) if f < 0.13 else (ramp[step] if q < 0.45 else ramp[step - 1])
+					out.a = 1.0 if f < 0.4 else 1.3 - f, half)
 			LIB.glow_along(p, S, R - 2.0, 0.0, M.TAU, 14.0, PAL[4], func(_u: float) -> float: return 0.32 * (1.0 - f) * (1.0 - f), half)
 		var k: float = 1.0 - M.clamp((t - SELF.SW - 0.06) / 0.4)
 		if k > 0.0:
-			LIB.trace(p, A, A.R - 0.5, 0.0, M.TAU, ramp[4], func(u: float) -> float:
-				return M.clamp(k * 1.5 - RNG.rand(floor(u * 30.0), 5.0) * 0.8) * 0.95, half)
+			var done_tr := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var pf2 := PackedFloat64Array([float(A.cx), float(A.cy), float(A.R), float(A.sy), float(A.rot), float(A.a0), float(A.dir), float(A.k), float(A.R) - 0.5, k])
+					nat.melee_spin_trace(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, pf2, int(ramp[4]), half)
+					done_tr = true
+			if not done_tr:
+				LIB.trace(p, A, A.R - 0.5, 0.0, M.TAU, ramp[4], func(u: float) -> float:
+					return M.clamp(k * 1.5 - RNG.rand(floor(u * 30.0), 5.0) * 0.8) * 0.95, half)
 
 	func update(dt: float) -> void:
 		t += dt

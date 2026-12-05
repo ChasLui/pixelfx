@@ -64,6 +64,11 @@ class Inst extends RefCounted:
 
 	var PAL: Array
 	var K: Array
+	var _pal_i32 := PackedInt32Array()
+	var _k_i32 := PackedInt32Array()
+	var _sf := PackedFloat64Array()
+	var _si := PackedInt32Array()
+	var _pts := PackedFloat64Array()
 	var R
 	var ps
 	var lights
@@ -75,17 +80,22 @@ class Inst extends RefCounted:
 	func _init(o: Dictionary) -> void:
 		PAL = CL.fit(o.palette, 7)
 		K = CL.fit(o.core, 7)
+		_pal_i32.resize(7)
+		_k_i32.resize(7)
+		for ci in 7:
+			_pal_i32[ci] = int(PAL[ci])
+			_k_i32[ci] = int(K[ci])
 		R = RNG.Rng.new(o.seed)
 		ps = SIM.Particles.new({ rng = R, sparks = [K[6], K[5], K[4], K[3]] })
 		lights = SIM.Lights.new()
 
-	func shell(n: int, speed: float, ramp: Array, life: Array, first: Array) -> void:
+	func shell(n: int, speed: float, ramp: Array, life: Array, first: Array, is_k: bool) -> void:
 		for i in n:
 			var z: float = R.range(-1.0, 1.0)
 			var a: float = R.range(0.0, M.TAU)
 			var s: float = sqrt(1.0 - z * z)
 			var v: float = speed * R.range(0.93, 1.05)
-			stars.append({ x = 0.0, y = 0.0, vx = M.cos(a) * s * v, vy = M.sin(a) * s * v, life = R.range(life[0], life[1]), age = 0.0, ramp = ramp, first = first, big = R.chance(0.2), pts = [], acc = R.next(), seed = R.range(0.0, 100.0) })
+			stars.append({ x = 0.0, y = 0.0, vx = M.cos(a) * s * v, vy = M.sin(a) * s * v, life = R.range(life[0], life[1]), age = 0.0, ramp = ramp, first = first, is_k = is_k, big = R.chance(0.2), pts = PackedFloat64Array(), head = 0, acc = R.next(), seed = R.range(0.0, 100.0) })
 
 	func update(dt: float) -> void:
 		t += dt
@@ -99,8 +109,8 @@ class Inst extends RefCounted:
 			burst = true
 			lights.add(0, 0, 110, PAL[4], 0.6, 1.5)
 			lights.add(0, 0, 30, CL.WHITE, 0.5, 0.07)
-			shell(66, 236.0, PAL, [1.35, 1.9], K)
-			shell(26, 120.0, K, [1.0, 1.4], K)
+			shell(66, 236.0, PAL, [1.35, 1.9], K, false)
+			shell(26, 120.0, K, [1.0, 1.4], K, true)
 			for i in 7:
 				var a: float = R.range(0.0, M.TAU)
 				var d: float = R.range(0.0, 8.0)
@@ -122,13 +132,17 @@ class Inst extends RefCounted:
 			s.vy -= s.vy * DRAG * dt - G * dt
 			s.x += s.vx * dt
 			s.y += s.vy * dt
-			s.pts.push_back(s.x)
-			s.pts.push_back(s.y)
-			s.pts.push_back(t)
-			while s.pts.size() > 3 and t - s.pts[2] > TRAIL:
-				s.pts.pop_front()
-				s.pts.pop_front()
-				s.pts.pop_front()
+			s.pts.append(s.x)
+			s.pts.append(s.y)
+			s.pts.append(t)
+			var hd: int = s.head
+			var psz: int = s.pts.size()
+			while psz - hd > 3 and t - s.pts[hd + 2] > TRAIL:
+				hd += 3
+			if hd >= 60:
+				s.pts = s.pts.slice(hd)
+				hd = 0
+			s.head = hd
 			s.acc += dt * (4.0 if k < 0.25 else 11.0)
 			while s.acc > 1.0:
 				ps.spawn(SIM.P.STAR, s.x, s.y, s.vx * 0.15 + R.range(-6.0, 6.0), s.vy * 0.15 + R.range(0.0, 10.0), R.range(0.35, 0.8), K[5] if R.chance(0.5) else CL.WHITE, R.range(1.0, 1.6) if R.chance(0.15) else 0.5)
@@ -149,26 +163,72 @@ class Inst extends RefCounted:
 			p.line(0, y, 0, y + 3.0 + 6.0 * (1.0 - u), func(q: float, _w: float) -> int: return K[5] if q < 0.3 else K[3])
 			p.px(0, y, CL.WHITE)
 			p.glow(0, y, 7, K[4], 0.5)
-		for s in stars:
-			var k: float = s.age / s.life
-			var P2: Array = s.pts
-			var n: int = P2.size() / 3
-			for j in range(n - 1, 0, -1):
-				var u: float = (t - P2[j * 3 + 2]) / TRAIL
-				if u >= 1.0:
-					break
-				var ramp: Array = s.first if s.age - (t - P2[j * 3 + 2]) < TURN else s.ramp
-				var c: int = ramp[5] if u < 0.3 else (ramp[4] if u < 0.6 else ramp[3])
-				p.line(P2[j * 3], P2[j * 3 + 1], P2[j * 3 - 3], P2[j * 3 - 2], c, M.pow(1.0 - u, 0.8) * (1.3 - k * 0.6))
-			if k > 0.72 and M.sin(t * 60.0 + s.seed) < -0.2:
-				continue
-			var ramp2: Array = s.first if s.age < TURN else s.ramp
-			var head: int = CL.WHITE if s.age < 0.04 else (ramp2[5 if s.age < TURN else 6] if k < 0.55 else ramp2[5])
-			p.px(s.x, s.y, head)
-			if s.big and k < 0.6 and s.age > 0.06:
-				for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-					p.px(s.x + e[0], s.y + e[1], ramp2[5])
-			p.glow(s.x, s.y, 7.0 if s.big else 5.0, ramp2[4], (0.7 if s.big else 0.5) * (1.0 - k * 0.6) * minf(1.0, s.age / 0.2))
+		var ns := stars.size()
+		var drew_stars := false
+		if ns > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_fw = p._get_nat()
+			if nat_fw != null:
+				if _sf.size() < ns * 5:
+					_sf.resize(ns * 5)
+				if _si.size() < ns * 4:
+					_si.resize(ns * 4)
+				var total_f := 0
+				for si_i in ns:
+					var st_d: Dictionary = stars[si_i]
+					total_f += st_d.pts.size() - int(st_d.head)
+				if _pts.size() < maxi(1, total_f):
+					_pts.resize(maxi(1, total_f))
+				var off := 0
+				for si_i in ns:
+					var st_d: Dictionary = stars[si_i]
+					_sf[si_i * 5 + 0] = float(st_d.x)
+					_sf[si_i * 5 + 1] = float(st_d.y)
+					_sf[si_i * 5 + 2] = float(st_d.age)
+					_sf[si_i * 5 + 3] = float(st_d.life)
+					_sf[si_i * 5 + 4] = float(st_d.seed)
+					var pa: PackedFloat64Array = st_d.pts
+					var hd2: int = st_d.head
+					var cnt_f: int = pa.size() - hd2
+					_si[si_i * 4 + 0] = off
+					_si[si_i * 4 + 1] = cnt_f / 3
+					_si[si_i * 4 + 2] = 1 if st_d.is_k else 0
+					_si[si_i * 4 + 3] = 1 if st_d.big else 0
+					for pi_k in cnt_f:
+						_pts[off + pi_k] = pa[hd2 + pi_k]
+					off += cnt_f
+				var span_fw: int = nat_fw.explosions_firework_stars(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _sf, _si, _pts, _pal_i32, _k_i32, PackedInt32Array([ns, p.w, p.h, p.ox, p.oy, CL.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, TRAIL, TURN]))
+				if span_fw >= 0:
+					var ly0 := span_fw & 65535
+					var ly1 := span_fw >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				drew_stars = true
+		if not drew_stars:
+			for s in stars:
+				var k: float = s.age / s.life
+				var P2: PackedFloat64Array = s.pts
+				var hd3: int = s.head
+				var n: int = (P2.size() - hd3) / 3
+				for j in range(n - 1, 0, -1):
+					var base: int = hd3 + j * 3
+					var u: float = (t - P2[base + 2]) / TRAIL
+					if u >= 1.0:
+						break
+					var ramp: Array = s.first if s.age - (t - P2[base + 2]) < TURN else s.ramp
+					var c: int = ramp[5] if u < 0.3 else (ramp[4] if u < 0.6 else ramp[3])
+					p.line(P2[base], P2[base + 1], P2[base - 3], P2[base - 2], c, M.pow(1.0 - u, 0.8) * (1.3 - k * 0.6))
+				if k > 0.72 and M.sin(t * 60.0 + s.seed) < -0.2:
+					continue
+				var ramp2: Array = s.first if s.age < TURN else s.ramp
+				var head: int = CL.WHITE if s.age < 0.04 else (ramp2[5 if s.age < TURN else 6] if k < 0.55 else ramp2[5])
+				p.px(s.x, s.y, head)
+				if s.big and k < 0.6 and s.age > 0.06:
+					for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+						p.px(s.x + e[0], s.y + e[1], ramp2[5])
+				p.glow(s.x, s.y, 7.0 if s.big else 5.0, ramp2[4], (0.7 if s.big else 0.5) * (1.0 - k * 0.6) * minf(1.0, s.age / 0.2))
 		for q in pops:
 			var u: float = (t - q.t0) / q.life
 			if u < 0.0 or u > 1.0:

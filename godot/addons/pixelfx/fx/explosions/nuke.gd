@@ -28,6 +28,19 @@ const SKIRT := [0.55, 1.75]
 static var CAP: Array = ["#a0918c", "#7c6f6e", "#5f5458", "#40373f", "#271f27"].map(func(h: String) -> int: return C.hex(h))
 
 static func wash(p, OX: float, OY: float, W: float, H: float, cx: float, cy: float, c, k: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var span: int = nat.explosions_nuke_wash(p.L, p.frame.light_x0, p.frame.light_x1, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(c)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade * p.lightK, OX, OY, W, H, cx, cy, k]))
+			if span >= 0:
+				var ly0 := span & 65535
+				var ly1 := span >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var rx: float = minf(OX + cx, W - OX - cx) - 4.0
 	var up: float = OY + cy - 4.0
 	var down: float = H - OY - cy - 4.0
@@ -98,6 +111,8 @@ class Inst extends RefCounted:
 	var column
 	var veil := []
 	var skirt := []
+	var _veil_f64 := PackedFloat64Array()
+	var _skirt_f64 := PackedFloat64Array()
 	var t := 0.0
 	var boomed := false
 
@@ -125,10 +140,27 @@ class Inst extends RefCounted:
 		})
 		plume.onFray = _on_fray
 		column = LIB.Column.new(R, { w = 3.5, foot = 22.0, speed = 125.0, size = [5.5, 7.0], n = 84, sway = 1.4, style = 1 })
+		_veil_f64.resize(72 * 6)
 		for i in 72:
-			veil.append({ a = -PI * ((i + R.range(0.2, 0.8)) / 72.0), s = R.range(6.0, 10.0), w = R.range(0.97, 1.06), e = R.range(0.6, 1.3), dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.2) })
+			var vq := { a = -PI * ((i + R.range(0.2, 0.8)) / 72.0), s = R.range(6.0, 10.0), w = R.range(0.97, 1.06), e = R.range(0.6, 1.3), dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.2) }
+			veil.append(vq)
+			_veil_f64[i * 6 + 0] = float(vq.a)
+			_veil_f64[i * 6 + 1] = float(vq.s)
+			_veil_f64[i * 6 + 2] = float(vq.w)
+			_veil_f64[i * 6 + 3] = float(vq.e)
+			_veil_f64[i * 6 + 4] = float(vq.dx)
+			_veil_f64[i * 6 + 5] = float(vq.dy)
+		_skirt_f64.resize(110 * 7)
 		for i in 110:
-			skirt.append({ ph = R.range(0.0, M.TAU), v = R.range(0.0, 1.0), s = R.range(5.0, 9.0), w = R.range(0.9, 1.06), e = R.range(0.6, 1.3), dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.4) })
+			var sq := { ph = R.range(0.0, M.TAU), v = R.range(0.0, 1.0), s = R.range(5.0, 9.0), w = R.range(0.9, 1.06), e = R.range(0.6, 1.3), dx = R.range(-1.0, 1.0), dy = R.range(-1.0, 0.4) }
+			skirt.append(sq)
+			_skirt_f64[i * 7 + 0] = float(sq.ph)
+			_skirt_f64[i * 7 + 1] = float(sq.v)
+			_skirt_f64[i * 7 + 2] = float(sq.s)
+			_skirt_f64[i * 7 + 3] = float(sq.w)
+			_skirt_f64[i * 7 + 4] = float(sq.e)
+			_skirt_f64[i * 7 + 5] = float(sq.dx)
+			_skirt_f64[i * 7 + 6] = float(sq.dy)
 
 	func _on_fray(x: float, y: float, r: float, ux: float, uy: float) -> void:
 		ps.spawn(SIM.P.SMOKE, x, y, ux * R.range(10.0, 26.0), uy * R.range(4.0, 12.0) - R.range(2.0, 8.0), R.range(1.0, 1.7), SELF.CAP[R.int_r(0, 1)], r * R.range(0.3, 0.45))
@@ -187,6 +219,17 @@ class Inst extends RefCounted:
 		LIB.fade_edges(ps, X0, X1, 34.0, Y1)
 		lights.update(dt)
 
+	func _draw_skirt(p, S: Dictionary, back: bool) -> void:
+		var u: float = (t - SKIRT[0]) / (SKIRT[1] - SKIRT[0])
+		if u <= 0.0 or u >= 1.0:
+			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_sk = p._get_nat()
+			if nat_sk != null:
+				nat_sk.explosions_nuke_skirt(p.C, _veil_f64, _skirt_f64, PackedInt32Array([72, 110, p.w, p.h, p.ox, p.oy, 1 if back else 0, CL.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, u, S.y, S.tube, S.ring]))
+				return
+		SELF.skirt_draw(p, t, S, veil, skirt, back)
+
 	func draw_back(p, t2: float, o: Dictionary) -> void:
 		if t < FLASH:
 			return
@@ -195,7 +238,7 @@ class Inst extends RefCounted:
 		if k > 0.0 and k < 1.0:
 			SIM.band(p, 0, 0.5, 196.0 * M.ease("outCubic", k), 0.16, maxf(1.0, 5.0 * (1.0 - k)), 1.15 - k, [DUST[2], DUST[0], F[5], F[7]], func(g: float) -> bool: return M.sin(g) < 0.0)
 		LIB.draw_ps(p, ps, "back", FR)
-		SELF.skirt_draw(p, t, S, veil, skirt, true)
+		_draw_skirt(p, S, true)
 		plume.draw(p, FR, SELF.CAP)
 		var E: float = plume.ember()
 		var gone: float = M.smooth(plume.o.fade[0], plume.o.fade[1] - 0.6, t - LIFT)
@@ -203,11 +246,20 @@ class Inst extends RefCounted:
 			var hy: float = S.y + S.tube * 0.42
 			var rx: float = S.ring * 0.7 + 5.0
 			var ry: float = S.tube * 0.28 + 2.0
-			LIB.haze(p, 0, hy, rx, ry,
-				func(d: float) -> int: return CL.mix(SELF.CAP[4], FR[5 if d < 0.3 * E else 6], 0.75 * E) if d < 0.55 * E else SELF.CAP[4],
-				func(d: float) -> float: return (0.8 if d < 0.6 else (0.5 if d < 0.85 else 0.22)) * (1.0 - gone))
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat_h = p._get_nat()
+				if nat_h != null:
+					nat_h.explosions_nuke_haze(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(SELF.CAP[4]), int(FR[5]), int(FR[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, hy, rx, ry, E, gone]))
+				else:
+					LIB.haze(p, 0, hy, rx, ry,
+						func(d: float) -> int: return CL.mix(SELF.CAP[4], FR[5 if d < 0.3 * E else 6], 0.75 * E) if d < 0.55 * E else SELF.CAP[4],
+						func(d: float) -> float: return (0.8 if d < 0.6 else (0.5 if d < 0.85 else 0.22)) * (1.0 - gone))
+			else:
+				LIB.haze(p, 0, hy, rx, ry,
+					func(d: float) -> int: return CL.mix(SELF.CAP[4], FR[5 if d < 0.3 * E else 6], 0.75 * E) if d < 0.55 * E else SELF.CAP[4],
+					func(d: float) -> float: return (0.8 if d < 0.6 else (0.5 if d < 0.85 else 0.22)) * (1.0 - gone))
 		column.draw(p, top(), FR, DUST, M.clamp(1.0 - t / 1.8), E * 0.8)
-		SELF.skirt_draw(p, t, S, veil, skirt, false)
+		_draw_skirt(p, S, false)
 		LIB.pool(p, 0, 1, 140.0, 16.0, F[3], 0.3 * plume.hot())
 
 	func draw(p, t2: float, o: Dictionary) -> void:
@@ -231,7 +283,12 @@ class Inst extends RefCounted:
 			var cy: float = -26.0
 			var OX: float = SELF.META.origin[0]
 			var OY: float = SELF.META.origin[1]
-			p.ring(0, cy, r, maxf(1.0, 2.5 * (1.0 - u)), CL.WHITE if u < 0.3 else F[6], func(_v: float, a: float) -> float: return 0.0 if (cy + M.sin(a) * r > 0.0 or absf(M.cos(a) * r) > OX - 3 or cy + M.sin(a) * r < 3.0 - OY) else 1.1 - u)
+			var rc_n: int = CL.WHITE if u < 0.3 else F[6]
+			var rwd_n: float = maxf(1.0, 2.5 * (1.0 - u))
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				p._get_nat().explosions_ring_clipped(p.C, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, rc_n]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, cy, r, rwd_n, u, OX, OY]))
+			else:
+				p.ring(0, cy, r, rwd_n, rc_n, func(_v: float, a: float) -> float: return 0.0 if (cy + M.sin(a) * r > 0.0 or absf(M.cos(a) * r) > OX - 3 or cy + M.sin(a) * r < 3.0 - OY) else 1.1 - u)
 			LIB.glow_dome(p, 0, cy, r, 7, F[5], 0.3 * (1.0 - u), [3.0 - OX, 3.0 - OY, SELF.META.size[0] - OX - 4.0, 0.0])
 		var w: float = M.exp(-(t - FLASH) / 0.13)
 		if w > 0.02:

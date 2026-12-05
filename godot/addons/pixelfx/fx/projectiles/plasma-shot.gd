@@ -83,7 +83,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		b4r2[bi] = 4.0 * br * br
 		bh_a[bi] = b.h
 		bc2r2[bi] = bcore * bcore * br * br
-	if p.sn == 0.0 and p.cs == 1.0:
+	var done_nat := false
+	if not p._clipped and bn > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci_i in Cc.size():
+				cc_i[ci_i] = int(Cc[ci_i])
+			nat.projectiles_plasma_shot(p.C, bx_a, by_a, b4r2, bh_a, bc2r2, bn, cc_i, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, float(R)]))
+			done_nat = true
+	if done_nat:
+		pass
+	elif p.sn == 0.0 and p.cs == 1.0:
 		var ptx: float = p.tx
 		var pty: float = p.ty
 		var pfx: float = p.fx

@@ -69,6 +69,15 @@ class Inst extends RefCounted:
 	var lights
 	var S = 0
 	var sites := []
+	var _h_i32 := PackedInt32Array()
+	var _sx := PackedFloat64Array()
+	var _sy := PackedFloat64Array()
+	var _sback := PackedInt32Array()
+	var _st0 := PackedFloat64Array()
+	var _slife := PackedFloat64Array()
+	var _sh := PackedFloat64Array()
+	var _sw := PackedFloat64Array()
+	var _sn := PackedInt32Array()
 	var t := 0.0
 	var burst := false
 
@@ -96,6 +105,26 @@ class Inst extends RefCounted:
 				sites.append({ x = M.cos(a) * rr, y = M.sin(a) * rr * SELF.SY, back = M.sin(a) < 0, t0 = t0, life = life, h = h, w = w, n = nn })
 			r += 9.0
 		sites.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.y < b.y)
+		_h_i32 = LIB._pack_i32(H)
+		var ns := sites.size()
+		_sx.resize(ns)
+		_sy.resize(ns)
+		_sback.resize(ns)
+		_st0.resize(ns)
+		_slife.resize(ns)
+		_sh.resize(ns)
+		_sw.resize(ns)
+		_sn.resize(ns)
+		for si in ns:
+			var sd: Dictionary = sites[si]
+			_sx[si] = float(sd.x)
+			_sy[si] = float(sd.y)
+			_sback[si] = 1 if sd.back else 0
+			_st0[si] = float(sd.t0)
+			_slife[si] = float(sd.life)
+			_sh[si] = float(sd.h)
+			_sw[si] = float(sd.w)
+			_sn[si] = int(sd.n)
 
 	func front(tt: float) -> float:
 		return REACH * M.ease("outCubic", M.clamp((tt - SELF.CHARGE) / SELF.SPREAD))
@@ -104,6 +133,11 @@ class Inst extends RefCounted:
 		return SELF.CHARGE + SELF.SPREAD * (1.0 - M.pow(1.0 - minf(1.0, d / REACH), 1.0 / 3.0))
 
 	func flames(p, back: bool) -> void:
+		if sites.size() > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.kfa_fire_ring_flames(p.C, _h_i32, _sx, _sy, _sback, _st0, _slife, _sh, _sw, _sn, PackedInt32Array([sites.size(), p.w, p.h, p.ox, p.oy, 1 if back else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t]))
+				return
 		var NZ := func(rate: float, seed := 0, off := 0.0) -> float:
 			return M.noise(t * rate + off, seed)
 		for s in sites:
@@ -119,13 +153,30 @@ class Inst extends RefCounted:
 			if h < 1:
 				continue
 			var layers = (LIB.BACK_LAYERS if back else LIB.LAYERS) if u < 0.3 else (LIB.BACK_LAYERS if u < 0.65 else SELF.EMBER_LAYERS)
-			LIB.flame_tongue(p, s.x, s.y, h, s.w * (0.6 + 0.4 * fade), NZ.call(2.2, s.n + 40) * 1.5 - s.x * 0.02, NZ, s.n, H, layers)
+			LIB.flame_tongue(p, s.x, s.y, h, s.w * (0.6 + 0.4 * fade), NZ.call(2.2, s.n + 40) * 1.5 - s.x * 0.02, NZ, s.n, H, layers, 0.5, 1.1, t, 0.0)
 
 	func scorch(p) -> void:
 		var fr := front(t)
 		var end := 1.0 - M.smooth(SELF.META.duration - 1.2, SELF.META.duration - 0.15, t)
 		if fr < 1 or end <= 0:
 			return
+		if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var hp := PackedInt32Array()
+				hp.resize(H.size())
+				for hi in H.size():
+					hp[hi] = int(H[hi])
+				var sp: int = nat.fire_ring_scorch(p.C, p.L, p.frame.light_x0, p.frame.light_x1, hp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, fr, REACH, SELF.CHARGE, SELF.SPREAD, SELF.SY, int(S), end, SELF.SOOT, SELF.SOOT2)
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				return
 		var y0 := int(floor(-fr * SELF.SY))
 		var y1 := int(ceil(fr * SELF.SY))
 		for y in range(y0, y1 + 1):
@@ -148,7 +199,7 @@ class Inst extends RefCounted:
 		var k: float = (t - SELF.CHARGE) / (SELF.SPREAD + 0.1)
 		if k < 0 or k >= 1:
 			return
-		SIM.band(p, 0, 0, front(t) + 1.5, SELF.SY, maxf(1.5, 6.0 * (1.0 - k)), 1.0 if k < 0.75 else (1.0 - k) / 0.25, [H[6], H[4], H[2], H[1]], func(g: float) -> bool: return (M.sin(g) < 0) == back, k < 0.12)
+		SIM.band_half(p, 0, 0, front(t) + 1.5, SELF.SY, maxf(1.5, 6.0 * (1.0 - k)), 1.0 if k < 0.75 else (1.0 - k) / 0.25, [H[6], H[4], H[2], H[1]], -1 if back else 1, k < 0.12)
 
 	func update(dt: float) -> void:
 		t += dt

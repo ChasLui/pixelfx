@@ -12,6 +12,16 @@ static var BAYER := PackedFloat64Array([
 	15.5 / 16.0, 7.5 / 16.0, 13.5 / 16.0, 5.5 / 16.0,
 ])
 
+static var _nat = null
+static var _nat_checked := false
+
+static func _get_nat():
+	if not _nat_checked:
+		_nat_checked = true
+		if OS.get_environment("PFX_NO_NATIVE").is_empty() and ClassDB.class_exists(&"PixelfxNative"):
+			_nat = ClassDB.instantiate(&"PixelfxNative")
+	return _nat
+
 var frame = null
 var w := 0
 var h := 0
@@ -194,6 +204,23 @@ static func _call2(v, a, b):
 		return v.call(a, b)
 	return v
 
+func disc_falloff(cx: float, cy: float, r: float, c, a: float, mode: int) -> void:
+	if r < 0.5:
+		blend(cx, cy, c, a)
+		return
+	if not _clipped and sn == 0.0 and cs == 1.0:
+		var nat = _get_nat()
+		if nat != null:
+			if c != 0 and c != null:
+				nat.disc_falloff(C, w, h, ox, oy, tx, ty, fx, cx, cy, r, int(c), a * fade, mode)
+			return
+	if mode == 0:
+		disc(cx, cy, r, c, func(d: float, _ang: float) -> float: return a * (1.0 - d * d) * (1.0 - d * 0.5))
+	elif mode == 1:
+		disc(cx, cy, r, c, func(d: float, _ang: float) -> float: return a * (1.0 - d) * (1.0 - d))
+	else:
+		disc(cx, cy, r, c, func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
+
 func disc(cx: float, cy: float, r: float, c, a) -> void:
 	if r < 0.5:
 		blend(cx, cy, _call2(c, 0.0, 0.0), _call2(a, 0.0, 0.0))
@@ -226,6 +253,10 @@ func disc(cx: float, cy: float, r: float, c, a) -> void:
 			if aa <= 0.004:
 				return
 			var ci: int = int(c)
+			var nat = _get_nat()
+			if nat != null and not _clipped:
+				nat.disc_const(cbuf, pw, h, pox, poy, ptx, pty, pfx, cx, cy, r, ci, aa)
+				return
 			var empty_px := ((int(aa * 255.0) & 255) << 24) | (ci & 0xFFFFFF)
 			var sr := float((ci >> 16) & 255)
 			var sg := float((ci >> 8) & 255)
@@ -639,6 +670,10 @@ func line(x0: float, y0: float, x1: float, y1: float, c, a = 1) -> void:
 			return
 		var ci: int = int(c)
 		var al: float = float(a) * fd
+		var nat = _get_nat()
+		if nat != null and not _clipped:
+			nat.line_const(cbuf, pw, ph, pox, poy, sx, sy, ex, ey, ci, al)
+			return
 		if al >= 1.0:
 			while true:
 				var px0 := sx - pox
@@ -752,6 +787,13 @@ func beam(x0: float, y0: float, x1: float, y1: float, width: float, c, a = 1) ->
 		sy1 = mini(int(ceil(by2)), poy + h - 1)
 	if sx0 > sx1 or sy0 > sy1:
 		return
+	if unrot and not fc and not fa and not _clipped:
+		if c == 0 or c == null:
+			return
+		var nat = _get_nat()
+		if nat != null:
+			nat.beam_const(C, pw, h, pox, poy, ptx, pty, pfx, x0, y0, x1, y1, width, int(c), float(a) * fade)
+			return
 	var cbuf := C
 	var bayer := BAYER
 	var fd := fade
@@ -818,6 +860,10 @@ func circle(cx: float, cy: float, r: float, c, a = 1) -> void:
 				return
 			var ci: int = int(c)
 			var al: float = float(a) * fd
+			var nat = _get_nat()
+			if nat != null and not _clipped:
+				nat.circle_const(cbuf, pw, h, pox, poy, ptx, pty, pfx, cx, cy, r, ci, al)
+				return
 			if al >= 1.0:
 				for sy in range(sy0, sy1 + 1):
 					var dy := (sy + 0.5 - pty) - cy
@@ -946,6 +992,10 @@ func ellipse(cx: float, cy: float, rx: float, ry: float, c, a = 1) -> void:
 				return
 			var ci: int = int(c)
 			var al: float = float(a) * fd
+			var nat = _get_nat()
+			if nat != null and not _clipped:
+				nat.ellipse_const(cbuf, pw, h, pox, poy, ptx, pty, pfx, cx, cy, rx, ry, ci, al)
+				return
 			if al >= 1.0:
 				for sy in range(sy0, sy1 + 1):
 					var dy := ((sy + 0.5 - pty) - cy) / ry
@@ -1069,6 +1119,13 @@ func ring(cx: float, cy: float, r: float, wd: float, c, a = 1) -> void:
 	var sy0: int
 	var sy1: int
 	if unrot:
+		if cc_const and aa_const and not _clipped:
+			if c == 0 or c == null:
+				return
+			var nat = _get_nat()
+			if nat != null:
+				nat.ring_const(cbuf, pw, h, pox, poy, ptx, pty, pfx, cx, cy, r, wd, int(c), float(a) * fd)
+				return
 		var ax := ptx + (cx - r) * pfx
 		var bx := ptx + (cx + r) * pfx
 		sx0 = maxi(int(floor(minf(ax, bx))), pox)
@@ -1278,6 +1335,10 @@ func rect(x: float, y: float, rw: float, rh: float, c, a = 1) -> void:
 			var ptx := tx
 			var pty := ty
 			var pfx := fx
+			var nat = _get_nat()
+			if nat != null and not _clipped:
+				nat.rect_const(cbuf, pw, ph, pox, poy, ptx, pty, pfx, X0, Y0, X1, Y1, ci, al)
+				return
 			var opaque := al >= 1.0
 			for yy in range(Y0, Y1):
 				var sy := int(floor(pty + float(yy) + 0.5))
@@ -1382,6 +1443,13 @@ func poly(pts: Array, c, a = 1) -> void:
 		sy1 = mini(int(ceil(by2)), poy + h - 1)
 	if sx0 > sx1 or sy0 > sy1:
 		return
+	if unrot and not fc and not fa and not _clipped:
+		if c == 0 or c == null:
+			return
+		var nat = _get_nat()
+		if nat != null:
+			nat.poly_const(cbuf, pxs, pys, n, pw, h, pox, poy, ptx, pty, pfx, sx0, sx1, sy0, sy1, int(c), float(a) * fd)
+			return
 	for sy in range(sy0, sy1 + 1):
 		var row := (sy - poy) * pw - pox
 		var by := (sy & 3) << 2
@@ -1427,6 +1495,18 @@ func glow(x: float, y: float, r: float, c, k := 0.5) -> void:
 		return
 	var cx := toX(x, y)
 	var cy := toY(x, y)
+	var nat = _get_nat()
+	if nat != null and not _clipped:
+		var span: int = nat.glow(L, _lx0, _lx1, w, h, ox, oy, cx, cy, r, int(c), k, fk)
+		if span >= 0:
+			var ly_min_n := span & 0xFFFF
+			var ly_max_n := span >> 16
+			if ly_min_n < frame.light_y0:
+				frame.light_y0 = ly_min_n
+			if ly_max_n > frame.light_y1:
+				frame.light_y1 = ly_max_n
+			frame.has_light = true
+		return
 	var r_lim := r * minf(1.0, 1.0 - sqrt(0.004 / kfk) + 1e-5)
 	var pox := ox
 	var poy := oy
@@ -1514,6 +1594,18 @@ func glow_line(x0: float, y0: float, x1: float, y1: float, r: float, c, k := 0.5
 	var ay := toY(x0, y0)
 	var bx := toX(x1, y1)
 	var by := toY(x1, y1)
+	var nat = _get_nat()
+	if nat != null and not _clipped:
+		var span: int = nat.glow_line(L, _lx0, _lx1, w, h, ox, oy, ax, ay, bx, by, r, int(c), k, fk)
+		if span >= 0:
+			var ly_min_n := span & 0xFFFF
+			var ly_max_n := span >> 16
+			if ly_min_n < frame.light_y0:
+				frame.light_y0 = ly_min_n
+			if ly_max_n > frame.light_y1:
+				frame.light_y1 = ly_max_n
+			frame.has_light = true
+		return
 	var dx := bx - ax
 	var dy := by - ay
 	var L2 := dx * dx + dy * dy
@@ -1615,6 +1707,18 @@ func glow_ring(x: float, y: float, R: float, r: float, c, k := 0.5) -> void:
 		return
 	var cx := toX(x, y)
 	var cy := toY(x, y)
+	var nat = _get_nat()
+	if nat != null and not _clipped:
+		var span: int = nat.glow_ring(L, _lx0, _lx1, w, h, ox, oy, cx, cy, R, r, int(c), k, fk)
+		if span >= 0:
+			var ly_min_n := span & 0xFFFF
+			var ly_max_n := span >> 16
+			if ly_min_n < frame.light_y0:
+				frame.light_y0 = ly_min_n
+			if ly_max_n > frame.light_y1:
+				frame.light_y1 = ly_max_n
+			frame.has_light = true
+		return
 	var r_lim := r * minf(1.0, 1.0 - sqrt(0.004 / kfk) + 1e-5)
 	var E := R + r_lim
 	var pox := ox

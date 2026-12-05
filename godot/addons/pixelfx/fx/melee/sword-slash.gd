@@ -57,32 +57,44 @@ static func crescent(p, s: Dictionary, ta: float, L: float, W: float, age: float
 	var n := R.size()
 	var dir := sign(L)
 	var span := abs(L)
-	var c := M.cos(s.rot)
-	var sn := M.sin(s.rot)
-	var B: float = s.R + 2
-	p.shade(s.cx - B, s.cy - B, s.cx + B, s.cy + B, func(x: float, y: float, out) -> void:
-		var dx: float = x - s.cx
-		var dy: float = y - s.cy
-		var lx: float = dx * c + dy * sn
-		var ly: float = (-dx * sn + dy * c) / s.sy
-		var r: float = sqrt(lx * lx + ly * ly)
-		if r > s.R + 0.5 or r < s.R - W - 1:
-			return
-		var u := fmod(dir * (M.atan2(ly, lx) - ta), M.TAU)
-		if u < 0:
-			u += M.TAU
-		if u > span:
-			return
-		var v: float = u / span
-		var w := W * M.pow(M.sin(PI * M.pow(v, 2.2)), 0.6)
-		if w < 0.35:
-			return
-		var q: float = (s.R - r) / w
-		if q < 0 or q > 1:
-			return
-		var ci := 0 if (q < 0.22 and age < 0.5) else int(M.jround(q * (n - 1) * 0.75 + age * 2.4 - v * 0.8 + 0.4))
-		out.c = R[n - 1 - int(M.clamp(ci, 0, n - 1))]
-		out.a = minf(1.0, v / 0.4))
+	var done_nat := false
+	if not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var rp := PackedInt32Array()
+			rp.resize(n)
+			for ri in n:
+				rp[ri] = int(R[ri])
+			var pf := PackedFloat64Array([float(s.cx), float(s.cy), float(s.R), float(s.sy), float(s.rot), ta, L, W, age])
+			nat.melee_sword_crescent(p.C, rp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf)
+			done_nat = true
+	if not done_nat:
+		var c := M.cos(s.rot)
+		var sn := M.sin(s.rot)
+		var B: float = s.R + 2
+		p.shade(s.cx - B, s.cy - B, s.cx + B, s.cy + B, func(x: float, y: float, out) -> void:
+			var dx: float = x - s.cx
+			var dy: float = y - s.cy
+			var lx: float = dx * c + dy * sn
+			var ly: float = (-dx * sn + dy * c) / s.sy
+			var r: float = sqrt(lx * lx + ly * ly)
+			if r > s.R + 0.5 or r < s.R - W - 1:
+				return
+			var u := fmod(dir * (M.atan2(ly, lx) - ta), M.TAU)
+			if u < 0:
+				u += M.TAU
+			if u > span:
+				return
+			var v: float = u / span
+			var w := W * M.pow(M.sin(PI * M.pow(v, 2.2)), 0.6)
+			if w < 0.35:
+				return
+			var q: float = (s.R - r) / w
+			if q < 0 or q > 1:
+				return
+			var ci := 0 if (q < 0.22 and age < 0.5) else int(M.jround(q * (n - 1) * 0.75 + age * 2.4 - v * 0.8 + 0.4))
+			out.c = R[n - 1 - int(M.clamp(ci, 0, n - 1))]
+			out.a = minf(1.0, v / 0.4))
 	var u2 := 0.0
 	while u2 <= span:
 		var xy := on_arc(s, s.R - W * 0.4, ta + dir * u2)

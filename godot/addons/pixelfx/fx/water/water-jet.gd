@@ -39,36 +39,55 @@ static func draw(p, t: float, o) -> void:
 	var length: float = o.length
 	var S: float = o.seed
 	var T := ph * M.TAU
-	var X := 0
-	while X <= int(length) + 3:
-		var x := X + 0.5
-		var u := x / length
-		if u > 1.0:
-			break
-		var yc := drop(x, length)
-		var rough := M.smooth(0.25, 1.0, u)
-		var sd := fmod(fmod(x - ph * SPEED * 2.0, 130.0) + 130.0, 130.0) - 65.0
-		var w0 := thick(x, length) + M.exp(-(sd * sd) / 90.0) * 1.4 * (1.0 - u * 0.5)
-		var up := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 9, 30, 0, S + 1) * 2.2 * rough
-		var dn := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 3, 30, 0, S + 1) * 2.2 * rough
-		for Y in range(int(floor(yc - up)), int(ceil(yc + dn)) + 1):
-			var y := Y + 0.5
-			var q := (y - yc) / maxf(0.8, up if y < yc else dn)
-			var aq := absf(q)
-			if aq > 1.0:
-				continue
-			if u > 0.55 and M.tile_noise(x * 0.12 - ph * 25.0, (y - yc) * 0.25, 25, 0, S + 2) < -0.9 + 1.6 * M.smooth(0.55, 1.0, u):
-				continue
-			var streak := M.tile_noise(x * 0.06 - ph * 40.0, floorf(y - yc + 20.0) * 1.7, 40, 0, S)
-			var lvl := 0 if aq < 0.2 else (1 if aq < 0.48 else (2 if aq < 0.78 else 3))
-			if streak > 0.35:
-				lvl = maxi(0, lvl - 1)
-			if q > 0.4:
-				lvl = mini(3, lvl + 1)
-			p.px(X, Y, [C.WHITE, PAL[6], PAL[5], PAL[4]][lvl])
-			if lvl == 0:
-				p.light(x, y, PAL[5], 0.12)
-		X += 1
+	var used_jet_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			var sp: int = nat.water_water_jet_stream(p.C, p.L, p._lx0, p._lx1, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, length, SPEED]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_jet_nat = true
+	if not used_jet_nat:
+		var X := 0
+		while X <= int(length) + 3:
+			var x := X + 0.5
+			var u := x / length
+			if u > 1.0:
+				break
+			var yc := drop(x, length)
+			var rough := M.smooth(0.25, 1.0, u)
+			var sd := fmod(fmod(x - ph * SPEED * 2.0, 130.0) + 130.0, 130.0) - 65.0
+			var w0 := thick(x, length) + M.exp(-(sd * sd) / 90.0) * 1.4 * (1.0 - u * 0.5)
+			var up := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 9, 30, 0, S + 1) * 2.2 * rough
+			var dn := w0 + M.tile_noise(x * 0.18 - ph * 30.0, 3, 30, 0, S + 1) * 2.2 * rough
+			for Y in range(int(floor(yc - up)), int(ceil(yc + dn)) + 1):
+				var y := Y + 0.5
+				var q := (y - yc) / maxf(0.8, up if y < yc else dn)
+				var aq := absf(q)
+				if aq > 1.0:
+					continue
+				if u > 0.55 and M.tile_noise(x * 0.12 - ph * 25.0, (y - yc) * 0.25, 25, 0, S + 2) < -0.9 + 1.6 * M.smooth(0.55, 1.0, u):
+					continue
+				var streak := M.tile_noise(x * 0.06 - ph * 40.0, floorf(y - yc + 20.0) * 1.7, 40, 0, S)
+				var lvl := 0 if aq < 0.2 else (1 if aq < 0.48 else (2 if aq < 0.78 else 3))
+				if streak > 0.35:
+					lvl = maxi(0, lvl - 1)
+				if q > 0.4:
+					lvl = mini(3, lvl + 1)
+				p.px(X, Y, [C.WHITE, PAL[6], PAL[5], PAL[4]][lvl])
+				if lvl == 0:
+					p.light(x, y, PAL[5], 0.12)
+			X += 1
 	var fl := 0.85 + 0.15 * M.sin(T * 6.0)
 	p.circle(0, 0, 4.4 * fl, PAL[5])
 	p.circle(0, 0, 3.4 * fl, PAL[6])
@@ -105,7 +124,7 @@ static func draw(p, t: float, o) -> void:
 		var my: float = drop(minf(mx, length), length) + r.range(-5.0, 5.0) + age * r.range(4.0, 14.0)
 		var mrad: float = r.range(3.0, 5.0) + km * r.range(5.0, 9.0)
 		var ma: float = r.range(0.1, 0.18) * minf(1.0, km / 0.15) * M.pow(1.0 - km, 1.5)
-		p.disc(mx, my, mrad, PAL[6], func(d: float, _ang: float) -> float: return ma * (1.0 - d * d)))
+		p.disc_falloff(mx, my, mrad, PAL[6], ma, 2))
 	var xx := 0
 	while xx < int(length):
 		p.glow(xx, drop(xx, length), 14.0 + xx * 0.1, PAL[4], 0.26 * (1.0 - (xx / length) * 0.5))

@@ -61,59 +61,65 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var TONE := [C8[6], C8[4], C8[2], C8[0]]
 	var grid := PackedInt32Array()
 	grid.resize(GX * 2 * GY)
-	grid.fill(-1)
-	var order := [0, 1, 2, 3, 4]
-	order.sort_custom(func(a, b) -> bool:
-		var ka := absf(TONGUES[a][0])
-		var kb := absf(TONGUES[b][0])
-		if ka == kb:
-			return a < b
-		return ka > kb)
-	for idx in order:
-		var tng: Array = TONGUES[idx]
-		var dx: float = tng[0]
-		var H0: float = tng[1]
-		var w: float = tng[2]
-		var n: int = tng[3]
-		var h: float = H0 * (0.78 + 0.22 * lnoise(t, n * 3.0, n, 4.0))
-		var sway: float = lnoise(t, n * 7.0, n + 9, 3.0) * 3.0
-		for layer in LAYERS:
-			var lw: float = layer[0]
-			var lh: float = layer[1]
-			var tone: int = layer[2]
-			var Hl: float = h * lh
-			var ri := 0
-			while ri <= Hl:
-				var r := float(ri)
-				var u: float = r / maxf(1.0, Hl)
-				var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, r * 0.45 + n, n + 20, 6.0) * 1.1 + lnoise(t, r * 1.3 + n * 5.0, n + 50, 9.0) * 0.6
-				var cx: float = dx + sway * u * u * lh + lnoise(t, r * 0.2 + n * 2.0, n + 30, 5.0) * u * 1.4
-				if half < 0.3:
+	var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+	var nat = p._get_nat() if direct else null
+	var c8_p := PackedInt32Array(C8) if nat != null else PackedInt32Array()
+	if nat != null:
+		nat.khss_shadow_flames_body(p.C, p.L, grid, c8_p, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, D]))
+	else:
+		grid.fill(-1)
+		var order := [0, 1, 2, 3, 4]
+		order.sort_custom(func(a, b) -> bool:
+			var ka := absf(TONGUES[a][0])
+			var kb := absf(TONGUES[b][0])
+			if ka == kb:
+				return a < b
+			return ka > kb)
+		for idx in order:
+			var tng: Array = TONGUES[idx]
+			var dx: float = tng[0]
+			var H0: float = tng[1]
+			var w: float = tng[2]
+			var n: int = tng[3]
+			var h: float = H0 * (0.78 + 0.22 * lnoise(t, n * 3.0, n, 4.0))
+			var sway: float = lnoise(t, n * 7.0, n + 9, 3.0) * 3.0
+			for layer in LAYERS:
+				var lw: float = layer[0]
+				var lh: float = layer[1]
+				var tone: int = layer[2]
+				var Hl: float = h * lh
+				var ri := 0
+				while ri <= Hl:
+					var r := float(ri)
+					var u: float = r / maxf(1.0, Hl)
+					var half: float = w * lw * M.pow(1.0 - u, 0.85) * minf(1.0, (r + 1.5) / 3.5) + lnoise(t, r * 0.45 + n, n + 20, 6.0) * 1.1 + lnoise(t, r * 1.3 + n * 5.0, n + 50, 9.0) * 0.6
+					var cx: float = dx + sway * u * u * lh + lnoise(t, r * 0.2 + n * 2.0, n + 30, 5.0) * u * 1.4
+					if half < 0.3:
+						ri += 1
+						continue
+					var xi: int = int(M.jround(cx - half))
+					var xe: int = int(M.jround(cx + half))
+					while xi <= xe:
+						if not (tone == 0 and u > 0.45 and lnoise(t, xi * 0.9 + r * 0.7 + n, n + 60, 8.0) > 0.35):
+							var gi: int = xi + GX
+							var gj: int = -ri + GY
+							if gi >= 0 and gj >= 0 and gi < GX * 2 and gj < GY:
+								grid[gj * GX * 2 + gi] = tone
+						xi += 1
 					ri += 1
+		for j in GY:
+			for i in GX * 2:
+				var v: int = grid[j * GX * 2 + i]
+				if v < 0:
 					continue
-				var xi: int = int(M.jround(cx - half))
-				var xe: int = int(M.jround(cx + half))
-				while xi <= xe:
-					if not (tone == 0 and u > 0.45 and lnoise(t, xi * 0.9 + r * 0.7 + n, n + 60, 8.0) > 0.35):
-						var gi: int = xi + GX
-						var gj: int = -ri + GY
-						if gi >= 0 and gj >= 0 and gi < GX * 2 and gj < GY:
-							grid[gj * GX * 2 + gi] = tone
-					xi += 1
-				ri += 1
-	for j in GY:
-		for i in GX * 2:
-			var v: int = grid[j * GX * 2 + i]
-			if v < 0:
-				continue
-			var x: int = i - GX
-			var y: int = j - GY
-			var c: int = TONE[v]
-			if v == 0 and y < -24:
-				var up: int = grid[(j - 1) * GX * 2 + i] if j > 0 else -1
-				if up < 0:
-					c = C.WHITE if y < -32 else C8[7]
-			p.px(x + 0.5, y + 0.5, c)
+				var x: int = i - GX
+				var y: int = j - GY
+				var c: int = TONE[v]
+				if v == 0 and y < -24:
+					var up: int = grid[(j - 1) * GX * 2 + i] if j > 0 else -1
+					if up < 0:
+						c = C.WHITE if y < -32 else C8[7]
+				p.px(x + 0.5, y + 0.5, c)
 	FLY.cycle(t, D, 34, S, func(r) -> float: return r.range(0.25, 0.5), func(age: float, L: float, r, _i: int) -> void:
 		var u: float = age / L
 		var k: int = r.int_r(0, 4)
@@ -135,10 +141,13 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var fl: float = 0.85 + 0.15 * lnoise(t, 0.0, 77, 6.0)
 	p.glow(0, -16, 52, C8[4], 0.5 * fl)
 	p.glow(0, -12, 26, C8[6], 0.34 * fl)
-	for j in GY:
-		for i in GX * 2:
-			if grid[j * GX * 2 + i] == 3:
-				var sx: int = p.cellX(i - GX + 0.5, j - GY + 0.5) - p.ox
-				var sy: int = p.cellY(i - GX + 0.5, j - GY + 0.5) - p.oy
-				if sx >= 0 and sy >= 0 and sx < p.w and sy < p.h:
-					p.L[sy * p.w + sx] = 0
+	if nat != null:
+		nat.khss_shadow_flames_body(p.C, p.L, grid, c8_p, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, D]))
+	else:
+		for j in GY:
+			for i in GX * 2:
+				if grid[j * GX * 2 + i] == 3:
+					var sx: int = p.cellX(i - GX + 0.5, j - GY + 0.5) - p.ox
+					var sy: int = p.cellY(i - GX + 0.5, j - GY + 0.5) - p.oy
+					if sx >= 0 and sy >= 0 and sx < p.w and sy < p.h:
+						p.L[sy * p.w + sx] = 0

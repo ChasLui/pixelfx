@@ -30,6 +30,23 @@ const SIGILS := [
 	["#..#.", "#.#..", "##...", "#....", "##...", "#.#..", "#..#."],
 ]
 
+static func _pack_i32(arr: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(arr.size())
+	for i in arr.size():
+		out[i] = int(arr[i])
+	return out
+
+static func _merge_ly(p, sp: int) -> void:
+	if sp >= 0:
+		var ly0 := sp & 0xFFFF
+		var ly1 := sp >> 16
+		if ly0 < p.frame.light_y0:
+			p.frame.light_y0 = ly0
+		if ly1 > p.frame.light_y1:
+			p.frame.light_y1 = ly1
+		p.frame.has_light = true
+
 static func bayer(x: float, y: float) -> float:
 	return BAYER[((int(floor(y)) & 3) << 2) | (int(floor(x)) & 3)]
 

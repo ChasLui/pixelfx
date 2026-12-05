@@ -127,6 +127,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		puffs = 8, licks = 4, smoke = 14, smokeSize = 3.0, smokeLife = [1.6, 2.4], embers = 10,
 		glowR = 58.0, glow = 1.4, wind = 3.0, mid = mid,
 	})
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_brazier_sparks(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(H), PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, RIM]))
+			LIB._merge_ly(p, sp_ly)
+			return
 
 	var make_spark := func(r, _j) -> Dictionary:
 		var side: float = r.range(-1.0, 1.0)

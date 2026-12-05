@@ -156,30 +156,45 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	var I: Array = C.fit(o.iris, 5)
 	var S := at(t, o.hover)
 	var ng = NERVE.clear()
-	var s := 0.0
-	while s <= 20.0:
-		var B := at(t - s * 0.035, o.hover)
-		var sw: float = 2.6 * M.pow(s / 20.0, 1.3) * M.sin((t / D) * M.TAU * 2.0 - s * 0.16)
-		var r: float = M.lerp(2.0, 0.6, s / 20.0)
-		var cx: float = B.x + 1.0 + sw
-		var cy: float = B.y + R - 2.0 + s
-		var ccx := cx
-		var ccy := cy
-		var cr := r
-		ng.shade(cx - r - 1.0, cy - 1.0, cx + r + 1.0, cy + 1.0, func(x: float, y: float, _out):
-			var v: float = (x - ccx) / maxf(0.6, cr)
-			if absf(v) > 1.0 or absf(y - ccy) > 0.5:
-				return 0
-			return Fl[4] if v < -0.35 else (Fl[3] if v < 0.4 else Fl[2]))
-		s += 0.5
-	ng.outline(Fl[0])
-	ng.draw(p)
 	var g = GRID
-	paint(g, PAL, Fl, I, t, o.seed)
-	g.draw(p, 1.0, S.x, S.y)
 	var lk := look(t)
 	var lx: float = lk[0]
 	var ly: float = lk[1]
+	var nat = LIB.FX.native()
+	if nat != null:
+		g.clear()
+		var V := veins(o.seed)
+		var vxy := PackedFloat64Array()
+		vxy.resize(70)
+		for vi in 7:
+			var pts: Array = V[vi]
+			for k in 5:
+				vxy[(vi * 5 + k) * 2] = pts[k][0]
+				vxy[(vi * 5 + k) * 2 + 1] = pts[k][1]
+		nat.critters_eyeball_paint(g.c, g.a, g.tag, ng.c, ng.a, ng.tag, LIB._pi32(PAL), LIB._pi32(Fl), LIB._pi32(I), vxy, PackedInt32Array([g.x0, g.y0, g.w, g.h, ng.x0, ng.y0, ng.w, ng.h, VEIN]), PackedFloat64Array([lx, ly, lid(t), t, float(o.hover)]))
+		ng.draw(p)
+		g.draw(p, 1.0, S.x, S.y)
+	else:
+		var s := 0.0
+		while s <= 20.0:
+			var B := at(t - s * 0.035, o.hover)
+			var sw: float = 2.6 * M.pow(s / 20.0, 1.3) * M.sin((t / D) * M.TAU * 2.0 - s * 0.16)
+			var r: float = M.lerp(2.0, 0.6, s / 20.0)
+			var cx: float = B.x + 1.0 + sw
+			var cy: float = B.y + R - 2.0 + s
+			var ccx := cx
+			var ccy := cy
+			var cr := r
+			ng.shade(cx - r - 1.0, cy - 1.0, cx + r + 1.0, cy + 1.0, func(x: float, y: float, _out):
+				var v: float = (x - ccx) / maxf(0.6, cr)
+				if absf(v) > 1.0 or absf(y - ccy) > 0.5:
+					return 0
+				return Fl[4] if v < -0.35 else (Fl[3] if v < 0.4 else Fl[2]))
+			s += 0.5
+		ng.outline(Fl[0])
+		ng.draw(p)
+		paint(g, PAL, Fl, I, t, o.seed)
+		g.draw(p, 1.0, S.x, S.y)
 	var snap := 0.0
 	for L0 in LOOKS:
 		var w: float = LIB.js_wrap(t - L0[0] + D / 2.0, D) - D / 2.0

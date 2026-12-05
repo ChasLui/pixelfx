@@ -56,11 +56,34 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	var Cc := C.fit(o.palette, 6)
 	var G := C.fit(o.grass, 6)
-	L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
-		var k := (y + 170.0) / 180.0
-		R.c.fill(C.mix(G[0], G[1], k))
-		R.a.fill(0.48 + 0.14 * k)
-		R.b.fill(1))
+	var nat = L.native()
+	if nat != null and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		nat.weather_bg_grad(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, -170, 9, -160, 320, int(G[0]), int(G[1]), 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 170.0, 180.0, 0.48, 0.14]))
+	else:
+		L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
+			var k := (y + 170.0) / 180.0
+			R.c.fill(C.mix(G[0], G[1], k))
+			R.a.fill(0.48 + 0.14 * k)
+			R.b.fill(1))
+	if nat != null and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var cc_i := PackedInt32Array()
+		cc_i.resize(Cc.size())
+		for ci in Cc.size():
+			cc_i[ci] = int(Cc[ci])
+		var g_i := PackedInt32Array()
+		g_i.resize(G.size())
+		for gi in G.size():
+			g_i[gi] = int(G[gi])
+		var sp: int = nat.weather_fireflies_pass(q.C, q.L, q._lx0, q._lx1, cc_i, g_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 0]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < q.frame.light_y0:
+				q.frame.light_y0 = ly0
+			if ly1 > q.frame.light_y1:
+				q.frame.light_y1 = ly1
+			q.frame.has_light = true
+		return
 	var flies := []
 	for i in 32:
 		flies.append(fly(S, i, t))
@@ -74,6 +97,26 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	var Cc := C.fit(o.palette, 6)
 	var G := C.fit(o.grass, 6)
+	var nat = L.native()
+	if nat != null and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var cc_i := PackedInt32Array()
+		cc_i.resize(Cc.size())
+		for ci in Cc.size():
+			cc_i[ci] = int(Cc[ci])
+		var g_i := PackedInt32Array()
+		g_i.resize(G.size())
+		for gi in G.size():
+			g_i[gi] = int(G[gi])
+		var sp: int = nat.weather_fireflies_pass(q.C, q.L, q._lx0, q._lx1, cc_i, g_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 1]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < q.frame.light_y0:
+				q.frame.light_y0 = ly0
+			if ly1 > q.frame.light_y1:
+				q.frame.light_y1 = ly1
+			q.frame.has_light = true
+		return
 	var flies := []
 	for i in 32:
 		flies.append(fly(S, i, t))

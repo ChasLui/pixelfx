@@ -209,9 +209,7 @@ class Inst extends RefCounted:
 		var H: float = heat(t)
 		if t > 0.02:
 			SELF.crater(p, st, H, C_, fade)
-		var grow := func(c) -> float: return c.len * M.ease("outCubic", M.clamp((t - c.t0) / 0.1))
-		var hm := func(d: float) -> float: return H * M.clamp(1.2 - d / 40.0)
-		LIB.drawCracks(p, cracks, grow, hm, HOT, LIB.SOOT, st.light, fade)
+		LIB.drawCracks_lin(p, cracks, t, 0.1, H, HOT, LIB.SOOT, st.light, fade)
 		for e in embers:
 			var k: float = 1 - (t - 0.1) / e.life
 			if t < 0.1 or k <= 0:

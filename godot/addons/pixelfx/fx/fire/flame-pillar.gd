@@ -146,7 +146,7 @@ class Inst extends RefCounted:
 				var n: int = (S + i) * 17
 				var dx: float = (i - 2) * w0 * 0.4
 				var th: float = (12.0 + 12.0 * (0.5 + 0.5 * M.noise(t * 3.3 + i, n))) * k * (1.2 if i == 2 else (0.6 if i % 4 == 0 else 0.9))
-				LIB.flame_tongue(p, dx + M.noise(t * 2.0, n + 2) * 1.5, -h + 12.0, th, 3.4 * k * (0.7 if i % 4 == 0 else 1.0), -dx * 0.3 + M.noise(t * 2.2, n + 1) * 3.0, NZ, n, H, LIB.LAYERS)
+				LIB.flame_tongue(p, dx + M.noise(t * 2.0, n + 2) * 1.5, -h + 12.0, th, 3.4 * k * (0.7 if i % 4 == 0 else 1.0), -dx * 0.3 + M.noise(t * 2.2, n + 1) * 3.0, NZ, n, H, LIB.LAYERS, 0.5, 1.1, t, 0.0)
 		var lvlC := PackedInt32Array([H[0], H[1], H[2], H[3], H[4], H[5], H[6], H[7]])
 		var sn_cnt := strands.size()
 		var s_off := PackedFloat64Array()
@@ -158,6 +158,12 @@ class Inst extends RefCounted:
 			var so: float = sd.o
 			s_off[si] = so + 0.06 * sin(t * float(sd.f) * 3.0 + so * 9.0)
 			s_wid[si] = sd.w
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp_ly: int = nat.kfa_flame_pillar_column(p.C, p.L, p.frame.light_x0, p.frame.light_x1, lvlC, s_off, s_wid, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(GLOW), sn_cnt]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, h, w0]))
+				LIB._merge_ly(p, sp_ly)
+				return
 		var t_fr := int(floor(t * 20.0))
 		var inv_w0: float = 1.0 / w0
 		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
@@ -342,8 +348,34 @@ class Inst extends RefCounted:
 
 	func draw(p, _t2: float, _o: Dictionary) -> void:
 		column(p)
-		for b in bits.list:
-			SELF.rock(p, b, st)
+		var nb: int = bits.list.size()
+		if nb > 0:
+			var used_nat_r := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var bx := PackedFloat64Array()
+					var by := PackedFloat64Array()
+					var ba := PackedFloat64Array()
+					var bs := PackedFloat64Array()
+					var bl := PackedFloat64Array()
+					bx.resize(nb)
+					by.resize(nb)
+					ba.resize(nb)
+					bs.resize(nb)
+					bl.resize(nb)
+					for bi in nb:
+						var bd: Dictionary = bits.list[bi]
+						bx[bi] = float(bd.x)
+						by[bi] = float(bd.y)
+						ba[bi] = float(bd.a)
+						bs[bi] = float(bd.s)
+						bl[bi] = float(bd.life)
+					nat.kfa_fire_rock_batch(p.C, bx, by, ba, bs, bl, PackedInt32Array([nb, p.w, p.h, p.ox, p.oy, int(SELF.OUTLINE), int(st.light), int(st.body), int(st.shade)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade]))
+					used_nat_r = true
+			if not used_nat_r:
+				for b in bits.list:
+					SELF.rock(p, b, st)
 		LIB.sim_draw(p, ps, H, "front")
 		var k: float = (t - SELF.ERUPT) / 0.45
 		if k > 0 and k < 1:

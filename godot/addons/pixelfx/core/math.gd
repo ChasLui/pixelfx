@@ -7,6 +7,15 @@ const LIBM = preload("res://addons/pixelfx/core/libm.gd")
 const TAU := PI * 2.0
 const INV_LN2 := 1.4426950408889634
 static var _tile_cache := {}
+static var _nat = null
+static var _nat_checked := false
+
+static func _get_nat():
+	if not _nat_checked:
+		_nat_checked = true
+		if OS.get_environment("PFX_NO_NATIVE").is_empty() and ClassDB.class_exists(&"PixelfxNative"):
+			_nat = ClassDB.instantiate(&"PixelfxNative")
+	return _nat
 
 static func sin(x: float) -> float:
 	return LIBM.isin(x)
@@ -290,6 +299,10 @@ static func tile_fbm(x: float, y: float, px := 0, py := 0, seed := 0, octaves :=
 	return s / n
 
 static func tile_fbm_row(out: PackedFloat64Array, x0: float, dx: float, count: int, y: float, px := 0, py := 0, seed := 0, octaves := 3) -> void:
+	var nat = _get_nat()
+	if nat != null:
+		nat.tile_fbm_row(out, x0, dx, count, y, int(px), int(py), int(seed), octaves)
+		return
 	var amp := 0.5
 	var norm := 0.0
 	var k := 1.0
@@ -372,6 +385,10 @@ static func tile_fbm_row(out: PackedFloat64Array, x0: float, dx: float, count: i
 		out[i] /= norm
 
 static func fbm_row(out: PackedFloat64Array, x0: float, dx: float, count: int, y: float, seed := 0, octaves := 3) -> void:
+	var nat = _get_nat()
+	if nat != null:
+		nat.fbm_row(out, x0, dx, count, y, int(seed), octaves)
+		return
 	var amp := 0.5
 	var norm := 0.0
 	var k := 1.0

@@ -84,22 +84,37 @@ static func draw_skull(p, pal: Array, K: Array, s: Dictionary, t: float, i: int)
 static func flame(p, pal: Array, t: float) -> void:
 	var W := 10.0
 	var scroll: float = t / D
-	p.shade(-W - 4.0, FB - FH - 4.0, W + 4.0, FB + 2.0, func(x: float, y: float, out) -> void:
-		var u: float = (FB - y) / FH
-		if u < -0.04 or u >= 1.0:
-			return
-		var n1: float = M.tile_noise(x * 0.3, y * 0.2 + scroll * 8.0, 0, 8, 3)
-		var n2: float = M.tile_noise(x * 0.6, y * 0.45 + scroll * 16.0, 0, 16, 5)
-		var prof: float = (0.35 + 0.65 * sqrt(maxf(0.0, u) / 0.22)) if u < 0.22 else M.pow(1.0 - (u - 0.22) / 0.78, 0.85)
-		var w: float = W * prof * (1.0 + 0.3 * n1) + n2 * 2.2 * u
-		var sway: float = n1 * 3.0 * u * u
-		var d: float = absf(x - sway) / maxf(0.6, w)
-		if d > 1.0:
-			return
-		var heat: float = M.pow(1.0 - d, 0.7) * M.pow(maxf(0.0, 1.0 - u), 0.55) + n2 * 0.12
-		if ((int(floor(x)) + int(floor(y))) & 1) == 0:
-			out.k = 0.16 * heat
-		out.c = C.WHITE if heat > 0.82 else (pal[7] if heat > 0.66 else (pal[6] if heat > 0.46 else (pal[5] if heat > 0.27 else (pal[4] if heat > 0.12 else pal[3])))))
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_shadow_necro_flame(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(pal), PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, scroll, FB, FH, W]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		p.shade(-W - 4.0, FB - FH - 4.0, W + 4.0, FB + 2.0, func(x: float, y: float, out) -> void:
+			var u: float = (FB - y) / FH
+			if u < -0.04 or u >= 1.0:
+				return
+			var n1: float = M.tile_noise(x * 0.3, y * 0.2 + scroll * 8.0, 0, 8, 3)
+			var n2: float = M.tile_noise(x * 0.6, y * 0.45 + scroll * 16.0, 0, 16, 5)
+			var prof: float = (0.35 + 0.65 * sqrt(maxf(0.0, u) / 0.22)) if u < 0.22 else M.pow(1.0 - (u - 0.22) / 0.78, 0.85)
+			var w: float = W * prof * (1.0 + 0.3 * n1) + n2 * 2.2 * u
+			var sway: float = n1 * 3.0 * u * u
+			var d: float = absf(x - sway) / maxf(0.6, w)
+			if d > 1.0:
+				return
+			var heat: float = M.pow(1.0 - d, 0.7) * M.pow(maxf(0.0, 1.0 - u), 0.55) + n2 * 0.12
+			if ((int(floor(x)) + int(floor(y))) & 1) == 0:
+				out.k = 0.16 * heat
+			out.c = C.WHITE if heat > 0.82 else (pal[7] if heat > 0.66 else (pal[6] if heat > 0.46 else (pal[5] if heat > 0.27 else (pal[4] if heat > 0.12 else pal[3])))))
 	p.glow(0, FB - FH * 0.35, 40, pal[5], 0.45)
 	p.glow(0, FB - 5.0, 12, pal[7], 0.25)
 

@@ -143,15 +143,32 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		var u := absf(x + 0.5) / 20.0
 		p.dot(x, 0, F[6] if u < 0.3 else F[5], (1.1 - u) * (0.9 - 0.15 * lift))
 	p.glow(s.cx, s.cy, 60.0, F[4], 0.36)
-	for R in RINGS:
-		ring(p, F, s, R, false)
+	var used_nat_b := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_arcane_orb_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(F), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, s.ph, s.cx, s.cy, RAD]))
+			LIB._merge_ly(p, sp_ly)
+			used_nat_b = true
+	if not used_nat_b:
+		for R in RINGS:
+			ring(p, F, s, R, false)
 	motes(p, F, s, o.seed, false)
 
 static func draw(p, t: float, o: Dictionary) -> void:
 	var F: Array = C.fit(o.palette, 8)
 	var s := setup(t)
-	orb(p, F, s)
-	for R in RINGS:
-		ring(p, F, s, R, true)
+	var used_nat_f := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_arcane_orb_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(F), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, s.ph, s.cx, s.cy, RAD]))
+			LIB._merge_ly(p, sp_ly)
+			p.glow_ring(s.cx, s.cy, RAD, 6.0, F[5], 0.25)
+			used_nat_f = true
+	if not used_nat_f:
+		orb(p, F, s)
+		for R in RINGS:
+			ring(p, F, s, R, true)
 	motes(p, F, s, o.seed, true)
 	SIM.sparkle(p, s.cx - RAD * 0.42, s.cy - RAD * 0.5, 1.5 + maxf(0.0, M.sin(s.ph * M.TAU * 2.0)) * 2.0, F[6], F[5], 0.3)

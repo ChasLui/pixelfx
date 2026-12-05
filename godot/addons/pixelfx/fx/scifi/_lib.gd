@@ -15,16 +15,39 @@ class Ghosts extends RefCounted:
 	const C = preload("res://addons/pixelfx/core/color.gd")
 	const M = preload("res://addons/pixelfx/core/math.gd")
 	const RNG = preload("res://addons/pixelfx/core/rng.gd")
+	const FX = preload("res://addons/pixelfx/core/fx.gd")
 
 	var D: float
 	var ground: Callable
 	var box = null
 	var ps
 	var specs: Array = []
+	var _const_ground := false
+	var _g_val := INF
+	var _packed := false
+	var _max_out := 0
+	var _born := PackedFloat64Array()
+	var _k := PackedInt32Array()
+	var _x := PackedFloat64Array()
+	var _y := PackedFloat64Array()
+	var _vx := PackedFloat64Array()
+	var _vy := PackedFloat64Array()
+	var _life := PackedFloat64Array()
+	var _col := PackedInt32Array()
+	var _sz := PackedFloat64Array()
+	var _sd := PackedFloat64Array()
+	var _flag := PackedInt32Array()
+	var _out_i := PackedInt32Array()
+	var _out_f := PackedFloat64Array()
+	var _pf := PackedFloat64Array()
 
 	func _init(period: float, opts := {}) -> void:
 		D = period
 		ground = opts.get("ground") if opts.get("ground") != null else func(_x: float) -> float: return INF
+		var g0: float = ground.call(0.0)
+		if g0 == ground.call(-123.4) and g0 == ground.call(567.8):
+			_const_ground = true
+			_g_val = g0
 		box = opts.get("box")
 		var po := { ground = ground }
 		if opts.get("sparks") != null:
@@ -34,6 +57,7 @@ class Ghosts extends RefCounted:
 		ps = SIM.Particles.new(po)
 
 	func add(born: float, k: int, x: float, y: float, vx: float, vy: float, life: float, col = C.WHITE, size := 1.0, flag := 0) -> void:
+		_packed = false
 		var n := specs.size()
 		var seed: float = RNG.rand(n, 41) * 100.0
 		if k == SIM.P.STAR:
@@ -238,8 +262,72 @@ class Ghosts extends RefCounted:
 				return null
 		return { k = k, x = x, y = y, vx = vx, vy = vy, life = life, max = max_life, col = col, size = sz, seed = sd, delay = 0.0, flag = flag, hops = hops }
 
+	func _pack_specs() -> void:
+		var n := specs.size()
+		_born.resize(n)
+		_k.resize(n)
+		_x.resize(n)
+		_y.resize(n)
+		_vx.resize(n)
+		_vy.resize(n)
+		_life.resize(n)
+		_col.resize(n)
+		_sz.resize(n)
+		_sd.resize(n)
+		_flag.resize(n)
+		var mo := 0
+		var k_fire: int = SIM.P.FIRE
+		var pf_smokes: int = SIM.PF.SMOKES
+		for i in n:
+			var s: Dictionary = specs[i]
+			_born[i] = float(s.born)
+			var sk: int = int(s.k)
+			var sf: int = int(s.flag)
+			var sl: float = float(s.life)
+			_k[i] = sk
+			_x[i] = float(s.x)
+			_y[i] = float(s.y)
+			_vx[i] = float(s.vx)
+			_vy[i] = float(s.vy)
+			_life[i] = sl
+			_col[i] = int(s.col)
+			_sz[i] = float(s.size)
+			_sd[i] = float(s.seed)
+			_flag[i] = sf
+			var span: float = (sl + 2.4) if (sk == k_fire and (sf & pf_smokes) != 0) else sl
+			mo += int(ceil(span / D)) + 1
+		_max_out = maxi(1, mo)
+		_out_i.resize(_max_out * 4)
+		_out_f.resize(_max_out * 8)
+		_pf.resize(7)
+		_packed = true
+
 	func at(t: float) -> Variant:
 		var list := []
+		if _const_ground and not specs.is_empty():
+			var nat = FX.native()
+			if nat != null:
+				if not _packed:
+					_pack_specs()
+				_pf[0] = t
+				_pf[1] = D
+				_pf[2] = _g_val
+				var has_box := box != null
+				if has_box:
+					var b: Array = box
+					_pf[3] = float(b[0])
+					_pf[4] = float(b[1])
+					_pf[5] = float(b[2])
+					_pf[6] = float(b[3])
+				var cnt: int = nat.scifi_ghosts_at(_born, _k, _x, _y, _vx, _vy, _life, _col, _sz, _sd, _flag, specs.size(), _out_i, _out_f, _max_out, _pf, has_box)
+				list.resize(cnt)
+				for i in cnt:
+					var io := i * 4
+					var fo := i * 8
+					list[i] = { k = _out_i[io], x = _out_f[fo], y = _out_f[fo + 1], vx = _out_f[fo + 2], vy = _out_f[fo + 3], life = _out_f[fo + 4], max = _out_f[fo + 5], col = _out_i[io + 1], size = _out_f[fo + 6], seed = _out_f[fo + 7], delay = 0.0, flag = _out_i[io + 2], hops = _out_i[io + 3] }
+				ps.list = list
+				ps.t = t
+				return ps
 		for s in specs:
 			var span: float = (s.life + 2.4) if (s.k == SIM.P.FIRE and (s.flag & SIM.PF.SMOKES) != 0) else s.life
 			var age: float = fmod(fmod(t - s.born, D) + D, D)
@@ -263,6 +351,25 @@ static func since(t: float, t0: float, D: float) -> float:
 	return fmod(fmod(t - t0, D) + D, D)
 
 static func stroke_arc(p, pts: Array, cols: Array, k := 1.0, w := 1.0) -> void:
+	if pts.size() >= 2 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var np := pts.size()
+			var pf := PackedFloat64Array()
+			pf.resize(np * 2)
+			for i in np:
+				pf[i * 2] = float(pts[i][0])
+				pf[i * 2 + 1] = float(pts[i][1])
+			var sp: int = nat.khss_scifi_stroke_arc(p.C, p.L, p._lx0, p._lx1, pf, PackedInt32Array([int(cols[0]), int(cols[1]), int(cols[2])]), PackedInt32Array([p.w, p.h, p.ox, p.oy, np]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, w]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var halo: int = cols[0]
 	var body: int = cols[1]
 	var glow: int = cols[2]

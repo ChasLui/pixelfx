@@ -46,6 +46,8 @@ const N := 60
 const P := 2.0
 const JOLTS := [[3, 1.0], [22, 0.7], [41, 0.9]]
 
+static var _EDGE_BUF := PackedFloat64Array()
+
 static func jolt(f: int):
 	for e in JOLTS:
 		if f >= e[0] and f < e[0] + 3:
@@ -83,35 +85,67 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var PAL := C.fit(o.palette, 8)
 	var S := C.ramp(o.sparks)
 	var A: Dictionary = o.actor
-	var E := edge_of(A)
+	var nat = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+	var exy: PackedFloat64Array
+	var en := 0
+	if nat != null and not (A.mask.data as PackedByteArray).is_empty():
+		var m: Dictionary = A.mask
+		var need: int = int(m.w) * int(m.h) * 2
+		if _EDGE_BUF.size() < need:
+			_EDGE_BUF.resize(need)
+		en = nat.lightning_mask_edges(m.data, _EDGE_BUF, PackedInt32Array([int(m.w), int(m.h)]), PackedFloat64Array([float(A.x), float(A.y)]))
+		exy = _EDGE_BUF
+	else:
+		var E := edge_of(A)
+		en = E.size()
+		exy = PackedFloat64Array()
+		exy.resize(en * 2)
+		for ei in en:
+			exy[ei * 2] = float(E[ei][0])
+			exy[ei * 2 + 1] = float(E[ei][1])
 	var f := int(floor(t * FPS + 1e-6)) % N
 	var j = jolt(f)
 	if j != null:
 		var lift: float = [1.1, 0.6, -0.2][j.a] * j.k
-		var ramp := [PAL[1], PAL[2], PAL[3], PAL[4], PAL[5], PAL[6], PAL[7]]
-		for y in A.h:
-			for x in A.w:
-				var c: int = A.pixels[y * A.w + x]
-				if c != 0:
-					p.px(A.x + x, A.y + y, ramp[int(M.clamp(M.jround(0.4 + C.luma(c) * 6.0 + lift), 0.0, 6.0))])
+		if nat != null and (A.pixels as PackedInt32Array).size() > 0:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.lightning_electrified_jolt(p.C, A.pixels, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(A.w), int(A.h)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(A.x), float(A.y), lift]))
+		else:
+			var ramp := [PAL[1], PAL[2], PAL[3], PAL[4], PAL[5], PAL[6], PAL[7]]
+			for y in A.h:
+				for x in A.w:
+					var c: int = A.pixels[y * A.w + x]
+					if c != 0:
+						p.px(A.x + x, A.y + y, ramp[int(M.clamp(M.jround(0.4 + C.luma(c) * 6.0 + lift), 0.0, 6.0))])
 		p.glow(0.0, -19.0, 26.0, PAL[5], 0.5 * j.k * (1.0 - j.a / 3.0))
 	var r = RNG.rng(o.seed, 7, f >> 1)
 	var n := 2 + (2 if j != null else r.int_r(0, 1))
 	for i in n:
-		var a: Array = r.pick(E)
+		var ai := int(floor(r.next() * en))
+		var ax: float = exy[ai * 2]
+		var ay: float = exy[ai * 2 + 1]
 		var ang: float = r.range(0.0, M.TAU)
 		var d: float = r.range(6.0, 14.0)
-		var b := [a[0] + M.cos(ang) * d, a[1] + M.sin(ang) * d]
+		var bx := ax + M.cos(ang) * d
+		var by := ay + M.sin(ang) * d
 		for k in 10:
-			var cc: Array = r.pick(E)
-			if sqrt((cc[0] - b[0]) * (cc[0] - b[0]) + (cc[1] - b[1]) * (cc[1] - b[1])) < 5.0 and sqrt((cc[0] - a[0]) * (cc[0] - a[0]) + (cc[1] - a[1]) * (cc[1] - a[1])) > 4.0:
-				b = cc
+			var ci := int(floor(r.next() * en))
+			var cx: float = exy[ci * 2]
+			var cy: float = exy[ci * 2 + 1]
+			if sqrt((cx - bx) * (cx - bx) + (cy - by) * (cy - by)) < 5.0 and sqrt((cx - ax) * (cx - ax) + (cy - ay) * (cy - ay)) > 4.0:
+				bx = cx
+				by = cy
 		var kk: float = (0.75 if (f & 1) != 0 else 0.95) * r.range(0.6, 1.0)
-		var bolt := LIB.zigzag(RNG.rng(o.seed, 8, f, i), a[0], a[1], b[0], b[1], 0.42, 0.35)
+		var bolt := LIB.zigzag(RNG.rng(o.seed, 8, f, i), ax, ay, bx, by, 0.42, 0.35)
 		LIB.crackle(p, bolt, kk, PAL, 0.4)
-		for xy in E:
-			if sqrt((xy[0] - a[0]) * (xy[0] - a[0]) + (xy[1] - a[1]) * (xy[1] - a[1])) < 3.5 or sqrt((xy[0] - b[0]) * (xy[0] - b[0]) + (xy[1] - b[1]) * (xy[1] - b[1])) < 3.0:
-				p.px(xy[0] - 0.5, xy[1] - 0.5, PAL[5])
+		for ei in en:
+			var ex: float = exy[ei * 2]
+			var ey: float = exy[ei * 2 + 1]
+			if sqrt((ex - ax) * (ex - ax) + (ey - ay) * (ey - ay)) < 3.5 or sqrt((ex - bx) * (ex - bx) + (ey - by) * (ey - by)) < 3.0:
+				p.px(ex - 0.5, ey - 0.5, PAL[5])
 	if r.next() < (0.9 if j != null else 0.35):
 		var s := r.sign_r()
 		var x0 := s * r.range(3.0, 8.0)
@@ -127,14 +161,18 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			var life: float = q.range(0.18, 0.4)
 			if age >= life:
 				continue
-			var xy: Array = E[int(floor(q.next() * E.size()))]
-			var ang: float = M.atan2(xy[1] + 19.0, xy[0]) + q.range(-0.7, 0.7)
+			var ei := int(floor(q.next() * en))
+			var ex: float = exy[ei * 2]
+			var ey: float = exy[ei * 2 + 1]
+			var ang: float = M.atan2(ey + 19.0, ex) + q.range(-0.7, 0.7)
 			var sp: float = q.range(60.0, 150.0) * k
-			var fl := LIB.flight(xy[0], xy[1], M.cos(ang) * sp, M.sin(ang) * sp - 30.0, age, { floor = 0.0 })
+			var fl := LIB.flight(ex, ey, M.cos(ang) * sp, M.sin(ang) * sp - 30.0, age, { floor = 0.0 })
 			LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S)
 	FLY.cycle(t, P, 8, o.seed + 3, func(g) -> float: return g.range(0.15, 0.3), func(age: float, life: float, q, _i: int) -> void:
-		var xy: Array = E[int(floor(q.next() * E.size()))]
-		var ang: float = M.atan2(xy[1] + 19.0, xy[0]) + q.range(-0.6, 0.6)
+		var ei := int(floor(q.next() * en))
+		var ex: float = exy[ei * 2]
+		var ey: float = exy[ei * 2 + 1]
+		var ang: float = M.atan2(ey + 19.0, ex) + q.range(-0.6, 0.6)
 		var sp: float = q.range(50.0, 110.0)
-		var fl := LIB.flight(xy[0], xy[1], M.cos(ang) * sp, M.sin(ang) * sp - 20.0, age, { floor = 0.0 })
+		var fl := LIB.flight(ex, ey, M.cos(ang) * sp, M.sin(ang) * sp - 20.0, age, { floor = 0.0 })
 		LIB.spark(p, fl[0], fl[1], fl[2], fl[3], 1.0 - age / life, S))

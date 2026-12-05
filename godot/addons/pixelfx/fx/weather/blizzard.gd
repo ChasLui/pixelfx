@@ -78,6 +78,19 @@ static func streaks(q, t: float, S, Cc: Array, li: int) -> void:
 	var l0: float = Ly.len[0]
 	var lspan: float = Ly.len[1] - l0
 	var direct: bool = not q._clipped and q.sn == 0.0 and q.cs == 1.0
+	if direct:
+		var nat = L.native()
+		if nat != null:
+			var sp: int = nat.weather_blizzard_streaks(q.C, q.L, q._lx0, q._lx1, PackedInt32Array([q.w, q.h, q.ox, q.oy, sd, cnt, m0, int(Ly.m[1]), c0, c1, c2, c5, 1 if near else 0]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, d0, float(Ly.drop[1]), l0, float(Ly.len[1])]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	var cbuf: PackedInt32Array = q.C
 	var pw: int = q.w
 	var ph_h: int = q.h
@@ -168,6 +181,13 @@ static func sheets(p, t: float, S, Cc: Array, near: int) -> void:
 		GX[i] = gust_at(i - 160 + 0.5, t)
 		WV[i] = 5.0 * M.sin((i - 160) * 0.021 - (M.TAU * t) / D + near * 2)
 	if p.sn == 0.0 and p.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			if nat.weather_blizzard_sheets(p.C, p.L, p.frame.light_x0, p.frame.light_x1, F.d, WV, GX, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.lightK * p.fade, near != 0, int(y0), sy, th, shift, c, haze, c5) != 0:
+				p.frame.light_y0 = 0
+				p.frame.light_y1 = p.h - 1
+				p.frame.has_light = true
+			return
 		var Cbuf: PackedInt32Array = p.C
 		var Lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0
@@ -333,6 +353,19 @@ static func ground(p, q, t: float, S, Cc: Array) -> void:
 	ground_s.resize(25)
 	for yy in range(-15, 10):
 		ground_s[yy + 15] = M.smooth(-14.0, -1.0, yy + 0.5)
+	if not p._clipped and not q._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_g = L.native()
+		if nat_g != null:
+			var sp_g: int = nat_g.weather_blizzard_ground(p.C, p.L, p._lx0, p._lx1, F.d, GX, WV, ground_s, PackedInt32Array([p.w, p.h, p.ox, p.oy, c4, c5, c6, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, shift]))
+			if sp_g >= 0:
+				var ly0 := sp_g & 0xFFFF
+				var ly1 := sp_g >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	if p.sn == 0.0 and p.cs == 1.0:
 		var Cbuf: PackedInt32Array = p.C
 		var Lbuf: PackedInt32Array = p.L

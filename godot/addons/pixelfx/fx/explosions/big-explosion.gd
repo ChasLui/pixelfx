@@ -249,7 +249,12 @@ class Inst extends RefCounted:
 		if t < 0.5:
 			var u: float = t / 0.5
 			var r: float = 34.0 + 80.0 * M.ease("outCubic", u)
-			p.ring(0, 0, r, maxf(1.0, 3.0 * (1.0 - u) + 0.5), F[6] if u < 0.3 else (F[5] if u < 0.6 else F[3]), func(_v: float, a: float) -> float: return 0.0 if M.sin(a) > 0.0 else minf(1.0, (1.0 - u) * 1.6))
+			var rc: int = F[6] if u < 0.3 else (F[5] if u < 0.6 else F[3])
+			var rwd: float = maxf(1.0, 3.0 * (1.0 - u) + 0.5)
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				p._get_nat().explosions_ring_clipped(p.C, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, rc]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, 0.0, r, rwd, u, 0.0, 0.0]))
+			else:
+				p.ring(0, 0, r, rwd, rc, func(_v: float, a: float) -> float: return 0.0 if M.sin(a) > 0.0 else minf(1.0, (1.0 - u) * 1.6))
 			LIB.glow_dome(p, 0, 0, r, 6, F[4], 0.35 * (1.0 - u))
 		for f in flashes:
 			var k2: float = f.life / f.max

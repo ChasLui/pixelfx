@@ -76,12 +76,16 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Cc: Array = R3[0]
 	var top: int = C.hex("#0e0a12")
 	var low: int = C.mix(C.hex("#140c14"), Cc[0], 0.3)
-	L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
-		var k := (y + 170.0) / 180.0
-		var c: int = C.mix(top, low, k * k)
-		R.c.fill(c)
-		R.a.fill(0.32 + 0.1 * k)
-		R.b.fill(1))
+	var nat = L.native()
+	if nat != null and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		nat.weather_bg_grad(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, -170, 9, -160, 320, top, low, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 170.0, 180.0, 0.32, 0.1]))
+	else:
+		L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
+			var k := (y + 170.0) / 180.0
+			var c: int = C.mix(top, low, k * k)
+			R.c.fill(c)
+			R.a.fill(0.32 + 0.1 * k)
+			R.b.fill(1))
 	litter(q, S, R3)
 	leaves(q, t, S, R3, false)
 
@@ -89,6 +93,25 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	leaves(L.clip(p, META), t, o.seed, ramps(o), true)
 
 static func leaves(q, t: float, S, R3: Array, front: bool) -> void:
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var r3_i := PackedInt32Array()
+			r3_i.resize(18)
+			for ri in 3:
+				var rm: Array = R3[ri]
+				for ci in 6:
+					r3_i[ri * 6 + ci] = int(rm[ci])
+			var sp: int = nat.weather_falling_leaves_pass(q.C, q.L, q._lx0, q._lx1, r3_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 1 if front else 0]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, FLOOR]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	L.trips(t, D, 62, S * 19, 2.0, 3.0, func(u: float, k: int, m: int, i: int) -> void:
 		var j := int(M.wrap(k, m))
 		var near := RNG.rand(S * 19, i, j, 1) < 0.35
@@ -143,6 +166,11 @@ static func leaf(q, x: float, y: float, size: float, ang: float, flip: float, sh
 	] if back else [col[2], col[3], col[4]]
 	var rim: int = col[0]
 	var vein: int = C.mix(col[2], C.hex("#e8dcc8"), 0.5) if back else col[1]
+	if not (q is LeafRec) and not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			nat.weather_falling_leaf(q.C, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade, x, y, size, ang, flip, shape, int(face[0]), int(face[1]), int(face[2]), rim, vein, a)
+			return
 	q.shade(x - ext, y - ext, x + ext, y + ext, func(px: float, py: float, out) -> void:
 		var dx: float = px - x
 		var dy: float = py - y
@@ -166,9 +194,20 @@ static func leaf(q, x: float, y: float, size: float, ang: float, flip: float, sh
 			out.c = face[2] if lv < -0.15 else (face[1] if lv < 0.35 else face[0]))
 
 static func litter(q, S, R3: Array) -> void:
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var r3_i := PackedInt32Array()
+			r3_i.resize(18)
+			for ri in 3:
+				var rm: Array = R3[ri]
+				for ci in 6:
+					r3_i[ri * 6 + ci] = int(rm[ci])
+			nat.weather_falling_leaves_pass(q.C, q.L, q._lx0, q._lx1, r3_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 2]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, 0.0, D, FLOOR]))
+			return
 	var key := str(S) + str(R3)
-	var px: Array = LITTER.get(key, [])
-	if px.is_empty():
+	var entry = LITTER.get(key)
+	if entry == null:
 		var rec := LeafRec.new()
 		for i in 64:
 			var x: float = -164.0 + RNG.rand(S, i, 91) * 328.0
@@ -178,9 +217,31 @@ static func litter(q, S, R3: Array) -> void:
 			for c in col:
 				col2.append(C.mix(c, col[0], 0.12))
 			leaf(rec, x, y, 3.6 + RNG.rand(S, i, 94) * 1.8, (RNG.rand(S, i, 95) - 0.5) * 0.7, 0.45 + RNG.rand(S, i, 96) * 0.25, int(floor(RNG.rand(S, i, 97) * 3.0)), col2, 1.0)
-		px = rec.px
-		LITTER[key] = px
+		var px: Array = rec.px
+		var n := px.size() >> 2
+		var xs := PackedFloat64Array()
+		var ys := PackedFloat64Array()
+		var cs := PackedInt32Array()
+		var as_ := PackedFloat64Array()
+		xs.resize(n)
+		ys.resize(n)
+		cs.resize(n)
+		as_.resize(n)
+		for k in n:
+			var o := k << 2
+			xs[k] = float(px[o])
+			ys[k] = float(px[o + 1])
+			cs[k] = int(px[o + 2])
+			as_[k] = float(px[o + 3])
+		entry = { px = px, xs = xs, ys = ys, cs = cs, as_ = as_, n = n }
+		LITTER[key] = entry
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			nat.blit_dots_f64(q.C, entry.xs, entry.ys, entry.cs, entry.as_, entry.n, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade)
+			return
+	var px_a: Array = entry.px
 	var i := 0
-	while i < px.size():
-		q.dot(px[i], px[i + 1], px[i + 2], px[i + 3])
+	while i < px_a.size():
+		q.dot(px_a[i], px_a[i + 1], px_a[i + 2], px_a[i + 3])
 		i += 4

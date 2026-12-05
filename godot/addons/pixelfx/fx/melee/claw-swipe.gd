@@ -114,14 +114,26 @@ class Inst extends RefCounted:
 			var w0: float = m.W
 			if hi - lo > 0.02:
 				var n := PAL.size()
-				LIB.smear(p, m.s, lo, hi, w0, func(uu: float, r: float, out, _a: float) -> void:
-					var v: float = uu / S
-					var w: float = w0 * M.pow(M.sin(PI * v), 1.15) * (1.0 - 0.55 * c)
-					var off: float = absf(r - (m.s.R - w0 / 2.0)) / (w / 2.0 + 0.01)
-					if w < 0.5 or off > 1.0:
-						return
-					var ci := int(M.jround((1.0 - heat) * 5.2 + off * 1.6 + ((S - uu) / S if head < S else 0.0) * 0.5))
-					out.c = PAL[n - 1 - int(M.clamp(float(ci), 0.0, float(n - 2)))], 0, 2.0)
+				var done_nat := false
+				if not p._clipped:
+					var nat = p._get_nat()
+					if nat != null:
+						var pp := PackedInt32Array()
+						pp.resize(n)
+						for pi in n:
+							pp[pi] = int(PAL[pi])
+						var pf := PackedFloat64Array([float(m.s.cx), float(m.s.cy), float(m.s.R), float(m.s.sy), float(m.s.rot), float(m.s.a0), float(m.s.dir), float(m.s.k), lo, hi, w0, S, head, c, heat])
+						nat.melee_claw_smear(p.C, pp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf)
+						done_nat = true
+				if not done_nat:
+					LIB.smear(p, m.s, lo, hi, w0, func(uu: float, r: float, out, _a: float) -> void:
+						var v: float = uu / S
+						var w: float = w0 * M.pow(M.sin(PI * v), 1.15) * (1.0 - 0.55 * c)
+						var off: float = absf(r - (m.s.R - w0 / 2.0)) / (w / 2.0 + 0.01)
+						if w < 0.5 or off > 1.0:
+							return
+						var ci := int(M.jround((1.0 - heat) * 5.2 + off * 1.6 + ((S - uu) / S if head < S else 0.0) * 0.5))
+						out.c = PAL[n - 1 - int(M.clamp(float(ci), 0.0, float(n - 2)))], 0, 2.0)
 				LIB.glow_along(p, m.s, m.s.R - w0 / 2.0, lo, hi, 11.0, PAL[4], 0.42 * heat * heat, 0, 0.2)
 			var k: float = 0.8 * (1.0 - M.clamp((u - SELF.CLOSE0 - SELF.CLOSE * 0.5) / 0.4))
 			if c > 0.05 and k > 0.0:

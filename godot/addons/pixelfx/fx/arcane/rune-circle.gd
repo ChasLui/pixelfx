@@ -44,9 +44,16 @@ static func circle(p, F: Array, t: float, far: bool) -> void:
 	var chase := ph * M.TAU * 2.0
 	var lit = func(g: float, w: float) -> bool: return _gap(g, chase) < w or _gap(g, chase + PI) < w
 	var tone = func(g: float, hi: int, lo: int) -> int: return lo if M.sin(g) < 0.0 else hi
-	LIB.floor_ring(p, 0, 0, R, SY, func(g: float) -> int: return C.WHITE if lit.call(g, 0.22) else (F[6] if lit.call(g, 0.5) else tone.call(g, F[6], F[5])), 1.0, keep)
-	LIB.floor_ring(p, 0, 0, RI, SY, func(g: float) -> int: return tone.call(g, F[5], F[4]), 1.0, keep)
-	LIB.floor_ring(p, 0, 0, RC, SY, func(g: float) -> int: return tone.call(g, F[6], F[5]), 1.0, keep)
+	var used_nat_r := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.kfa_rune_circle_rings(p.C, LIB._pack_i32(F), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if far else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, chase, R, RI, RC, SY]))
+			used_nat_r = true
+	if not used_nat_r:
+		LIB.floor_ring(p, 0, 0, R, SY, func(g: float) -> int: return C.WHITE if lit.call(g, 0.22) else (F[6] if lit.call(g, 0.5) else tone.call(g, F[6], F[5])), 1.0, keep)
+		LIB.floor_ring(p, 0, 0, RI, SY, func(g: float) -> int: return tone.call(g, F[5], F[4]), 1.0, keep)
+		LIB.floor_ring(p, 0, 0, RC, SY, func(g: float) -> int: return tone.call(g, F[6], F[5]), 1.0, keep)
 	for j in 16:
 		var g := spin + ((j + 0.5) * M.TAU) / 16.0
 		if (M.sin(g) < 0.0) != far:
@@ -94,6 +101,12 @@ static func circle(p, F: Array, t: float, far: bool) -> void:
 		p.glow(xy[0], xy[1], 5.0, F[4], 0.15)
 
 static func motes(p, F: Array, t: float, S: int, far: bool) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_rune_circle_motes(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(F), PackedInt32Array([p.w, p.h, p.ox, p.oy, S, 1 if far else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, R, RR, RI, SY]))
+			LIB._merge_ly(p, sp_ly)
+			return
 	FLY.cycle(t, D, 76, S * 5 + 1, func(g: RNG.Rng) -> float: return g.range(1.1, 1.9), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var g0 := r.range(0, M.TAU)
 		var r0 = r.pick([R, R, RR, RR, RI])

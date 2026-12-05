@@ -72,6 +72,7 @@ class Inst extends RefCounted:
 	const TRAIL := 18
 
 	var F: Array
+	var _f_i32 := PackedInt32Array()
 	var R: RNG.Rng
 	var ps
 	var lights
@@ -81,6 +82,9 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		F = C.fit(o.palette, 8)
+		_f_i32.resize(F.size())
+		for fi in F.size():
+			_f_i32[fi] = int(F[fi])
 		R = RNG.Rng.new(o.seed)
 		ps = SIM.Particles.new({ rng = R, ground = func(_x) -> float: return 0.0, sparks = [C.WHITE, F[6], F[5], F[4]] })
 		lights = SIM.Lights.new()
@@ -96,6 +100,26 @@ class Inst extends RefCounted:
 		var fade := 1.0 if b.hit < 0 else 1.0 - M.clamp((t - b.hit) / 0.16)
 		if n < 2 or fade <= 0:
 			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var px := PackedFloat64Array()
+				var py := PackedFloat64Array()
+				px.resize(n)
+				py.resize(n)
+				for i in n:
+					px[i] = float(pts[i][0])
+					py[i] = float(pts[i][1])
+				var sp_ly: int = nat.kfa_arcane_missile_ribbon(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _f_i32, px, py, PackedInt32Array([n, p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, fade, float(b.tw)]))
+				if sp_ly >= 0:
+					var ly0 := sp_ly & 0xFFFF
+					var ly1 := sp_ly >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				return
 		for i in range(n - 1):
 			var x0: float = pts[i][0]
 			var y0: float = pts[i][1]

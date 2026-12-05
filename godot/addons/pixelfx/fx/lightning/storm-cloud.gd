@@ -106,6 +106,38 @@ static func cloud(p, B: Array, ph: float, seed, K: Array, PAL: Array, flashes: D
 	var gF := _grid(18, r0F, int(floorf(cyb * 0.21)) + 1, seed)
 	var gI := _grid(12, r0I, int(floorf(cyb * 0.16)) + 1, seed + 9)
 	var gL := _grid(14, r0L, int(floorf(cyb * 0.2)) + 1, seed + 3)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var nB := B.size()
+			var bx := PackedFloat64Array()
+			var by := PackedFloat64Array()
+			var br := PackedFloat64Array()
+			var bsq := PackedFloat64Array()
+			var bk := PackedFloat64Array()
+			bx.resize(nB)
+			by.resize(nB)
+			br.resize(nB)
+			bsq.resize(nB)
+			bk.resize(nB)
+			for bi in nB:
+				var b: Dictionary = B[bi]
+				bx[bi] = float(b.x)
+				by[bi] = float(b.y)
+				br[bi] = float(b.r)
+				bsq[bi] = float(b.sq)
+				bk[bi] = float(flashes.get(bi, 0.0))
+			var nK := K.size()
+			var ramp_i := PackedInt32Array()
+			ramp_i.resize(nK + 4)
+			for ki in nK:
+				ramp_i[ki] = int(K[ki])
+			ramp_i[nK] = int(PAL[3])
+			ramp_i[nK + 1] = int(PAL[4])
+			ramp_i[nK + 2] = int(PAL[5])
+			ramp_i[nK + 3] = int(PAL[6])
+			nat.lightning_storm_cloud(p.C, bx, by, br, bsq, bk, nB, gB, gF, gI, gL, ramp_i, nK, nK + 4, PackedInt32Array([p.w, p.h, p.ox, p.oy, GW, GH, int(W0), int(H0), r0F, r0I, r0L]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, TH, TOP, BASE]))
+			return
 	var total := GW * GH
 	for i in total:
 		FIELD[i] = 0.0
@@ -244,6 +276,11 @@ static func scud(p, ph: float, seed, K: Array) -> void:
 		var x_end := int(floor(xc + rx + 1.0))
 		var ly := int(floorf((y + 0.5) * 0.5))
 		var gS := _grid(10, ly, int(floorf((y_end + 0.5) * 0.5)) + 1, seed + 20 + w)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.lightning_storm_scud(p.C, gS, int(K[2]), int(K[3]), PackedInt32Array([p.w, p.h, p.ox, p.oy, y, y_end, x_start, x_end, ly, w]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, xc, y0, rx, ry, a, ph]))
+				continue
 		while y <= y_end:
 			var dy := (y + 0.5 - y0) / ry
 			var vy := (y + 0.5) * 0.5

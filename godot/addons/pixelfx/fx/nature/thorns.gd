@@ -42,91 +42,102 @@ static func thorn(p, s: Dictionary, h: float, C: Array, opts := {}) -> void:
 	var alpha: float = 1.0
 	if opts.get("a") != null:
 		alpha = opts.get("a")
-	var y_min := int(floor(base - h)) - 1
-	var y_max := mini(0, int(ceil(base)))
-	var ny := y_max - y_min + 3
-	var rc := PackedFloat64Array()
-	var rr := PackedFloat64Array()
-	var rok := PackedByteArray()
-	rc.resize(ny)
-	rr.resize(ny)
-	rok.resize(ny)
 	var inv_h := 1.0 / h
 	var half_w := w * 0.5
-	for idx_y in ny:
-		var py_v := y_min - 1 + idx_y
-		var py5 := py_v + 0.5
-		var u := (base - py5) * inv_h
-		if u >= 0.0 and u <= 1.0 and py5 <= 0.0:
-			rok[idx_y] = 1
-			rc[idx_y] = x + lean * u + hook * pow(u, 2.4)
-			rr[idx_y] = half_w * pow(1.0 - u, 0.9) + 0.25
-	var X0 := int(floor(x - w - 6.0))
-	var X1 := int(ceil(x + w / 2.0 + absf(lean) + absf(hook) + 2.0))
-	var s_seed: int = s.seed
-	var c0_col: int = C[0]
-	var white_col: int = COLOR.WHITE
-	for py in range(y_min, y_max + 1):
-		var iy := py - (y_min - 1)
-		var ok_cur: bool = rok[iy] != 0
-		var c_cur: float = rc[iy]
-		var r_cur: float = rr[iy]
-		var ok_up: bool = rok[iy - 1] != 0
-		var c_up: float = rc[iy - 1]
-		var r_up: float = rr[iy - 1]
-		var ok_dn: bool = rok[iy + 1] != 0
-		var c_dn: float = rc[iy + 1]
-		var r_dn: float = rr[iy + 1]
-		if not ok_cur and not ok_up and not ok_dn:
-			continue
-		var row_x0 := X1 + 1
-		var row_x1 := X0 - 1
-		if ok_cur:
-			row_x0 = mini(row_x0, int(floor(c_cur - r_cur - 2.0)))
-			row_x1 = maxi(row_x1, int(ceil(c_cur + r_cur + 2.0)))
-		if ok_up:
-			row_x0 = mini(row_x0, int(floor(c_up - r_up - 1.0)))
-			row_x1 = maxi(row_x1, int(ceil(c_up + r_up + 1.0)))
-		if ok_dn:
-			row_x0 = mini(row_x0, int(floor(c_dn - r_dn - 1.0)))
-			row_x1 = maxi(row_x1, int(ceil(c_dn + r_dn + 1.0)))
-		row_x0 = maxi(X0, row_x0)
-		row_x1 = mini(X1, row_x1)
-		var u := (base - (py + 0.5)) * inv_h
-		var row_band := int(floor((py + 0.5 - base) / 3.0))
-		var inv_2r := (0.5 / r_cur) if ok_cur else 0.0
-		var c_minus_r := c_cur - r_cur
-		for px in range(row_x0, row_x1 + 1):
-			var px5 := px + 0.5
-			var is_in: bool = ok_cur and absf(px5 - c_cur) <= r_cur
-			if not is_in:
-				if py <= 0 and ((ok_cur and (absf(px5 - 1.0 - c_cur) <= r_cur or absf(px5 + 1.0 - c_cur) <= r_cur)) or (ok_dn and absf(px5 - c_dn) <= r_dn) or (ok_up and absf(px5 - c_up) <= r_up)):
-					p.dot(px, py, c0_col, alpha)
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			nat.nature_thorns_thorn(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if white else 0, int(s.seed)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, w, hook, lean, h, base, alpha]))
+			used_nat = true
+	if not used_nat:
+		var y_min := int(floor(base - h)) - 1
+		var y_max := mini(0, int(ceil(base)))
+		var ny := y_max - y_min + 3
+		var rc := PackedFloat64Array()
+		var rr := PackedFloat64Array()
+		var rok := PackedByteArray()
+		rc.resize(ny)
+		rr.resize(ny)
+		rok.resize(ny)
+		for idx_y in ny:
+			var py_v := y_min - 1 + idx_y
+			var py5 := py_v + 0.5
+			var u := (base - py5) * inv_h
+			if u >= 0.0 and u <= 1.0 and py5 <= 0.0:
+				rok[idx_y] = 1
+				rc[idx_y] = x + lean * u + hook * pow(u, 2.4)
+				rr[idx_y] = half_w * pow(1.0 - u, 0.9) + 0.25
+		var X0 := int(floor(x - w - 6.0))
+		var X1 := int(ceil(x + w / 2.0 + absf(lean) + absf(hook) + 2.0))
+		var s_seed: int = s.seed
+		var c0_col: int = C[0]
+		var white_col: int = COLOR.WHITE
+		for py in range(y_min, y_max + 1):
+			var iy := py - (y_min - 1)
+			var ok_cur: bool = rok[iy] != 0
+			var c_cur: float = rc[iy]
+			var r_cur: float = rr[iy]
+			var ok_up: bool = rok[iy - 1] != 0
+			var c_up: float = rc[iy - 1]
+			var r_up: float = rr[iy - 1]
+			var ok_dn: bool = rok[iy + 1] != 0
+			var c_dn: float = rc[iy + 1]
+			var r_dn: float = rr[iy + 1]
+			if not ok_cur and not ok_up and not ok_dn:
 				continue
-			if white:
-				p.px(px, py, white_col)
-				continue
-			var q: float = (px5 - c_minus_r) * inv_2r
-			var i: int
-			if q < 0.0:
-				i = 4
-			elif q < 0.16:
-				i = 6
-			elif q < 0.36:
-				i = 5
-			elif q < 0.46:
-				i = 7
-			elif q < 0.7:
-				i = 4
-			elif q < 0.86:
-				i = 3
-			else:
-				i = 2
-			if u > 0.86:
-				i = 7 if q < 0.6 else 5
-			if i < 7 and i > 2 and RNG.rand(px, row_band, s_seed) < 0.12:
-				i -= 1
-			p.px(px, py, C[i])
+			var row_x0 := X1 + 1
+			var row_x1 := X0 - 1
+			if ok_cur:
+				row_x0 = mini(row_x0, int(floor(c_cur - r_cur - 2.0)))
+				row_x1 = maxi(row_x1, int(ceil(c_cur + r_cur + 2.0)))
+			if ok_up:
+				row_x0 = mini(row_x0, int(floor(c_up - r_up - 1.0)))
+				row_x1 = maxi(row_x1, int(ceil(c_up + r_up + 1.0)))
+			if ok_dn:
+				row_x0 = mini(row_x0, int(floor(c_dn - r_dn - 1.0)))
+				row_x1 = maxi(row_x1, int(ceil(c_dn + r_dn + 1.0)))
+			row_x0 = maxi(X0, row_x0)
+			row_x1 = mini(X1, row_x1)
+			var u := (base - (py + 0.5)) * inv_h
+			var row_band := int(floor((py + 0.5 - base) / 3.0))
+			var inv_2r := (0.5 / r_cur) if ok_cur else 0.0
+			var c_minus_r := c_cur - r_cur
+			for px in range(row_x0, row_x1 + 1):
+				var px5 := px + 0.5
+				var is_in: bool = ok_cur and absf(px5 - c_cur) <= r_cur
+				if not is_in:
+					if py <= 0 and ((ok_cur and (absf(px5 - 1.0 - c_cur) <= r_cur or absf(px5 + 1.0 - c_cur) <= r_cur)) or (ok_dn and absf(px5 - c_dn) <= r_dn) or (ok_up and absf(px5 - c_up) <= r_up)):
+						p.dot(px, py, c0_col, alpha)
+					continue
+				if white:
+					p.px(px, py, white_col)
+					continue
+				var q: float = (px5 - c_minus_r) * inv_2r
+				var i: int
+				if q < 0.0:
+					i = 4
+				elif q < 0.16:
+					i = 6
+				elif q < 0.36:
+					i = 5
+				elif q < 0.46:
+					i = 7
+				elif q < 0.7:
+					i = 4
+				elif q < 0.86:
+					i = 3
+				else:
+					i = 2
+				if u > 0.86:
+					i = 7 if q < 0.6 else 5
+				if i < 7 and i > 2 and RNG.rand(px, row_band, s_seed) < 0.12:
+					i -= 1
+				p.px(px, py, C[i])
 	if not white and h > 14.0:
 		var u0 := 0.34
 		var u1 := 0.46

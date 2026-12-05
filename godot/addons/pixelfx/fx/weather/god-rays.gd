@@ -86,7 +86,21 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var c3: int = Cc[3]
 	var c4: int = Cc[4]
 	var c5: int = Cc[5]
-	if p.sn == 0.0 and p.cs == 1.0:
+	if p.sn == 0.0 and p.cs == 1.0 and L.native() != null:
+		var nat = L.native()
+		var cc_a := PackedInt32Array()
+		cc_a.resize(7)
+		var lp_a := PackedInt32Array()
+		lp_a.resize(7)
+		for ci in 7:
+			cc_a[ci] = int(Cc[ci])
+			lp_a[ci] = int(Lp[ci])
+		var lit_n: int = nat.weather_god_rays(p.C, p.L, p.frame.light_x0, p.frame.light_x1, STR, cc_a, lp_a, SC, SI, SK, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.lightK * p.fade)
+		if lit_n != 0:
+			p.frame.light_y0 = 0
+			p.frame.light_y1 = p.h - 1
+			p.frame.has_light = true
+	elif p.sn == 0.0 and p.cs == 1.0:
 		var Cbuf: PackedInt32Array = p.C
 		var Lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0

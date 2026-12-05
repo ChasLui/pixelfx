@@ -22,6 +22,9 @@ const META := {
 }
 
 static func spear(p, col: Array, L: float, pulse: float, glint: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_ice_lance(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(col), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, L, 0.0, pulse, glint]))
+		return
 	var T := 16.0
 	var H := 3.5
 	var half := func(x: float) -> float:
@@ -67,18 +70,29 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	var L: float = o.length
 	var ph := t / D
-	p.each(-L - 100.0, -12.0, -L + 4.0, 12.0, func(x: float, y: float, sx: int, sy: int) -> void:
-		var u := (-L + 4.0 - x) / 104.0
-		var w := 4.5 * M.pow(1.0 - u, 0.7) + 0.5 + 1.5 * M.sin(u * 9.0 - ph * M.TAU * 2.0) * u
-		var v := absf(y) / w
-		if v >= 1.0:
-			return
-		var a := (1.0 - v * v) * M.pow(1.0 - u, 1.4)
-		if a < 0.04:
-			return
-		p.blend_px(sx, sy, col[6] if (v < 0.25 and u < 0.4) else (col[5] if v < 0.6 else col[4]), a * 0.7)
-		if a > 0.3:
-			p.add(sx, sy, col[5], 0.12 * a))
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		var sp: int = p._get_nat().khss_ice_lance(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(col), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, L, ph, 0.0, 0.0]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < p.frame.light_y0:
+				p.frame.light_y0 = ly0
+			if ly1 > p.frame.light_y1:
+				p.frame.light_y1 = ly1
+			p.frame.has_light = true
+	else:
+		p.each(-L - 100.0, -12.0, -L + 4.0, 12.0, func(x: float, y: float, sx: int, sy: int) -> void:
+			var u := (-L + 4.0 - x) / 104.0
+			var w := 4.5 * M.pow(1.0 - u, 0.7) + 0.5 + 1.5 * M.sin(u * 9.0 - ph * M.TAU * 2.0) * u
+			var v := absf(y) / w
+			if v >= 1.0:
+				return
+			var a := (1.0 - v * v) * M.pow(1.0 - u, 1.4)
+			if a < 0.04:
+				return
+			p.blend_px(sx, sy, col[6] if (v < 0.25 and u < 0.4) else (col[5] if v < 0.6 else col[4]), a * 0.7)
+			if a > 0.3:
+				p.add(sx, sy, col[5], 0.12 * a))
 	p.glow_line(-L - 60.0, 0.0, 0.0, 0.0, 14.0, col[4], 0.22)
 	PTC.cycle(t, D, 14, S, func(g: RNG.Rng) -> float: return g.range(0.35, 0.55), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var x0: float = r.range(-L + 2.0, -8.0)
@@ -86,7 +100,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var k := age / life
 		var rad := 1.2 + 5.5 * k
 		var a := 0.5 * M.pow(1.0 - k, 1.3)
-		p.disc(xy[0], xy[1], rad, col[6] if k < 0.3 else col[5], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
+		p.disc_falloff(xy[0], xy[1], rad, col[6] if k < 0.3 else col[5], a, 2)
 		p.glow(xy[0], xy[1], rad * 1.6, col[4], 0.1 * (1.0 - k)))
 	PTC.cycle(t, D, 9, S + 1, func(g: RNG.Rng) -> float: return g.range(0.4, 0.6), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var xy: Array = PTC.fly(r.range(-L, -6.0), r.range(-3.0, 3.0), -r.range(170.0, 260.0), r.range(-35.0, 35.0), age, 60.0, 1.2)

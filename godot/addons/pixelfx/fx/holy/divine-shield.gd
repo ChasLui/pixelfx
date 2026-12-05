@@ -51,6 +51,11 @@ static func lattice(p, t: float, o: Dictionary, back: bool) -> void:
 	var r: float = o.radius
 	var phi := (t / T) * (PI / NN)
 	var sw := sheen(t)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.khss_holy_divine_shield(p.C, PackedInt32Array(PAL), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 1 if back else 0, NN]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, r, CY, TILT, phi, sw]))
+			return
 	var seen := {}
 	var dot := func(x: float, y: float, z: float) -> void:
 		if (z < 0.0) != back:
@@ -95,6 +100,11 @@ static func film(p, t: float, o: Dictionary, back: bool) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var r: float = o.radius
 	var sw := sheen(t)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.holy_divine_shield_film(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, r, CY, sw, int(PAL[5]), int(PAL[6]), back)
+			return
 	p.each(-r - 1.0, CY - r - 1.0, r + 1.0, CY + r + 1.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var d := sqrt(x * x + (y - CY) * (y - CY)) / r
 		if d >= 1.0:
@@ -124,16 +134,23 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	film(p, t, o, false)
 	lattice(p, t, o, false)
 	var sw := sheen(t)
-	var n := int(ceil(r * M.TAU * 1.4))
-	for j in n:
-		var g := (float(j) / n) * M.TAU
-		var x := M.cos(g) * r
-		var y := CY + M.sin(g) * r
-		var q := (x - (y - CY)) / (r * 1.414)
-		var lit := M.cos(g + 2.36)
-		var hot := absf(q - sw) < 0.15
-		p.dot(x, y, C.WHITE if (hot or lit > 0.75) else (PAL[6] if lit > -0.2 else PAL[5]), 1.0)
-		p.dot(M.cos(g) * (r - 1.0), CY + M.sin(g) * (r - 1.0), PAL[4], 0.35 + 0.3 * lit)
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.khss_holy_divine_shield(p.C, PackedInt32Array(PAL), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, 0, NN]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, r, CY, TILT, 0.0, sw]))
+			used_nat = true
+	if not used_nat:
+		var n := int(ceil(r * M.TAU * 1.4))
+		for j in n:
+			var g := (float(j) / n) * M.TAU
+			var x := M.cos(g) * r
+			var y := CY + M.sin(g) * r
+			var q := (x - (y - CY)) / (r * 1.414)
+			var lit := M.cos(g + 2.36)
+			var hot := absf(q - sw) < 0.15
+			p.dot(x, y, C.WHITE if (hot or lit > 0.75) else (PAL[6] if lit > -0.2 else PAL[5]), 1.0)
+			p.dot(M.cos(g) * (r - 1.0), CY + M.sin(g) * (r - 1.0), PAL[4], 0.35 + 0.3 * lit)
 	p.glow_ring(0.0, CY, r, 6.0, PAL[4], 0.32)
 	var phi := (t / T) * (PI / NN)
 	for k in 2 * NN:

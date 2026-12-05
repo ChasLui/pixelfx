@@ -74,7 +74,9 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var Cc := C.fit(o.palette, 8)
 	var P := pools(S)
 	var haze: int = C.mix(Cc[0], Cc[1], 0.6)
-	if p.sn == 0.0 and p.cs == 1.0:
+	if p.sn == 0.0 and p.cs == 1.0 and L.native() != null:
+		L.native().weather_rain_haze(p.C, _haze_a, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, haze, 0)
+	elif p.sn == 0.0 and p.cs == 1.0:
 		var Cbuf: PackedInt32Array = p.C
 		var PW: int = p.w
 		var PH: int = p.h
@@ -159,6 +161,31 @@ static func layer(q, t: float, S, Cc: Array, P: Array, li: int, density: float, 
 	var zspan: float = (Ly.z[1] - Ly.z[0]) if zoned else (Ly.stop[1] - Ly.stop[0])
 	var sz0: float = Ly.size[0] if zoned else 0.0
 	var szspan: float = (Ly.size[1] - Ly.size[0]) if zoned else 0.0
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var nP := P.size()
+			var pf_p := PackedFloat64Array()
+			pf_p.resize(maxi(3, nP * 3))
+			for pi_i in nP:
+				var pd: Dictionary = P[pi_i]
+				pf_p[pi_i * 3 + 0] = float(pd.x0)
+				pf_p[pi_i * 3 + 1] = float(pd.x1)
+				pf_p[pi_i * 3 + 2] = float(pd.y)
+			var sp: int = nat.weather_rain_layer(q.C, q.L, q._lx0, q._lx1, gd, cc_i, pf_p, PackedInt32Array([q.w, q.h, q.ox, q.oy, sd, li, n, m0, int(Ly.m[1]), 1 if zoned else 0, 1 if near else 0, c0, c1, c2, nP]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, SLANT, UX, UY, ln, z0, zspan, sz0, szspan]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	var gy_const: float = 9.0 + li * 40.0
 	var gy0: int = (int(floor(gy_const)) & 127) << 8
 	var gy1: int = ((int(floor(gy_const)) + 1) & 127) << 8
@@ -243,26 +270,58 @@ static func rings(q, x: float, pool: Dictionary, age: float, Cc: Array) -> void:
 					q.px(px, y, cc)
 
 static func wet_floor(q, t: float, S, Cc: Array, P: Array) -> void:
-	L.pixel_pass(q, META, 0.0, 9.5, func(x: float, y: float, out) -> void:
-		if y < 1.0:
-			out.c = Cc[4]
-			out.l = Cc[5]
-			out.k = 0.08
-			return
-		if y < 2.0:
-			out.c = Cc[1]
-			return
-		out.c = Cc[0]
-		out.a = 0.55
-		out.b = 1
-		for p in P:
-			if x >= p.x0 and x < p.x1 and floor(y) == p.y:
-				var edge: bool = x < p.x0 + 2.0 or x >= p.x1 - 2.0
-				out.c = Cc[3] if edge else Cc[4]
-				out.a = 1.0
-				out.b = 0
+	var used_nat := false
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			var B := L.box(META)
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var nP := P.size()
+			var px0_a := PackedFloat64Array()
+			var px1_a := PackedFloat64Array()
+			var py_a := PackedFloat64Array()
+			px0_a.resize(nP)
+			px1_a.resize(nP)
+			py_a.resize(nP)
+			for pi_i in nP:
+				var pd: Dictionary = P[pi_i]
+				px0_a[pi_i] = float(pd.x0)
+				px1_a[pi_i] = float(pd.x1)
+				py_a[pi_i] = float(pd.y)
+			var sp: int = nat.weather_rain_wet_floor(q.C, q.L, q._lx0, q._lx1, cc_i, px0_a, px1_a, py_a, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(B.x0), int(B.x1), nP]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		L.pixel_pass(q, META, 0.0, 9.5, func(x: float, y: float, out) -> void:
+			if y < 1.0:
+				out.c = Cc[4]
 				out.l = Cc[5]
-				out.k = 0.06)
+				out.k = 0.08
+				return
+			if y < 2.0:
+				out.c = Cc[1]
+				return
+			out.c = Cc[0]
+			out.a = 0.55
+			out.b = 1
+			for p in P:
+				if x >= p.x0 and x < p.x1 and floor(y) == p.y:
+					var edge: bool = x < p.x0 + 2.0 or x >= p.x1 - 2.0
+					out.c = Cc[3] if edge else Cc[4]
+					out.a = 1.0
+					out.b = 0
+					out.l = Cc[5]
+					out.k = 0.06)
 	for i in P.size():
 		var p: Dictionary = P[i]
 		var gx := int(M.jround(p.x0 + 3.0 + (p.x1 - p.x0 - 6.0) * (0.5 + 0.5 * M.sin((PI * 2.0 * t) / D + i * 1.9))))
@@ -274,6 +333,13 @@ static func mist(p, t: float, S, Cc: Array) -> void:
 	var drift: float = (256.0 * t) / D
 	var crest := C.mix(Cc[4], Cc[5], 0.5)
 	if p.sn == 0.0 and p.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			if nat.weather_rain_mist(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _mist_prof, Mf.d, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.lightK * p.fade, drift, Cc[3], Cc[4], crest) != 0:
+				p.frame.light_y0 = 0
+				p.frame.light_y1 = p.h - 1
+				p.frame.has_light = true
+			return
 		var Cbuf: PackedInt32Array = p.C
 		var Lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0

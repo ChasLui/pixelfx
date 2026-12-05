@@ -33,8 +33,16 @@ const IY := -77.0
 
 static var INK := { outline = C.hex("#0d0a14"), rim = C.hex("#4a4060"), top = C.hex("#2a2338"), body = C.hex("#1e1929"), low = C.hex("#141019") }
 static var SHADOW_COL: int = C.hex("#0d0a14")
+static var _cp_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
 
 static func coin(p, Cp: Array, x: float, y: float, r: float, w: float, white := false) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_cn = p._get_nat()
+		if nat_cn != null:
+			for ci in 8:
+				_cp_i32[ci] = int(Cp[ci])
+			nat_cn.ui_coin(p.C, _cp_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if white else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, r, w]))
+			return
 	var rx: float = maxf(0.7, r * w)
 	var ry := r
 	p.shade(x - rx - 1, y - ry - 1, x + rx + 1, y + ry + 1, func(px: float, py: float, o) -> void:

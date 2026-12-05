@@ -97,6 +97,15 @@ class Inst extends RefCounted:
 	func body(p, fade: float) -> void:
 		var xc := crest_x(t)
 		var A := crest_h(t)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var c_i := PackedInt32Array()
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
+				nat.water_wave_crash_body(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, fade, xc, A, face_w(t), EDGE, 0.0]))
+				return
 		for X in range(-int(EDGE), int(EDGE)):
 			var x := X + 0.5
 			var h := height(x, t)
@@ -128,6 +137,23 @@ class Inst extends RefCounted:
 		var k := lip_k(t)
 		if k <= 0.0 or t >= CRASH:
 			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var c_i := PackedInt32Array()
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
+				var sp: int = nat.water_wave_crash_curl(p.C, p.L, p._lx0, p._lx1, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, crest_x(t), crest_h(t)]))
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				return
 		var cells := {}
 		var s := 0.0
 		while s <= 1.0:
@@ -167,6 +193,15 @@ class Inst extends RefCounted:
 		p.glow(bp[0] - 3.0, bp[1] + 8.0, 16, C[4], 0.25 * k)
 
 	func sea(p, fade: float) -> void:
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var c_i := PackedInt32Array()
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
+				nat.water_wave_crash_body(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, fade, 0.0, 0.0, 1.0, EDGE, 0.0]))
+				return
 		for X in range(-int(EDGE), int(EDGE)):
 			var x := X + 0.5
 			var edge := 1.0 - M.smooth(EDGE - 30.0, EDGE, absf(x))
@@ -251,15 +286,23 @@ class Inst extends RefCounted:
 		rings.draw(p, C, 1)
 		if crashed:
 			var k := 1.0 - M.smooth(CRASH + 0.4, SELF.META.duration - 0.15, t)
-			var x0 := -20.0
-			var x1 := crest_x(t) + 10.0
-			for X in range(int(floor(x0)), int(x1)):
-				var x := X + 0.5
-				var n := 1.0 - absf(M.noise2(x * 0.35, t * 0.8, S + 7)) * 4.0
-				if n > 1.15 - k * 1.1:
-					p.px(X, 0, CL.WHITE if n > 1.4 - k else C[6])
-				if n > 1.4 - k * 0.9:
-					p.px(X, 1, C[5])
+			var xc_l := crest_x(t)
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				var c_i := PackedInt32Array()
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
+				p._get_nat().water_wave_crash_body(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, 1.0, xc_l, 0.0, 1.0, EDGE, k]))
+			else:
+				var x0 := -20.0
+				var x1 := xc_l + 10.0
+				for X in range(int(floor(x0)), int(x1)):
+					var x := X + 0.5
+					var n := 1.0 - absf(M.noise2(x * 0.35, t * 0.8, S + 7)) * 4.0
+					if n > 1.15 - k * 1.1:
+						p.px(X, 0, CL.WHITE if n > 1.4 - k else C[6])
+					if n > 1.4 - k * 0.9:
+						p.px(X, 1, C[5])
 		for f in puffs:
 			if f.delay > 0.0:
 				continue

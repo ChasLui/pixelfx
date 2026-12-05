@@ -85,6 +85,12 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 	var p5b: float = float((pal5 >> 16) & 255)
 	var t_sheen: float = t * 260.0
 	var any_lit := false
+	var nat = p0._get_nat() if (direct and not p0._clipped) else null
+	var pal_a := PackedInt32Array()
+	if nat != null:
+		pal_a.resize(8)
+		for pi in 8:
+			pal_a[pi] = int(PAL[pi])
 	for d in L:
 		var ki: float = (t - d.tin) / GROW
 		var ko: float = (t - d.tout) / GROW
@@ -97,6 +103,14 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 		if hd < 0.5:
 			continue
 		var settled: bool = heat <= 0.0
+		if nat != null:
+			if nat.transitions_diamond_one(Cbuf, Lbuf, lx0, lx1, pal_a, PW, PH, pox, poy, ptx, pty, pfx, lk, d.cx, d.cy, hd, heat, t_sheen, ink) != 0:
+				any_lit = true
+			if not settled:
+				p.glow(d.cx, d.cy, hd + 6.0, pal4, 0.22 * heat)
+			if ki > 0.6 and ki < 1.8 and d.glint:
+				glints.append([d, (ki - 0.6) / 1.2, hd])
+			continue
 		var y0: int = maxi(0, int(floor(d.cy - hd)))
 		var y1: int = mini(H - 1, int(ceil(d.cy + hd)))
 		var dcx: float = d.cx

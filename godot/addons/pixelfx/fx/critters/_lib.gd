@@ -4,6 +4,14 @@ const M = preload("res://addons/pixelfx/core/math.gd")
 const C = preload("res://addons/pixelfx/core/color.gd")
 const RNG = preload("res://addons/pixelfx/core/rng.gd")
 const SIM = preload("res://addons/pixelfx/core/sim.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
+
+static func _pi32(a: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(a.size())
+	for i in a.size():
+		out[i] = int(a[i])
+	return out
 
 static func js_wrap(x: float, m: float) -> float:
 	return fmod(fmod(x, m) + m, m)
@@ -56,12 +64,14 @@ static func bounce(x: float, y: float, vx: float, vy: float, age: float, g: floa
 
 class Grid extends RefCounted:
 	const M = preload("res://addons/pixelfx/core/math.gd")
+	const FX = preload("res://addons/pixelfx/core/fx.gd")
+	static var _DUMMY_BA := PackedByteArray([0])
 
 	var x0: int
 	var y0: int
 	var w: int
 	var h: int
-	var c: PackedInt64Array
+	var c: PackedInt32Array
 	var a: PackedFloat32Array
 	var tag: PackedByteArray
 	var d
@@ -72,7 +82,7 @@ class Grid extends RefCounted:
 		y0 = int(floor(gy))
 		w = gw
 		h = gh
-		c = PackedInt64Array()
+		c = PackedInt32Array()
 		c.resize(w * h)
 		a = PackedFloat32Array()
 		a.resize(w * h)
@@ -186,6 +196,11 @@ class Grid extends RefCounted:
 	func depths(dmax := 4) -> PackedByteArray:
 		var dd := PackedByteArray()
 		dd.resize(w * h)
+		var nat = FX.native()
+		if nat != null:
+			nat.critters_grid_outline_depths(c, a, tag, dd, PackedInt32Array([0, w, h, dmax, 0, 0]), 0.0)
+			d = dd
+			return dd
 		var q: Array[int] = []
 		for i in w * h:
 			if c[i] == 0:
@@ -216,9 +231,21 @@ class Grid extends RefCounted:
 		var i := idx(x, y)
 		return 0 if i < 0 or d == null else d[i]
 
+	func outline_ny(c_pos: int, c_neg: int, al := 1.0) -> void:
+		var nat = FX.native()
+		if nat != null:
+			nat.critters_grid_outline_depths(c, a, tag, _DUMMY_BA, PackedInt32Array([2, w, h, c_pos, c_neg, 0]), al)
+			return
+		outline(func(_x: float, _y: float, _nx: int, ny: int) -> int: return c_pos if ny > 0 else c_neg, al)
+
 	func outline(col, al := 1.0) -> void:
-		var src := c.duplicate()
 		var is_fn := col is Callable
+		if not is_fn:
+			var nat = FX.native()
+			if nat != null:
+				nat.critters_grid_outline_depths(c, a, tag, _DUMMY_BA, PackedInt32Array([1, w, h, int(col) if col != null else 0, 0, 0]), al)
+				return
+		var src := c.duplicate()
 		for y in h:
 			for x in w:
 				var i := y * w + x
@@ -246,6 +273,11 @@ class Grid extends RefCounted:
 	func draw(p, fade := 1.0, dx := 0.0, dy := 0.0) -> void:
 		var X := x0 + int(M.jround(dx))
 		var Y := y0 + int(M.jround(dy))
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.critters_grid_draw(p.C, c, a, PackedInt32Array([p.w, p.h, p.ox, p.oy, w, h, X, Y]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, fade]))
+				return
 		for y in h:
 			for x in w:
 				var i := y * w + x
@@ -298,6 +330,15 @@ class Swarm extends RefCounted:
 static func tongue(p, x: float, y: float, h: float, w: float, sx: float, t: float, D: float, n: float, heat: Array, only := -1) -> void:
 	if h < 1.0:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var h_i := PackedInt32Array()
+			h_i.resize(heat.size())
+			for hi in heat.size():
+				h_i[hi] = int(heat[hi])
+			nat.critters_tongue(p.C, h_i, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, h, w, sx, t, D, n, only)
+			return
 	var F1 := maxf(1.0, M.jround(9.0 * D))
 	var F2 := maxf(1.0, M.jround(4.0 * D))
 	var LAYERS := [[1.0, 1.0, 6], [0.76, 0.86, 4], [0.54, 0.68, 2], [0.3, 0.42, 0]]
@@ -323,6 +364,19 @@ static func tongue(p, x: float, y: float, h: float, w: float, sx: float, t: floa
 			r += 1
 
 static func fire_puff(p, x: float, y: float, k: float, size: float, seed: float, heat: Array) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null and heat.size() >= 2:
+			var sp_fp: int = nat.critters_fire_puff(p.C, p.L, p._lx0, p._lx1, _pi32(heat), PackedInt32Array([p.w, p.h, p.ox, p.oy, heat.size()]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, x, y, k, size, seed]))
+			if sp_fp >= 0:
+				var ly0_fp := sp_fp & 0xFFFF
+				var ly1_fp := sp_fp >> 16
+				if ly0_fp < p.frame.light_y0:
+					p.frame.light_y0 = ly0_fp
+				if ly1_fp > p.frame.light_y1:
+					p.frame.light_y1 = ly1_fp
+				p.frame.has_light = true
+			return
 	var age := 1.0 - k
 	var n := heat.size()
 	var hot: float = minf(0.999, M.pow(age, 0.62) + fposmod(seed, 1.0) * 0.1)
@@ -342,6 +396,19 @@ static func fire_puff(p, x: float, y: float, k: float, size: float, seed: float,
 		p.glow(x, y, r * 2.4 + 2.0, c, 0.18 * k)
 
 static func bubble(p, cx: float, cy: float, r: float, cols: Array, al := 1.0, wob := 0.0) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null and cols.size() >= 4:
+			var sp_b: int = nat.critters_bubble(p.C, p.L, p._lx0, p._lx1, _pi32(cols), PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, cx, cy, r, al, wob]))
+			if sp_b >= 0:
+				var ly0_b := sp_b & 0xFFFF
+				var ly1_b := sp_b >> 16
+				if ly0_b < p.frame.light_y0:
+					p.frame.light_y0 = ly0_b
+				if ly1_b > p.frame.light_y1:
+					p.frame.light_y1 = ly1_b
+				p.frame.has_light = true
+			return
 	var HI: int = cols[0]
 	var LIT: int = cols[1]
 	var RIM: int = cols[2]
@@ -388,6 +455,11 @@ static func bubble(p, cx: float, cy: float, r: float, cols: Array, al := 1.0, wo
 static func shadow(p, cx: float, cy: float, rx: float, ry: float, col, a: float) -> void:
 	if rx <= 0.0 or ry <= 0.0 or a <= 0.0:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.critters_shadow(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(col) if col != null else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, cx, cy, rx, ry, a]))
+			return
 	var yy := int(floor(cy - ry))
 	var yend := int(ceil(cy + ry))
 	while yy <= yend:

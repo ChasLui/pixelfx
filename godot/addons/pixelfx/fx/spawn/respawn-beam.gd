@@ -65,6 +65,14 @@ class Inst extends RefCounted:
 	var H := 0
 	var BW: float
 	var strands: Array
+	var _so := PackedFloat64Array()
+	var _sf := PackedFloat64Array()
+	var _sw := PackedFloat64Array()
+	var _bx := PackedInt32Array()
+	var _by := PackedInt32Array()
+	var _bmy := PackedInt32Array()
+	var _bc := PackedInt32Array()
+	var _bedge := PackedInt32Array()
 	var t := 0.0
 	var slammed := false
 	var finished := false
@@ -80,8 +88,28 @@ class Inst extends RefCounted:
 		ps = SIM.Particles.new({ rng = R, ground = func(_x: float) -> float: return 0.0, sparks = [C.WHITE, F[5], F[4], F[3]] })
 		lights = SIM.Lights.new()
 		strands = []
+		_so.resize(6)
+		_sf.resize(6)
+		_sw.resize(6)
 		for i in 6:
-			strands.append({ o = RNG.rand(i, 1) * 1.6 - 0.8, f = 1.0 + RNG.rand(i, 2) * 3.0, w = RNG.rand(i, 3) })
+			var sv := { o = RNG.rand(i, 1) * 1.6 - 0.8, f = 1.0 + RNG.rand(i, 2) * 3.0, w = RNG.rand(i, 3) }
+			strands.append(sv)
+			_so[i] = sv.o
+			_sf[i] = sv.f
+			_sw[i] = sv.w
+		var nb: int = body.list.size()
+		_bx.resize(nb)
+		_by.resize(nb)
+		_bmy.resize(nb)
+		_bc.resize(nb)
+		_bedge.resize(nb)
+		for i in nb:
+			var b: Dictionary = body.list[i]
+			_bx[i] = int(b.x)
+			_by[i] = int(b.y)
+			_bmy[i] = int(b.my)
+			_bc[i] = int(b.c)
+			_bedge[i] = 1 if b.edge else 0
 
 	func _scan_y(tt: float) -> float:
 		return -M.ease("inOutSine", M.clamp((tt - WRITE0) / WRITE)) * (H + 2)
@@ -154,31 +182,38 @@ class Inst extends RefCounted:
 		var y_end: float = TOPY + (-1 - TOPY) * M.ease("inCubic", M.clamp((t - SLAM + DROP) / DROP)) if t < SLAM else -1 + b
 		var writing: float = M.smooth(WRITE0 - 0.05, WRITE0 + 0.1, t) * (1.0 - M.smooth(DONE, LIFT, t))
 		var fill: float = 0.2 - 0.1 * writing
-		var y := TOPY
-		while y <= y_end:
-			for x in range(int(floor(-w)), int(ceil(w)) + 1):
-				var q: float = abs((x + 0.5) / w)
-				if q > 1:
-					continue
-				if q > 0.86:
-					p.dot(x, y, C.WHITE if q > 0.94 and RNG.rand(x, y, int(t * 30)) < 0.7 else F[5], 1)
-					continue
-				var core: float = 1.0 - M.smooth(SLAM + 0.06, WRITE0 + 0.08, t)
-				if q < 0.7 * core:
-					var hot: bool = q < 0.35 * core
+		var core: float = 1.0 - M.smooth(SLAM + 0.06, WRITE0 + 0.08, t)
+		var used_nat := false
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.kfa_respawn_beam_column(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(F[4]), int(F[5]), int(F[6]), strands.size()]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, w, y_end, writing, fill, core, TOPY]), _so, _sf, _sw)
+				used_nat = true
+		if not used_nat:
+			var y := TOPY
+			while y <= y_end:
+				for x in range(int(floor(-w)), int(ceil(w)) + 1):
+					var q: float = abs((x + 0.5) / w)
+					if q > 1:
+						continue
+					if q > 0.86:
+						p.dot(x, y, C.WHITE if q > 0.94 and RNG.rand(x, y, int(t * 30)) < 0.7 else F[5], 1)
+						continue
+					if q < 0.7 * core:
+						var hot: bool = q < 0.35 * core
+						for st in strands:
+							if abs((x + 0.5) / w - st.o * 0.6 - 0.05 * M.sin(t * st.f * 3.0 + y * 0.05)) < 0.04:
+								hot = false
+						p.px(x, y, C.WHITE if hot else (F[6] if q < 0.5 * core else F[5]))
+						continue
+					var a: float = fill * (1.2 - q)
+					var col: int = F[4]
 					for st in strands:
-						if abs((x + 0.5) / w - st.o * 0.6 - 0.05 * M.sin(t * st.f * 3.0 + y * 0.05)) < 0.04:
-							hot = false
-					p.px(x, y, C.WHITE if hot else (F[6] if q < 0.5 * core else F[5]))
-					continue
-				var a: float = fill * (1.2 - q)
-				var col: int = F[4]
-				for st in strands:
-					if abs((x + 0.5) / w - st.o - 0.06 * M.sin(t * st.f + st.o * 7.0)) < 0.045 + 0.03 * st.w:
-						a = 0.55 - 0.25 * writing
-						col = F[5]
-				p.blend(x, y, col, a)
-			y += 1
+						if abs((x + 0.5) / w - st.o - 0.06 * M.sin(t * st.f + st.o * 7.0)) < 0.045 + 0.03 * st.w:
+							a = 0.55 - 0.25 * writing
+							col = F[5]
+					p.blend(x, y, col, a)
+				y += 1
 		if y_end > TOPY + 24:
 			for s in [-1, 1]:
 				p.glow_line(s * w, TOPY + 24, s * w, y_end, 6, F[4], 0.3)
@@ -198,25 +233,32 @@ class Inst extends RefCounted:
 				SIM.band(p, 0, 0, 8 + (22.0 if i else 34.0) * M.ease("outCubic", k), 0.2, maxf(1.0, 3 * (1 - k)), 1.15 - k, F, func(_g: float) -> bool: return true, k < 0.15)
 		if t >= WRITE0 and t < DONE + 0.05:
 			var sy: float = _scan_y(t)
-			var fr := int(floor(t * 30.0))
-			for b in body.list:
-				var t0: float = _row_t(b.my)
-				var age: float = t - t0
-				if age < 0:
-					continue
-				var glitch := 0
-				if age < 0.12 and RNG.rand(b.my, fr, 9) < 0.3:
-					glitch = -2 if RNG.rand(b.my, fr, 4) < 0.5 else 2
-				var col: int
-				if age < 0.05:
-					col = C.WHITE
-				elif age < 0.14:
-					col = F[5]
-				elif age < 0.3:
-					col = C.mix(b.c, F[5], 0.5 * (1.0 - (age - 0.14) / 0.16))
-				else:
-					col = b.c
-				p.px(b.x + glitch, b.y, F[6] if b.edge and age < 0.3 else col)
+			var used_nat_b := false
+			if body.list.size() > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					nat.kfa_respawn_beam_body(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, body.list.size(), H, int(F[5]), int(F[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, WRITE0, WRITE]), _bx, _by, _bmy, _bc, _bedge)
+					used_nat_b = true
+			if not used_nat_b:
+				var fr := int(floor(t * 30.0))
+				for b in body.list:
+					var t0: float = _row_t(b.my)
+					var age: float = t - t0
+					if age < 0:
+						continue
+					var glitch := 0
+					if age < 0.12 and RNG.rand(b.my, fr, 9) < 0.3:
+						glitch = -2 if RNG.rand(b.my, fr, 4) < 0.5 else 2
+					var col: int
+					if age < 0.05:
+						col = C.WHITE
+					elif age < 0.14:
+						col = F[5]
+					elif age < 0.3:
+						col = C.mix(b.c, F[5], 0.5 * (1.0 - (age - 0.14) / 0.16))
+					else:
+						col = b.c
+					p.px(b.x + glitch, b.y, F[6] if b.edge and age < 0.3 else col)
 			if t < DONE:
 				p.line(-w - 2, sy, w + 2, sy, func(u: float, _v: float) -> int: return C.WHITE if abs(u - 0.5) < 0.35 else F[5])
 				p.line(-w, sy + 1, w, sy + 1, F[4], 0.6)

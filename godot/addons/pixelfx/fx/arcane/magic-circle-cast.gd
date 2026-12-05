@@ -106,6 +106,10 @@ class Inst extends RefCounted:
 	var lights
 	var COL: Array
 	var strands := []
+	var _pal_i32 := PackedInt32Array()
+	var _so := PackedFloat64Array()
+	var _sw := PackedFloat64Array()
+	var _sf := PackedFloat64Array()
 	var edges := []
 	var t := 0.0
 	var flashed := false
@@ -151,8 +155,16 @@ class Inst extends RefCounted:
 		ps = SIM.Particles.new({ rng = Rg, ground = func(_x) -> float: return 0.0, sparks = [C.WHITE, PAL[6], PAL[5], PAL[4]] })
 		lights = SIM.Lights.new()
 		COL = [C.WHITE, PAL[6], PAL[5], PAL[4], PAL[3]]
-		for _i in 9:
-			strands.append({ o = Rg.range(-0.85, 0.85), w = Rg.range(0.04, 0.1), f = Rg.range(1, 3) })
+		_pal_i32 = LIB._pack_i32(PAL)
+		_so.resize(9)
+		_sw.resize(9)
+		_sf.resize(9)
+		for si in 9:
+			var sv := { o = Rg.range(-0.85, 0.85), w = Rg.range(0.04, 0.1), f = Rg.range(1, 3) }
+			strands.append(sv)
+			_so[si] = sv.o
+			_sw[si] = sv.w
+			_sf[si] = sv.f
 		var A := _tri(-PI / 2.0)
 		var Bt := _tri(PI / 2.0)
 		for k in 3:
@@ -218,18 +230,25 @@ class Inst extends RefCounted:
 		var run_on := t > RUNES[0] and t < BREAK
 		if run_on:
 			run = (t - RUNES[0]) * 5.0 + M.pow(t - RUNES[0], 2.0) * 4.0
-		var chase = null
-		if run_on:
-			chase = func(g: float) -> bool:
-				for o in [0.0, PI]:
-					if absf(M.atan2(M.sin(g - run - o), M.cos(g - run - o))) < 0.22:
-						return true
-				return false
-		var ring_one = func(r: float, when: Callable, chase_fn) -> void:
-			LIB.floor_ring(p, 0, 0, r, SY, func(g: float) -> int: return C.WHITE if (chase_fn != null and bool(chase_fn.call(g))) else _line_col(lvl, t - float(when.call(g))), func(g: float) -> float: return 0.0 if t < float(when.call(g)) else a, keep)
-		ring_one.call(R, func(g: float) -> float: return _outer_at(g, PEN), chase)
-		ring_one.call(R2, func(g: float) -> float: return _outer_at(g, PEN2), null)
-		ring_one.call(RI, func(g: float) -> float: return _inner_at(g), null)
+		var used_nat_f := false
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.kfa_magic_circle_floor(p.C, _pal_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if far else 0, 1 if run_on else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, lvl, a, run, R, R2, RI, SY, PEN[0], PEN[1], PEN2[0], PEN2[1], INNER[0], INNER[1]]))
+				used_nat_f = true
+		if not used_nat_f:
+			var chase = null
+			if run_on:
+				chase = func(g: float) -> bool:
+					for o in [0.0, PI]:
+						if absf(M.atan2(M.sin(g - run - o), M.cos(g - run - o))) < 0.22:
+							return true
+					return false
+			var ring_one = func(r: float, when: Callable, chase_fn) -> void:
+				LIB.floor_ring(p, 0, 0, r, SY, func(g: float) -> int: return C.WHITE if (chase_fn != null and bool(chase_fn.call(g))) else _line_col(lvl, t - float(when.call(g))), func(g: float) -> float: return 0.0 if t < float(when.call(g)) else a, keep)
+			ring_one.call(R, func(g: float) -> float: return _outer_at(g, PEN), chase)
+			ring_one.call(R2, func(g: float) -> float: return _outer_at(g, PEN2), null)
+			ring_one.call(RI, func(g: float) -> float: return _inner_at(g), null)
 		for j in 32:
 			var g := ((j + 0.5) * M.TAU) / 32.0
 			if (M.sin(g) < 0.0) != far:
@@ -288,6 +307,12 @@ class Inst extends RefCounted:
 		var white := u < 0.067
 		if fade <= 0:
 			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp_ly: int = nat.kfa_magic_circle_column(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _pal_i32, _so, _sw, _sf, PackedInt32Array([p.w, p.h, p.ox, p.oy, S, strands.size(), 1 if white else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, u, brk, top, w, fade, TOP, FLASH, BREAK]))
+				LIB._merge_ly(p, sp_ly)
+				return
 		var y := 3.0
 		while y >= ceil(top):
 			var h := -y

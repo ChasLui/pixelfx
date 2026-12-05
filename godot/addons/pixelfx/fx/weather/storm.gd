@@ -105,67 +105,79 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	sky(p, t, f, V)
 	if sh > 0.05:
 		if p.sn == 0.0 and p.cs == 1.0:
-			var Lbuf: PackedInt32Array = p.L
-			var lx0: PackedInt32Array = p.frame.light_x0
-			var lx1: PackedInt32Array = p.frame.light_x1
-			var PW: int = p.w
-			var PH: int = p.h
-			var pox: int = p.ox
-			var poy: int = p.oy
-			var pty: float = p.ty
-			var ptx: float = p.tx
-			var pfx: float = p.fx
-			var lk: float = p.lightK * p.fade * sh * 0.3
-			if lk > 0.004:
-				var v2c: int = V[2]
-				var v2r: float = float(v2c & 255)
-				var v2g: float = float((v2c >> 8) & 255)
-				var v2b: float = float((v2c >> 16) & 255)
-				var sx0_i: int = int(floor(ptx + (-160.0 + 0.5) * pfx))
-				var step_x: int = 1 if pfx > 0.0 else -1
-				var any_l := false
-				for yy in range(-170, 1):
-					var yv: float = yy + 0.5
-					var dy13: float = (yv + 150.0) * 1.3
-					var dy2: float = dy13 * dy13
-					if dy2 >= 28900.0:
-						continue
-					var sy: int = int(floor(pty + yv))
-					var ry: int = sy - poy
-					if ry < 0 or ry >= PH:
-						continue
-					var row: int = ry * PW
-					var hw: float = sqrt(28900.0 - dy2)
-					var i_min: int = maxi(0, int(floor(159.5 - 96.0 - hw)))
-					var i_max: int = mini(319, int(ceil(159.5 - 96.0 + hw)))
-					var row_lit := false
-					for i in range(i_min, i_max + 1):
-						var rx: int = sx0_i + i * step_x - pox
-						if rx < 0 or rx >= PW:
-							continue
-						var xv: float = i - 159.5 + 96.0
-						var d2: float = xv * xv + dy2
-						if d2 >= 28900.0:
-							continue
-						var om: float = 1.0 - sqrt(d2) / 170.0
-						var k2: float = lk * om * om
-						if k2 <= 0.004:
-							continue
-						var j: int = row + rx
-						var dl: int = Lbuf[j]
-						var lr: int = int(minf(255.0, float(dl & 255) + v2r * k2))
-						var lg: int = int(minf(255.0, float((dl >> 8) & 255) + v2g * k2))
-						var lb: int = int(minf(255.0, float((dl >> 16) & 255) + v2b * k2))
-						Lbuf[j] = (255 << 24) | (lb << 16) | (lg << 8) | lr
-						row_lit = true
-					if row_lit:
-						lx0[ry] = 0
-						lx1[ry] = PW - 1
-						any_l = true
-				if any_l:
-					p.frame.light_y0 = 0
-					p.frame.light_y1 = PH - 1
+			var nat_sh = L.native()
+			if nat_sh != null and not p._clipped:
+				var sp_sh: int = nat_sh.weather_storm_sky_sheet(p.L, p._lx0, p._lx1, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, int(V[2])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.lightK * p.fade * sh * 0.3, 0.0]))
+				if sp_sh >= 0:
+					var ly0 := sp_sh & 0xFFFF
+					var ly1 := sp_sh >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
 					p.frame.has_light = true
+			else:
+				var Lbuf: PackedInt32Array = p.L
+				var lx0: PackedInt32Array = p.frame.light_x0
+				var lx1: PackedInt32Array = p.frame.light_x1
+				var PW: int = p.w
+				var PH: int = p.h
+				var pox: int = p.ox
+				var poy: int = p.oy
+				var pty: float = p.ty
+				var ptx: float = p.tx
+				var pfx: float = p.fx
+				var lk: float = p.lightK * p.fade * sh * 0.3
+				if lk > 0.004:
+					var v2c: int = V[2]
+					var v2r: float = float(v2c & 255)
+					var v2g: float = float((v2c >> 8) & 255)
+					var v2b: float = float((v2c >> 16) & 255)
+					var sx0_i: int = int(floor(ptx + (-160.0 + 0.5) * pfx))
+					var step_x: int = 1 if pfx > 0.0 else -1
+					var any_l := false
+					for yy in range(-170, 1):
+						var yv: float = yy + 0.5
+						var dy13: float = (yv + 150.0) * 1.3
+						var dy2: float = dy13 * dy13
+						if dy2 >= 28900.0:
+							continue
+						var sy: int = int(floor(pty + yv))
+						var ry: int = sy - poy
+						if ry < 0 or ry >= PH:
+							continue
+						var row: int = ry * PW
+						var hw: float = sqrt(28900.0 - dy2)
+						var i_min: int = maxi(0, int(floor(159.5 - 96.0 - hw)))
+						var i_max: int = mini(319, int(ceil(159.5 - 96.0 + hw)))
+						var row_lit := false
+						for i in range(i_min, i_max + 1):
+							var rx: int = sx0_i + i * step_x - pox
+							if rx < 0 or rx >= PW:
+								continue
+							var xv: float = i - 159.5 + 96.0
+							var d2: float = xv * xv + dy2
+							if d2 >= 28900.0:
+								continue
+							var om: float = 1.0 - sqrt(d2) / 170.0
+							var k2: float = lk * om * om
+							if k2 <= 0.004:
+								continue
+							var j: int = row + rx
+							var dl: int = Lbuf[j]
+							var lr: int = int(minf(255.0, float(dl & 255) + v2r * k2))
+							var lg: int = int(minf(255.0, float((dl >> 8) & 255) + v2g * k2))
+							var lb: int = int(minf(255.0, float((dl >> 16) & 255) + v2b * k2))
+							Lbuf[j] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+							row_lit = true
+						if row_lit:
+							lx0[ry] = 0
+							lx1[ry] = PW - 1
+							any_l = true
+					if any_l:
+						p.frame.light_y0 = 0
+						p.frame.light_y1 = PH - 1
+						p.frame.has_light = true
 		else:
 			L.pixel_pass(p, META, -170.0, 0.0, func(x: float, y: float, out) -> void:
 				var d := sqrt((x + 96.0) * (x + 96.0) + (y + 150.0) * 1.3 * ((y + 150.0) * 1.3)) / 170.0
@@ -176,7 +188,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	rain(q, t, S, Cc, V, f, false)
 	if t > T_LEAD and t < T2 + 0.7:
 		bolt(q, t, S, V)
-	deck(q, B, t, S, Cc, V, lit_at, srcs.size() > 0)
+	deck(q, B, t, S, Cc, V, lit_at, srcs.size() > 0, srcs)
 	crawler(q, t, S, V)
 	wet_floor(q, B, t, S, Cc, V, f)
 	strike(q, t, S, Cc, V)
@@ -196,6 +208,18 @@ static func sky(p, t: float, f: float, V: Array) -> void:
 		return
 	var c: int = C.mix(V[2], V[3], 0.6)
 	if p.sn == 0.0 and p.cs == 1.0:
+		var nat_sky = L.native()
+		if nat_sky != null and not p._clipped:
+			var sp_sk: int = nat_sky.weather_storm_sky_sheet(p.L, p._lx0, p._lx1, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, c]), PackedFloat64Array([p.tx, p.ty, p.fx, p.lightK * p.fade * k, (BX0 + BX1) * 0.5]))
+			if sp_sk >= 0:
+				var ly0 := sp_sk & 0xFFFF
+				var ly1 := sp_sk >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 		var Lbuf: PackedInt32Array = p.L
 		var lx0: PackedInt32Array = p.frame.light_x0
 		var lx1: PackedInt32Array = p.frame.light_x1
@@ -277,6 +301,10 @@ static func veil(p, t: float, S, Cc: Array, V: Array, f: float) -> void:
 	var glow: int = C.mix(Cc[3], V[3], 0.5)
 	var c1: int = Cc[1]
 	if p.sn == 0.0 and p.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			nat.weather_storm_veil(p.C, fd, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, shift, SLANT, BX1, f, c1, glow)
+			return
 		var Cbuf: PackedInt32Array = p.C
 		var PW: int = p.w
 		var PH: int = p.h
@@ -370,6 +398,19 @@ static func veil(p, t: float, S, Cc: Array, V: Array, f: float) -> void:
 		out.b = 1)
 
 static func rain(q, t: float, S, Cc: Array, V: Array, f: float, near: bool) -> void:
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var v_i := PackedInt32Array()
+			v_i.resize(V.size())
+			for vi in V.size():
+				v_i[vi] = int(V[vi])
+			nat.weather_storm_rain(q.C, cc_i, v_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(S), 1 if near else 0]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, t, D, SLANT, BX1, f]))
+			return
 	var inv_sl: float = 1.0 / sqrt(SLANT * SLANT + 1.0)
 	var ux: float = SLANT * inv_sl
 	var uy: float = inv_sl
@@ -593,34 +634,53 @@ static func wet_floor(q, B: Dictionary, t: float, S, Cc: Array, V: Array, f: flo
 	var mw: int = Mf.w
 	var mh: int = Mf.h
 	var wind: float = (256.0 * 3.0 * t) / D
-	L.pixel_pass(q, META, -14.0, -0.5, func(x: float, y: float, out) -> void:
-		var m := L.sample_d(md, mw, mh, x * 1.1 - wind, y * 4.0 + 9.0) - 0.4
-		if m <= 0.0:
-			return
-		out.c = C.mix(Cc[4], V[3], f) if f > 0.1 else Cc[4]
-		out.a = minf(0.3, m * 0.9) * (1.0 + y / 14.0)
-		out.b = 1)
-	L.pixel_pass(q, META, 0.0, 9.0, func(x: float, y: float, out) -> void:
-		var wet: bool = L.sample_d(fd, fw, fh, x * 1.3 + 31.0, y * 9.0) > 0.6 - y * 0.006
-		var lip: bool = wet and not (L.sample_d(fd, fw, fh, x * 1.3 + 31.0, (y - 1.0) * 9.0) > 0.6 - (y - 1.0) * 0.006)
-		out.b = 1
-		out.c = Cc[1]
-		out.a = 0.5
-		if y < 1.0:
-			out.c = Cc[4] if L.sample_d(fd, fw, fh, x * 2.0, 50.0) > 0.5 else Cc[3]
-			out.a = 1.0
-			out.b = 0
-		elif wet:
-			var d := absf(x - BX1) / 150.0
-			if f > 0.06:
-				out.c = V[4] if (d < 0.25 and f > 0.5) or lip else V[3]
-				out.a = M.clamp(f * (1.35 - d) * (1.4 if lip else 1.0))
+	var done_nat := false
+	if q.sn == 0.0 and q.cs == 1.0 and not q._clipped:
+		var nat = L.native()
+		if nat != null:
+			var ccp := PackedInt32Array()
+			ccp.resize(Cc.size())
+			for ci in Cc.size():
+				ccp[ci] = int(Cc[ci])
+			var vp := PackedInt32Array()
+			vp.resize(V.size())
+			for vi in V.size():
+				vp[vi] = int(V[vi])
+			var lit_wf: int = nat.weather_storm_wet_floor(q.C, q.L, q.frame.light_x0, q.frame.light_x1, fd, md, ccp, vp, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade, q.lightK * q.fade, wind, f, BX1)
+			if lit_wf != 0:
+				q.frame.light_y0 = 0
+				q.frame.light_y1 = q.h - 1
+				q.frame.has_light = true
+			done_nat = true
+	if not done_nat:
+		L.pixel_pass(q, META, -14.0, -0.5, func(x: float, y: float, out) -> void:
+			var m := L.sample_d(md, mw, mh, x * 1.1 - wind, y * 4.0 + 9.0) - 0.4
+			if m <= 0.0:
+				return
+			out.c = C.mix(Cc[4], V[3], f) if f > 0.1 else Cc[4]
+			out.a = minf(0.3, m * 0.9) * (1.0 + y / 14.0)
+			out.b = 1)
+		L.pixel_pass(q, META, 0.0, 9.0, func(x: float, y: float, out) -> void:
+			var wet: bool = L.sample_d(fd, fw, fh, x * 1.3 + 31.0, y * 9.0) > 0.6 - y * 0.006
+			var lip: bool = wet and not (L.sample_d(fd, fw, fh, x * 1.3 + 31.0, (y - 1.0) * 9.0) > 0.6 - (y - 1.0) * 0.006)
+			out.b = 1
+			out.c = Cc[1]
+			out.a = 0.5
+			if y < 1.0:
+				out.c = Cc[4] if L.sample_d(fd, fw, fh, x * 2.0, 50.0) > 0.5 else Cc[3]
+				out.a = 1.0
 				out.b = 0
-			else:
-				out.c = Cc[5] if lip else Cc[3]
-				out.a = 1.0 if lip else 0.7
-			out.l = V[3]
-			out.k = f * 0.25 * maxf(0.0, 1.0 - d))
+			elif wet:
+				var d := absf(x - BX1) / 150.0
+				if f > 0.06:
+					out.c = V[4] if (d < 0.25 and f > 0.5) or lip else V[3]
+					out.a = M.clamp(f * (1.35 - d) * (1.4 if lip else 1.0))
+					out.b = 0
+				else:
+					out.c = Cc[5] if lip else Cc[3]
+					out.a = 1.0 if lip else 0.7
+				out.l = V[3]
+				out.k = f * 0.25 * maxf(0.0, 1.0 - d))
 	if f > 0.2:
 		for y in range(1, 10):
 			if RNG.rand(y, int(floor(t * 30.0)), 3) < 0.8:
@@ -645,7 +705,7 @@ static func rolls(S, t: float) -> Array:
 		out.append(arr)
 	return out
 
-static func deck(q, B: Dictionary, t: float, S, Cc: Array, V: Array, lit_at: Callable, lit: bool) -> void:
+static func deck(q, B: Dictionary, t: float, S, Cc: Array, V: Array, lit_at: Callable, lit: bool, srcs: Array = []) -> void:
 	var Rl := rolls(S, t)
 	var F := L.field(S * 3 + 1, 256, 128, [4, 8, 16, 32])
 	var fd: PackedFloat64Array = F.d
@@ -655,10 +715,47 @@ static func deck(q, B: Dictionary, t: float, S, Cc: Array, V: Array, lit_at: Cal
 	var n := ROWS.size()
 	var mo := M.pow(M.cos((PI * t) / D), 2.0)
 	var ramp := [Cc[0], Cc[1], Cc[2], Cc[3], Cc[4], Cc[5], Cc[6], V[4], C.WHITE]
+	var direct: bool = q.sn == 0.0 and q.cs == 1.0 and q.fade >= 1.0
+	if direct and not q._clipped:
+		var nat = L.native()
+		if nat != null:
+			var rp := PackedInt32Array([int(ramp[0]), int(ramp[1]), int(ramp[2]), int(ramp[3]), int(ramp[4]), int(ramp[5]), int(ramp[6]), int(ramp[7]), int(ramp[8])])
+			var tot_r: int = Rl[0].size() + Rl[1].size() + Rl[2].size()
+			var rxa := PackedFloat64Array()
+			var rha := PackedFloat64Array()
+			var rrxa := PackedFloat64Array()
+			rxa.resize(maxi(1, tot_r))
+			rha.resize(maxi(1, tot_r))
+			rrxa.resize(maxi(1, tot_r))
+			var roff := PackedInt32Array([0, 0, 0, 0])
+			var ri := 0
+			for j in 3:
+				roff[j] = ri
+				for b in Rl[j]:
+					rxa[ri] = float(b.x)
+					rha[ri] = float(b.h)
+					rrxa[ri] = float(b.rx)
+					ri += 1
+			roff[3] = ri
+			var ns := srcs.size() if lit else 0
+			var sa := PackedFloat64Array()
+			sa.resize(maxi(4, ns * 4))
+			for si in ns:
+				sa[si * 4 + 0] = float(srcs[si][0])
+				sa[si * 4 + 1] = float(srcs[si][1])
+				sa[si * 4 + 2] = float(srcs[si][2])
+				sa[si * 4 + 3] = float(srcs[si][3])
+			var pi := PackedInt32Array([q.w, q.h, q.ox, q.oy, int(B.x0), int(B.x1), int(B.y0), int(V[3])])
+			var pf := PackedFloat64Array([q.tx, q.ty, q.fx, q.lightK * q.fade, drift, mo])
+			var lit_dk: int = nat.weather_storm_deck(q.C, q.L, q.frame.light_x0, q.frame.light_x1, fd, rp, rxa, rha, rrxa, roff, sa, ns, pi, pf)
+			if lit_dk != 0:
+				q.frame.light_y0 = 0
+				q.frame.light_y1 = q.h - 1
+				q.frame.has_light = true
+			return
 	var top := [0.0, 0.0, 0.0]
 	var bot := [0.0, 0.0, 0.0]
 	var bulge := [0.0, 0.0, 0.0]
-	var direct: bool = q.sn == 0.0 and q.cs == 1.0 and q.fade >= 1.0
 	var Cbuf: PackedInt32Array = q.C
 	var Lbuf: PackedInt32Array = q.L
 	var lx0: PackedInt32Array = q.frame.light_x0

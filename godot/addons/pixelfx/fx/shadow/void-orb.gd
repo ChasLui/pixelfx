@@ -4,6 +4,7 @@ const LIB = preload("res://addons/pixelfx/fx/shadow/_lib.gd")
 const C = preload("res://addons/pixelfx/core/color.gd")
 const M = preload("res://addons/pixelfx/core/math.gd")
 const FLY = preload("res://addons/pixelfx/core/particles.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
 
 const META := {
 	name = "Void orb",
@@ -62,6 +63,26 @@ static func tables() -> Dictionary:
 	var valid_ph0 := PackedFloat64Array()
 	var valid_fil0 := PackedFloat64Array()
 	var valid_dash0 := PackedFloat64Array()
+	var nat = FX.native()
+	if nat != null:
+		var cap := n * n
+		valid_x.resize(cap)
+		valid_y.resize(cap)
+		valid_env.resize(cap)
+		valid_hot.resize(cap)
+		valid_ph0.resize(cap)
+		valid_fil0.resize(cap)
+		valid_dash0.resize(cap)
+		var cnt: int = nat.shadow_void_orb_tables(valid_x, valid_y, valid_env, valid_hot, valid_ph0, valid_fil0, valid_dash0, n, PackedFloat64Array([VR, GAP, Y, ARMS, K]))
+		valid_x.resize(cnt)
+		valid_y.resize(cnt)
+		valid_env.resize(cnt)
+		valid_hot.resize(cnt)
+		valid_ph0.resize(cnt)
+		valid_fil0.resize(cnt)
+		valid_dash0.resize(cnt)
+		TAB = { cnt = cnt, x = valid_x, y = valid_y, env = valid_env, hot = valid_hot, ph0 = valid_ph0, fil0 = valid_fil0, dash0 = valid_dash0 }
+		return TAB
 	for j in n:
 		for i in n:
 			var x: float = i - VR + 0.5
@@ -103,6 +124,23 @@ static func vortex(p, pal: Array, t: float, g: float) -> void:
 	var p6: int = pal[6]
 	var p7: int = pal[7]
 	var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+	if direct:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			var sp: int = nat.shadow_void_vortex(p.C, p.L, p.frame.light_x0, p.frame.light_x1, xs, ys, envs, hots, ph0s, fil0s, dash0s, cnt, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, wt, wft, wft75, gscale)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	if not direct:
 		for k in cnt:
 			var ph: float = ph0s[k] + wt
@@ -235,6 +273,15 @@ static func lensing(p, pal: Array, t: float, g: float) -> void:
 			p.glow(M.cos(img[1]) * r, Y + M.sin(img[1]) * r, 4.0 + minf(10.0, hw * r), pal[6], minf(0.5, 0.18 * mag))
 
 static func orb(p, pal: Array, t: float, g: float) -> void:
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			nat.shadow_void_orb(p.C, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, R, Y, D, t, g)
+			return
 	p.shade(-R - 1.0, Y - R - 1.0, R + 1.0, Y + R + 1.0, func(x: float, y: float, out) -> void:
 		var dx: float = x
 		var dy: float = y - Y
@@ -335,4 +382,4 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	orb(p, C8, t, g)
 	LIB.halo(p, 0, Y, R - 0.5, R + 7.0, C8[6], 0.6 + 0.3 * g)
 	LIB.halo(p, 0, Y, R - 0.5, R + 46.0, C8[4], 0.38 + 0.15 * g)
-	LIB.unlight(p, -R, Y - R, R, Y + R, func(x: float, y: float) -> bool: return x * x + M.pow(y - Y, 2.0) < M.pow(R - 0.6, 2.0))
+	LIB.unlight_circle(p, -R, Y - R, R, Y + R, 0.0, Y, (R - 0.6) * (R - 0.6))

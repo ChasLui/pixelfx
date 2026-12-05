@@ -54,6 +54,11 @@ static func geometry(p) -> PackedFloat64Array:
 		_geo.clear()
 	var g := PackedFloat64Array()
 	g.resize(p.w * p.h * STRIDE)
+	var nat = PX.native()
+	if nat != null and p.w > 0 and p.h > 0:
+		nat.water_whirlpool_geometry(g, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.cs, p.sn, R, SY, K, EYE]))
+		_geo[key] = g
+		return g
 	var ry := R * SY
 	for sy in range(p.oy, p.oy + p.h):
 		for sx in range(p.ox, p.ox + p.w):
@@ -122,38 +127,55 @@ static func draw(p, t: float, o) -> void:
 	var phT3 := phT * 3.0
 	var phT4 := phT * 4.0
 	var phT6 := phT * 6.0
-	p.each(-R, -ry, R, ry, func(x: float, y: float, sx: int, sy: int) -> void:
-		var i: int = ((sy - p.oy) * p.w + (sx - p.ox)) * STRIDE
-		var rho := G[i + T_RHO]
-		if rho > 1.0:
-			return
-		if rho < EYE:
-			p.put(sx, sy, PAL[int(G[i + T_EYE])])
-			return
-		var k := G[i + T_K]
-		var fade := G[i + T_FADE]
-		p.blend(x, y, PAL[0] if k < 0.25 else PAL[1], G[i + T_BLEND])
-		if k > 0.3 and k < 0.8:
-			p.blend(x, y, PAL[2], 0.18 * G[i + T_SA])
-		if k < 0.035:
-			var g := 0.5 + 0.5 * M.cos(G[i + T_TH9] - phT6)
-			p.put(sx, sy, C.WHITE if g > 0.7 else (PAL[6] if g > 0.3 else PAL[4]))
-			return
-		var a := G[i + T_B1] + phT
-		var one := M.pow(0.5 + 0.5 * M.cos(7.0 * a + 0.9 * M.sin(3.0 * a + G[i + T_S4])), 26.0)
-		var b := G[i + T_B2] + phT2
-		var two := M.pow(0.5 + 0.5 * M.cos(11.0 * b + 1.3), 34.0) * 0.7
-		var c3 := G[i + T_B3] + phT3
-		var three := M.pow(0.5 + 0.5 * M.cos(17.0 * c3), 30.0) * 0.8 * G[i + T_M3]
-		var dash := 0.55 + 0.45 * M.sin(G[i + T_S22] - phT4 + a * 2.0)
-		var I := (one + two + three) * dash
-		I = I * fade
-		I = I * G[i + T_KMIN]
-		I = I * (0.45 + 0.55 * G[i + T_ISIN])
-		if I > 0.12:
-			p.put(sx, sy, C.WHITE if I > 0.75 else (PAL[6] if I > 0.45 else (PAL[5] if I > 0.25 else PAL[4])))
-			if I > 0.25:
-				p.add(sx, sy, PAL[5], 0.08 + 0.14 * minf(1.0, I)))
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null:
+		var ax_w: float = p.tx + (-R) * p.fx
+		var bx_w: float = p.tx + R * p.fx
+		var sx0_w: int = maxi(int(floor(minf(ax_w, bx_w))), p.ox)
+		var sx1_w: int = mini(int(ceil(maxf(ax_w, bx_w))), p.ox + p.w - 1)
+		var sy0_w: int = maxi(int(floor(p.ty - ry)), p.oy)
+		var sy1_w: int = mini(int(ceil(p.ty + ry)), p.oy + p.h - 1)
+		if sx0_w <= sx1_w and sy0_w <= sy1_w:
+			var pal_w := PackedInt32Array()
+			pal_w.resize(8)
+			for pi in 8:
+				pal_w[pi] = int(PAL[pi])
+			if p._get_nat().water_whirlpool_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, G, pal_w, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, phT, sx0_w, sx1_w, sy0_w, sy1_w) != 0:
+				p.frame.light_y0 = 0
+				p.frame.light_y1 = p.h - 1
+				p.frame.has_light = true
+	else:
+		p.each(-R, -ry, R, ry, func(x: float, y: float, sx: int, sy: int) -> void:
+			var i: int = ((sy - p.oy) * p.w + (sx - p.ox)) * STRIDE
+			var rho := G[i + T_RHO]
+			if rho > 1.0:
+				return
+			if rho < EYE:
+				p.put(sx, sy, PAL[int(G[i + T_EYE])])
+				return
+			var k := G[i + T_K]
+			var fade := G[i + T_FADE]
+			p.blend(x, y, PAL[0] if k < 0.25 else PAL[1], G[i + T_BLEND])
+			if k > 0.3 and k < 0.8:
+				p.blend(x, y, PAL[2], 0.18 * G[i + T_SA])
+			if k < 0.035:
+				var g := 0.5 + 0.5 * M.cos(G[i + T_TH9] - phT6)
+				p.put(sx, sy, C.WHITE if g > 0.7 else (PAL[6] if g > 0.3 else PAL[4]))
+				return
+			var a := G[i + T_B1] + phT
+			var one := M.pow(0.5 + 0.5 * M.cos(7.0 * a + 0.9 * M.sin(3.0 * a + G[i + T_S4])), 26.0)
+			var b := G[i + T_B2] + phT2
+			var two := M.pow(0.5 + 0.5 * M.cos(11.0 * b + 1.3), 34.0) * 0.7
+			var c3 := G[i + T_B3] + phT3
+			var three := M.pow(0.5 + 0.5 * M.cos(17.0 * c3), 30.0) * 0.8 * G[i + T_M3]
+			var dash := 0.55 + 0.45 * M.sin(G[i + T_S22] - phT4 + a * 2.0)
+			var I := (one + two + three) * dash
+			I = I * fade
+			I = I * G[i + T_KMIN]
+			I = I * (0.45 + 0.55 * G[i + T_ISIN])
+			if I > 0.12:
+				p.put(sx, sy, C.WHITE if I > 0.75 else (PAL[6] if I > 0.45 else (PAL[5] if I > 0.25 else PAL[4])))
+				if I > 0.25:
+					p.add(sx, sy, PAL[5], 0.08 + 0.14 * minf(1.0, I)))
 	FLY.cycle(t, D, 30, o.seed, func(g) -> float: return g.range(1.2, 2.2), func(age: float, life: float, r, _i: int) -> void:
 		var u := age / life
 		var rho: float = 0.8 - 0.62 * u * u

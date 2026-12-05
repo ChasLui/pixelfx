@@ -113,33 +113,45 @@ static func rock(p, q: Dictionary, rr: Dictionary, ST: Array, PAL: Array, back: 
 		p.line(q.px, q.py, q.x, q.y, func(u: float, _v: float) -> int: return PAL[5] if u > 0.6 else PAL[3], func(u: float, _v: float) -> float: return 0.7 * u)
 		for i in range(1, 4):
 			p.disc(M.lerp(q.x, q.px, i / 3.0), M.lerp(q.y, q.py, i / 3.0) + 1.0, R * (0.5 + 0.25 * i), C.mix(ST[3], PAL[5], 0.4), 0.22 * (1.0 - i / 4.0) * q.lift)
-	p.shade(q.x - R - 2.0, q.y - R - 2.0, q.x + R + 2.0, q.y + R + 2.0, func(x: float, y: float, out) -> void:
-		var dx: float = x - q.x
-		var dy: float = y - q.y
-		var u: float = dx * ca + dy * sa
-		var v: float = -dx * sa + dy * ca
-		var d: float = sqrt(u * u + v * v)
-		var e: float = rad.call(M.atan2(v, u))
-		if d > e + 0.8:
-			return
-		if d > e:
-			out.c = ST[0]
-		elif back:
-			out.c = ST[3] if dy < -0.3 * R else ST[1]
-		elif dy < -0.45 * R:
-			out.c = C.WHITE if q.lift > 0.35 and d > e - 1.0 else lit
-		elif dy < -0.1 * R:
-			out.c = ST[4] if dx < 0.0 else ST[3]
-		elif dy > 0.35 * R:
-			out.c = ST[1]
-		else:
-			out.c = ST[2]
-	)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_tractor(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array(ST), PackedInt32Array([0]), PackedFloat64Array([0.0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 3, 1 if back else 0, int(rr.id)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, float(q.x), float(q.y), float(q.a), float(q.size), float(q.lift)]))
+	else:
+		p.shade(q.x - R - 2.0, q.y - R - 2.0, q.x + R + 2.0, q.y + R + 2.0, func(x: float, y: float, out) -> void:
+			var dx: float = x - q.x
+			var dy: float = y - q.y
+			var u: float = dx * ca + dy * sa
+			var v: float = -dx * sa + dy * ca
+			var d: float = sqrt(u * u + v * v)
+			var e: float = rad.call(M.atan2(v, u))
+			if d > e + 0.8:
+				return
+			if d > e:
+				out.c = ST[0]
+			elif back:
+				out.c = ST[3] if dy < -0.3 * R else ST[1]
+			elif dy < -0.45 * R:
+				out.c = C.WHITE if q.lift > 0.35 and d > e - 1.0 else lit
+			elif dy < -0.1 * R:
+				out.c = ST[4] if dx < 0.0 else ST[3]
+			elif dy > 0.35 * R:
+				out.c = ST[1]
+			else:
+				out.c = ST[2]
+		)
 	if not back and q.lift > 0.0:
 		p.glow(q.x, q.y - R, 5.0 + R, PAL[5], 0.25 * q.lift)
 
 static func pod(p, t: float, PAL: Array, H: Array, y0: float) -> void:
 	var y: float = M.jround(y0)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_tractor(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array(H), PackedFloat64Array([0.0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, y0]))
+		for i in 6:
+			var lx := -15.0 + i * 6.0
+			var kk := 0.5 + 0.5 * M.cos(M.TAU * (4.0 * (t / D) - i / 6.0))
+			p.px(lx, y + 1.0, C.WHITE if kk > 0.7 else (PAL[5] if kk > 0.35 else PAL[2]))
+			if kk > 0.5:
+				p.glow(lx, y + 1.0, 5, PAL[5], 0.35 * kk)
+		return
 	p.shade(-21, y - 12, 21, y + 6, func(x: float, yy: float, out) -> void:
 		var dy: float = yy - y
 		var cx: float = x / 8.5
@@ -170,6 +182,9 @@ static func pod(p, t: float, PAL: Array, H: Array, y0: float) -> void:
 		return C.WHITE if d < 0.45 else (PAL[6] if d < 0.75 else (PAL[5] if d < 0.9 else PAL[3])))
 
 static func hoop(p, y: float, rx: float, c, back: bool) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_tractor(p.C, p.L, p._lx0, p._lx1, PackedInt32Array([0]), PackedInt32Array([0]), PackedInt32Array([0]), PackedFloat64Array([0.0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 4, 1 if back else 0, int(c)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, y, rx]))
+		return
 	var ry: float = rx * 0.17
 	var n := int(ceil(rx * 7.0))
 	for i in n:
@@ -212,17 +227,20 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var ST: Array = su.st
 	var rocks: Array = su.rocks
 	var gh = su.g
-	var FT := floor_tables()
-	var fd: PackedFloat64Array = FT.d
-	var fa: PackedFloat64Array = FT.a
-	var j := 0
-	for y in range(-6, 7):
-		for x in range(-int(BOTW), int(BOTW) + 1):
-			var d: float = fd[j]
-			if d <= 1.0:
-				p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], fa[j])
-			j += 1
-	hoop(p, 0, BOTW + 1.0, PAL[5], true)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_tractor(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array(ST), PackedInt32Array([0]), su.band, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK]))
+	else:
+		var FT := floor_tables()
+		var fd: PackedFloat64Array = FT.d
+		var fa: PackedFloat64Array = FT.a
+		var j := 0
+		for y in range(-6, 7):
+			for x in range(-int(BOTW), int(BOTW) + 1):
+				var d: float = fd[j]
+				if d <= 1.0:
+					p.blend(x + 0.5, y + 0.5, PAL[6] if d < 0.35 else PAL[5], fa[j])
+				j += 1
+		hoop(p, 0, BOTW + 1.0, PAL[5], true)
 	gh.at(t).draw(p, "back")
 	for r in rocks:
 		var age: float = LIB.since(t, r.born, D)
@@ -241,52 +259,67 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var H: Array = C.fit(o.hull, 6)
 	var ph: float = t / D
 	var pod_y: float = LENS - 5.0 + 1.5 * M.sin(M.TAU * 2.0 * ph)
-	var BT := beam_tables()
-	var y0: int = BT.y0
-	var tlo: PackedInt32Array = BT.lo
-	var trow: PackedInt32Array = BT.row
-	var tvp: PackedFloat64Array = BT.vp
-	var tq: PackedFloat64Array = BT.q
-	var tp1: PackedFloat64Array = BT.p1
-	var tp4: PackedFloat64Array = BT.p4
-	var band: PackedFloat64Array = su.band
-	var curb := PackedFloat64Array()
-	curb.resize(4)
-	for s in 4:
-		curb[s] = 0.12 * M.sin(M.TAU * ph + s * 1.7)
-	for y in range(y0, 0):
-		var ri: int = y - y0
-		var w: float = half(y)
-		var v: float = (y - LENS) / -LENS
-		var pv: float = tvp[ri]
-		var hi: float = 1.0 + 1.2 / w
-		var rim: float = 1.0 - 1.0 / w
-		var pulse: bool = LIB.jmod(v * 3.2 + ph * 6.0, 1.0) < 0.08
-		var base: int = trow[ri]
-		var l: int = tlo[ri]
-		for i in int(ceil(w)) + 1 - l:
-			var x: int = l + i
-			var j: int = base + i
-			var q: float = tq[j]
-			if q > hi:
-				continue
-			if q > 1.0:
-				p.dot(x, y, PAL[4], 0.6 - 0.3 * v)
-			elif q > rim:
-				p.px(x, y, C.WHITE if v < 0.2 else (PAL[6] if v < 0.45 else PAL[5]))
-			else:
-				var xf: float = (x + 0.5) / w
-				var curtain := false
-				for s in 4:
-					if absf(xf - band[s] - curb[s]) < 0.045:
-						curtain = true
-						break
-				var core: float = tp1[j] * pv
-				var a: float = 0.08 + 0.22 * tp4[j] + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
-				p.blend(x + 0.5, y + 0.5, C.WHITE if core > 0.45 else (PAL[5] if curtain or pulse or v < 0.35 else PAL[4]), M.clamp(a))
-		if (y & 3) == 0:
-			for s in [-1, 1]:
-				p.glow(s * w, y, 8, PAL[4], 0.18)
+	var used_beam := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_scifi_tractor(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array(ST), PackedInt32Array(H), su.band, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_beam = true
+	if not used_beam:
+		var BT := beam_tables()
+		var y0: int = BT.y0
+		var tlo: PackedInt32Array = BT.lo
+		var trow: PackedInt32Array = BT.row
+		var tvp: PackedFloat64Array = BT.vp
+		var tq: PackedFloat64Array = BT.q
+		var tp1: PackedFloat64Array = BT.p1
+		var tp4: PackedFloat64Array = BT.p4
+		var band: PackedFloat64Array = su.band
+		var curb := PackedFloat64Array()
+		curb.resize(4)
+		for s in 4:
+			curb[s] = 0.12 * M.sin(M.TAU * ph + s * 1.7)
+		for y in range(y0, 0):
+			var ri: int = y - y0
+			var w: float = half(y)
+			var v: float = (y - LENS) / -LENS
+			var pv: float = tvp[ri]
+			var hi: float = 1.0 + 1.2 / w
+			var rim: float = 1.0 - 1.0 / w
+			var pulse: bool = LIB.jmod(v * 3.2 + ph * 6.0, 1.0) < 0.08
+			var base: int = trow[ri]
+			var l: int = tlo[ri]
+			for i in int(ceil(w)) + 1 - l:
+				var x: int = l + i
+				var j: int = base + i
+				var q: float = tq[j]
+				if q > hi:
+					continue
+				if q > 1.0:
+					p.dot(x, y, PAL[4], 0.6 - 0.3 * v)
+				elif q > rim:
+					p.px(x, y, C.WHITE if v < 0.2 else (PAL[6] if v < 0.45 else PAL[5]))
+				else:
+					var xf: float = (x + 0.5) / w
+					var curtain := false
+					for s in 4:
+						if absf(xf - band[s] - curb[s]) < 0.045:
+							curtain = true
+							break
+					var core: float = tp1[j] * pv
+					var a: float = 0.08 + 0.22 * tp4[j] + 0.6 * core + 0.12 * (1.0 if pulse else 0.0) + 0.18 * (1.0 if curtain else 0.0)
+					p.blend(x + 0.5, y + 0.5, C.WHITE if core > 0.45 else (PAL[5] if curtain or pulse or v < 0.35 else PAL[4]), M.clamp(a))
+			if (y & 3) == 0:
+				for s in [-1, 1]:
+					p.glow(s * w, y, 8, PAL[4], 0.18)
 	for i in 5:
 		var kk: float = LIB.since(t, (i / 5.0) * D, D) / 1.1
 		if kk >= 1.0:

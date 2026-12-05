@@ -43,11 +43,15 @@ static func _stars(S) -> PackedFloat64Array:
 	var tb: PackedFloat64Array = STARS.get(key, PackedFloat64Array())
 	if tb.is_empty():
 		tb.resize(320 * 180)
-		var n := 0
-		for yi in range(-180, 0):
-			for i in 320:
-				tb[n] = RNG.rand(i, yi, S, 5)
-				n += 1
+		var nat = L.native()
+		if nat != null:
+			nat.weather_shooting_stars_table(tb, int(S))
+		else:
+			var n := 0
+			for yi in range(-180, 0):
+				for i in 320:
+					tb[n] = RNG.rand(i, yi, S, 5)
+					n += 1
 		STARS[key] = tb
 	return tb
 
@@ -62,19 +66,34 @@ static func draw(p, t: float, o: Dictionary) -> void:
 
 static func sky(p, q, t: float, S, K: Array) -> void:
 	var st := _stars(S)
-	L.row_pass(p, META, -180.0, -1.0, func(y: float, R) -> void:
-		var yi := int(floor(y))
-		for i in 320:
-			var x: float = i - 160 + 0.5
-			var d: float = absf((y + 110.0) - (x * -0.32)) / 36.0
-			if d >= 1.0:
-				continue
-			var k: float = (1.0 - d) * (1.0 - d)
-			R.l[i] = K[2]
-			R.k[i] = 0.1 * k
-			if st[(yi + 180) * 320 + i] < 0.05 * k:
-				R.c[i] = K[2]
-				R.a[i] = 0.7)
+	var used_nat := false
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			var sp: int = nat.weather_shooting_stars_sky(q.C, q.L, q._lx0, q._lx1, st, q.w, q.h, q.ox, q.oy, q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, int(K[2]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		L.row_pass(p, META, -180.0, -1.0, func(y: float, R) -> void:
+			var yi := int(floor(y))
+			for i in 320:
+				var x: float = i - 160 + 0.5
+				var d: float = absf((y + 110.0) - (x * -0.32)) / 36.0
+				if d >= 1.0:
+					continue
+				var k: float = (1.0 - d) * (1.0 - d)
+				R.l[i] = K[2]
+				R.k[i] = 0.1 * k
+				if st[(yi + 180) * 320 + i] < 0.05 * k:
+					R.c[i] = K[2]
+					R.a[i] = 0.7)
 	for i in 130:
 		var x: float = -160.0 + RNG.rand(S, i, 1) * 320.0
 		var y: float = -180.0 + RNG.rand(S, i, 2) * 178.0
