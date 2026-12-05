@@ -3,16 +3,27 @@ extends RefCounted
 const C = preload("res://addons/pixelfx/core/color.gd")
 const M = preload("res://addons/pixelfx/core/math.gd")
 const SIM = preload("res://addons/pixelfx/core/sim.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
+
+static var _DUMMY_I32 := PackedInt32Array([0])
 
 const VOID := ["#06040b", "#150c26", "#2a1150", "#461a84", "#6f2cc0", "#9d5cec", "#cfa6ff", "#f6eaff"]
 
 const PK := { FLAME = 0, SOOT = 1 }
 
+static func unlight_circle(p, x0: float, y0: float, x1: float, y1: float, cx: float, cy: float, r2: float, keep := 0.0) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.shadow_unlight_circle(p.L, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x0, y0, x1, y1, cx, cy, r2, keep)
+			return
+	unlight(p, x0, y0, x1, y1, func(x: float, y: float) -> bool: return (x - cx) * (x - cx) + (y - cy) * (y - cy) < r2, keep)
+
 static func unlight(p, x0: float, y0: float, x1: float, y1: float, dark: Callable, keep := 0.0) -> void:
 	var w: int = p.w
 	var ox: int = p.ox
 	var oy: int = p.oy
-	var L: PackedInt64Array = p.L
+	var L: PackedInt32Array = p.L
 	p.each(x0, y0, x1, y1, func(x: float, y: float, sx: int, sy: int) -> void:
 		if not bool(dark.call(x, y)):
 			return
@@ -45,9 +56,14 @@ static func annulus(x: float, y: float, r0: float, r1: float, fn: Callable) -> v
 static func ring_fast(p, x: float, y: float, r: float, w: float, c, a = 1.0) -> void:
 	if r <= 0.0:
 		return
-	var r0: float = maxf(0.0, r - w)
 	var fc: bool = c is Callable
 	var fa: bool = a is Callable
+	if not fc and not fa and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.shadow_ring_fast(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, int(c) if c != null else 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, r, w, float(a), 0.0, 0.0]))
+			return
+	var r0: float = maxf(0.0, r - w)
 	annulus(x, y, r0, r, func(cx: float, cy: float, d: float) -> void:
 		var v: float = (d - r0) / ((r - r0) if r != r0 else 1.0)
 		var ang: float = M.atan2(cy - y, cx - x) if (fc or fa) else 0.0
@@ -55,20 +71,79 @@ static func ring_fast(p, x: float, y: float, r: float, w: float, c, a = 1.0) -> 
 		var aa = a.call(v, ang) if fa else a
 		p.dot(cx, cy, cc, aa))
 
+static func ring_fast_cut(p, x: float, y: float, r: float, w: float, mode: int, c0: int, c1: int, c2: int, a: float, y_cut: float) -> void:
+	if r <= 0.0:
+		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.shadow_ring_fast(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, mode, c0, c1, c2]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, r, w, a, y_cut, 1.0]))
+			return
+	ring_fast(p, x, y, r, w, func(v: float, _ang: float) -> int:
+		if mode == 1:
+			return c0 if v > 0.6 else (c1 if v > 0.3 else c2)
+		return c0 if v > 0.5 else c1, func(_v: float, g: float) -> float:
+		return 0.0 if (y + M.sin(g) * r > y_cut) else a)
+
 static func ring_light(p, x: float, y: float, R: float, w: float, c, k: float, keep = null) -> void:
 	if w < 1.0 or k <= 0.004:
 		return
 	var col: int = C.hex(c)
+	if keep == null and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.shadow_ring_light(p.L, p._lx0, p._lx1, PackedInt32Array([p.w, p.h, p.ox, p.oy, col, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade * p.lightK, x, y, R, w, k, 0.0]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	annulus(x, y, maxf(0.0, R - w), R + w, func(cx: float, cy: float, d: float) -> void:
 		if keep != null and not bool(keep.call(cx, cy)):
 			return
 		var f: float = 1.0 - absf(d - R) / w
 		p.light(cx, cy, col, f * f * k))
 
+static func ring_light_cut(p, x: float, y: float, R: float, w: float, c, k: float, y_cut: float) -> void:
+	if w < 1.0 or k <= 0.004:
+		return
+	var col: int = C.hex(c)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.shadow_ring_light(p.L, p._lx0, p._lx1, PackedInt32Array([p.w, p.h, p.ox, p.oy, col, 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade * p.lightK, x, y, R, w, k, y_cut]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
+	ring_light(p, x, y, R, w, c, k, func(_cx: float, cy_p: float) -> bool: return cy_p < y_cut)
+
 static func halo(p, x: float, y: float, r0: float, r1: float, c, k: float) -> void:
 	if r1 <= r0 or k <= 0.004:
 		return
 	var col: int = C.hex(c)
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.shadow_halo(p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y, r0, r1, col, k, p.fade * p.lightK)
+			if sp >= 0:
+				var ly0_h := sp & 0xFFFF
+				var ly1_h := sp >> 16
+				if ly0_h < p.frame.light_y0:
+					p.frame.light_y0 = ly0_h
+				if ly1_h > p.frame.light_y1:
+					p.frame.light_y1 = ly1_h
+				p.frame.has_light = true
+			return
 	var w: float = r1 - r0
 	annulus(x, y, maxf(0.0, r0), r1, func(cx: float, cy: float, d: float) -> void:
 		var f: float = 1.0 - (d - r0) / w
@@ -101,6 +176,10 @@ class BlackStar extends RefCounted:
 		R0 = int(ceil(p_L)) + 2
 		n = R0 * 2 + 1
 		data.resize(n * n)
+		var nat = SELF.FX.native()
+		if nat != null:
+			nat.shadow_black_star_op(SELF._DUMMY_I32, data, PackedInt32Array([0, R0, n]), PackedFloat64Array([cy, p_L, rot, short, q]))
+			return
 		for j in n:
 			for i in n:
 				var x: float = i - R0 + 0.5
@@ -123,7 +202,12 @@ class BlackStar extends RefCounted:
 		return i >= 0 and j >= 0 and i < n and j < n and data[j * n + i] == 1
 
 	func unlight(p) -> void:
-		var Lb: PackedInt64Array = p.L
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.shadow_black_star_op(p.L, data, PackedInt32Array([2, R0, n, p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, cy]))
+				return
+		var Lb: PackedInt32Array = p.L
 		var w: int = p.w
 		var h: int = p.h
 		var ox: int = p.ox
@@ -139,7 +223,20 @@ class BlackStar extends RefCounted:
 				if sx >= 0 and sy >= 0 and sx < w and sy < h:
 					Lb[sy * w + sx] = 0
 
+	func draw_cut(p, c, rim, cut_cy: float, cut_r2: float) -> void:
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.shadow_black_star_op(p.C, data, PackedInt32Array([1, R0, n, p.w, p.h, p.ox, p.oy, int(c), int(rim)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, cy, cut_cy, cut_r2]))
+				return
+		draw(p, c, rim, func(x: float, y: float) -> bool: return x * x + (y - cut_cy) * (y - cut_cy) < cut_r2)
+
 	func draw(p, c, rim, skip) -> void:
+		if skip == null and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.shadow_black_star_op(p.C, data, PackedInt32Array([1, R0, n, p.w, p.h, p.ox, p.oy, int(c), int(rim)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, cy, 0.0, 0.0]))
+				return
 		for j in n:
 			for i in n:
 				var x: float = i - R0 + 0.5
@@ -279,8 +376,11 @@ class Puffs extends RefCounted:
 			var body: int = C.mix(soot[0], soot[1], age)
 			var edge: float = a * 0.5
 			var core: float = 1.0 - (1.0 - a * 0.5) * (1.0 - a * 0.62)
-			var shade_of_edge := func(d: float, _ang: float) -> float: return core if d < 0.72 else edge
-			p.disc(x, y + r2 * 0.06, r2, body, shade_of_edge)
+			if r2 >= 0.5 and p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null:
+				p._get_nat().disc_step(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y + r2 * 0.06, r2, body, 0.72, core * p.fade, edge * p.fade)
+			else:
+				var shade_of_edge := func(d: float, _ang: float) -> float: return core if d < 0.72 else edge
+				p.disc(x, y + r2 * 0.06, r2, body, shade_of_edge)
 			var lk: float = 0.0 if light == null else light.k
 			if lk < 0.5:
 				p.disc(x - r2 * 0.2, y - r2 * 0.32, r2 * 0.48, cap, a * 0.32 * (1.0 - age * 0.7) * (1.0 - lk * 2.0))
@@ -306,9 +406,20 @@ class Puffs extends RefCounted:
 
 static func shard(p, b: Dictionary, pal: Array, lx: float, ly: float, lk: float) -> void:
 	var fa: float = minf(1.0, b.life / 0.4)
+	var L: float = maxf(2.0, b.s)
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			nat.shadow_shard(p.C, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, float(b.x), float(b.y), float(b.a), float(b.s), fa, lx, ly, lk)
+			if lk > 0.04:
+				p.glow(b.x, b.y, 3.0 + L * 0.6, pal[5], 0.2 * lk * fa)
+			return
 	var ca: float = M.cos(b.a)
 	var sa: float = M.sin(b.a)
-	var L: float = maxf(2.0, b.s)
 	var W: float = maxf(2.0, L * 0.55)
 	var side: float = 1.0 if -sa * (lx - b.x) + ca * (ly - b.y) > 0.0 else -1.0
 	var rim: int = pal[6] if lk > 0.6 else (pal[5] if lk > 0.3 else (pal[4] if lk > 0.08 else pal[3]))
@@ -375,6 +486,30 @@ class Drops extends RefCounted:
 static func floor_pool(p, pal: Array, rx: float, t: float, ripples: Array) -> void:
 	if rx < 1.0:
 		return
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			var nr := ripples.size()
+			var rxa := PackedFloat64Array()
+			var rt0 := PackedFloat64Array()
+			var rwa := PackedFloat64Array()
+			var rlf := PackedFloat64Array()
+			rxa.resize(maxi(1, nr))
+			rt0.resize(maxi(1, nr))
+			rwa.resize(maxi(1, nr))
+			rlf.resize(maxi(1, nr))
+			for ri in nr:
+				var r: Dictionary = ripples[ri]
+				rxa[ri] = float(r.x)
+				rt0[ri] = float(r.t0)
+				rwa[ri] = float(r.w)
+				rlf[ri] = float(r.life)
+			nat.shadow_floor_pool(p.C, pp, rxa, rt0, rwa, rlf, nr, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, rx, t)
+			return
 	var ry: float = rx * 0.17 + 0.6
 	p.shade(-rx - 3.0, -ry - 2.0, rx + 3.0, ry + 2.0, func(x: float, y: float, out) -> void:
 		var dx: float = x / rx

@@ -141,17 +141,29 @@ static func slash(p, s: Dictionary, t: float, half := 0) -> void:
 	var W: float = s.W * (1.0 - tail * 0.55)
 	if tail < 1.0 and U - T > 0.01:
 		var lens: bool = s.get("lens", false) == true
-		smear(p, s, T, U, W, func(uu: float, r: float, out, _a: float) -> void:
-			var v: float = (uu - T) / (U - T)
-			var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.0 if lens else 2.2)), 0.75 if lens else 0.6)
-			if w < 0.35:
-				return
-			var q: float = (s.R - r) / w
-			if q < 0.0 or q > 1.0:
-				return
-			var ci: int = 0 if ((q < 0.22 and age < 0.5) or q < hot * 0.7) else int(M.jround(q * (n - 1) * 0.75 + age * 2.4 - v * 0.8 + 0.4 - hot * 3.0))
-			out.c = ramp[n - 1 - int(M.clamp(float(ci), 0.0, float(n - 1)))]
-			out.a = minf(1.0, v / (0.1 if lens else 0.4)), half)
+		var done_nat := false
+		if not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var rp := PackedInt32Array()
+				rp.resize(n)
+				for ri in n:
+					rp[ri] = int(ramp[ri])
+				var pf := PackedFloat64Array([float(s.cx), float(s.cy), float(s.R), float(s.sy), float(s.rot), float(s.a0), float(s.dir), float(s.k), T, U, W, age, hot])
+				nat.melee_slash_smear(p.C, rp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, pf, half, lens)
+				done_nat = true
+		if not done_nat:
+			smear(p, s, T, U, W, func(uu: float, r: float, out, _a: float) -> void:
+				var v: float = (uu - T) / (U - T)
+				var w: float = W * M.pow(M.sin(PI * M.pow(v, 1.0 if lens else 2.2)), 0.75 if lens else 0.6)
+				if w < 0.35:
+					return
+				var q: float = (s.R - r) / w
+				if q < 0.0 or q > 1.0:
+					return
+				var ci: int = 0 if ((q < 0.22 and age < 0.5) or q < hot * 0.7) else int(M.jround(q * (n - 1) * 0.75 + age * 2.4 - v * 0.8 + 0.4 - hot * 3.0))
+				out.c = ramp[n - 1 - int(M.clamp(float(ci), 0.0, float(n - 1)))]
+				out.a = minf(1.0, v / (0.1 if lens else 0.4)), half)
 		glow_along(p, s, s.R - W * 0.4, T, U, 5.0 + W, ramp[n - 3], func(uu: float) -> float:
 			return (0.22 + hot * 0.3) * (1.0 - age) * ((uu - T) / (U - T)), half, 0.3)
 	var th := 0.7 * (1.0 - M.clamp((u - s.sweep - s.hold) / (s.trail + 0.2)))
@@ -228,6 +240,23 @@ static func cracks(rng, x0: float, n: int, reach: float, depth := 7.0, bias := 0
 	return out
 
 static func star(p, x: float, y: float, spikes: Array, sc: float, th: float, core, body, inner, rim) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and not spikes.is_empty():
+		var nat = p._get_nat()
+		if nat != null:
+			var n := spikes.size()
+			var sp_a := PackedFloat64Array()
+			var sp_len := PackedFloat64Array()
+			var sp_w := PackedFloat64Array()
+			sp_a.resize(n)
+			sp_len.resize(n)
+			sp_w.resize(n)
+			for i in n:
+				var s: Dictionary = spikes[i]
+				sp_a[i] = float(s.a)
+				sp_len[i] = float(s.len)
+				sp_w[i] = float(s.w)
+			nat.melee_star(p.C, sp_a, sp_len, sp_w, n, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(core), int(body), int(inner), int(rim)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, sc, th]))
+			return
 	for pass_i in 3:
 		for s in spikes:
 			var ca := M.cos(s.a)

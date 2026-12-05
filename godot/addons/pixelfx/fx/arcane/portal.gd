@@ -80,7 +80,7 @@ static func setup(t: float, o: Dictionary) -> Dictionary:
 	var spots := [ph * M.TAU * 2.0 - 0.6, ph * M.TAU * 2.0 + PI - 0.6]
 	var hot = func(th: float) -> float:
 		return maxf(M.exp(-M.pow(_wrap_pi(th - spots[0]), 2.0) / 0.12), 0.85 * M.exp(-M.pow(_wrap_pi(th - spots[1]), 2.0) / 0.08)) + 0.35 * maxf(0.0, M.cos(th + 2.3))
-	return { C = F, rx = rx, ry = ry, ph = ph, S = S, CY = CY, rim = rim, at = at, hot = hot, spots = spots }
+	return { C = F, rx = rx, ry = ry, ph = ph, S = S, CY = CY, rim = rim, at = at, hot = hot, spots = spots, gN = gN, on0 = on0, on1 = on1, uny = uny }
 
 static func rift(p, s: Dictionary) -> void:
 	var F: Array = s.C
@@ -90,6 +90,24 @@ static func rift(p, s: Dictionary) -> void:
 	var CY: float = s.CY
 	var rim: Callable = s.rim
 	var hot: Callable = s.hot
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var f_i := PackedInt32Array()
+			f_i.resize(F.size())
+			for fi in F.size():
+				f_i[fi] = int(F[fi])
+			var spots: Array = s.spots
+			var ly_res: int = nat.arcane_portal_rift(p.C, p.L, p._lx0, p._lx1, f_i, s.gN, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(C.WHITE), int(s.on0), int(s.on1), F.size()]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, rx, ry, ph, CY, float(s.uny), float(spots[0]), float(spots[1])]))
+			if ly_res >= 0:
+				var ly0 := ly_res & 0xFFFF
+				var ly1 := ly_res >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	p.shade(-rx - 4, CY - ry - 4, rx + 4, CY + ry + 4, func(x: float, y: float, out) -> void:
 		var u := x / rx
 		var v := (y - CY) / ry

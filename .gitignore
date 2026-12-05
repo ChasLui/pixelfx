@@ -4,3 +4,5 @@ records/
 sheets/
 .DS_Store
 godot/.godot/
+godot/addons/pixelfx/native/libpixelfx_native.*
+godot/addons/pixelfx/native/pixelfx.gdextension

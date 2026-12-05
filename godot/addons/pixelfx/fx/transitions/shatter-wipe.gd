@@ -62,6 +62,10 @@ class Inst extends RefCounted:
 	var ringpts: Array
 	var keep: Array
 	var cracks: Array
+	var _crack_x := PackedInt32Array()
+	var _crack_y := PackedInt32Array()
+	var _crack_t0 := PackedFloat64Array()
+	var _pal_i32 := PackedInt32Array()
 	var cells: Array
 	var t := 0.0
 	var bounce := -1
@@ -71,6 +75,9 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_i32.resize(8)
+		for pi_i in 8:
+			_pal_i32[pi_i] = int(PAL[pi_i])
 		ink = C.hex(o.color)
 		R = RNG.Rng.new(o.seed)
 		bounces = []
@@ -148,6 +155,14 @@ class Inst extends RefCounted:
 		for k in order:
 			sorted.append(cracks[k])
 		cracks = sorted
+		var ncr := cracks.size()
+		_crack_x.resize(maxi(1, ncr))
+		_crack_y.resize(maxi(1, ncr))
+		_crack_t0.resize(maxi(1, ncr))
+		for ci in ncr:
+			_crack_x[ci] = int(cracks[ci].x)
+			_crack_y[ci] = int(cracks[ci].y)
+			_crack_t0[ci] = float(cracks[ci].t0)
 		cells = []
 		for i in SELF.NR:
 			var j := 0
@@ -359,53 +374,83 @@ class Inst extends RefCounted:
 		if t < SELF.BREAK:
 			var yb: float = _pane_y(t) + LIB.H
 			var r1: int = mini(LIB.H, int(floor(yb)))
+			var shine: float = 1.0 - M.smooth(0.98, 1.22, t) if r1 > 0 else 0.0
+			var gx: float = LIB.W * M.clamp(t / (SELF.LAND + 0.25)) * 1.2 - 20.0
 			if r1 > 0:
 				LIB.rect(p0, 0, 0, LIB.W, r1, ink)
-				var shine: float = 1.0 - M.smooth(0.98, 1.22, t)
-				if shine > 0.0:
-					for tri in [[0.0, 16.0, 0.05], [22.0, 3.0, 0.1], [30.0, 1.0, 0.12]]:
-						var off: float = tri[0]
-						var ww: float = tri[1]
-						var aa: float = tri[2]
-						for y in r1:
-							var xc: float = LIB.W * 0.18 + off + (LIB.H - (y - (yb - LIB.H))) * 0.7
-							for x in range(maxi(0, int(floor(xc - ww / 2.0))), mini(LIB.W, int(ceil(xc + ww / 2.0)))):
-								p0.blend(x + 0.5, y + 0.5, PAL[6], aa * shine)
-					var st: int = 0 if shine > 0.66 else (1 if shine > 0.33 else 2)
-					for edge in [[1, PAL[6 - st * 2]], [2, PAL[4 - st]], [3, PAL[maxi(1, 2 - st)]]]:
-						var dy: int = edge[0]
-						if r1 - dy >= 0 and r1 - dy < LIB.H:
-							LIB.rect(p0, 0, r1 - dy, LIB.W, 1, edge[1])
-					var gx: float = LIB.W * M.clamp(t / (SELF.LAND + 0.25)) * 1.2 - 20.0
-					for x in LIB.W:
-						var kk: float = maxf(0.0, 1.0 - absf(x - gx) / 28.0)
-						if kk > 0.0 and r1 - 1 < LIB.H:
-							p0.px(x, r1 - 1, C.WHITE if kk > 0.5 else PAL[6])
-							p0.light(x, r1 - 1, PAL[6], 0.5 * kk)
-						for d in 14:
-							if r1 + d < LIB.H:
-								p0.light(x, r1 + d, PAL[5], 0.3 * shine * M.pow(1.0 - d / 14.0, 2.0) * (0.6 + 0.8 * kk))
+			var nat_sp = p0._get_nat() if (not p0._clipped and p0.sn == 0.0 and p0.cs == 1.0) else null
+			if nat_sp != null:
+				if r1 > 0 and shine > 0.0:
+					var sp1: int = nat_sp.transitions_shatter_pane(p0.C, p0.L, p0.frame.light_x0, p0.frame.light_x1, _crack_x, _crack_y, _crack_t0, _pal_i32, PackedInt32Array([p0.w, p0.h, p0.ox, p0.oy, r1, cracks.size(), C.WHITE, 1, 0]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, p0.fade * p0.lightK, t, yb, shine, gx, SELF.BREAK]))
+					if sp1 >= 0:
+						var ly0 := sp1 & 65535
+						var ly1 := sp1 >> 16
+						if ly0 < p0.frame.light_y0:
+							p0.frame.light_y0 = ly0
+						if ly1 > p0.frame.light_y1:
+							p0.frame.light_y1 = ly1
+						p0.frame.has_light = true
 					if t < SELF.LAND + 0.25 and gx > 0.0 and gx < LIB.W and r1 - 1 < LIB.H:
 						SIM.sparkle(p, gx, r1 - 1, 6, PAL[6], PAL[4], 0.5)
-			if t >= SELF.CRACK:
-				for c in cracks:
-					if c.t0 > t:
-						break
-					var age: float = t - c.t0
-					if c.x + 1 < LIB.W and c.y + 1 < LIB.H:
-						p0.px(c.x + 1, c.y + 1, PAL[1])
-					p0.px(c.x, c.y, C.WHITE if age < 0.04 else (PAL[6] if age < 0.18 else PAL[5]))
-					if age < 0.3:
-						p0.light(c.x, c.y, PAL[5], 0.55 * (1.0 - age / 0.3))
-				var u: float = (t - SELF.CRACK) / 0.22
-				if u < 1.0:
-					SIM.flare(p, ix, iy, 30.0 * M.pow(1.0 - u, 1.5), 1.0 - u, PAL)
-					p.glow(ix, iy, 50, C.WHITE, 0.7 * (1.0 - u))
-				var w: float = (t - (SELF.BREAK - 0.07)) / 0.07
-				if w > 0.0:
+				if t >= SELF.CRACK:
+					var sp2: int = nat_sp.transitions_shatter_pane(p0.C, p0.L, p0.frame.light_x0, p0.frame.light_x1, _crack_x, _crack_y, _crack_t0, _pal_i32, PackedInt32Array([p0.w, p0.h, p0.ox, p0.oy, r1, cracks.size(), C.WHITE, 0, 1]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, p0.fade * p0.lightK, t, yb, shine, gx, SELF.BREAK]))
+					if sp2 >= 0:
+						var ly0_2 := sp2 & 65535
+						var ly1_2 := sp2 >> 16
+						if ly0_2 < p0.frame.light_y0:
+							p0.frame.light_y0 = ly0_2
+						if ly1_2 > p0.frame.light_y1:
+							p0.frame.light_y1 = ly1_2
+						p0.frame.has_light = true
+					var u_c: float = (t - SELF.CRACK) / 0.22
+					if u_c < 1.0:
+						SIM.flare(p, ix, iy, 30.0 * M.pow(1.0 - u_c, 1.5), 1.0 - u_c, PAL)
+						p.glow(ix, iy, 50, C.WHITE, 0.7 * (1.0 - u_c))
+			else:
+				if r1 > 0:
+					if shine > 0.0:
+						for tri in [[0.0, 16.0, 0.05], [22.0, 3.0, 0.1], [30.0, 1.0, 0.12]]:
+							var off: float = tri[0]
+							var ww: float = tri[1]
+							var aa: float = tri[2]
+							for y in r1:
+								var xc: float = LIB.W * 0.18 + off + (LIB.H - (y - (yb - LIB.H))) * 0.7
+								for x in range(maxi(0, int(floor(xc - ww / 2.0))), mini(LIB.W, int(ceil(xc + ww / 2.0)))):
+									p0.blend(x + 0.5, y + 0.5, PAL[6], aa * shine)
+						var st: int = 0 if shine > 0.66 else (1 if shine > 0.33 else 2)
+						for edge in [[1, PAL[6 - st * 2]], [2, PAL[4 - st]], [3, PAL[maxi(1, 2 - st)]]]:
+							var dy: int = edge[0]
+							if r1 - dy >= 0 and r1 - dy < LIB.H:
+								LIB.rect(p0, 0, r1 - dy, LIB.W, 1, edge[1])
+						for x in LIB.W:
+							var kk: float = maxf(0.0, 1.0 - absf(x - gx) / 28.0)
+							if kk > 0.0 and r1 - 1 < LIB.H:
+								p0.px(x, r1 - 1, C.WHITE if kk > 0.5 else PAL[6])
+								p0.light(x, r1 - 1, PAL[6], 0.5 * kk)
+							for d in 14:
+								if r1 + d < LIB.H:
+									p0.light(x, r1 + d, PAL[5], 0.3 * shine * M.pow(1.0 - d / 14.0, 2.0) * (0.6 + 0.8 * kk))
+						if t < SELF.LAND + 0.25 and gx > 0.0 and gx < LIB.W and r1 - 1 < LIB.H:
+							SIM.sparkle(p, gx, r1 - 1, 6, PAL[6], PAL[4], 0.5)
+				if t >= SELF.CRACK:
 					for c in cracks:
-						p0.px(c.x, c.y, C.WHITE)
-						p0.light(c.x, c.y, PAL[6], 0.4 * w)
+						if c.t0 > t:
+							break
+						var age: float = t - c.t0
+						if c.x + 1 < LIB.W and c.y + 1 < LIB.H:
+							p0.px(c.x + 1, c.y + 1, PAL[1])
+						p0.px(c.x, c.y, C.WHITE if age < 0.04 else (PAL[6] if age < 0.18 else PAL[5]))
+						if age < 0.3:
+							p0.light(c.x, c.y, PAL[5], 0.55 * (1.0 - age / 0.3))
+					var u: float = (t - SELF.CRACK) / 0.22
+					if u < 1.0:
+						SIM.flare(p, ix, iy, 30.0 * M.pow(1.0 - u, 1.5), 1.0 - u, PAL)
+						p.glow(ix, iy, 50, C.WHITE, 0.7 * (1.0 - u))
+					var w: float = (t - (SELF.BREAK - 0.07)) / 0.07
+					if w > 0.0:
+						for c in cracks:
+							p0.px(c.x, c.y, C.WHITE)
+							p0.light(c.x, c.y, PAL[6], 0.4 * w)
 		else:
 			var fall := []
 			for s in cells:

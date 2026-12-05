@@ -116,6 +116,12 @@ class Inst extends RefCounted:
 	var _sk := 0.0
 	var _fade := 1.0
 	var _p
+	var _pal_i32 := PackedInt32Array()
+	var _line_buf := PackedInt32Array()
+	var _shed_i := PackedInt32Array()
+	var _shed_f := PackedFloat64Array()
+	var _shed_st := PackedInt32Array([0, 0, 0, 0, 0, 0])
+	var _shed_pf := PackedFloat64Array([0.0, 0.0, 0.0])
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 9)
@@ -152,6 +158,12 @@ class Inst extends RefCounted:
 		lights = SIM.Lights.new()
 		lit_col = C.mix(C.hex("#8a7276"), PAL[3], 0.25)
 		dim_col = C.hex(SIM.SMOKE_RAMP[3])
+		_pal_i32.resize(9)
+		for pi_i in 9:
+			_pal_i32[pi_i] = int(PAL[pi_i])
+		_line_buf.resize(57600)
+		_shed_i.resize(4096 * 2)
+		_shed_f.resize(4096 * 8)
 
 	func k_in(tt: float) -> float:
 		return a.lo - 8.0 + (a.hi - a.lo + 8.0) * M.pow(maxf(0.0, tt) / SELF.CLOSE, 1.25)
@@ -214,13 +226,50 @@ class Inst extends RefCounted:
 			var life: float = R.range(0.18, 0.4)
 			lights.add(x, y - 4.0, rr, warm, kk, life)
 
+	func _shed_native(fd: LIB.Field, p_idx: int, k: float, in_a: bool) -> int:
+		var nat = M._get_nat()
+		if nat == null:
+			while p_idx < fd.order.size() and fd.f[fd.order[p_idx]] <= k:
+				_shed(fd.order[p_idx], in_a)
+				p_idx += 1
+			return p_idx
+		var n_ord := fd.order.size()
+		var endl: float = SELF.POP + 0.1 if in_a else SELF.D - 0.05
+		while p_idx < n_ord and fd.f[fd.order[p_idx]] <= k:
+			_shed_st[0] = p_idx
+			_shed_st[1] = n_ord
+			var rs: int = R.s
+			_shed_st[2] = rs - 4294967296 if rs >= 2147483648 else rs
+			_shed_st[3] = 1 if in_a else 0
+			_shed_st[4] = 0
+			_shed_st[5] = 4096
+			_shed_pf[0] = k
+			_shed_pf[1] = t
+			_shed_pf[2] = endl
+			nat.transitions_burn_away_shed(fd.order, fd.f, fd.ny, heat, _shed_i, _shed_f, _shed_st, _shed_pf)
+			p_idx = _shed_st[0]
+			R.s = int(_shed_st[2]) & 4294967295
+			var cnt := _shed_st[4]
+			for ei in cnt:
+				var kind := _shed_i[ei * 2]
+				var fb := ei * 8
+				if kind == 0:
+					ps.spawn_raw(SIM.P.FIRE, _shed_f[fb], _shed_f[fb + 1], _shed_f[fb + 2], _shed_f[fb + 3], _shed_f[fb + 4], 0, _shed_f[fb + 5], 0.0, 0, _shed_f[fb + 7])
+				elif kind == 1:
+					ps.spawn_raw(SIM.P.EMBER, _shed_f[fb], _shed_f[fb + 1], _shed_f[fb + 2], _shed_f[fb + 3], _shed_f[fb + 4], 0, _shed_f[fb + 5], 0.0, 0, _shed_f[fb + 7])
+				elif kind == 2:
+					ps.spawn_raw(SIM.P.SMOKE, _shed_f[fb], _shed_f[fb + 1], _shed_f[fb + 2], _shed_f[fb + 3], _shed_f[fb + 4], smoke_col, _shed_f[fb + 5], _shed_f[fb + 6], 0, _shed_f[fb + 7])
+				elif kind == 3:
+					ash.spawn_raw(SIM.P.EMBER, _shed_f[fb], _shed_f[fb + 1], _shed_f[fb + 2], _shed_f[fb + 3], _shed_f[fb + 4], C.WHITE, 1.0, 0.0, 0, _shed_f[fb + 7])
+				else:
+					lights.add(_shed_f[fb], _shed_f[fb + 1], _shed_f[fb + 2], warm, _shed_f[fb + 7], _shed_f[fb + 4])
+		return p_idx
+
 	func update(dt: float) -> void:
 		t += dt
 		if t < SELF.COVER:
 			var k := k_in(t)
-			while pin < a.order.size() and a.f[a.order[pin]] <= k:
-				_shed(a.order[pin], true)
-				pin += 1
+			pin = _shed_native(a, pin, k, true)
 			if not closed and t >= SELF.CLOSE:
 				closed = true
 				var i: int = a.order[a.order.size() - 1]
@@ -274,14 +323,21 @@ class Inst extends RefCounted:
 				ps.spawn(SIM.P.SPARK, b.ox, b.oy, M.cos(an) * sp, M.sin(an) * sp - 50.0, R.range(0.15, 0.35))
 		if t >= SELF.POP and t < SELF.OPEN + 0.2:
 			var k := k_out(t)
-			while pout < b.order.size() and b.f[b.order[pout]] <= k:
-				_shed(b.order[pout], false)
-				pout += 1
+			pout = _shed_native(b, pout, k, false)
 		ps.update(dt)
 		ash.update(dt)
 		lights.update(dt)
 
 	func _tongue(p, x: float, y: float, h: float, w: float, sway: float, tt: float, nn: int) -> void:
+		if not p._clipped and (not (p is LIB.Clipped) or p.exact) and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null:
+				var pal_i := PackedInt32Array()
+				pal_i.resize(PAL.size())
+				for pi_i in PAL.size():
+					pal_i[pi_i] = int(PAL[pi_i])
+				nat.transitions_burn_away_tongue(p.C, pal_i, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, h, w, sway, tt, nn)
+				return
 		for layer in SELF.LAYERS:
 			var lw: float = layer[0]
 			var lh: float = layer[1]
@@ -381,6 +437,12 @@ class Inst extends RefCounted:
 		var opening: bool = t >= SELF.SMOULDER and t < SELF.OPEN + 0.25
 		var k: float = k_in(t) if inphase else k_out(t)
 		var ff: PackedFloat32Array = a.f if inphase else b.f
+		if ps._soa_active and p.exact and not p0._clipped and p0.sn == 0.0 and p0.cs == 1.0:
+			var nat_sm = p0._get_nat()
+			if nat_sm != null:
+				if ps._n > 0:
+					nat_sm.transitions_burn_away_smoke(p0.C, ps._k, ps._x, ps._y, ps._life, ps._max, ps._sz, ps._delay, ff, PackedInt32Array([ps._n, p0.w, p0.h, p0.ox, p0.oy, 1 if inphase else 0, 1 if opening else 0, dim_col, lit_col, int(SIM.SMOKE_RAMP[2]), C.WHITE]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, k]))
+				return
 		for q in ps.list:
 			if q.k != SIM.P.SMOKE or q.delay > 0.0:
 				continue
@@ -449,28 +511,231 @@ class Inst extends RefCounted:
 				c1 = total
 				a0 = lo
 				a1 = hi
-			for j in range(c0, c1):
-				var i: int = ord[j]
-				if fleck[i] != 0.0:
-					_shade_at(i, px)
+			var exact_fs: bool = p.exact and p0.fade >= 1.0
+			if exact_fs:
+				var Cbuf: PackedInt32Array = p0.C
+				var Lbuf: PackedInt32Array = p0.L
+				var lx0: PackedInt32Array = p0.frame.light_x0
+				var lx1: PackedInt32Array = p0.frame.light_x1
+				var lk: float = p0.lightK
+				var wr: float = float(warm & 255)
+				var wg: float = float((warm >> 8) & 255)
+				var wb: float = float((warm >> 16) & 255)
+				var sc_rgb: int = scorch & 0xFFFFFF
+				var scr: float = float((scorch >> 16) & 255)
+				var scg: float = float((scorch >> 8) & 255)
+				var scb: float = float(scorch & 255)
+				var pal0: int = PAL[0]
+				var pal1: int = PAL[1]
+				var pal2: int = PAL[2]
+				var pal3: int = PAL[3]
+				var pal4: int = PAL[4]
+				var pal5: int = PAL[5]
+				var pal6: int = PAL[6]
+				var pal7: int = PAL[7]
+				var pal8: int = PAL[8]
+				var ff: PackedFloat32Array = _f
+				var gg: PackedFloat32Array = _g
+				var kv: float = _k
+				var inph: bool = _inphase
+				var skv: float = _sk
+				var srv: float = _sr
+				var blo: float = b.lo
+				var fadev: float = _fade
+				var any_lit := false
+				var nat_ba = p0._get_nat() if not p0._clipped else null
+				var j_start: int = a0
+				var used_nat_tongues := false
+				if nat_ba != null:
+					if c1 > c0:
+						var pi_cv := PackedInt32Array([c0, c1, 1 if inph else 0, ink, char_col, scorch, warm])
+						var pf_cv := PackedFloat64Array([kv, skv, srv, blo, fadev, lk])
+						if nat_ba.transitions_burn_away_covered(Cbuf, Lbuf, lx0, lx1, ord, ff, gg, heat, ph, fleck, jit, vein, fl, hvarr, tw, _pal_i32, pi_cv, pf_cv) != 0:
+							any_lit = true
+					var pi_ba := PackedInt32Array([a0, a1, 1 if inph else 0, ink, char_col, scorch, warm])
+					var pf_ba := PackedFloat64Array([kv, skv, srv, blo, fadev, lk])
+					var res_ba: int = nat_ba.transitions_burn_away_fs(Cbuf, Lbuf, lx0, lx1, ord, ff, gg, heat, ph, fleck, jit, vein, fl, hvarr, tw, _pal_i32, _line_buf, pi_ba, pf_ba)
+					var lc_ba := res_ba & 1048575
+					if (res_ba >> 20) != 0:
+						any_lit = true
+					if lc_ba > 0:
+						nat_ba.transitions_burn_away_tongues(Cbuf, _line_buf, _fd.ny, heat, _pal_i32, PackedInt32Array([lc_ba, p0.w, p0.h, p0.ox, p0.oy, 1 if inph else 0, seed]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, t, _fade]))
+					used_nat_tongues = true
+					j_start = a1
 				else:
-					px.at(i)
-					px.put(ink)
-			for j in range(a0, a1):
-				_shade_at(ord[j], px)
-			for i in line:
-				var x: int = i % LIB.W
-				var y: int = int(floor(float(i) / float(LIB.W)))
-				var dn: float = (-_fd.ny[i]) if _inphase else _fd.ny[i]
-				var h0: float = RNG.rand(x, y >> 3, seed + 51)
-				if h0 > 0.12 + 0.6 * maxf(0.0, dn):
-					continue
-				var nn: int = (x * 7 + (y >> 4) * 131) % 977
-				var hv: float = heat[i]
-				var leap: float = 1.0 + maxf(0.0, M.noise(t * 2.6 + nn * 3.1, nn + 70) - 0.5) * 1.8
-				var h: float = (5.0 + 7.0 * RNG.rand(x, 1, seed + 53)) * (0.6 + 0.4 * M.noise(t * 3.3 + nn * 1.7, nn)) * (0.6 + 0.6 * hv) * leap * _fade * ((0.65 + 0.5 * dn) if dn > 0.0 else 0.5)
-				if h >= 1.5:
-					_tongue(p, x + 0.5, y + 1, h, (1.1 + 0.7 * hv) * (0.8 + h / 16.0), M.noise(t * 2.2 + nn, nn + 40) * 1.5, t, nn)
+					for j in range(c0, c1):
+						var i: int = ord[j]
+						if fleck[i] != 0.0:
+							_shade_at(i, px)
+						else:
+							Cbuf[i] = ink
+				for j in range(j_start, a1):
+					var i: int = ord[j]
+					var e: float = (kv - ff[i]) if inph else (ff[i] - kv)
+					var s: float = e * gg[i]
+					if e < 0.0:
+						if inph and s > -2.5:
+							var aa: float = 0.5 * (1.0 + s / 2.5)
+							if aa > 0.004:
+								var dd: int = Cbuf[i]
+								if dd == 0:
+									Cbuf[i] = ((int(aa * 255.0) & 255) << 24) | sc_rgb
+								else:
+									var da: float = float((dd >> 24) & 255) / 255.0
+									var oa: float = aa + da * (1.0 - aa)
+									var kb: float = aa / oa
+									var ik: float = 1.0 - kb
+									var cb: int = int(scr * kb + float((dd >> 16) & 255) * ik) & 255
+									var cg: int = int(scg * kb + float((dd >> 8) & 255) * ik) & 255
+									var cr: int = int(scb * kb + float(dd & 255) * ik) & 255
+									Cbuf[i] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+						var u: float = maxf(0.0, 1.0 + e / SELF.HALO)
+						var v: float = 1.0 + e / SELF.POOL
+						var k2: float = (0.3 * u * u + 0.12 * v * v) * fl[ph[i]] * lk
+						if k2 > 0.004:
+							var dl: int = Lbuf[i]
+							var lr: int = int(minf(255.0, float(dl & 255) + wr * k2))
+							var lg: int = int(minf(255.0, float((dl >> 8) & 255) + wg * k2))
+							var lb: int = int(minf(255.0, float((dl >> 16) & 255) + wb * k2))
+							Lbuf[i] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+							var ry_i: int = i / 320
+							lx0[ry_i] = 0
+							lx1[ry_i] = 319
+							any_lit = true
+						continue
+					var hv: float = clampf(heat[i] + hvarr[ph[i]], 0.0, 1.0)
+					var th: float = 0.6 + 0.6 * hv
+					var uu: float = s / th
+					if uu < 6.4:
+						if uu < 0.9:
+							line.append(i)
+							Cbuf[i] = pal8 if hv > 0.6 else pal7
+						elif uu < 1.7:
+							Cbuf[i] = pal6
+						elif uu < 2.4:
+							Cbuf[i] = pal5
+						elif uu < 3.1:
+							Cbuf[i] = pal4
+						elif uu < 3.8:
+							Cbuf[i] = pal3
+						elif uu < 4.6:
+							Cbuf[i] = pal2
+						elif uu < 5.5:
+							Cbuf[i] = pal1
+						else:
+							Cbuf[i] = pal0
+						if uu < 4.6:
+							var k3: float = 0.45 * (1.0 - uu / 4.6) * (0.7 + 0.3 * hv) * lk
+							if k3 > 0.004:
+								var dl3: int = Lbuf[i]
+								var lr3: int = int(minf(255.0, float(dl3 & 255) + wr * k3))
+								var lg3: int = int(minf(255.0, float((dl3 >> 8) & 255) + wg * k3))
+								var lb3: int = int(minf(255.0, float((dl3 >> 16) & 255) + wb * k3))
+								Lbuf[i] = (255 << 24) | (lb3 << 16) | (lg3 << 8) | lr3
+								var ry_i3: int = i / 320
+								lx0[ry_i3] = 0
+								lx1[ry_i3] = 319
+								any_lit = true
+						continue
+					if skv > 0.0 and ff[i] < blo + srv:
+						var hm: float = (1.0 - (ff[i] - blo) / srv) * skv * (0.7 + 0.6 * hv)
+						if vein[i] < 0.04 + 0.08 * hm:
+							Cbuf[i] = pal6 if hm > 0.95 else (pal5 if hm > 0.75 else (pal4 if hm > 0.55 else (pal3 if hm > 0.38 else (pal2 if hm > 0.22 else pal1))))
+							var k4: float = 0.4 * hm * lk
+							if k4 > 0.004:
+								var dl4: int = Lbuf[i]
+								var lr4: int = int(minf(255.0, float(dl4 & 255) + wr * k4))
+								var lg4: int = int(minf(255.0, float((dl4 >> 8) & 255) + wg * k4))
+								var lb4: int = int(minf(255.0, float((dl4 >> 16) & 255) + wb * k4))
+								Lbuf[i] = (255 << 24) | (lb4 << 16) | (lg4 << 8) | lr4
+								var ry_i4: int = i / 320
+								lx0[ry_i4] = 0
+								lx1[ry_i4] = 319
+								any_lit = true
+							continue
+						var k5: float = 0.2 * hm * hm * lk
+						if k5 > 0.004:
+							var dl5: int = Lbuf[i]
+							var lr5: int = int(minf(255.0, float(dl5 & 255) + wr * k5))
+							var lg5: int = int(minf(255.0, float((dl5 >> 8) & 255) + wg * k5))
+							var lb5: int = int(minf(255.0, float((dl5 >> 16) & 255) + wb * k5))
+							Lbuf[i] = (255 << 24) | (lb5 << 16) | (lg5 << 8) | lr5
+							var ry_i5: int = i / 320
+							lx0[ry_i5] = 0
+							lx1[ry_i5] = 319
+							any_lit = true
+					var l: float = fleck[i] * (0.8 + 0.4 * hv)
+					if l > 0.0 and s < l:
+						var vv: float = (s - 6.4 * th) / maxf(1.0, l - 6.4 * th)
+						if vv < 1.0 and tw[(ph[i] * 5) & 63] != 0 and not (fadev < 1.0 and fadev <= jit[i] / 1.5 + 0.5):
+							Cbuf[i] = pal4 if vv < 0.3 else (pal3 if vv < 0.55 else (pal2 if vv < 0.8 else pal1))
+							var k6: float = 0.3 * (1.0 - vv) * lk
+							if k6 > 0.004:
+								var dl6: int = Lbuf[i]
+								var lr6: int = int(minf(255.0, float(dl6 & 255) + wr * k6))
+								var lg6: int = int(minf(255.0, float((dl6 >> 8) & 255) + wg * k6))
+								var lb6: int = int(minf(255.0, float((dl6 >> 16) & 255) + wb * k6))
+								Lbuf[i] = (255 << 24) | (lb6 << 16) | (lg6 << 8) | lr6
+								var ry_i6: int = i / 320
+								lx0[ry_i6] = 0
+								lx1[ry_i6] = 319
+								any_lit = true
+							continue
+					if e < 22.0:
+						var e22: float = 1.0 - e / 22.0
+						var k7: float = 0.2 * e22 * e22 * lk
+						if k7 > 0.004:
+							var dl7: int = Lbuf[i]
+							var lr7: int = int(minf(255.0, float(dl7 & 255) + wr * k7))
+							var lg7: int = int(minf(255.0, float((dl7 >> 8) & 255) + wg * k7))
+							var lb7: int = int(minf(255.0, float((dl7 >> 16) & 255) + wb * k7))
+							Lbuf[i] = (255 << 24) | (lb7 << 16) | (lg7 << 8) | lr7
+							var ry_i7: int = i / 320
+							lx0[ry_i7] = 0
+							lx1[ry_i7] = 319
+							any_lit = true
+					Cbuf[i] = char_col if uu - 6.4 < 1.6 * th + jit[i] else ink
+				if any_lit:
+					p0.frame.light_y0 = 0
+					p0.frame.light_y1 = 179
+					p0.frame.has_light = true
+				if not used_nat_tongues:
+					for i in line:
+						var x: int = i % LIB.W
+						var y: int = int(floor(float(i) / float(LIB.W)))
+						var dn: float = (-_fd.ny[i]) if _inphase else _fd.ny[i]
+						var h0: float = RNG.rand(x, y >> 3, seed + 51)
+						if h0 > 0.12 + 0.6 * maxf(0.0, dn):
+							continue
+						var nn: int = (x * 7 + (y >> 4) * 131) % 977
+						var hv: float = heat[i]
+						var leap: float = 1.0 + maxf(0.0, M.noise(t * 2.6 + nn * 3.1, nn + 70) - 0.5) * 1.8
+						var h: float = (5.0 + 7.0 * RNG.rand(x, 1, seed + 53)) * (0.6 + 0.4 * M.noise(t * 3.3 + nn * 1.7, nn)) * (0.6 + 0.6 * hv) * leap * _fade * ((0.65 + 0.5 * dn) if dn > 0.0 else 0.5)
+						if h >= 1.5:
+							_tongue(p, x + 0.5, y + 1, h, (1.1 + 0.7 * hv) * (0.8 + h / 16.0), M.noise(t * 2.2 + nn, nn + 40) * 1.5, t, nn)
+			else:
+				for j in range(c0, c1):
+					var i: int = ord[j]
+					if fleck[i] != 0.0:
+						_shade_at(i, px)
+					else:
+						px.at(i)
+						px.put(ink)
+				for j in range(a0, a1):
+					_shade_at(ord[j], px)
+				for i in line:
+					var x: int = i % LIB.W
+					var y: int = int(floor(float(i) / float(LIB.W)))
+					var dn: float = (-_fd.ny[i]) if _inphase else _fd.ny[i]
+					var h0: float = RNG.rand(x, y >> 3, seed + 51)
+					if h0 > 0.12 + 0.6 * maxf(0.0, dn):
+						continue
+					var nn: int = (x * 7 + (y >> 4) * 131) % 977
+					var hv: float = heat[i]
+					var leap: float = 1.0 + maxf(0.0, M.noise(t * 2.6 + nn * 3.1, nn + 70) - 0.5) * 1.8
+					var h: float = (5.0 + 7.0 * RNG.rand(x, 1, seed + 53)) * (0.6 + 0.4 * M.noise(t * 3.3 + nn * 1.7, nn)) * (0.6 + 0.6 * hv) * leap * _fade * ((0.65 + 0.5 * dn) if dn > 0.0 else 0.5)
+					if h >= 1.5:
+						_tongue(p, x + 0.5, y + 1, h, (1.1 + 0.7 * hv) * (0.8 + h / 16.0), M.noise(t * 2.2 + nn, nn + 40) * 1.5, t, nn)
 		draw_smoke(p, p0)
 		ash.draw(p)
 		ps.draw(p, "front")

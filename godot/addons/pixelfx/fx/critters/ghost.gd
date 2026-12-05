@@ -38,6 +38,10 @@ static func half_w(h: float) -> float:
 
 static func sheet(g, PAL: Array, t: float, lag_x: float) -> void:
 	g.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_ghost_sheet(g.c, g.a, g.tag, LIB._pi32(PAL), PackedInt32Array([g.x0, g.y0, g.w, g.h]), PackedFloat64Array([t, lag_x]))
+		return
 	var ph: float = (t / D) * M.TAU * 2.0
 	var off := func(h: float) -> float: return lag_x * M.pow(1.0 - M.clamp(h / TOP), 1.4)
 	var lobe := func(X: float) -> Dictionary:
@@ -126,7 +130,7 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	if mo > 0.4:
 		g.set_px(look - 1.0, my + 1.0, PAL[0])
 		g.set_px(float(look), my + 1.0, PAL[0])
-	g.outline(func(_x: float, _y: float, _nx: int, ny: int) -> int: return PAL[2] if ny > 0 else PAL[1], 0.95)
+	g.outline_ny(PAL[2], PAL[1], 0.95)
 	g.draw(p, 1.0, S.x, S.y)
 	FLY.cycle(t, D, 12, o.seed * 3 + 1, func(r) -> float: return r.range(1.0, 1.7), func(age: float, L: float, r, i: int) -> void:
 		var S0 := at(LIB.js_wrap(t - age, D), o.hover)

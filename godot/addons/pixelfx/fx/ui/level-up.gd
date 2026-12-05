@@ -52,10 +52,15 @@ const SHINE := 1.24
 const EXIT := 2.3
 
 static var STRANDS := []
+static var _strands_f64 := PackedFloat64Array()
+static var _strands_i32 := PackedInt32Array()
+static var _cp_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
 
 static func _static_init() -> void:
+	_strands_f64.resize(9 * 6)
+	_strands_i32.resize(9)
 	for i in 9:
-		STRANDS.append({
+		var sd := {
 			x = (i / 8.0 - 0.5) * 1.5 + (RNG.rand(i, 1) - 0.5) * 0.16,
 			sp = 170 + RNG.rand(i, 2) * 170,
 			per = 10 + RNG.rand(i, 3) * 16,
@@ -63,7 +68,15 @@ static func _static_init() -> void:
 			ph = RNG.rand(i, 5),
 			lvl = 1 if RNG.rand(i, 6) < 0.35 else 2,
 			end = 0.5 + RNG.rand(i, 7) * 0.42,
-		})
+		}
+		STRANDS.append(sd)
+		_strands_f64[i * 6 + 0] = float(sd.x)
+		_strands_f64[i * 6 + 1] = float(sd.sp)
+		_strands_f64[i * 6 + 2] = float(sd.per)
+		_strands_f64[i * 6 + 3] = float(sd.duty)
+		_strands_f64[i * 6 + 4] = float(sd.ph)
+		_strands_f64[i * 6 + 5] = float(sd.end)
+		_strands_i32[i] = int(sd.lvl)
 
 static func width_at(t: float) -> float:
 	return 0.0 if t < REL else 12 * (1 + 0.4 * M.exp(-(t - REL) * 10)) * (1 - 0.82 * M.smooth(RET - 0.12, RET + 0.16, t))
@@ -78,6 +91,13 @@ static func column(p, Cp: Array, t: float) -> void:
 	var k: float = 1 - M.smooth(RET, GONE, t)
 	p.glow_line(0, top, 0, minf(bot, -34), W * 1.6 + 6, Cp[5], 0.2 * k + 0.06)
 	p.glow_line(0, top, 0, minf(bot, -40), 5, C.WHITE, 0.18 * k)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_c = p._get_nat()
+		if nat_c != null:
+			for ci in 8:
+				_cp_i32[ci] = int(Cp[ci])
+			nat_c.ui_level_up_column(p.C, _cp_i32, _strands_f64, _strands_i32, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, top, bot, W, a, RET, TOP]))
+			return
 	if a < 0.04:
 		var y := int(floor(top))
 		while y < bot:
@@ -119,6 +139,14 @@ static func plate(p, Cp: Array, t: float, k: float) -> void:
 		return
 	var rx: float = 9 + 9 * k + M.sin(t * 9)
 	var ry := 2.2
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_pl = p._get_nat()
+		if nat_pl != null:
+			for ci in 8:
+				_cp_i32[ci] = int(Cp[ci])
+			nat_pl.ui_level_up_column(p.C, _cp_i32, _strands_f64, _strands_i32, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, rx, ry, k]))
+			p.glow(0, -1, rx * 2.2, Cp[4], 0.35 * k)
+			return
 	p.shade(-rx, -ry, rx, ry, func(x: float, y: float, o) -> void:
 		var dx := x / rx
 		var dy := y / ry

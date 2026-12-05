@@ -34,8 +34,31 @@ const SY := 4.0
 const POPSEAL := 2.0
 const ROLL := 2.08
 
+static var _rb_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
+static var _g_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
+
 static func ribbon(p, Rb: Array, G: Array, l: float, tails: float) -> void:
 	if l < 1:
+		return
+	var nat_q = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+	if nat_q != null:
+		for ri in 7:
+			_rb_i32[ri] = int(Rb[ri])
+		for gi in 8:
+			_g_i32[gi] = int(G[gi])
+		if tails > 0.02:
+			var drop: float = 6 * tails
+			for s in [-1, 1]:
+				nat_q.ui_quest_shapes(p.C, _rb_i32, _g_i32, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, l, tails, BH, float(s)]))
+				p.tri(s * (l - 8), BH, s * (l - 1), BH, s * (l - 8), BH + drop, Rb[0])
+		nat_q.ui_quest_shapes(p.C, _rb_i32, _g_i32, PackedInt32Array([2, p.w, p.h, p.ox, p.oy, 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, l, tails, BH, 0.0]))
+		if tails < 0.02:
+			for s in [-1, 1]:
+				var x: float = s * l
+				p.rect(M.jround(x) - 2, -BH - 2, 4, BH * 2 + 4, Rb[0])
+				p.rect(M.jround(x) - 1, -BH - 1, 1, BH * 2 + 2, Rb[4])
+				p.rect(M.jround(x), -BH - 1, 1, BH * 2 + 2, Rb[2])
+				p.px(M.jround(x) - 1, -BH - 1, Rb[6])
 		return
 	if tails > 0.02:
 		for s in [-1, 1]:
@@ -83,29 +106,35 @@ static func ribbon(p, Rb: Array, G: Array, l: float, tails: float) -> void:
 			p.px(M.jround(x) - 1, -BH - 1, Rb[6])
 
 static func seal(p, G: Array, x: float, y: float, r: float, sx: float, sy: float, white: bool, k: float) -> void:
-	var Mx: float = r * 1.25 + 2
-	p.shade(x - Mx * sx, y - Mx * sy, x + Mx * sx, y + Mx * sy, func(px: float, py: float, o) -> void:
-		var dx := (px - x) / sx
-		var dy := (py - y) / sy
-		var d := sqrt(dx * dx + dy * dy)
-		var an := M.atan2(dy, dx)
-		var edge: float = r * (1 + 0.09 * M.cos(an * 14))
-		if d > edge:
-			return
-		if white:
-			o.c = G[5] if edge - d < 1 else C.WHITE
-			return
-		if edge - d < 1:
-			o.c = G[0]
-			return
-		var l := -(dx * 0.6 + dy * 0.8) / r
-		if edge - d < 3:
-			o.c = G[6] if l > 0.3 else (G[5] if l > -0.3 else G[3])
-			return
-		if absf(d - r * 0.66) < 0.5:
-			o.c = G[3] if l > 0 else G[2]
-			return
-		o.c = G[7] if l > 0.45 else (G[6] if l > 0.1 else (G[5] if l > -0.35 else G[4])))
+	var nat_s = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+	if nat_s != null:
+		for gi in 8:
+			_g_i32[gi] = int(G[gi])
+		nat_s.ui_quest_shapes(p.C, _rb_i32, _g_i32, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, 1 if white else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, r, sx, sy]))
+	else:
+		var Mx: float = r * 1.25 + 2
+		p.shade(x - Mx * sx, y - Mx * sy, x + Mx * sx, y + Mx * sy, func(px: float, py: float, o) -> void:
+			var dx := (px - x) / sx
+			var dy := (py - y) / sy
+			var d := sqrt(dx * dx + dy * dy)
+			var an := M.atan2(dy, dx)
+			var edge: float = r * (1 + 0.09 * M.cos(an * 14))
+			if d > edge:
+				return
+			if white:
+				o.c = G[5] if edge - d < 1 else C.WHITE
+				return
+			if edge - d < 1:
+				o.c = G[0]
+				return
+			var l := -(dx * 0.6 + dy * 0.8) / r
+			if edge - d < 3:
+				o.c = G[6] if l > 0.3 else (G[5] if l > -0.3 else G[3])
+				return
+			if absf(d - r * 0.66) < 0.5:
+				o.c = G[3] if l > 0 else G[2]
+				return
+			o.c = G[7] if l > 0.45 else (G[6] if l > 0.1 else (G[5] if l > -0.35 else G[4])))
 	if white or k <= 0:
 		return
 	var pts := [[x - 5 * sx, y], [x - 1.5 * sx, y + 3.5 * sy], [x + 5.5 * sx, y - 4.5 * sy]]

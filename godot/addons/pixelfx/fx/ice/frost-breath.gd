@@ -44,6 +44,25 @@ static func _grid(px: int, iy0: int, iy1: int, seed) -> PackedFloat64Array:
 static func puff(p, col: Array, x: float, y: float, r: float, a: float, k: float, front: bool) -> void:
 	var body: int = col[5] if front else col[4]
 	var cap: int = col[7] if front else col[6]
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null:
+		var nat = p._get_nat()
+		if r >= 0.5:
+			nat.disc_falloff(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y, r, body, a * 0.6 * p.fade, 2)
+		else:
+			p.blend(x, y, body, a * 0.6)
+		var c2: int = C.mix(body, col[3], 0.3)
+		if r * 0.68 >= 0.5:
+			nat.disc_falloff(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x + r * 0.06, y + r * 0.12, r * 0.68, c2, a * 0.5 * p.fade, 2)
+		else:
+			p.blend(x + r * 0.06, y + r * 0.12, c2, a * 0.5)
+		if k < 0.55:
+			var a3: float = a * 0.7 * (1.0 - k / 0.55)
+			if r * 0.5 >= 0.5:
+				nat.disc_falloff(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x - r * 0.25, y - r * 0.3, r * 0.5, cap, a3 * p.fade, 2)
+			else:
+				p.blend(x - r * 0.25, y - r * 0.3, cap, a3)
+		p.glow(x, y, r * 1.7, col[4], 0.1 * a)
+		return
 	p.disc(x, y, r, body, func(d: float, _ang: float) -> float: return a * 0.6 * (1.0 - d * d))
 	p.disc(x + r * 0.06, y + r * 0.12, r * 0.68, C.mix(body, col[3], 0.3), func(d: float, _ang: float) -> float: return a * 0.5 * (1.0 - d * d))
 	if k < 0.55:
@@ -56,6 +75,23 @@ static func gust(p, col: Array, t: float, o: Dictionary) -> void:
 	var S = o.seed
 	var g0 := _grid(10, ROW0, 14, S)
 	var g1 := _grid(20, ROW1, 28, S + 101)
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var cp := PackedInt32Array()
+			cp.resize(col.size())
+			for ci in col.size():
+				cp[ci] = int(col[ci])
+			var sp_g: int = nat.ice_frost_breath_gust(p.C, p.L, p.frame.light_x0, p.frame.light_x1, g0, g1, cp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, sp, ROW0, ROW1)
+			if sp_g >= 0:
+				var ly0 := sp_g & 0xFFFF
+				var ly1 := sp_g >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	p.each(2.0, -46.0, 170.0, 46.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var u := x / 170.0
 		var hw := 2.5 + x * sp

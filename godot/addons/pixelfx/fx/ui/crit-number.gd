@@ -34,6 +34,23 @@ static func starburst(p, Cp: Array, cx: float, cy: float, R: float, rot: float, 
 		var an: float = rot + (i * PI) / n
 		var r: float = R * ((0.6 + tips[i >> 1].dip) if i % 2 else (tips[i >> 1].len * (1 + 0.14 * (RNG.rand(boil, i) - 0.5))))
 		V.append([M.cos(an) * r, M.sin(an) * r, an])
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var cp_i := PackedInt32Array()
+			cp_i.resize(Cp.size())
+			for ci in Cp.size():
+				cp_i[ci] = int(Cp[ci])
+			var vcnt := V.size()
+			var vx_a := PackedFloat64Array()
+			var vy_a := PackedFloat64Array()
+			vx_a.resize(vcnt)
+			vy_a.resize(vcnt)
+			for vi in vcnt:
+				vx_a[vi] = float(V[vi][0])
+				vy_a[vi] = float(V[vi][1])
+			nat.ui_crit_starburst(p.C, cp_i, vx_a, vy_a, PackedInt32Array([p.w, p.h, p.ox, p.oy, n, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, cx, cy, R, rot, heat, alpha, SX]))
+			return
 	var step := PI / n
 	var edge := func(dx: float, dy: float) -> float:
 		var an: float = M.atan2(dy, dx) - rot

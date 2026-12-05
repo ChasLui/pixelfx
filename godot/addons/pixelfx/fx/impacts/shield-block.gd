@@ -64,6 +64,7 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/impacts/_lib.gd")
 
 	var C_: Array
+	var _c_i32 := PackedInt32Array()
 	var S_: Array
 	var R
 	var ps
@@ -75,6 +76,9 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		C_ = C.fit(o.palette, 8)
+		_c_i32.resize(8)
+		for ci in 8:
+			_c_i32[ci] = int(C_[ci])
 		S_ = C.fit(o.sparks, 4)
 		R = RNG.Rng.new(o.seed)
 		var floor := func(_x) -> float: return 0.0
@@ -106,6 +110,19 @@ class Inst extends RefCounted:
 		var fade: float = 1 - M.smooth(SELF.GONE + 0.35, SELF.GONE + 0.55, t)
 		if fade <= 0:
 			return
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_sd = p._get_nat()
+			if nat_sd != null:
+				var span: int = nat_sd.impacts_shield_dome(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _c_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if back else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, fade, SELF.CX, SELF.RX, SELF.RY, SELF.GRID, SELF.HIT_LON, SELF.HIT_LAT, SELF.GONE]))
+				if span >= 0:
+					var ly0 := span & 65535
+					var ly1 := span >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				return
 		for y in range(-int(SELF.RY) - 1, 0):
 			for x in range(int(SELF.CX), int(SELF.CX + SELF.RX) + 2):
 				var u: float = (x + 0.5 - SELF.CX) / SELF.RX

@@ -286,17 +286,32 @@ class Inst extends RefCounted:
 				I += r.b * M.exp(-d * d) * (0.72 + 0.28 * M.sin(t * r.f + r.ph))
 			profile[i] = (I * 0.6 + 0.35 * maxf(0.0, 1.0 - q * q)) * M.smooth(1.25, 0.7, absf(q))
 		var front := M.lerp(TOP, 1.0, M.ease("inQuad", M.seg(t, 0.0, POUR)))
-		var w0 := _half_w(0.0, t) * 1.3
-		p.each(-w0 - 1.0, TOP, w0 + 1.0, minf(front, 0.5), func(x: float, y: float, sx: int, sy: int) -> void:
-			var w := _half_w(y, t)
-			var q := x / w
-			if q < -1.5 or q > 1.5:
-				return
-			var I: float = profile[int(M.jround(q * 40.0)) + 60] * k * (0.75 + 0.25 * M.smooth(TOP, 0.0, y)) * M.smooth(front, front - 10.0, y)
-			if I <= 0.01:
-				return
-			p.blend_px(sx, sy, PAL[6], I * 0.24)
-			p.add(sx, sy, PAL[4], I * 0.3))
+		var done_nat := false
+		if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp: int = nat.holy_resurrection_shaft(p.C, p.L, p.frame.light_x0, p.frame.light_x1, profile, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, TOP, front, _shaft_w(t), k, int(PAL[6]), int(PAL[4]))
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				done_nat = true
+		if not done_nat:
+			var w0 := _half_w(0.0, t) * 1.3
+			p.each(-w0 - 1.0, TOP, w0 + 1.0, minf(front, 0.5), func(x: float, y: float, sx: int, sy: int) -> void:
+				var w := _half_w(y, t)
+				var q := x / w
+				if q < -1.5 or q > 1.5:
+					return
+				var I: float = profile[int(M.jround(q * 40.0)) + 60] * k * (0.75 + 0.25 * M.smooth(TOP, 0.0, y)) * M.smooth(front, front - 10.0, y)
+				if I <= 0.01:
+					return
+				p.blend_px(sx, sy, PAL[6], I * 0.24)
+				p.add(sx, sy, PAL[4], I * 0.3))
 		for r in cores:
 			var sh := 0.75 + 0.25 * M.sin(t * r.f + r.ph)
 			var y := TOP

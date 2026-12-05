@@ -6,14 +6,14 @@
 //   node tools/check.mjs fire ui/level-up
 
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { shortfall, WEAPONS } from "../src/core/rig.js";
 import { categories } from "../src/fx/categories.js";
 import { resolveIds, allIds, loadEffect } from "./lib/fxlib.mjs";
 import { createFrame, clearFrame, painterFor, createFx, createAct, poseAt, stockActor, resolveOptions, Painter, BACKDROPS, SKINS } from "../src/core/index.js";
 
-const ids = process.argv.slice(2).length ? resolveIds(process.argv.slice(2)) : allIds();
 const M = 24; // margin around the canvas, to catch pixels drawn outside it
-let fails = 0, warns = 0;
 
 function drawAt(fx, t, frame, opts) {
   const { mod, meta } = fx, p = painterFor(clearFrame(frame));
@@ -83,8 +83,9 @@ const count = (buf, test) => {
   return n;
 };
 
-for (const id of ids) {
+async function checkOne(id) {
   const errs = [], notes = [];
+  let slow = false;
   try {
     const fx = await loadEffect(id), { meta, mod } = fx;
     const src = readFileSync(fx.file, "utf8");
@@ -195,7 +196,7 @@ for (const id of ids) {
       if (count(once, (c, j) => c !== frame.color[j]) > 0) errs.push("not deterministic: the same t drew different frames");
       ms.sort((x, y) => x - y);
       const med = ms[ms.length >> 1];
-      if (med > 4) notes.push(`slow: ${med.toFixed(1)} ms a frame`);
+      if (med > 4) { slow = true; notes.push(`slow: ${med.toFixed(1)} ms a frame`); }
     } else {
       // a simulation: step it in order, as a game would, and check every frame
       const run = (seed) => {
@@ -249,15 +250,63 @@ for (const id of ids) {
         if (left > 0) notes.push(`${left} px still drawn at t = duration: one-shots should end empty across all seeds`);
       }
       ms.sort((x, y) => x - y);
-      if (ms[ms.length >> 1] > 4) notes.push(`slow: ${ms[ms.length >> 1].toFixed(1)} ms a frame`);
+      if (ms[ms.length >> 1] > 4) { slow = true; notes.push(`slow: ${ms[ms.length >> 1].toFixed(1)} ms a frame`); }
     }
   } catch (e) {
     errs.push(String(e.message ?? e).split("\n")[0]);
   }
-  if (errs.length) fails++;
-  if (notes.length) warns++;
-  const tag = errs.length ? "FAIL" : notes.length ? "warn" : "ok  ";
-  if (errs.length || notes.length || ids.length < 40) console.log(`${tag}  ${id}${[...errs, ...notes].map((s) => "\n      " + s).join("")}`);
+  return { id, errs, notes, slow };
 }
-console.log(`\n${ids.length} effects: ${ids.length - fails} pass, ${fails} fail, ${warns} with warnings`);
-process.exit(fails ? 1 : 0);
+
+if (!isMainThread) {
+  parentPort.on("message", async (id) => {
+    if (id === null) {
+      parentPort.close();
+      return;
+    }
+    parentPort.postMessage(await checkOne(id));
+  });
+} else {
+  const ids = process.argv.slice(2).length ? resolveIds(process.argv.slice(2)) : allIds();
+  const nWorkers = Math.max(1, Math.min(+(process.env.PFX_CHECK_WORKERS ?? Math.min(6, Math.max(1, availableParallelism() - 2))), ids.length));
+  const results = new Map();
+  if (nWorkers <= 1 || ids.length < 16) {
+    for (const id of ids) results.set(id, await checkOne(id));
+  } else {
+    const heavyRank = (id) => {
+      const c = id.split("/")[0];
+      return c === "weather" ? 0 : c === "explosions" ? 1 : c === "transitions" ? 2 : c === "moves" ? 3 : 4;
+    };
+    const queue = [...ids].sort((a, b) => heavyRank(a) - heavyRank(b) || a.localeCompare(b));
+    let nextIdx = 0;
+    const url = new URL(import.meta.url);
+    await Promise.all(Array.from({ length: nWorkers }, () => new Promise((resolve, reject) => {
+      const w = new Worker(url);
+      const sendNext = () => {
+        if (nextIdx < queue.length) w.postMessage(queue[nextIdx++]);
+        else w.postMessage(null);
+      };
+      w.on("message", (res) => {
+        results.set(res.id, res);
+        sendNext();
+      });
+      w.on("error", reject);
+      w.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`check worker exited ${code}`))));
+      sendNext();
+    })));
+    // Re-check any effect flagged slow under parallel contention on an idle main thread.
+    for (const id of ids) {
+      if (results.get(id)?.slow) results.set(id, await checkOne(id));
+    }
+  }
+  let fails = 0, warns = 0;
+  for (const id of ids) {
+    const { errs, notes } = results.get(id);
+    if (errs.length) fails++;
+    if (notes.length) warns++;
+    const tag = errs.length ? "FAIL" : notes.length ? "warn" : "ok  ";
+    if (errs.length || notes.length || ids.length < 40) console.log(`${tag}  ${id}${[...errs, ...notes].map((s) => "\n      " + s).join("")}`);
+  }
+  console.log(`\n${ids.length} effects: ${ids.length - fails} pass, ${fails} fail, ${warns} with warnings`);
+  process.exit(fails ? 1 : 0);
+}

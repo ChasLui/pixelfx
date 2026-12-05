@@ -26,6 +26,7 @@ const POPPERS := [
 const SELF = preload("res://addons/pixelfx/fx/ui/confetti.gd")
 
 static var INK: int = C.hex("#141019")
+static var POP_GREY: int = C.hex("#c8c0d8")
 
 static func popper(p, x: float, y: float, a: float, k: float, Cp: Array, alpha: float) -> void:
 	var ca := M.cos(a)
@@ -69,6 +70,8 @@ class Inst extends RefCounted:
 	var lights
 	var paper := []
 	var ribbons := []
+	var _p_f64 := PackedFloat64Array()
+	var _p_i32 := PackedInt32Array()
 	var fired := [false, false]
 	var t := 0.0
 	var end: float
@@ -199,12 +202,29 @@ class Inst extends RefCounted:
 
 	func draw(p, t2: float, o: Dictionary) -> void:
 		var fade: float = 1 - M.seg(t, end - 0.45, end - 0.05)
-		for pp in SELF.POPPERS:
-			var k := kick(t, pp)
-			SELF.popper(p, pp.x, pp.y, pp.a, k, PAL, 1 - M.seg(t, 2.5, 2.9))
-			var ft: float = t - pp.t
-			if ft > 0 and ft < 0.12:
-				SIM.sparkle(p, pp.x + M.cos(pp.a) * 13, pp.y + M.sin(pp.a) * 13, 7 * (1 - ft / 0.12), C.WHITE, PAL[2], 0.7)
+		var pop_a: float = 1 - M.seg(t, 2.5, 2.9)
+		var nat_cf = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+		if nat_cf != null:
+			var p0: Dictionary = SELF.POPPERS[0]
+			var p1: Dictionary = SELF.POPPERS[1]
+			var k0 := kick(t, p0)
+			var k1 := kick(t, p1)
+			if _p_f64.size() < 1:
+				_p_f64.resize(1)
+			if _p_i32.size() < 1:
+				_p_i32.resize(1)
+			nat_cf.ui_confetti_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _p_f64, _p_i32, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, C.WHITE, SELF.INK, int(PAL[2]), SELF.POP_GREY]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, fade, p0.x, p0.y, p0.a, k0, p1.x, p1.y, p1.a, k1, pop_a]))
+			for pp in SELF.POPPERS:
+				var ft: float = t - pp.t
+				if ft > 0 and ft < 0.12:
+					SIM.sparkle(p, pp.x + M.cos(pp.a) * 13, pp.y + M.sin(pp.a) * 13, 7 * (1 - ft / 0.12), C.WHITE, PAL[2], 0.7)
+		else:
+			for pp in SELF.POPPERS:
+				var k := kick(t, pp)
+				SELF.popper(p, pp.x, pp.y, pp.a, k, PAL, pop_a)
+				var ft: float = t - pp.t
+				if ft > 0 and ft < 0.12:
+					SIM.sparkle(p, pp.x + M.cos(pp.a) * 13, pp.y + M.sin(pp.a) * 13, 7 * (1 - ft / 0.12), C.WHITE, PAL[2], 0.7)
 		for r in ribbons:
 			var pts := []
 			for i in r.pts.size():
@@ -218,32 +238,59 @@ class Inst extends RefCounted:
 				var front := M.sin(i * r.curl + t * 9 + r.ph) > 0
 				p.line(x0, y0, x1, y1, r.c if front else C.scale(r.c, 0.6), fade)
 				p.line(x0 + 1, y0, x1 + 1, y1, C.mix(r.c, C.WHITE, 0.35) if front else C.scale(r.c, 0.45), fade)
-		for b in paper:
-			if b.y > 1:
-				continue
-			var fw: float = 1.0 if b.mode == 2 else M.cos(b.flip)
-			var w: float = maxf(0.5, absf(fw) * b.w)
-			var ca := M.cos(b.ang)
-			var sa := M.sin(b.ang)
-			var c: int = b.c if fw >= 0 else C.scale(b.c, 0.62)
-			var a := fade
-			if b.mode == 2:
-				p.dot(b.x, b.y, C.scale(b.c, 0.8), a)
-				p.dot(b.x + 1, b.y, C.scale(b.c, 0.6), a)
-				continue
-			var bx: float = b.x
-			var by: float = b.y
-			var bh: float = b.h
-			p.shade(bx - 4, by - 4, bx + 4, by + 4, func(x: float, y: float, out) -> void:
-				var dx := x - bx
-				var dy := y - by
-				var u := dx * ca + dy * sa
-				var v := -dx * sa + dy * ca
-				if absf(u) > w / 2 + 0.2 or absf(v) > bh / 2:
-					return
-				out.a = a
-				out.c = C.WHITE if absf(fw) > 0.92 and v < -bh / 2 + 1 else c)
-			if absf(fw) > 0.97:
-				p.glow(b.x, b.y, 5, C.mix(b.c, C.WHITE, 0.5), 0.35 * fade)
+		if nat_cf != null:
+			var np := paper.size()
+			if np > 0:
+				if _p_f64.size() < np * 6:
+					_p_f64.resize(np * 6)
+				if _p_i32.size() < np * 2:
+					_p_i32.resize(np * 2)
+				for i in np:
+					var b: Dictionary = paper[i]
+					_p_f64[i * 6 + 0] = float(b.x)
+					_p_f64[i * 6 + 1] = float(b.y)
+					_p_f64[i * 6 + 2] = float(b.w)
+					_p_f64[i * 6 + 3] = float(b.h)
+					_p_f64[i * 6 + 4] = float(b.ang)
+					_p_f64[i * 6 + 5] = float(b.flip)
+					_p_i32[i * 2 + 0] = int(b.c)
+					_p_i32[i * 2 + 1] = int(b.mode)
+				var sp_cf: int = nat_cf.ui_confetti_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _p_f64, _p_i32, PackedInt32Array([np, p.w, p.h, p.ox, p.oy, C.WHITE, SELF.INK, int(PAL[2]), SELF.POP_GREY]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, fade, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
+				if sp_cf >= 0:
+					var ly0 := sp_cf & 65535
+					var ly1 := sp_cf >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+		else:
+			for b in paper:
+				if b.y > 1:
+					continue
+				var fw: float = 1.0 if b.mode == 2 else M.cos(b.flip)
+				var w: float = maxf(0.5, absf(fw) * b.w)
+				var ca := M.cos(b.ang)
+				var sa := M.sin(b.ang)
+				var c: int = b.c if fw >= 0 else C.scale(b.c, 0.62)
+				var a := fade
+				if b.mode == 2:
+					p.dot(b.x, b.y, C.scale(b.c, 0.8), a)
+					p.dot(b.x + 1, b.y, C.scale(b.c, 0.6), a)
+					continue
+				var bx: float = b.x
+				var by: float = b.y
+				var bh: float = b.h
+				p.shade(bx - 4, by - 4, bx + 4, by + 4, func(x: float, y: float, out) -> void:
+					var dx := x - bx
+					var dy := y - by
+					var u := dx * ca + dy * sa
+					var v := -dx * sa + dy * ca
+					if absf(u) > w / 2 + 0.2 or absf(v) > bh / 2:
+						return
+					out.a = a
+					out.c = C.WHITE if absf(fw) > 0.92 and v < -bh / 2 + 1 else c)
+				if absf(fw) > 0.97:
+					p.glow(b.x, b.y, 5, C.mix(b.c, C.WHITE, 0.5), 0.35 * fade)
 		ps.draw(p, "front")
 		lights.draw(p)

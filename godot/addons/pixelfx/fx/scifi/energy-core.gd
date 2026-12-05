@@ -107,17 +107,20 @@ static func setup(o: Dictionary):
 
 static func plinth(p, PAL: Array, H: Array, t: float, pulse: float) -> void:
 	var ph: float = t / D
-	p.shade(-30, -10, 30, 2, func(x: float, y: float, out) -> void:
-		var u := M.pow(x / 29.0, 2.0) + M.pow((y + 7.0) / 4.0, 2.0)
-		var top: bool = u <= 1.0
-		var side: bool = absf(x) <= 29.0 and y > -7.0 and y <= 0.0
-		if not top and not side:
-			return
-		if top:
-			out.c = H[0] if u > 0.82 else (H[5] if y < -8.0 else (H[4] if x < 0.0 else H[3]))
-		else:
-			out.c = H[0] if absf(x) > 28.0 or y == 0.0 else (H[4] if y == -6.0 else (H[3] if x < -14.0 else (H[1] if x > 14.0 else H[2])))
-	)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_energy_core(p.C, PackedInt32Array(PAL), PackedInt32Array(H), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade]))
+	else:
+		p.shade(-30, -10, 30, 2, func(x: float, y: float, out) -> void:
+			var u := M.pow(x / 29.0, 2.0) + M.pow((y + 7.0) / 4.0, 2.0)
+			var top: bool = u <= 1.0
+			var side: bool = absf(x) <= 29.0 and y > -7.0 and y <= 0.0
+			if not top and not side:
+				return
+			if top:
+				out.c = H[0] if u > 0.82 else (H[5] if y < -8.0 else (H[4] if x < 0.0 else H[3]))
+			else:
+				out.c = H[0] if absf(x) > 28.0 or y == 0.0 else (H[4] if y == -6.0 else (H[3] if x < -14.0 else (H[1] if x > 14.0 else H[2])))
+		)
 	for i in 7:
 		var x := -18.0 + i * 6.0
 		var kk := 0.5 + 0.5 * M.cos(M.TAU * (2.0 * ph - i / 7.0))
@@ -135,6 +138,9 @@ static func bar_draw(p, bb: Dictionary, PAL: Array, H: Array, pulse: float, back
 			p.px(bb.x + i, y, (lit if face else H[1]) if back else (lit if face else (H[3] if i == 0 else H[1])))
 
 static func hoop(p, y: float, rx: float, H: Array, PAL: Array, near: bool, pulse: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_energy_core(p.C, PackedInt32Array(PAL), PackedInt32Array(H), PackedInt32Array([p.w, p.h, p.ox, p.oy, 4, 1 if near else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, y, rx, pulse]))
+		return
 	var n := int(ceil(rx * 8.0))
 	for i in n:
 		var g := (i / float(n)) * M.TAU
@@ -150,27 +156,30 @@ static func hoop(p, y: float, rx: float, H: Array, PAL: Array, near: bool, pulse
 
 static func core(p, t: float, PAL: Array, R: float, pulse: float, seed) -> void:
 	var ph: float = t / D
-	p.shade(-R - 2.0, CY - R - 2.0, R + 2.0, CY + R + 2.0, func(x: float, y: float, out) -> void:
-		var dx := x
-		var dy: float = y - CY
-		var d: float = sqrt(dx * dx + dy * dy) / R
-		if d > 1.1:
-			return
-		if d > 1.0:
-			out.c = PAL[2]
-			return
-		if d > 0.9:
-			out.c = PAL[6] if dy < -R * 0.3 and dx < R * 0.3 else PAL[4]
-			return
-		var a: float = M.atan2(dy, dx)
-		var n: float = 0.5 + 0.5 * M.tile_fbm((a / M.TAU) * 6.0 + ph * 6.0 + d * 1.5, d * 2.2 - ph * 4.0, 6.0, 4.0, seed, 2)
-		var band: bool = absf(n - 0.5) < 0.05 + 0.05 * pulse
-		var heat: float = (1.0 - d) * (1.0 - d) + pulse * 0.45
-		if band:
-			out.c = C.WHITE if heat > 0.5 else (PAL[6] if heat > 0.2 else PAL[5])
-		else:
-			out.c = PAL[6] if heat > 0.7 else (PAL[5] if heat > 0.42 else (PAL[3] if heat > 0.2 else (PAL[2] if n > 0.5 else PAL[1])))
-	)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_energy_core(p.C, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, int(seed)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, CY, R, pulse]))
+	else:
+		p.shade(-R - 2.0, CY - R - 2.0, R + 2.0, CY + R + 2.0, func(x: float, y: float, out) -> void:
+			var dx := x
+			var dy: float = y - CY
+			var d: float = sqrt(dx * dx + dy * dy) / R
+			if d > 1.1:
+				return
+			if d > 1.0:
+				out.c = PAL[2]
+				return
+			if d > 0.9:
+				out.c = PAL[6] if dy < -R * 0.3 and dx < R * 0.3 else PAL[4]
+				return
+			var a: float = M.atan2(dy, dx)
+			var n: float = 0.5 + 0.5 * M.tile_fbm((a / M.TAU) * 6.0 + ph * 6.0 + d * 1.5, d * 2.2 - ph * 4.0, 6.0, 4.0, seed, 2)
+			var band: bool = absf(n - 0.5) < 0.05 + 0.05 * pulse
+			var heat: float = (1.0 - d) * (1.0 - d) + pulse * 0.45
+			if band:
+				out.c = C.WHITE if heat > 0.5 else (PAL[6] if heat > 0.2 else PAL[5])
+			else:
+				out.c = PAL[6] if heat > 0.7 else (PAL[5] if heat > 0.42 else (PAL[3] if heat > 0.2 else (PAL[2] if n > 0.5 else PAL[1])))
+		)
 	var f := int(floor(t * 15.0))
 	var r = RNG.rng(seed, f, 5)
 	for i in 3:
@@ -189,6 +198,12 @@ static func core(p, t: float, PAL: Array, R: float, pulse: float, seed) -> void:
 static func ring(p, t: float, rg: Dictionary, PAL: Array, front: bool, pulse: float) -> void:
 	var spin: float = rg.spin.call(t)
 	var bead: float = (t / D) * M.TAU * 3.0
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_energy_core(p.C, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 3, 1 if front else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(rg.r), float(rg.tilt), spin, bead, CY, pulse]))
+		if front:
+			var be := ring_pt(rg.r, rg.tilt, spin, bead)
+			p.glow(be[0], be[1], 6, PAL[5], 0.5)
+		return
 	var n := int(ceil(rg.r * 9.0))
 	for i in n:
 		var a := (i / float(n)) * M.TAU
@@ -231,13 +246,16 @@ static func draw(p, t: float, o: Dictionary) -> void:
 			bar_draw(p, b, PAL, H, pulse, false)
 	hoop(p, BOTY, RC, H, PAL, true, pulse)
 	hoop(p, TOPY, RC, H, PAL, true, pulse)
-	p.shade(-15, TOPY - 7, 15, TOPY, func(x: float, y: float, out) -> void:
-		var d := M.pow(x / 14.5, 2.0) + M.pow((y - TOPY) / 6.5, 2.0)
-		if d > 1.0:
-			return
-		var l := -x * 0.05 - (y - TOPY) * 0.12
-		out.c = H[0] if d > 0.8 else (H[5] if l > 0.55 else (H[4] if l > 0.3 else H[3]))
-	)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_scifi_energy_core(p.C, PackedInt32Array(PAL), PackedInt32Array(H), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, TOPY]))
+	else:
+		p.shade(-15, TOPY - 7, 15, TOPY, func(x: float, y: float, out) -> void:
+			var d := M.pow(x / 14.5, 2.0) + M.pow((y - TOPY) / 6.5, 2.0)
+			if d > 1.0:
+				return
+			var l := -x * 0.05 - (y - TOPY) * 0.12
+			out.c = H[0] if d > 0.8 else (H[5] if l > 0.55 else (H[4] if l > 0.3 else H[3]))
+		)
 	p.px(0, TOPY - 7.0, C.WHITE if pulse > 0.4 else PAL[5])
 	p.glow(0, TOPY - 7.0, 5, PAL[4], 0.4 + 0.4 * pulse)
 	var s := int(floor(t / SLOT)) % NS

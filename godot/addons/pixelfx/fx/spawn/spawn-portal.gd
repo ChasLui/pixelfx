@@ -43,10 +43,33 @@ static func spin_at(t: float) -> float:
 static func lip_at(th: float, spin: float) -> float:
 	return 1.0 + 0.05 * M.noise(th * 3.0 + spin * 0.6, 5) + 0.035 * M.noise(th * 8.0 - spin * 1.3, 9)
 
+static func _merge_ly(p, sp: int) -> void:
+	if sp >= 0:
+		var ly0 := sp & 0xFFFF
+		var ly1 := sp >> 16
+		if ly0 < p.frame.light_y0:
+			p.frame.light_y0 = ly0
+		if ly1 > p.frame.light_y1:
+			p.frame.light_y1 = ly1
+		p.frame.has_light = true
+
+static func _pack_pal(pal: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(pal.size())
+	for i in pal.size():
+		out[i] = int(pal[i])
+	return out
+
 static func hole(p, pal: Array, rx: float, spin: float, heat: float, wind := 2.3) -> void:
 	if rx < 1:
 		return
 	var ry: float = rx * SY
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.kfa_spawn_portal_hole(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _pack_pal(pal), PackedInt32Array([p.w, p.h, p.ox, p.oy, VOID]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, rx, ry, spin, heat, wind]))
+			_merge_ly(p, sp)
+			return
 	p.shade(-rx - 2, -ry - 2, rx + 2, ry + 2, func(x: float, y: float, out) -> void:
 		var u: float = x / rx
 		var v: float = y / ry
@@ -78,6 +101,12 @@ static func lip(p, pal: Array, rx: float, spin: float, heat: float, near: bool) 
 	if rx < 1:
 		return
 	var ry: float = rx * SY
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.kfa_spawn_portal_lip(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _pack_pal(pal), PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if near else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, rx, ry, spin, heat]))
+			_merge_ly(p, sp)
+			return
 	var n: int = int(ceil(rx * 7.0))
 	for j in n:
 		var th: float = (float(j) / n) * M.TAU
@@ -327,13 +356,20 @@ class Inst extends RefCounted:
 			var top: float = -84.0 * M.ease("outExpo", M.clamp(b / 0.14))
 			var bot: float = -1.0 - 60.0 * M.ease("inQuad", k)
 			var w0: float = RX * 0.55 * (1.0 - k * 0.8)
-			p.shade(-w0 - 1, top, w0 + 1, bot, func(x: float, y: float, out) -> void:
-				var u: float = (y - bot) / (top - bot)
-				var half: float = w0 * M.pow(1.0 - u, 0.8) * (0.85 + 0.15 * M.sin(y * 0.7 + t * 40.0))
-				var d: float = abs(x) / maxf(0.5, half)
-				if d > 1:
-					return
-				out.c = C.WHITE if d < 0.35 else (F[6] if d < 0.7 else F[5]))
+			var used_nat_b := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					nat.kfa_spawn_portal_burst(p.C, SELF._pack_pal(F), PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, w0, top, bot, t]))
+					used_nat_b = true
+			if not used_nat_b:
+				p.shade(-w0 - 1, top, w0 + 1, bot, func(x: float, y: float, out) -> void:
+					var u: float = (y - bot) / (top - bot)
+					var half: float = w0 * M.pow(1.0 - u, 0.8) * (0.85 + 0.15 * M.sin(y * 0.7 + t * 40.0))
+					var d: float = abs(x) / maxf(0.5, half)
+					if d > 1:
+						return
+					out.c = C.WHITE if d < 0.35 else (F[6] if d < 0.7 else F[5]))
 			p.glow_line(0, bot, 0, top, w0 + 12, F[5], 0.55 * (1 - k))
 			if b < 0.14:
 				SIM.flare(p, 0, -4, 36.0 * (1.0 - b / 0.14), 1.0 - b / 0.14, F)

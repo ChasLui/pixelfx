@@ -65,6 +65,19 @@ static func glint(p, x: float, y: float, arm: float, c, k := 0.4, tip = null) ->
 static func pool(p, x: float, y: float, rx: float, ry: float, c, k: float) -> void:
 	if k <= 0.004 or rx < 1.0:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.explosions_pool(p.L, p._lx0, p._lx1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y, rx, ry, int(c), k, p.fade * p.lightK)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	p.shade(x - rx, y - ry, x + rx, y + ry, func(px: float, py: float, out) -> void:
 		var dx: float = (px - x) / rx
 		var dy: float = (py - y) / ry
@@ -105,9 +118,27 @@ static func pillow(L, x0: float, y0: float, x1: float, y1: float, sdf: Callable,
 		var cs := M.cos(k)
 		return color.call(gx * sn * light[0] + gy * sn * light[1] + cs * light[2], e, x, y))
 
+static func _pi32(a: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(a.size())
+	for i in a.size():
+		out[i] = int(a[i])
+	return out
+
 static func coin(L, p, x: float, y: float, r: float, ax: float, spin: float, C8: Array, white := false, a := 1.0, snap := true) -> void:
 	var X: float = M.jround(x) if snap else x
 	var Y: float = M.jround(y) if snap else y
+	var R := int(ceil(r)) + 2
+	var fx0 := int(floor(X)) - R
+	var fy0 := int(floor(Y)) - R
+	var fx1 := int(floor(X)) + R
+	var fy1 := int(floor(Y)) + R
+	L.begin(fx0, fy0)
+	var nat = PX.native()
+	if nat != null:
+		nat.pickups_coin(L.f.color, _pi32(C8), PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy), fx0, fy0, fx1, fy1, 1 if white else 0]), PackedFloat64Array([X, Y, r, ax, spin]))
+		L.outline(C8[1]).draw(p, 0.0, 0.0, a)
+		return
 	var cs := M.cos(spin)
 	var sn := M.sin(spin)
 	var b: float = maxf(0.5, r * absf(cs))
@@ -115,11 +146,7 @@ static func coin(L, p, x: float, y: float, r: float, ax: float, spin: float, C8:
 	var ca := M.cos(ax)
 	var sa := M.sin(ax)
 	var face: float = absf(cs)
-	var R := int(ceil(r)) + 2
-	var fx0 := int(floor(X)) - R
-	var fy0 := int(floor(Y)) - R
-	L.begin(fx0, fy0)
-	L.fill(fx0, fy0, int(floor(X)) + R, int(floor(Y)) + R, func(px: float, py: float) -> int:
+	L.fill(fx0, fy0, fx1, fy1, func(px: float, py: float) -> int:
 		var dx: float = px - X
 		var dy: float = py - Y
 		var u: float = dx * ca + dy * sa
@@ -148,15 +175,20 @@ static func coin(L, p, x: float, y: float, r: float, ax: float, spin: float, C8:
 static func gemlet(L, p, x: float, y: float, r: float, ang: float, G: Array, white := false, a := 1.0) -> void:
 	var X := int(M.jround(x))
 	var Y := int(M.jround(y))
-	var ca := M.cos(ang)
-	var sa := M.sin(ang)
 	var n: int = G.size()
 	var R := int(ceil(r * 1.4)) + 2
+	L.begin(X - R, Y - R)
+	var nat = PX.native()
+	if nat != null and n > 0:
+		nat.pickups_gemlet(L.f.color, _pi32(G), PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy), X, Y, R, n, 1 if white else 0]), PackedFloat64Array([r, ang]))
+		L.outline(G[0]).draw(p, 0.0, 0.0, a)
+		return
+	var ca := M.cos(ang)
+	var sa := M.sin(ang)
 	var ct: float = r * 0.75
 	var tw: float = r * 0.5
 	var pv: float = r * 1.3
 	var norms := [[0.0, -1.0], [-0.7, -0.7], [0.7, -0.7], [-0.6, 0.8], [0.0, 1.0], [0.6, 0.8]]
-	L.begin(X - R, Y - R)
 	L.fill(X - R, Y - R, X + R - 1, Y + R - 1, func(px: float, py: float) -> int:
 		var dx: float = px - X
 		var dy: float = py - Y
@@ -205,6 +237,37 @@ static func brilliant(r := 7.5, crown := 3.6, table := 0.52, pavilion := 8.0, gi
 	return { planes = planes, r = r, top = crown + girdle / 2.0, bottom = pavilion + girdle / 2.0 }
 
 static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Array, tilt := 0.32, white := false, a := 1.0, edges := true, gain := 1.0) -> Dictionary:
+	var X := int(M.jround(x))
+	var Y := int(M.jround(y))
+	var R := int(ceil(g.r)) + 2
+	var top := int(ceil(g.top + 2.0))
+	var bot := int(ceil(g.bottom + 2.0))
+	var nat = PX.native()
+	var np: int = g.planes.size()
+	if nat != null and np > 0:
+		if not g.has("_pn"):
+			var pn := PackedFloat64Array()
+			pn.resize(np * 3)
+			var pd := PackedFloat64Array()
+			pd.resize(np)
+			var pk := PackedInt32Array()
+			pk.resize(np)
+			for pi in np:
+				var q = g.planes[pi]
+				var qn: Array = q.n
+				pn[pi * 3] = qn[0]
+				pn[pi * 3 + 1] = qn[1]
+				pn[pi * 3 + 2] = qn[2]
+				pd[pi] = q.d
+				pk[pi] = q.kind
+			g["_pn"] = pn
+			g["_pd"] = pd
+			g["_pk"] = pk
+		L.begin(X - R, Y - top)
+		var out_best := PackedFloat64Array([-1.0, float(X), float(Y)])
+		nat.pickups_draw_gem(L.f.color, _pi32(C8), g["_pn"], g["_pd"], g["_pk"], PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy), X, Y, R, top, bot, np, 1 if white else 0, 1 if edges else 0]), PackedFloat64Array([spin, tilt, gain]), out_best)
+		L.outline(C8[0]).draw(p, 0.0, 0.0, a)
+		return { x = out_best[1], y = out_best[2], k = out_best[0] }
 	var cs := M.cos(spin)
 	var sn := M.sin(spin)
 	var ct := M.cos(tilt)
@@ -220,11 +283,6 @@ static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Ar
 	var V := [0.0, st, ct]
 	var Hl: float = sqrt((Lx + V[0]) * (Lx + V[0]) + (Ly + V[1]) * (Ly + V[1]) + (Lz + V[2]) * (Lz + V[2]))
 	var H := [(Lx + V[0]) / Hl, (Ly + V[1]) / Hl, (Lz + V[2]) / Hl]
-	var X := int(M.jround(x))
-	var Y := int(M.jround(y))
-	var R := int(ceil(g.r)) + 2
-	var top := int(ceil(g.top + 2.0))
-	var bot := int(ceil(g.bottom + 2.0))
 	var best := [-1.0]
 	var bxy := [X, Y]
 	var ids := {}
@@ -312,6 +370,16 @@ static func drawGem(L, p, g: Dictionary, x: float, y: float, spin: float, C8: Ar
 	return { x = bxy[0], y = bxy[1], k = best[0] }
 
 static func coin3d(L, p, x: float, y: float, r: float, th: float, theta: float, C8: Array, a := 1.0, white := false) -> float:
+	var X := int(M.jround(x))
+	var Y := int(M.jround(y))
+	var B := int(ceil(r + th)) + 2
+	L.begin(X - B, Y - B)
+	var nat = PX.native()
+	if nat != null:
+		var out_f := PackedFloat64Array([0.0])
+		nat.pickups_coin3d(L.f.color, _pi32(C8), PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy), X, Y, B, 1 if white else 0]), PackedFloat64Array([r, th, theta]), out_f)
+		L.outline(C8[1]).draw(p, 0.0, 0.0, a)
+		return out_f[0]
 	var ct := M.cos(theta)
 	var st := M.sin(theta)
 	var sg := -1.0 if ct < 0.0 else 1.0
@@ -328,11 +396,7 @@ static func coin3d(L, p, x: float, y: float, r: float, th: float, theta: float, 
 	var Hz: float = Lz / Ln + 1.0
 	var Hn: float = sqrt(Hx * Hx + Hz * Hz)
 	var base := maxi(2, mini(5, int(M.jround(2.0 + lam * 3.2))))
-	var X := int(M.jround(x))
-	var Y := int(M.jround(y))
-	var B := int(ceil(r + th)) + 2
 	var flash := [0.0]
-	L.begin(X - B, Y - B)
 	L.fill(X - B, Y - B, X + B, Y + B, func(px: float, py: float) -> int:
 		var sx: float = px - X
 		var sy: float = -(py - Y)
@@ -379,19 +443,18 @@ class Layer extends RefCounted:
 
 	var f
 	var q
-	var tmp: PackedInt64Array
+	var tmp: PackedInt32Array
 
 	func _init(w := 64, h := 64) -> void:
 		f = PX.create_frame(w, h)
 		q = PX.painter_for(f)
-		tmp = PackedInt64Array()
+		tmp = PackedInt32Array()
 		tmp.resize(w * h)
 
 	func begin(x0: float, y0: float):
 		f.ox = int(floor(x0))
 		f.oy = int(floor(y0))
-		f.color.fill(0)
-		f.light.fill(0)
+		PX.clear_frame(f)
 		q.reset()
 		return q.place(0.0, 0.0)
 
@@ -404,7 +467,7 @@ class Layer extends RefCounted:
 
 	func get_px(x: float, y: float) -> int:
 		var i := idx(x, y)
-		return 0 if i < 0 else int(f.color[i])
+		return 0 if i < 0 else (int(f.color[i]) & 0xFFFFFFFF)
 
 	func set_px(x: float, y: float, c: int) -> void:
 		var i := idx(x, y)
@@ -423,11 +486,16 @@ class Layer extends RefCounted:
 			y += 1
 
 	func outline(c, corners := false) -> Layer:
-		var col: PackedInt64Array = f.color
-		var T := tmp
-		T.fill(0)
+		var col: PackedInt32Array = f.color
 		var w := int(f.w)
 		var h := int(f.h)
+		if not (c is Callable):
+			var nat = PX.native()
+			if nat != null and w > 0 and h > 0:
+				nat.pickups_layer_outline(col, tmp, w, h, int(c) if c != null else 0, corners)
+				return self
+		var T := tmp
+		T.fill(0)
 		for j in h:
 			for i in w:
 				var k := j * w + i
@@ -444,8 +512,17 @@ class Layer extends RefCounted:
 		return self
 
 	func draw(p, dx := 0.0, dy := 0.0, a := 1.0, clip = null) -> Layer:
-		var col: PackedInt64Array = f.color
+		var col: PackedInt32Array = f.color
 		var w := int(f.w)
+		var h := int(f.h)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat = p._get_nat()
+			if nat != null and w > 0 and h > 0:
+				var has_clip := clip != null
+				var c0: float = float(clip[0]) if has_clip else 0.0
+				var c1: float = float(clip[1]) if has_clip else 0.0
+				nat.pickups_layer_draw(p.C, col, PackedInt32Array([p.w, p.h, p.ox, p.oy, w, h, int(f.ox), int(f.oy), 1 if has_clip else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, dx, dy, a, c0, c1]))
+				return self
 		for k in col.size():
 			if col[k] == 0:
 				continue

@@ -53,6 +53,15 @@ static func along(q: Dictionary, tau: float) -> Array:
 	return [q.ca * r, BY + q.sa * r * SY - h, h]
 
 static func basin(p, ST: Array, half: int) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var st_i := PackedInt32Array()
+			st_i.resize(ST.size())
+			for si in ST.size():
+				st_i[si] = int(ST[si])
+			nat.water_fountain_basin_pool(p.C, p.L, p._lx0, p._lx1, st_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, half]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, RX, IN, BY, RIM, LEVEL, SY, 0.0]))
+			return
 	var cy := BY - RIM
 	var ry := RX * SY
 	p.shade(-RX - 1, cy - ry - 1, RX + 1, 1, func(x: float, y: float, out) -> void:
@@ -84,6 +93,23 @@ static func basin(p, ST: Array, half: int) -> void:
 			out.c = ST[2] if dx < 0.0 else ST[1])
 
 static func pool(p, PAL: Array, ph: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			var sp: int = nat.water_fountain_basin_pool(p.C, p.L, p._lx0, p._lx1, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, RX, IN, BY, RIM, LEVEL, SY, ph]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var rx := IN
 	var ry := rx * SY
 	var cy := BY - LEVEL

@@ -58,6 +58,23 @@ static func streaks(p, col: Array, t: float, o: Dictionary, front: bool) -> void
 			p.dot(x, y, c, fade * (1.0 if u < 0.6 else 1.5 - u * 1.2) * (1.0 if front else 0.85)))
 
 static func body(p, col: Array, ph: float, H: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var col_i := PackedInt32Array()
+			col_i.resize(col.size())
+			for ci in col.size():
+				col_i[ci] = int(col[ci])
+			var sp: int = nat.ice_blizzard_vortex_body(p.C, p.L, p._lx0, p._lx1, col_i, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, H]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	p.each(-44.0, -H - 6.0, 44.0, 2.0, func(x: float, y: float, sx: int, sy: int) -> void:
 		var h: float = -y
 		if h < 0.0 or h > H + 4.0:
@@ -128,8 +145,8 @@ static func foot(p, col: Array, t: float, o: Dictionary, front: bool) -> void:
 		var y := -2.0 - age * r.range(4.0, 10.0) + s * R * 0.2
 		var rad := 2.0 + 4.0 * k
 		var a := 0.5 * M.pow(1.0 - k, 1.2) * minf(1.0, age / 0.1)
-		p.disc(x, y, rad, col[6] if front else col[5], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
-		p.disc(x - rad * 0.25, y - rad * 0.3, rad * 0.5, C.WHITE, func(d: float, _ang: float) -> float: return a * 0.5 * (1.0 - d * d) * (1.0 - k)))
+		p.disc_falloff(x, y, rad, col[6] if front else col[5], a, 2)
+		p.disc_falloff(x - rad * 0.25, y - rad * 0.3, rad * 0.5, C.WHITE, a * 0.5 * (1.0 - k), 2))
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var col := C.fit(o.palette, 8)
@@ -167,5 +184,5 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var x := axis_of(H, H, ph) + M.cos(th) * Rc
 		var y := -H - 2.0 - age * 4.0 + M.sin(th) * Rc * TILT
 		var a := 0.24 * (1.0 - k) * minf(1.0, age / 0.15)
-		p.disc(x, y, rad * 0.8, col[6], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
+		p.disc_falloff(x, y, rad * 0.8, col[6], a, 2)
 		p.glow(x, y, rad * 1.5, col[4], 0.08 * (1.0 - k)))

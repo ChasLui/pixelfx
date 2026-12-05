@@ -75,35 +75,46 @@ static func draw(p, t: float, o) -> void:
 	var cx: float = ctr[0]
 	var cy: float = ctr[1]
 	var T := ph * M.TAU
-	p.shade(cx - R - 4, cy - R - 4, cx + R + 4, cy + R + 6, func(x: float, y: float, out) -> void:
-		var dx := x - cx
-		var dy := y - cy
-		var d := sqrt(dx * dx + dy * dy)
-		var a := M.atan2(dy, dx)
-		var r := skin(a, R, ph)
-		if d > r:
-			return
-		var q := d / r
-		var lit := (-dx - dy) / sqrt(2.0) / maxf(0.5, d)
-		if q > 0.9:
-			out.c = C.WHITE if lit > 0.35 else (PAL[5] if lit > -0.2 else PAL[3])
-			return
-		var gather := maxf(0.0, (dx + dy) / sqrt(2.0) / r) * q
-		p.blend(x, y, PAL[4] if gather > 0.45 else (PAL[3] if gather > 0.25 else (PAL[2] if q > 0.7 else PAL[1])), 0.7 if gather > 0.25 else 0.35 + 0.3 * q))
-	for k in 3:
-		var rr: float = R * (0.38 + 0.2 * k)
-		var tilt: float = -0.5 + k * 0.35
-		var spin: float = T * (-2.0 if k % 2 else 3.0) + k * 2.0
-		var s := 0.0
-		while s < 1.0:
-			var a := spin + s * M.TAU
-			var x := M.cos(a) * rr
-			var z := M.sin(a)
-			var y := x * M.sin(tilt) * 0.6 + z * rr * 0.62
-			var dash := fmod(s * 3.0 + k * 0.3, 1.0)
-			if dash <= 0.62:
-				p.px(cx + x * M.cos(tilt), cy + y, (C.WHITE if dash < 0.1 else (PAL[6] if dash < 0.4 else PAL[5])) if z > 0.0 else PAL[3])
-			s += 0.012
+	var used_orb_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.water_water_orb_body(p.C, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, cx, cy, R, ph, D, DRIP, LET]))
+			used_orb_nat = true
+	if not used_orb_nat:
+		p.shade(cx - R - 4, cy - R - 4, cx + R + 4, cy + R + 6, func(x: float, y: float, out) -> void:
+			var dx := x - cx
+			var dy := y - cy
+			var d := sqrt(dx * dx + dy * dy)
+			var a := M.atan2(dy, dx)
+			var r := skin(a, R, ph)
+			if d > r:
+				return
+			var q := d / r
+			var lit := (-dx - dy) / sqrt(2.0) / maxf(0.5, d)
+			if q > 0.9:
+				out.c = C.WHITE if lit > 0.35 else (PAL[5] if lit > -0.2 else PAL[3])
+				return
+			var gather := maxf(0.0, (dx + dy) / sqrt(2.0) / r) * q
+			p.blend(x, y, PAL[4] if gather > 0.45 else (PAL[3] if gather > 0.25 else (PAL[2] if q > 0.7 else PAL[1])), 0.7 if gather > 0.25 else 0.35 + 0.3 * q))
+		for k in 3:
+			var rr: float = R * (0.38 + 0.2 * k)
+			var tilt: float = -0.5 + k * 0.35
+			var spin: float = T * (-2.0 if k % 2 else 3.0) + k * 2.0
+			var s := 0.0
+			while s < 1.0:
+				var a := spin + s * M.TAU
+				var x := M.cos(a) * rr
+				var z := M.sin(a)
+				var y := x * M.sin(tilt) * 0.6 + z * rr * 0.62
+				var dash := fmod(s * 3.0 + k * 0.3, 1.0)
+				if dash <= 0.62:
+					p.px(cx + x * M.cos(tilt), cy + y, (C.WHITE if dash < 0.1 else (PAL[6] if dash < 0.4 else PAL[5])) if z > 0.0 else PAL[3])
+				s += 0.012
 	FLY.cycle(t, D, 8, o.seed, func(g) -> float: return g.range(1.0, 1.8), func(age: float, life: float, r, _i: int) -> void:
 		var k := age / life
 		var x: float = r.range(-0.5, 0.5) * R + M.sin(age * 4.0 + r.range(0.0, M.TAU)) * 1.5

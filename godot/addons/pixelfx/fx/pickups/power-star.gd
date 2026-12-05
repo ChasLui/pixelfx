@@ -35,6 +35,11 @@ static func swell(ph: float) -> float:
 
 static func star(p, C8: Array, cx: float, cy: float, rot: float, sc: float) -> void:
 	L.begin(floorf(cx) - 21.0, floorf(cy) - 21.0)
+	var nat = LIB.PX.native()
+	if nat != null:
+		nat.pickups_power_star_body(L.f.color, LIB._pi32(C8), PackedInt32Array([int(L.f.w), int(L.f.h), int(L.f.ox), int(L.f.oy)]), PackedFloat64Array([cx, cy, rot, sc]))
+		L.outline(INK).draw(p)
+		return
 	L.fill(floorf(cx) - 21.0, floorf(cy) - 21.0, floorf(cx) + 20.0, floorf(cy) + 20.0, func(px: float, py: float) -> int:
 		var dx: float = (px - cx) / sc
 		var dy: float = (py - cy) / sc
@@ -77,6 +82,20 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var sw: float = swell(ph)
 	LIB.blobShadow(p, 0.0, 9.0 + 2.0 * sw, 0.7)
 	var spin: float = ph * ((M.TAU / RAYS) * 2.0)
+	var done_rays := false
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.pickups_power_star_rays(p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade * p.lightK, y, sw, spin, RAYS, int(C8[5]), int(C8[6]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			done_rays = true
 	var i := 0
 	while i < RAYS:
 		var a: float = spin + (i * M.TAU) / RAYS
@@ -84,18 +103,19 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 		var ca := M.cos(a)
 		var sa := M.sin(a)
 		var w: float = 0.06 if i % 2 else 0.09
-		p.shade(-ln - 2.0, y - ln - 2.0, ln + 2.0, y + ln + 2.0, func(x: float, yy: float, out) -> void:
-			var rx: float = x
-			var ry: float = yy - y
-			var d: float = rx * ca + ry * sa
-			if d < 8.0 or d > ln:
-				return
-			var q: float = absf(rx * sa - ry * ca)
-			var hw: float = 0.5 + d * w
-			if q > hw + 1.5:
-				return
-			out.l = C8[6] if q < hw * 0.5 else C8[5]
-			out.k = (0.32 + 0.22 * sw) * (1.0 if q < hw else 1.0 - (q - hw) / 1.5) * M.pow(1.0 - d / ln, 1.2) * minf(1.0, (d - 8.0) / 4.0))
+		if not done_rays:
+			p.shade(-ln - 2.0, y - ln - 2.0, ln + 2.0, y + ln + 2.0, func(x: float, yy: float, out) -> void:
+				var rx: float = x
+				var ry: float = yy - y
+				var d: float = rx * ca + ry * sa
+				if d < 8.0 or d > ln:
+					return
+				var q: float = absf(rx * sa - ry * ca)
+				var hw: float = 0.5 + d * w
+				if q > hw + 1.5:
+					return
+				out.l = C8[6] if q < hw * 0.5 else C8[5]
+				out.k = (0.32 + 0.22 * sw) * (1.0 if q < hw else 1.0 - (q - hw) / 1.5) * M.pow(1.0 - d / ln, 1.2) * minf(1.0, (d - 8.0) / 4.0))
 		if i % 2 == 0:
 			var d0: float = RO + 3.0
 			var d1: float = minf(ln * 0.88, (-2.0 - y) / sa if sa > 0.05 else INF)

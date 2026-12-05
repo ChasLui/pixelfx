@@ -35,6 +35,9 @@ const ACT := {
 
 const D := 2.0
 const SHIVER := 1.0
+static var _pl_key := ""
+static var _pl_data := PackedByteArray()
+static var _pl_res := {}
 
 static func since(t: float) -> float:
 	return L.wpos(t, SHIVER)
@@ -122,6 +125,9 @@ static func best_hang(hangs: Array, pred: Callable, asc: bool) -> Variant:
 	return best
 
 static func plan(a: Dictionary, seed: int) -> Dictionary:
+	var key := "%d:%d:%d:%s" % [a.mask.w, a.mask.h, seed, str(a.get("eyes"))]
+	if key == _pl_key and a.mask.data == _pl_data:
+		return _pl_res
 	var S := L.shape(a)
 	var H: int = S.h
 	var W: int = S.w
@@ -189,7 +195,11 @@ static func plan(a: Dictionary, seed: int) -> Dictionary:
 			snow.append([up[0], up[1], 1 + (1 if RNG.rand(up[0], seed, 3) < 0.45 else 0)])
 	var eyes := L.eyes(a)
 	var mouth: Array = [(eyes[0].x1 + eyes[1].x0 + 1) / 2.0, maxf(eyes[0].y1, eyes[1].y1) + 2] if eyes.size() == 2 else [W / 2.0, H * 0.38]
-	return { ferns = ferns, icicles = icicles, snow = snow, mouth = mouth }
+	var res := { ferns = ferns, icicles = icicles, snow = snow, mouth = mouth }
+	_pl_key = key
+	_pl_data = a.mask.data
+	_pl_res = res
+	return res
 
 static func frost(p, F: Array, t: float, reach: float) -> void:
 	var x := -ceili(reach) - 1.0
@@ -209,11 +219,7 @@ static func frost(p, F: Array, t: float, reach: float) -> void:
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var F := C.fit(o.palette, 8)
 	var reach := 13.0 + 3.5 * M.sin((t / D) * M.TAU)
-	p.shade(-28, -3, 28, 6, func(x: float, y: float, out) -> void:
-		var d := sqrt(M.pow(x / 24.0, 2.0) + M.pow((y - 0.5) / 4.0, 2.0))
-		if d < 1.0:
-			out.l = F[4]
-			out.k = 0.24 * (1.0 - d) * (1.0 - d))
+	L.floor_light(p, -28.0, -3.0, 28.0, 6.0, 0.0, 0.5, 24.0, 4.0, F[4], 0.24)
 	frost(p, F, t, reach)
 
 static func draw(p, t: float, o: Dictionary) -> void:
@@ -224,15 +230,19 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var P := plan(a, o.seed)
 	var dx := shake(t)
 	var ph := since(t)
-	var on: Callable = S.on
-	for bp in S.body:
-		var mx: int = bp[0]
-		var my: int = bp[1]
-		var c := L.color_at(a, mx, my)
-		var lit := C.luma(c)
-		var ice: int = F[int(M.clamp(int(M.jround(lit * 5.6)) + 1, 1, 7))]
-		var rim: bool = not on.call(mx - 1, my) or not on.call(mx, my - 1) or not on.call(mx + 1, my)
-		p.px(a.x + mx + dx, a.y + my, F[5] if (rim and lit < 0.3 and (my < H * 0.5 or not on.call(mx - 1, my))) else (F[3] if (rim and lit < 0.3) else C.mix(c, ice, 0.38)))
+	var has_px: bool = a.get("pixels") != null and a.pixels.size() > 0
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_status_effects(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(F), S.body_xy, a.pixels if has_px else L._DUMMY_I32, S.mask_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 4, S.body.size(), int(a.x), int(a.y), int(S.w), H, 1 if has_px else 0, dx]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK]))
+	else:
+		var on: Callable = S.on
+		for bp in S.body:
+			var mx: int = bp[0]
+			var my: int = bp[1]
+			var c := L.color_at(a, mx, my)
+			var lit := C.luma(c)
+			var ice: int = F[int(M.clamp(int(M.jround(lit * 5.6)) + 1, 1, 7))]
+			var rim: bool = not on.call(mx - 1, my) or not on.call(mx, my - 1) or not on.call(mx + 1, my)
+			p.px(a.x + mx + dx, a.y + my, F[5] if (rim and lit < 0.3 and (my < H * 0.5 or not on.call(mx - 1, my))) else (F[3] if (rim and lit < 0.3) else C.mix(c, ice, 0.38)))
 	var grow := 0.2 + 0.65 * M.smooth(0.05, 0.95, ph)
 	for f in P.ferns:
 		if f[2] < grow:

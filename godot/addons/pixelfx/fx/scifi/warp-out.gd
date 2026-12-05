@@ -57,6 +57,9 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/scifi/_lib.gd")
 
 	var PAL: Array
+	var _pal_p: PackedInt32Array
+	var _bf := PackedFloat64Array()
+	var _bi := PackedInt32Array()
 	var A: Dictionary
 	var SEED
 	var R
@@ -70,6 +73,7 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_p = PackedInt32Array(PAL)
 		A = o.actor
 		SEED = o.seed
 		R = RNG.Rng.new(o.seed)
@@ -151,25 +155,36 @@ class Inst extends RefCounted:
 		var w: float = _width()
 		var f: float = _foot()
 		if w > 0.3 and t < SELF.GONE:
-			var y := int(floor(SELF.TOP))
-			while y < f:
-				if y >= f and t >= SELF.LIFT:
-					break
-				for x in range(int(floor(-w)) - 1, int(ceil(w)) + 1):
-					var q: float = absf(x + 0.5) / w
-					if q > 1.0 + 1.0 / w:
-						continue
-					if w < 2.2:
-						p.px(x, y, C.WHITE if q < 0.7 else PAL[6])
-					elif q > 1.0:
-						p.dot(x, y, PAL[4], 0.5)
-					elif q > 1.0 - 1.2 / w:
-						p.px(x, y, PAL[6])
-					else:
-						p.blend(x + 0.5, y + 0.5, PAL[5], 0.12 + 0.25 * q * q)
-				if (y & 7) == 0:
-					p.glow(0, y, minf(w * 2.5 + 6.0, y - SELF.TOP + 2.0), PAL[4], 0.28)
-				y += 1
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				var sp: int = p._get_nat().khss_scifi_warp_out(p.C, p.L, p._lx0, p._lx1, _pal_p, PackedFloat64Array([0.0]), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, w, f, t, SELF.TOP, SELF.LIFT]))
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+			else:
+				var y := int(floor(SELF.TOP))
+				while y < f:
+					if y >= f and t >= SELF.LIFT:
+						break
+					for x in range(int(floor(-w)) - 1, int(ceil(w)) + 1):
+						var q: float = absf(x + 0.5) / w
+						if q > 1.0 + 1.0 / w:
+							continue
+						if w < 2.2:
+							p.px(x, y, C.WHITE if q < 0.7 else PAL[6])
+						elif q > 1.0:
+							p.dot(x, y, PAL[4], 0.5)
+						elif q > 1.0 - 1.2 / w:
+							p.px(x, y, PAL[6])
+						else:
+							p.blend(x + 0.5, y + 0.5, PAL[5], 0.12 + 0.25 * q * q)
+					if (y & 7) == 0:
+						p.glow(0, y, minf(w * 2.5 + 6.0, y - SELF.TOP + 2.0), PAL[4], 0.28)
+					y += 1
 		ps.draw(p, "back")
 
 	func draw(p, _t: float, _o: Dictionary) -> void:
@@ -185,24 +200,44 @@ class Inst extends RefCounted:
 				if RNG.rand(x, y, fr) < 0.25 + 0.7 * k:
 					p.px(x, y, C.WHITE if k > 0.7 and RNG.rand(x, y, fr, 1) < 0.5 else PAL[5])
 			p.glow(0, -20, 26, PAL[4], 0.4 * k)
-		for b in bits:
-			if b.free or t < SELF.FLASH:
-				continue
-			var a: float = t - SELF.FLASH
-			var scan: bool = LIB.jmod(b.y + floor(t * 40.0), 4.0) == 0.0
-			var c: int = C.WHITE if a < 0.07 else (PAL[6] if a < 0.16 else (PAL[6] if b.rim else C.mix(b.c, PAL[6] if scan else PAL[5], 0.6 if scan else 0.45)))
-			p.px(b.x, b.y, C.WHITE if b.tr - t < 0.06 else c)
-		for b in bits:
-			if not b.free:
-				continue
-			var sp: float = absf(b.vy)
-			var L: float = minf(8.0, sp * 0.02)
-			var u: float = M.clamp((b.y - SELF.TOP) / (b.y0 - SELF.TOP))
-			var head: int = C.WHITE if u > 0.75 else (PAL[6] if u > 0.4 else PAL[5])
-			if L >= 1.0 and b.j < 0.33:
-				p.line(b.x, b.y, b.x - b.vx * 0.01, b.y + L, func(s: float, _v: float) -> int: return head if s < 0.25 else (PAL[5] if s < 0.6 else PAL[3]))
-			elif b.j < 0.75 or u > 0.6:
-				p.px(b.x, b.y, C.WHITE if b.j > 0.9 else head)
+		if not bits.is_empty() and not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var nb := bits.size()
+			_bf.resize(nb * 7)
+			_bi.resize(nb * 3)
+			for bi_i in nb:
+				var b: Dictionary = bits[bi_i]
+				var fo := bi_i * 7
+				_bf[fo] = float(b.x)
+				_bf[fo + 1] = float(b.y)
+				_bf[fo + 2] = float(b.vx)
+				_bf[fo + 3] = float(b.vy)
+				_bf[fo + 4] = float(b.tr)
+				_bf[fo + 5] = float(b.y0)
+				_bf[fo + 6] = float(b.j)
+				var io := bi_i * 3
+				_bi[io] = int(b.c)
+				_bi[io + 1] = 1 if b.free else 0
+				_bi[io + 2] = 1 if b.rim else 0
+			p._get_nat().khss_scifi_warp_out(p.C, p.L, p._lx0, p._lx1, _pal_p, _bf, _bi, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, nb]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, SELF.FLASH, SELF.TOP]))
+		else:
+			for b in bits:
+				if b.free or t < SELF.FLASH:
+					continue
+				var a: float = t - SELF.FLASH
+				var scan: bool = LIB.jmod(b.y + floor(t * 40.0), 4.0) == 0.0
+				var c: int = C.WHITE if a < 0.07 else (PAL[6] if a < 0.16 else (PAL[6] if b.rim else C.mix(b.c, PAL[6] if scan else PAL[5], 0.6 if scan else 0.45)))
+				p.px(b.x, b.y, C.WHITE if b.tr - t < 0.06 else c)
+			for b in bits:
+				if not b.free:
+					continue
+				var sp: float = absf(b.vy)
+				var L: float = minf(8.0, sp * 0.02)
+				var u: float = M.clamp((b.y - SELF.TOP) / (b.y0 - SELF.TOP))
+				var head: int = C.WHITE if u > 0.75 else (PAL[6] if u > 0.4 else PAL[5])
+				if L >= 1.0 and b.j < 0.33:
+					p.line(b.x, b.y, b.x - b.vx * 0.01, b.y + L, func(s: float, _v: float) -> int: return head if s < 0.25 else (PAL[5] if s < 0.6 else PAL[3]))
+				elif b.j < 0.75 or u > 0.6:
+					p.px(b.x, b.y, C.WHITE if b.j > 0.9 else head)
 		if t >= SELF.FLASH and t < SELF.FLASH + 0.12:
 			SIM.sparkle(p, 0, -20, 10.0 * (1.0 - (t - SELF.FLASH) / 0.12), PAL[6], PAL[5], 0.6)
 		ps.draw(p, "front")

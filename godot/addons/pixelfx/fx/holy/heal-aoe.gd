@@ -73,6 +73,19 @@ class Inst extends RefCounted:
 		var fr := _front(t)
 		if fr < 2.0 or t > 2.6:
 			return
+		if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				var sp: int = nat.holy_heal_aoe_wash(p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade * p.lightK, fr, SY, t, SEED, ROLL, REACH, int(PAL[4]))
+				if sp >= 0:
+					var ly0 := sp & 0xFFFF
+					var ly1 := sp >> 16
+					if ly0 < p.frame.light_y0:
+						p.frame.light_y0 = ly0
+					if ly1 > p.frame.light_y1:
+						p.frame.light_y1 = ly1
+					p.frame.has_light = true
+				return
 		p.shade(-fr - 1.0, -fr * SY - 1.0, fr + 1.0, fr * SY + 1.0, func(x: float, y: float, out) -> void:
 			var d := sqrt(x * x + (y / SY) * (y / SY))
 			if d > fr:
@@ -92,8 +105,11 @@ class Inst extends RefCounted:
 		if k <= 0.0:
 			return
 		var keep = (func(g: float) -> bool: return M.sin(g) < 0.0) if back else (func(g: float) -> bool: return M.sin(g) >= 0.0)
-		SIM.band(p, 0.0, 0.0, fr, SY, maxf(2.0, 7.0 * (1.0 - u * 0.7)), k, PAL.slice(2), keep, t < SEED + 0.08)
-		LIB.oval(p, 0.0, 0.0, fr + 1.0, (fr + 1.0) * SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.3 else PAL[6], k * (0.7 if back else 1.0), keep)
+		SIM.band_half(p, 0.0, 0.0, fr, SY, maxf(2.0, 7.0 * (1.0 - u * 0.7)), k, PAL.slice(2), -1 if back else 1, t < SEED + 0.08)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			p._get_nat().khss_holy_heal(p.C, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, 1 if back else 0, int(C.WHITE), int(PAL[6]), 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, 0.0, fr + 1.0, (fr + 1.0) * SY, k * (0.7 if back else 1.0), 0.3]))
+		else:
+			LIB.oval(p, 0.0, 0.0, fr + 1.0, (fr + 1.0) * SY, func(g: float) -> int: return C.WHITE if M.sin(g) > 0.3 else PAL[6], k * (0.7 if back else 1.0), keep)
 		var n := int(ceil(fr * 0.9))
 		for j in n:
 			var g := (float(j) / n) * M.TAU

@@ -104,30 +104,45 @@ class Inst extends RefCounted:
 			var rad := []
 			for i in spikes.size():
 				rad.append(spikes[i].r * (1.0 + (RNG.rand(i, boil, 7) - 0.5) * 0.08))
-			p.shade(sx - outer - 4.0, sy - outer - 4.0, sx + outer + 4.0, sy + outer + 4.0, func(x: float, y: float, out) -> void:
-				var dx: float = x - sx
-				var dy: float = (y - sy) / 0.82
-				var d: float = sqrt(dx * dx + dy * dy)
-				var u: float = fposmod((M.atan2(dy, dx) - rot) / M.TAU, 1.0) * MM
-				var i: int = int(floor(u)) % MM
-				var f: float = u - floor(u)
-				var r: float = rad[i] + (rad[(i + 1) % MM] - rad[i]) * f
-				var e: float = d / r
-				if e > outer + 2.5:
-					return
-				if e > outer:
-					out.c = INK
-					return
-				if e > outer * 0.66 + 2.0:
-					if dx * 0.6 + dy * 0.8 > outer * 0.25 and (int(floor(x)) + int(floor(y)) * 2) % 4 == 0 and int(floor(y)) % 2 == 0:
-						out.c = PAL[4]
-					else:
-						out.c = PAL[5]
-					return
-				if e > outer * 0.66:
-					out.c = INK
-					return
-				out.c = PAL[3] if e > outer * 0.44 else PAL[4])
+			var used_nat := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					var pal_i := PackedInt32Array()
+					pal_i.resize(PAL.size())
+					for pi_i in PAL.size():
+						pal_i[pi_i] = int(PAL[pi_i])
+					var rad_f := PackedFloat64Array()
+					rad_f.resize(MM)
+					for ri in MM:
+						rad_f[ri] = float(rad[ri])
+					nat.explosions_cartoon_pow_burst(p.C, pal_i, rad_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, sx, sy, MM, int(INK)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, outer, rot]))
+					used_nat = true
+			if not used_nat:
+				p.shade(sx - outer - 4.0, sy - outer - 4.0, sx + outer + 4.0, sy + outer + 4.0, func(x: float, y: float, out) -> void:
+					var dx: float = x - sx
+					var dy: float = (y - sy) / 0.82
+					var d: float = sqrt(dx * dx + dy * dy)
+					var u: float = fposmod((M.atan2(dy, dx) - rot) / M.TAU, 1.0) * MM
+					var i: int = int(floor(u)) % MM
+					var f: float = u - floor(u)
+					var r: float = rad[i] + (rad[(i + 1) % MM] - rad[i]) * f
+					var e: float = d / r
+					if e > outer + 2.5:
+						return
+					if e > outer:
+						out.c = INK
+						return
+					if e > outer * 0.66 + 2.0:
+						if dx * 0.6 + dy * 0.8 > outer * 0.25 and (int(floor(x)) + int(floor(y)) * 2) % 4 == 0 and int(floor(y)) % 2 == 0:
+							out.c = PAL[4]
+						else:
+							out.c = PAL[5]
+						return
+					if e > outer * 0.66:
+						out.c = INK
+						return
+					out.c = PAL[3] if e > outer * 0.44 else PAL[4])
 			p.glow(sx, sy, outer * 1.3, PAL[5], 0.3 * minf(1.0, s))
 		for q in lines:
 			var u: float = (t - IN - q.t0) / 0.32

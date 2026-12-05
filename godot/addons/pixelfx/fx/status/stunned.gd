@@ -94,13 +94,24 @@ static func draw1(p, t: float, o: Dictionary, layer: String) -> void:
 			var up := int(floor(t * 8.0 + it.i * 0.5)) % 2 == 0
 			var bob := M.sin((t / D) * M.TAU * 4.0 + it.i) * 0.7
 			var flip: bool = it.near
-			var f := bird_shape(up)
-			var ins := func(dx: int, dy: int) -> String: return f.call(-dx, dy) if flip else f.call(dx, dy)
-			L.icon(p, it.x, it.y - 3 + bob, 7, ins, [Bd[0], dim.call(Bd[1]), dim.call(Bd[2]), dim.call(Bd[3])], 1, { "e": Bd[0], "b": dim.call(C.hex(o.beak)), "w": dim.call(Bd[1]) })
+			var rb := [Bd[0], dim.call(Bd[1]), dim.call(Bd[2]), dim.call(Bd[3])]
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				var pk := PackedInt32Array([101, 98, 119])
+				var pv := PackedInt32Array([int(Bd[0]), int(dim.call(C.hex(o.beak))), int(dim.call(Bd[1]))])
+				p._get_nat().khss_status_icon(p.C, PackedInt32Array(rb), L._DUMMY_BA, pk, pv, PackedInt32Array([p.w, p.h, p.ox, p.oy, 4, 7, 0, 0, 1, 1 if flip else 0, 3, 1 if up else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(it.x), float(it.y) - 3.0 + bob, 1.0, 1.0, 0.0, 0.0]))
+			else:
+				var f := bird_shape(up)
+				var ins := func(dx: int, dy: int) -> String: return f.call(-dx, dy) if flip else f.call(dx, dy)
+				L.icon(p, it.x, it.y - 3 + bob, 7, ins, rb, 1, { "e": Bd[0], "b": dim.call(C.hex(o.beak)), "w": dim.call(Bd[1]) })
 		else:
 			var spin: float = (t / D) * M.TAU * 3.0 + it.i
 			var R: Array = [F[0], dim.call(F[3]), dim.call(F[4]), dim.call(F[5])]
-			if it.depth > 0.55:
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				if it.depth > 0.55:
+					p._get_nat().khss_status_icon(p.C, PackedInt32Array(R), L._DUMMY_BA, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, 7, 0, 0, 1, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(it.x), float(it.y) - 1.0, 1.0, 4.0 + 0.8 * float(it.depth), spin, 0.44]))
+				else:
+					p._get_nat().khss_status_icon(p.C, PackedInt32Array(R), L.pack_rows(STAR7), L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 5, 7, 7, 1, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(it.x), float(it.y) - 1.0, 1.0, 1.0, 0.0, 0.0]))
+			elif it.depth > 0.55:
 				L.icon(p, it.x, it.y - 1, 7, L.shaped(L.star_shape(0.44), 4.0 + 0.8 * it.depth, spin), R)
 			else:
 				L.icon(p, it.x, it.y - 1, 5, star7, R)

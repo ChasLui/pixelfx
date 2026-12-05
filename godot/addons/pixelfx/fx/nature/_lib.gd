@@ -60,6 +60,23 @@ static func draw_rock(p, x: float, y: float, s: float, a: float, pts: Array, S: 
 		p.dot(x, y, S[top - 1], alpha)
 		p.dot(x + 1, y, S[top - 3], alpha)
 		return
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null and pts.size() <= 32:
+			var np := pts.size()
+			var pxa := PackedFloat64Array()
+			var pya := PackedFloat64Array()
+			pxa.resize(np)
+			pya.resize(np)
+			for i in np:
+				pxa[i] = float(pts[i][0])
+				pya[i] = float(pts[i][1])
+			var sp_i := PackedInt32Array()
+			sp_i.resize(n)
+			for i in n:
+				sp_i[i] = int(S[i])
+			nat.nature_draw_rock(p.C, pxa, pya, np, sp_i, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, s, a, alpha, white)
+			return
 	var V := []
 	for pt in pts:
 		var u: float = pt[0]
@@ -164,6 +181,40 @@ static func draw_spike(p, x: float, base: float, h: float, w: float, lean: float
 	var half := 0
 	if opts.get("half") != null:
 		half = int(opts.get("half"))
+	var has_cracks: bool = opts.get("cracks") != null and float(opts.get("crack", 0.0)) > 0.0
+	var done_nat := false
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var nS := S.size()
+			var sp_i := PackedInt32Array()
+			sp_i.resize(nS)
+			for si in nS:
+				sp_i[si] = int(S[si])
+			var notches: Array = sp.notches
+			var nn_c := notches.size()
+			var nu := PackedFloat64Array()
+			var nside := PackedInt32Array()
+			var nd := PackedFloat64Array()
+			nu.resize(maxi(1, nn_c))
+			nside.resize(maxi(1, nn_c))
+			nd.resize(maxi(1, nn_c))
+			for ni in nn_c:
+				nu[ni] = float(notches[ni].u)
+				nside[ni] = int(notches[ni].side)
+				nd[ni] = float(notches[ni].d)
+			var st_a: Array = sp.strata
+			var ns_c := st_a.size()
+			var st_p := PackedFloat64Array()
+			st_p.resize(maxi(1, ns_c))
+			for si in ns_c:
+				st_p[si] = float(st_a[si])
+			var pf := PackedFloat64Array([x, base, h, w, lean, a, glint, clip, floor_y, float(sp.slope)])
+			var pi := PackedInt32Array([1 if white else 0, half, int(sp.seed)])
+			nat.nature_draw_spike(p.C, sp_i, nS, nu, nside, nd, nn_c, st_p, ns_c, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, pf, pi)
+			if not has_cracks:
+				return
+			done_nat = true
 	var Y0 := int(floor(base - h)) - 2
 	var NR := mini(400, int(ceil(base)) - Y0 + 2)
 	for k in NR:
@@ -186,60 +237,61 @@ static func draw_spike(p, x: float, base: float, h: float, w: float, lean: float
 			return true
 		var q := ((fx - SELF._RL[k]) / maxf(0.5, SELF._RR[k] - SELF._RL[k])) * 2.0 - 1.0
 		return q < -0.18 if half < 0 else q >= -0.18
-	var X0 := int(floor(x - w / 2.0 - absf(lean) - 2.0))
-	var X1 := int(ceil(x + w / 2.0 + absf(lean) + 2.0))
-	var py := int(floor(base - h)) - 1
-	while py < int(ceil(base)):
-		var px := X0
-		while px <= X1:
-			if not inside.call(px, py):
-				if py + 0.5 <= floor_y and (inside.call(px - 1, py) or inside.call(px + 1, py) or inside.call(px, py + 1) or (inside.call(px, py - 1) and py < base - 1.0)):
-					p.dot(px, py, S[0], a)
-			elif white:
-				p.dot(px, py, COLOR.WHITE, a)
-			else:
-				var k0 := py - Y0
-				var u: float = _RU[k0]
-				var c := x + lean * u
-				var l: float = _RL[k0]
-				var r: float = _RR[k0]
-				var fx := px + 0.5
-				var band := 0
-				var st := false
-				for sv in sp.strata:
-					var d := u * h - float(sv) * h - float(sp.slope) * (fx - c)
-					if d > 0.0:
-						band += 1
-					if absf(d) < 0.5:
-						st = true
-				var jog := (RNG.rand(band, sp.seed) - 0.5) * 0.3
-				var q := ((fx - l) / maxf(0.5, r - l)) * 2.0 - 1.0
-				var qr := -0.18 + jog
-				var i := 0
-				if u > 0.93:
-					i = 7 if q < qr + 0.3 else 5
-				elif absf(q - qr) < maxf(0.09, 0.55 / maxf(1.0, r - l)):
-					i = 7
-				elif q < qr:
-					i = 7 if fx - l < 1.0 else (6 if q < -0.5 + jog else 5)
+	if not done_nat:
+		var X0 := int(floor(x - w / 2.0 - absf(lean) - 2.0))
+		var X1 := int(ceil(x + w / 2.0 + absf(lean) + 2.0))
+		var py := int(floor(base - h)) - 1
+		while py < int(ceil(base)):
+			var px := X0
+			while px <= X1:
+				if not inside.call(px, py):
+					if py + 0.5 <= floor_y and (inside.call(px - 1, py) or inside.call(px + 1, py) or inside.call(px, py + 1) or (inside.call(px, py - 1) and py < base - 1.0)):
+						p.dot(px, py, S[0], a)
+				elif white:
+					p.dot(px, py, COLOR.WHITE, a)
 				else:
-					i = 3 if r - fx < 1.0 else (4 if q < 0.38 + jog else 2)
-				if st and i < 7:
-					i -= 1
-				var fleck := RNG.rand(px * 7 + 3, py * 13 + 5)
-				if fleck < 0.035:
-					i = 7 if q < qr else i - 1
-				elif fleck > 0.965:
-					i -= 1
-				if glint >= 0.0 and q < qr + 0.1:
-					var g := absf(u - glint)
-					if g < 0.035:
-						i = 8
-					elif g < 0.07:
-						i = maxi(i, 7)
-				p.dot(px, py, COLOR.WHITE if i >= 8 else S[clampi(i, 0, S.size() - 1)], a)
-			px += 1
-		py += 1
+					var k0 := py - Y0
+					var u: float = _RU[k0]
+					var c := x + lean * u
+					var l: float = _RL[k0]
+					var r: float = _RR[k0]
+					var fx := px + 0.5
+					var band := 0
+					var st := false
+					for sv in sp.strata:
+						var d := u * h - float(sv) * h - float(sp.slope) * (fx - c)
+						if d > 0.0:
+							band += 1
+						if absf(d) < 0.5:
+							st = true
+					var jog := (RNG.rand(band, sp.seed) - 0.5) * 0.3
+					var q := ((fx - l) / maxf(0.5, r - l)) * 2.0 - 1.0
+					var qr := -0.18 + jog
+					var i := 0
+					if u > 0.93:
+						i = 7 if q < qr + 0.3 else 5
+					elif absf(q - qr) < maxf(0.09, 0.55 / maxf(1.0, r - l)):
+						i = 7
+					elif q < qr:
+						i = 7 if fx - l < 1.0 else (6 if q < -0.5 + jog else 5)
+					else:
+						i = 3 if r - fx < 1.0 else (4 if q < 0.38 + jog else 2)
+					if st and i < 7:
+						i -= 1
+					var fleck := RNG.rand(px * 7 + 3, py * 13 + 5)
+					if fleck < 0.035:
+						i = 7 if q < qr else i - 1
+					elif fleck > 0.965:
+						i -= 1
+					if glint >= 0.0 and q < qr + 0.1:
+						var g := absf(u - glint)
+						if g < 0.035:
+							i = 8
+						elif g < 0.07:
+							i = maxi(i, 7)
+					p.dot(px, py, COLOR.WHITE if i >= 8 else S[clampi(i, 0, S.size() - 1)], a)
+				px += 1
+			py += 1
 	if opts.get("cracks") != null and float(opts.get("crack", 0.0)) > 0.0:
 		var crack_k: float = opts.get("crack")
 		var hot: float = 0.0
@@ -312,6 +364,12 @@ static func _leaf_side(i: int, j: int, ca: float, sa: float, len: float, w: floa
 	return 1 if v < 0.0 else 2
 
 static func draw_leaf(p, x: float, y: float, len: float, wid: float, ang: float, fl: float, pal: Array, alpha := 1.0) -> void:
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array([int(pal[0]), int(pal[1]), int(pal[2]), int(pal[3])])
+			nat.nature_draw_leaf(p.C, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, len, wid, ang, fl, alpha)
+			return
 	var ca := MATH.cos(ang)
 	var sa := MATH.sin(ang)
 	var sq := MATH.cos(fl)

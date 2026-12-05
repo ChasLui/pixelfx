@@ -38,19 +38,78 @@ static func bank(x: float) -> float:
 static func gust(t: float) -> float:
 	return 10.0 * M.sin((M.TAU * t) / D + 0.6) + 4.0 * M.sin((M.TAU * 2.0 * t) / D + 2.1)
 
+static var _haze_a := PackedFloat64Array()
+static var _bank_t := PackedFloat64Array()
+
+static func _init_tables() -> void:
+	if _haze_a.size() == 182:
+		return
+	_haze_a.resize(182)
+	for yy in range(-171, 11):
+		_haze_a[yy + 171] = 0.26 + 0.22 * M.smooth(-170.0, 0.0, yy + 0.5)
+	_bank_t.resize(320)
+	for i in 320:
+		_bank_t[i] = bank(-160 + i + 0.5)
+
 static func draw_back(p, t: float, o: Dictionary) -> void:
+	_init_tables()
 	var q = L.clip(p, META)
 	var S = o.seed
 	var Cc := C.fit(o.palette, 8)
 	var haze: int = C.mix(Cc[1], Cc[2], 0.4)
-	var haze_a := PackedFloat64Array()
-	haze_a.resize(182)
-	for yy in range(-171, 11):
-		haze_a[yy + 171] = 0.26 + 0.22 * M.smooth(-170.0, 0.0, yy + 0.5)
-	L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
-		out.c = haze
-		out.a = haze_a[clampi(int(floor(y)) + 171, 0, 181)]
-		out.b = 1)
+	if p.sn == 0.0 and p.cs == 1.0:
+		var nat_h = L.native()
+		if nat_h != null and not p._clipped:
+			nat_h.weather_rain_haze(p.C, _haze_a, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, haze, 10)
+		else:
+			var Cbuf: PackedInt32Array = p.C
+			var PW: int = p.w
+			var PH: int = p.h
+			var pox: int = p.ox
+			var poy: int = p.oy
+			var pty: float = p.ty
+			var ptx: float = p.tx
+			var pfx: float = p.fx
+			var fade: float = p.fade
+			var hr: float = float((haze >> 16) & 255)
+			var hg: float = float((haze >> 8) & 255)
+			var hb: float = float(haze & 255)
+			var hrgb: int = haze & 0xFFFFFF
+			var ax: float = ptx + (-160.0 + 0.5) * pfx
+			var bx: float = ptx + (159.0 + 0.5) * pfx
+			var rx0: int = maxi(0, int(floor(minf(ax, bx))) - pox)
+			var rx1: int = mini(PW - 1, int(floor(maxf(ax, bx))) - pox)
+			if rx0 <= rx1:
+				for yy in range(-170, 10):
+					var sy: int = int(floor(pty + yy + 0.5))
+					var ry: int = sy - poy
+					if ry < 0 or ry >= PH:
+						continue
+					var aa: float = _haze_a[clampi(yy + 171, 0, 181)] * fade
+					if aa <= 0.004:
+						continue
+					var row: int = ry * PW
+					var empty_px: int = ((int(aa * 255.0) & 255) << 24) | hrgb
+					var oma: float = 1.0 - aa
+					for rx in range(rx0, rx1 + 1):
+						var j: int = row + rx
+						var d: int = Cbuf[j]
+						if d == 0:
+							Cbuf[j] = empty_px
+						else:
+							var da: float = float((d >> 24) & 255) / 255.0
+							var oa: float = aa + da * oma
+							var k: float = aa / oa
+							var ik: float = 1.0 - k
+							var cb: int = int(hr * k + float((d >> 16) & 255) * ik) & 255
+							var cg: int = int(hg * k + float((d >> 8) & 255) * ik) & 255
+							var cr: int = int(hb * k + float(d & 255) * ik) & 255
+							Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+	else:
+		L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
+			out.c = haze
+			out.a = _haze_a[clampi(int(floor(y)) + 171, 0, 181)]
+			out.b = 1)
 	layer(q, t, S, Cc, 0)
 	drift(q, t, S, Cc)
 	layer(q, t, S, Cc, 1)
@@ -64,6 +123,23 @@ static func draw(p, t: float, o: Dictionary) -> void:
 static func layer(q, t: float, S, Cc: Array, li: int) -> void:
 	var Ly: Dictionary = LAYERS[li]
 	var sd = S * 13 + li
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = L.native()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var sp: int = nat.weather_snow_layer(q.C, q.L, q._lx0, q._lx1, cc_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, int(sd), li, int(Ly.n), int(Ly.m[0]), int(Ly.m[1])]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, t, D, float(Ly.air), float(Ly.sway[0]), float(Ly.sway[1]), float(Ly.wind), float(Ly.gust)]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	var c4: int = Cc[4]
 	var c5: int = Cc[5]
 	var c6: int = Cc[6]
@@ -143,19 +219,40 @@ static func crystal(q, x: float, y: float, r: int, turn: int, Cc: Array) -> void
 static func drift(q, t: float, S, Cc: Array) -> void:
 	var B := L.box(META)
 	var bx0 := int(B.x0)
-	var bank_t := PackedFloat64Array()
-	bank_t.resize(maxi(1, int(B.x1) - bx0))
-	for i in bank_t.size():
-		bank_t[i] = bank(bx0 + i + 0.5)
-	L.pixel_pass(q, META, -7.0, 9.0, func(x: float, y: float, out) -> void:
-		var top: float = bank_t[clampi(int(floor(x)) - bx0, 0, bank_t.size() - 1)]
-		var d := y - top
-		if d < 0.0:
-			return
-		out.c = C.WHITE if d < 1.0 else (Cc[7] if d < 2.0 else (Cc[6] if d < 3.5 else (Cc[5] if d < 6.0 else Cc[4])))
-		if d < 1.0:
-			out.l = Cc[6]
-			out.k = 0.12)
+	var bx1 := int(B.x1)
+	var bank_t: PackedFloat64Array = _bank_t if (bx0 == -160 and bx1 == 160 and _bank_t.size() == 320) else PackedFloat64Array()
+	if bank_t.is_empty():
+		bank_t.resize(maxi(1, bx1 - bx0))
+		for i in bank_t.size():
+			bank_t[i] = bank(bx0 + i + 0.5)
+	var used_nat := false
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var sp: int = nat.weather_snow_drift(q.C, q.L, q._lx0, q._lx1, bank_t, cc_i, PackedInt32Array([q.w, q.h, q.ox, q.oy, bx0, bx1, bank_t.size(), int(C.WHITE)]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		L.pixel_pass(q, META, -7.0, 9.0, func(x: float, y: float, out) -> void:
+			var top: float = bank_t[clampi(int(floor(x)) - bx0, 0, bank_t.size() - 1)]
+			var d := y - top
+			if d < 0.0:
+				return
+			out.c = C.WHITE if d < 1.0 else (Cc[7] if d < 2.0 else (Cc[6] if d < 3.5 else (Cc[5] if d < 6.0 else Cc[4])))
+			if d < 1.0:
+				out.l = Cc[6]
+				out.k = 0.12)
 	for i in 18:
 		var x: float = -156.0 + RNG.rand(S, i, 81) * 312.0
 		var c := 1 + int(floor(RNG.rand(S, i, 82) * 3.0))

@@ -46,6 +46,7 @@ const OY := -8.0
 const CRACK_X := [9, 9, 10, 9, 8, 8, 9, 10, 10, 9, 8, 9, 9, 10, 9, 9]
 
 static var SOCKET := [C.hex("#0d0a14"), C.hex("#2a2338"), C.hex("#3c3350")]
+static var _cp_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
 
 static func in_mask(i: int, j: int) -> bool:
 	return i >= 0 and j >= 0 and i < MW and j < MH and MASK[j][i] == "x"
@@ -61,6 +62,13 @@ static func shade_at(Cp: Array, i: int, j: int) -> int:
 	return Cp[4] if l > 0.25 else (Cp[3] if l > -0.3 else (Cp[2] if l > -0.6 else Cp[1]))
 
 static func draw_part(p, Cp: Array, side: int, x: float, y: float, a: float, white: bool, crack_k: float, alpha: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_hl = p._get_nat()
+		if nat_hl != null:
+			for ci in 8:
+				_cp_i32[ci] = int(Cp[ci])
+			nat_hl.ui_heart_lost(p.C, _cp_i32, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, side, 1 if white else 0, C.WHITE, int(SOCKET[0]), int(SOCKET[1]), int(SOCKET[2])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, a, crack_k, alpha]))
+			return
 	var ca := M.cos(a)
 	var sa := M.sin(a)
 	var px0: float = -4.5 if side < 0 else (4.5 if side > 0 else 0.0)
@@ -182,14 +190,18 @@ class Inst extends RefCounted:
 		var tremble := int(M.jround(M.sin(t * 90))) if (t > CRACK and t < SPLIT) else 0
 		var sk: float = M.seg(t, SPLIT - 0.05, SPLIT + 0.1) * (1 - M.seg(t, 1.15, 1.4))
 		if sk > 0:
-			p.shade(-12, -10, 12, 10, func(sx: float, sy: float, out) -> void:
-				var i := int(floor(sx - SELF.OX))
-				var j := int(floor(sy - SELF.OY))
-				if not SELF.in_mask(i, j):
-					return
-				out.a = sk
-				var edge: bool = not SELF.in_mask(i - 1, j) or not SELF.in_mask(i + 1, j) or not SELF.in_mask(i, j - 1) or not SELF.in_mask(i, j + 1)
-				out.c = SELF.SOCKET[2] if edge else (SELF.SOCKET[1] if j < 3 else SELF.SOCKET[0]))
+			var nat_sk = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+			if nat_sk != null:
+				nat_sk.ui_heart_lost(p.C, SELF._cp_i32, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, 0, 0, C.WHITE, int(SELF.SOCKET[0]), int(SELF.SOCKET[1]), int(SELF.SOCKET[2])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, 0.0, 0.0, 0.0, sk]))
+			else:
+				p.shade(-12, -10, 12, 10, func(sx: float, sy: float, out) -> void:
+					var i := int(floor(sx - SELF.OX))
+					var j := int(floor(sy - SELF.OY))
+					if not SELF.in_mask(i, j):
+						return
+					out.a = sk
+					var edge: bool = not SELF.in_mask(i - 1, j) or not SELF.in_mask(i + 1, j) or not SELF.in_mask(i, j - 1) or not SELF.in_mask(i, j + 1)
+					out.c = SELF.SOCKET[2] if edge else (SELF.SOCKET[1] if j < 3 else SELF.SOCKET[0]))
 		if t < SPLIT:
 			var beat: float = 1 + 0.08 * maxf(0.0, M.sin(t * 22)) if t < HIT else 1.0
 			var white := t >= HIT and t < HIT + 0.07

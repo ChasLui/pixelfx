@@ -64,17 +64,25 @@ export function renderFrames(fx, opts = {}) {
   for (let i = 0; i < n; i++) {
     if (i > 0) inst.update(1 / fps);
     // `shown` has the backdrop and the stand-in actor; `bare` is the effect alone, for sprite sheets
-    clearFrame(shown);
     clearFrame(bare);
     inst.draw(bare);
-    inst.draw(shown, "back");
-    if (actor) drawActor(painterFor(shown).place(OX, OY, !!opts.options?.flip), actor, actorAlphaOf(fx.mod, fx.meta.loop ? inst.t % fx.meta.duration : Math.min(inst.t, fx.meta.duration), inst.options));
-    inst.draw(shown, "front");
-    if (fade) (edgeFade(bare), edgeFade(shown));
+    if (fade) edgeFade(bare);
+    const clear = composite(bare, new Uint8ClampedArray(w * h * 4), null);
+    let color;
+    if (actor) {
+      clearFrame(shown);
+      inst.draw(shown, "back");
+      drawActor(painterFor(shown).place(OX, OY, !!opts.options?.flip), actor, actorAlphaOf(fx.mod, fx.meta.loop ? inst.t % fx.meta.duration : Math.min(inst.t, fx.meta.duration), inst.options));
+      inst.draw(shown, "front");
+      if (fade) edgeFade(shown);
+      color = composite(shown, new Uint8ClampedArray(w * h * 4), bg);
+    } else {
+      color = bg === null ? clear : composite(bare, new Uint8ClampedArray(w * h * 4), bg);
+    }
     frames.push({
       t: i / fps,
-      color: composite(shown, new Uint8ClampedArray(w * h * 4), bg),
-      clear: composite(bare, new Uint8ClampedArray(w * h * 4), null),
+      color,
+      clear,
       raw: bare.color.slice(),
       light: bare.light.slice(),
     });
@@ -128,8 +136,10 @@ export const isScreen = (meta) => meta.size[0] >= 320 && Math.abs(meta.size[0] /
  * E pixels of the canvas, in place. Colour is left alone.
  */
 export function edgeFade(f, E = 8) {
-  const { w, h, light: L } = f;
+  if (f.hasLight === false) return;
+  const { w, h, light: L, lightRows } = f;
   for (let y = 0; y < h; y++) {
+    if (lightRows && !lightRows[y]) continue;
     const ey = Math.min(y, h - 1 - y);
     for (let x = 0; x < w; x++) {
       const e = Math.min(ey, x, w - 1 - x);

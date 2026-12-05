@@ -50,6 +50,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var F: Array = C.fit(o.palette, 8)
 	var ph := t / D
 	var S: int = o.seed
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_arcane_beam_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(F), PackedInt32Array([p.w, p.h, p.ox, p.oy, S]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t]))
+			LIB._merge_ly(p, sp_ly)
+			return
 	var EX := HX + L
 	var LV := [C.WHITE, F[6], F[5], F[4], F[3], F[2]]
 	var d := 0.0
@@ -133,7 +139,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var x := EX + r.range(-8, 4) - q * 6.0
 		var y := HY - 4.0 - q * r.range(14, 24)
 		var rad := r.range(3, 5) * (0.7 + 0.8 * q)
-		p.disc(x, y, rad, F[4], func(dd: float, _ang: float) -> float: return 0.28 * M.sin(q * PI) * (1.0 - dd * dd)))
+		p.disc_falloff(x, y, rad, F[4], 0.28 * M.sin(q * PI), 2))
 	FLY.cycle(t, D, 16, S * 3 + 4, func(g: RNG.Rng) -> float: return g.range(0.3, 0.6), func(age: float, life: float, r: RNG.Rng, _i: int) -> void:
 		var q := age / life
 		var x := HX + r.range(10, L - 10) + q * 20.0

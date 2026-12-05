@@ -26,6 +26,21 @@ const GY := -55.0
 const RG := 24.0
 
 static var BASE: Array = C.ramp(["#0d0b12", "#17131f", "#231d2d", "#342b43", "#4b3f60", "#6b5c87"])
+static var BASE_I32 := PackedInt32Array()
+
+static func _base_i32() -> PackedInt32Array:
+	if BASE_I32.is_empty():
+		BASE_I32.resize(BASE.size())
+		for i in BASE.size():
+			BASE_I32[i] = int(BASE[i])
+	return BASE_I32
+
+static func _pal_i32(PAL: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(PAL.size())
+	for i in PAL.size():
+		out[i] = int(PAL[i])
+	return out
 
 static func tendril(i: int, n: int, ph: float, seed) -> Dictionary:
 	var a := ((i + 0.5) / n) * M.TAU + 0.9 * M.loop_noise(ph, 0.9, seed + i * 7)
@@ -42,19 +57,26 @@ static func tendril(i: int, n: int, ph: float, seed) -> Dictionary:
 	}
 
 static func pedestal(p, PAL: Array, glow: float) -> void:
-	p.shade(-18.0, -32.0, 18.0, 0.0, func(x: float, y: float, o) -> void:
-		var hw := 7.0 if y < -27.0 else (9.0 + ((y + 27.0) / 25.0) * 6.0 if y < -2.0 else 16.0)
-		if absf(x) > hw:
-			return
-		var u := (x / hw + 1.0) / 2.0
-		if y < -27.0:
-			o.c = (PAL[4] if u < 0.6 else BASE[5]) if y < -30.0 else (BASE[5] if u < 0.3 else (BASE[3] if u < 0.75 else BASE[1]))
-			return
-		if y >= -2.0:
-			o.c = (BASE[4] if u < 0.55 else BASE[2]) if y < -1.0 else BASE[1]
-			return
-		var i := 2 if u < 0.1 else (3 if u < 0.2 else (5 if u < 0.3 else (4 if u < 0.42 else (3 if u < 0.6 else (2 if u < 0.8 else (1 if u < 0.92 else 0))))))
-		o.c = C.mix(BASE[i], PAL[4], 0.3 * glow) if y < -24.0 and u < 0.5 else (BASE[maxi(0, i - 1)] if y > -5.0 else BASE[i]))
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.lightning_plasma_ball(p.C, _pal_i32(PAL), _base_i32(), PackedInt32Array([0, p.w, p.h, p.ox, p.oy, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, GX, GY, RG, glow]))
+			used_nat = true
+	if not used_nat:
+		p.shade(-18.0, -32.0, 18.0, 0.0, func(x: float, y: float, o) -> void:
+			var hw := 7.0 if y < -27.0 else (9.0 + ((y + 27.0) / 25.0) * 6.0 if y < -2.0 else 16.0)
+			if absf(x) > hw:
+				return
+			var u := (x / hw + 1.0) / 2.0
+			if y < -27.0:
+				o.c = (PAL[4] if u < 0.6 else BASE[5]) if y < -30.0 else (BASE[5] if u < 0.3 else (BASE[3] if u < 0.75 else BASE[1]))
+				return
+			if y >= -2.0:
+				o.c = (BASE[4] if u < 0.55 else BASE[2]) if y < -1.0 else BASE[1]
+				return
+			var i := 2 if u < 0.1 else (3 if u < 0.2 else (5 if u < 0.3 else (4 if u < 0.42 else (3 if u < 0.6 else (2 if u < 0.8 else (1 if u < 0.92 else 0))))))
+			o.c = C.mix(BASE[i], PAL[4], 0.3 * glow) if y < -24.0 and u < 0.5 else (BASE[maxi(0, i - 1)] if y > -5.0 else BASE[i]))
 	p.px(9.0, -9.0, PAL[5])
 	p.glow(9.0, -9.0, 3.0, PAL[5], 0.5)
 
@@ -133,11 +155,20 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	for i in n:
 		ts.append(tendril(i, n, ph, o.seed))
 	p.glow(0.0, -6.0, 52.0, PAL[3], 0.22 * pulse)
-	pedestal(p, PAL, pulse)
-	p.shade(GX - RG, GY - RG, GX + RG, GY + RG, func(x: float, y: float, _o) -> void:
-		var d := sqrt((x - GX) * (x - GX) + (y - GY) * (y - GY))
-		if d < RG - 0.5:
-			p.blend(x, y, PAL[1] if d > RG - 4.0 else PAL[0], 0.22 + 0.4 * M.pow(d / RG, 4.0)))
+	var nat = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+	var pal_i: PackedInt32Array = _pal_i32(PAL) if nat != null else PackedInt32Array()
+	var base_i: PackedInt32Array = _base_i32() if nat != null else PackedInt32Array()
+	if nat != null:
+		nat.lightning_plasma_ball(p.C, pal_i, base_i, PackedInt32Array([0, p.w, p.h, p.ox, p.oy, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, GX, GY, RG, pulse]))
+		p.px(9.0, -9.0, PAL[5])
+		p.glow(9.0, -9.0, 3.0, PAL[5], 0.5)
+		nat.lightning_plasma_ball(p.C, pal_i, base_i, PackedInt32Array([1, p.w, p.h, p.ox, p.oy, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, GX, GY, RG, pulse]))
+	else:
+		pedestal(p, PAL, pulse)
+		p.shade(GX - RG, GY - RG, GX + RG, GY + RG, func(x: float, y: float, _o) -> void:
+			var d := sqrt((x - GX) * (x - GX) + (y - GY) * (y - GY))
+			if d < RG - 0.5:
+				p.blend(x, y, PAL[1] if d > RG - 4.0 else PAL[0], 0.22 + 0.4 * M.pow(d / RG, 4.0)))
 	p.glow(GX, GY, RG + 14.0, PAL[3], 0.32 * pulse)
 	p.glow_ring(GX, GY, RG - 1.0, 5.0, PAL[3], 0.22 * pulse)
 	for i in n:
@@ -153,8 +184,11 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if ts[i].front:
 			draw_tendril(p, ts[i], i, true, o.seed, f, PAL)
 	p.ring(GX, GY, RG + 1.6, 1.0, PAL[1])
-	p.ring(GX, GY, RG + 0.6, 1.1, func(_v, a) -> int: return PAL[5] if a > 2.2 and a < 3.3 else (PAL[4] if a > 0.3 and a < 1.3 else PAL[3]))
-	p.arc(GX, GY, RG - 1.6, 1.3, 3.55, 4.55, func(u, _v) -> int: return C.WHITE if u > 0.25 and u < 0.7 else PAL[6])
+	if nat != null:
+		nat.lightning_plasma_ball(p.C, pal_i, base_i, PackedInt32Array([2, p.w, p.h, p.ox, p.oy, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, GX, GY, RG, pulse]))
+	else:
+		p.ring(GX, GY, RG + 0.6, 1.1, func(_v, a) -> int: return PAL[5] if a > 2.2 and a < 3.3 else (PAL[4] if a > 0.3 and a < 1.3 else PAL[3]))
+		p.arc(GX, GY, RG - 1.6, 1.3, 3.55, 4.55, func(u, _v) -> int: return C.WHITE if u > 0.25 and u < 0.7 else PAL[6])
 	var aa := 0.35
 	while aa < 1.15:
 		p.dot(GX + M.cos(aa) * (RG - 2.6), GY + M.sin(aa) * (RG - 2.6), PAL[4], 0.85)

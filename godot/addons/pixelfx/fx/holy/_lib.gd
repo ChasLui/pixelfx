@@ -7,11 +7,22 @@ const GOLD := ["#3b1d2a", "#7a3a2c", "#c4652e", "#f0a040", "#ffd25e", "#fff0a0",
 const GREEN := ["#0e2a24", "#14472f", "#1d6e3a", "#2f9a45", "#5cc654", "#a0e46c", "#dcffb4", "#ffffff"]
 const ASH := ["#16131c", "#26222f", "#3a3546", "#524c5e", "#6e6878", "#8c8796"]
 
+static var _sh_x := 0
+static var _sh_y := 0
+static var _sh_w := -1
+static var _sh_h := -1
+static var _sh_data := PackedByteArray()
+static var _sh_res := {}
+
 static func shape_of(A: Dictionary) -> Dictionary:
 	var m: Dictionary = A.mask
 	var mw: int = m.w
 	var mh: int = m.h
 	var data: PackedByteArray = m.data
+	var ax: int = A.x
+	var ay: int = A.y
+	if ax == _sh_x and ay == _sh_y and mw == _sh_w and mh == _sh_h and data == _sh_data:
+		return _sh_res
 	var inside := func(i: int, j: int) -> bool:
 		return i >= 0 and j >= 0 and i < mw and j < mh and data[j * mw + i] > 0
 	var edge := []
@@ -32,9 +43,14 @@ static func shape_of(A: Dictionary) -> Dictionary:
 					edge.append([A.x + i, A.y + j])
 			elif nb > 0:
 				out.append([A.x + i, A.y + j])
-	var ax: int = A.x
-	var ay: int = A.y
-	return { x = ax, y = ay, edge = edge, out = out, top = ay, bottom = ay + mh, at = func(x: float, y: float) -> bool: return inside.call(int(floor(x)) - ax, int(floor(y)) - ay) }
+	var res := { x = ax, y = ay, edge = edge, out = out, top = ay, bottom = ay + mh, at = func(x: float, y: float) -> bool: return inside.call(int(floor(x)) - ax, int(floor(y)) - ay) }
+	_sh_x = ax
+	_sh_y = ay
+	_sh_w = mw
+	_sh_h = mh
+	_sh_data = data
+	_sh_res = res
+	return res
 
 static func recolor(p, A: Dictionary, fn: Callable, a = 1.0) -> void:
 	var m: Dictionary = A.mask
@@ -85,6 +101,12 @@ static func feather(p, x: float, y: float, ang: float, ln: float, wid: float, R:
 	var edge: int = R[n - 3] if h else R[n - 5]
 	var lead: int = C.WHITE if h else R[n - 2]
 	var B: Array = [C.WHITE, C.WHITE, R[n - 2]] if h else [R[n - 2], R[n - 3], R[n - 4]]
+	if not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var bp := PackedInt32Array([int(B[0]), int(B[1]), int(B[2])])
+			nat.holy_feather(p.C, bp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, x, y, ang, ln, wid, a, side, quill, edge, lead)
+			return
 	p.each(minf(x, x1) - pad, minf(y, y1) - pad, maxf(x, x1) + pad, maxf(y, y1) + pad, func(px: float, py: float, sx: int, sy: int) -> void:
 		var dx := px - x
 		var dy := py - y
@@ -114,6 +136,11 @@ static func feather(p, x: float, y: float, ang: float, ln: float, wid: float, R:
 
 static func plus(p, x: float, y: float, L: int, th: int, R: Array, a := 1.0, glint := false) -> void:
 	var n := R.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.khss_holy_plus(p.C, PackedInt32Array(R), PackedInt32Array([p.w, p.h, p.ox, p.oy, n, L, th, 1 if glint else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, a]))
+			return
 	var X := int(M.jround(x))
 	var Y := int(M.jround(y))
 	var w := 1 if th > 1 else 0

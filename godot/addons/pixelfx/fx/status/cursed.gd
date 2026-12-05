@@ -106,11 +106,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 			if q < 0.55 and n < 0.7:
 				p.px(x, 2, F[1])
 		x += 1.0
-	p.shade(cx - rx - 6.0, -4, cx + rx + 6.0, 5, func(px: float, py: float, out) -> void:
-		var d := sqrt(M.pow((px - cx) / (rx + 6.0), 2.0) + M.pow(py / 4.0, 2.0))
-		if d < 1.0:
-			out.l = F[4]
-			out.k = 0.2 * (1.0 - d) * (1.0 - d))
+	L.floor_light(p, cx - rx - 6.0, -4.0, cx + rx + 6.0, 5.0, cx, 0.0, rx + 6.0, 4.0, F[4], 0.2)
 	trails(p, F, a, S, t, o.seed, false)
 
 static func draw(p, t: float, o: Dictionary) -> void:
@@ -118,27 +114,43 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var a: Dictionary = o.actor
 	var S := L.shape(a)
 	var H: int = S.h
-	for bp in S.body:
-		var mx: int = bp[0]
-		var my: int = bp[1]
-		var c := L.color_at(a, mx, my)
-		var up := 1.0 - (my + 0.5) / H
-		var lv := reach(mx, t, o.seed)
-		if up > lv + 0.035:
-			continue
-		var x: float = a.x + mx
-		var y: float = a.y + my
-		if up > lv - 0.02:
-			p.px(x, y, F[6])
-		elif up > lv - 0.06:
-			p.px(x, y, F[4])
-		else:
-			p.px(x, y, C.mix(F[1], F[3], M.clamp(C.luma(c) * 1.6)))
-	for mx in S.w:
-		var lv := reach(mx, t, o.seed)
-		var my := int(floor((1.0 - lv) * H))
-		if S.on.call(mx, my):
-			p.glow(a.x + mx, a.y + my, 4, F[5], 0.14)
+	var has_px: bool = a.get("pixels") != null and a.pixels.size() > 0
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		var sp: int = p._get_nat().khss_status_effects(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(F), S.body_xy, a.pixels if has_px else L._DUMMY_I32, S.mask_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 3, S.body.size(), int(a.x), int(a.y), int(S.w), H, 1 if has_px else 0, int(o.seed)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < p.frame.light_y0:
+				p.frame.light_y0 = ly0
+			if ly1 > p.frame.light_y1:
+				p.frame.light_y1 = ly1
+			p.frame.has_light = true
+	else:
+		var lv_cols := PackedFloat64Array()
+		lv_cols.resize(S.w)
+		for mx in S.w:
+			lv_cols[mx] = reach(mx, t, o.seed)
+		for bp in S.body:
+			var mx: int = bp[0]
+			var my: int = bp[1]
+			var c := L.color_at(a, mx, my)
+			var up := 1.0 - (my + 0.5) / H
+			var lv := lv_cols[mx]
+			if up > lv + 0.035:
+				continue
+			var x: float = a.x + mx
+			var y: float = a.y + my
+			if up > lv - 0.02:
+				p.px(x, y, F[6])
+			elif up > lv - 0.06:
+				p.px(x, y, F[4])
+			else:
+				p.px(x, y, C.mix(F[1], F[3], M.clamp(C.luma(c) * 1.6)))
+		for mx in S.w:
+			var lv := lv_cols[mx]
+			var my := int(floor((1.0 - lv) * H))
+			if S.on.call(mx, my):
+				p.glow(a.x + mx, a.y + my, 4, F[5], 0.14)
 	for e in L.eyes(a):
 		for px in e.px:
 			p.px(a.x + px[0], a.y + px[1], F[7] if px[1] == e.y0 else F[5])
@@ -152,16 +164,24 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var y: float = a.y - 12 + M.sin((t / D) * M.TAU * 2.0) * 1.2
 		var skull := L.bitmap(SKULL_ROWS)
 		if on:
-			var tear := func(dx: float, dy: float) -> String:
-				var row := int(dy) + 6
-				var shift := 0
-				if glitch > 0.0 and RNG.rand(f, row >> 1, 7) < glitch * 0.8:
-					shift = int(M.jround((RNG.rand(f, row, 9) - 0.5) * 6.0 * glitch))
-				return skull.call(dx - shift, dy)
-			if glitch > 0.0:
-				L.icon(p, x - 2, y, 7, tear, [0, F[2], F[2], F[3]], 0.7 * glitch)
-				L.icon(p, x + 2, y, 7, tear, [0, F[6], F[6], F[6]], 0.5 * glitch)
-			L.icon(p, x, y, 8, tear, [F[0], F[4], F[6], F[7]], 1, { "e": F[0], "E": F[7] })
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				var nat = p._get_nat()
+				var sba := L.pack_rows(SKULL_ROWS)
+				if glitch > 0.0:
+					nat.khss_status_icon(p.C, PackedInt32Array([0, int(F[2]), int(F[2]), int(F[3])]), sba, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 5, 7, 11, 11, 1, 0, 0, f]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x - 2.0, y, 0.7 * glitch, glitch, 0.0, 0.0]))
+					nat.khss_status_icon(p.C, PackedInt32Array([0, int(F[6]), int(F[6]), int(F[6])]), sba, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 5, 7, 11, 11, 1, 0, 0, f]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x + 2.0, y, 0.5 * glitch, glitch, 0.0, 0.0]))
+				nat.khss_status_icon(p.C, PackedInt32Array([int(F[0]), int(F[4]), int(F[6]), int(F[7])]), sba, PackedInt32Array([101, 69]), PackedInt32Array([int(F[0]), int(F[7])]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 5, 8, 11, 11, 1, 0, 2, f]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, 1.0, glitch, 0.0, 0.0]))
+			else:
+				var tear := func(dx: float, dy: float) -> String:
+					var row := int(dy) + 6
+					var shift := 0
+					if glitch > 0.0 and RNG.rand(f, row >> 1, 7) < glitch * 0.8:
+						shift = int(M.jround((RNG.rand(f, row, 9) - 0.5) * 6.0 * glitch))
+					return skull.call(dx - shift, dy)
+				if glitch > 0.0:
+					L.icon(p, x - 2, y, 7, tear, [0, F[2], F[2], F[3]], 0.7 * glitch)
+					L.icon(p, x + 2, y, 7, tear, [0, F[6], F[6], F[6]], 0.5 * glitch)
+				L.icon(p, x, y, 8, tear, [F[0], F[4], F[6], F[7]], 1, { "e": F[0], "E": F[7] })
 			p.glow(x - 3, y - 1, 5, F[5], 0.6)
 			p.glow(x + 3, y - 1, 5, F[5], 0.6)
 			p.glow(x, y, 16, F[4], 0.24 + 0.3 * glitch)

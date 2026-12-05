@@ -55,6 +55,7 @@ class Inst extends RefCounted:
 	const CELLS := 10
 
 	var PAL: Array
+	var _pal_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
 	var R
 	var from: float
 	var to: float
@@ -68,6 +69,8 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		for ci in 8:
+			_pal_i32[ci] = int(PAL[ci])
 		R = RNG.Rng.new(o.seed)
 		from = M.clamp(o.from)
 		to = M.clamp(minf(o.to, from))
@@ -125,15 +128,19 @@ class Inst extends RefCounted:
 				var ghost: float = from if t < HIT else ghost_at(t)
 				var white := t >= HIT and t < HIT + 0.07
 				p.rect(BX + ox, BY + oy, BW, BH, SELF.TRACK)
-				p.shade(BX + ox, BY + oy, BX + BW + ox, BY + BH + oy, func(x: float, y: float, out) -> void:
-					var u := (x - BX - ox) / BW
-					var v := y - BY - oy
-					if u < val:
-						out.c = PAL[6] if v < 1 else (PAL[5] if v < 2 else (PAL[4] if v < 5 else (PAL[3] if v < 7 else PAL[2])))
-					elif u < ghost:
-						out.c = C.WHITE if white else (C.WHITE if v < 1 else (PALE if v < 6 else PAL[5]))
-					else:
-						out.c = SELF.EMPTY_TOP if v < 1 else SELF.EMPTY_LOW)
+				var nat_hb = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+				if nat_hb != null:
+					nat_hb.ui_health_bar(p.C, _pal_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if white else 0, C.WHITE, PALE, SELF.EMPTY_TOP, SELF.EMPTY_LOW]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, BX + ox, BY + oy, BW, BH, val, ghost]))
+				else:
+					p.shade(BX + ox, BY + oy, BX + BW + ox, BY + BH + oy, func(x: float, y: float, out) -> void:
+						var u := (x - BX - ox) / BW
+						var v := y - BY - oy
+						if u < val:
+							out.c = PAL[6] if v < 1 else (PAL[5] if v < 2 else (PAL[4] if v < 5 else (PAL[3] if v < 7 else PAL[2])))
+						elif u < ghost:
+							out.c = C.WHITE if white else (C.WHITE if v < 1 else (PALE if v < 6 else PAL[5]))
+						else:
+							out.c = SELF.EMPTY_TOP if v < 1 else SELF.EMPTY_LOW)
 				for i in range(1, CELLS):
 					p.rect(BX + ox + int(M.jround((BW * i) / CELLS)), BY + oy, 1, BH, SELF.TRACK)
 				if t > HIT:

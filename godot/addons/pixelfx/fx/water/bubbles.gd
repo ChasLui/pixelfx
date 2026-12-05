@@ -85,19 +85,25 @@ static func bubbles_for(t: float, S: float, fn: Callable) -> void:
 static func draw_back(p, t: float, o) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var ph := t / D
-	for Y in range(int(TOP) - 2, 0):
-		for X in range(-int(HALF), int(HALF)):
-			var x := X + 0.5
-			var y := Y + 0.5
-			var sy := surface_y(x, ph)
-			if y < sy:
-				continue
-			var e := 1.0 - M.smooth(HALF - 14.0, HALF, absf(x))
-			var depth := (y - TOP) / -TOP
-			p.blend(x, y, PAL[1], (0.22 + 0.22 * depth) * e)
-			var s := shaft(x, y, ph) * (1.0 - depth * 0.7) * e
-			if s > 0.05:
-				p.light(x, y, PAL[4], 0.2 * s)
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null:
+		if p._get_nat().water_bubbles_bg(p.C, p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, int(PAL[1]), int(PAL[4])) != 0:
+			p.frame.light_y0 = 0
+			p.frame.light_y1 = p.h - 1
+			p.frame.has_light = true
+	else:
+		for Y in range(int(TOP) - 2, 0):
+			for X in range(-int(HALF), int(HALF)):
+				var x := X + 0.5
+				var y := Y + 0.5
+				var sy := surface_y(x, ph)
+				if y < sy:
+					continue
+				var e := 1.0 - M.smooth(HALF - 14.0, HALF, absf(x))
+				var depth := (y - TOP) / -TOP
+				p.blend(x, y, PAL[1], (0.22 + 0.22 * depth) * e)
+				var s := shaft(x, y, ph) * (1.0 - depth * 0.7) * e
+				if s > 0.05:
+					p.light(x, y, PAL[4], 0.2 * s)
 	for X in range(-int(HALF), int(HALF)):
 		var x := X + 0.5
 		var e := 1.0 - M.smooth(HALF - 14.0, HALF, absf(x))

@@ -71,6 +71,16 @@ static func _jet(p, F: Array, x0: float, y0: float, J: float, wob: float, fr) ->
 	var dia := []
 	for i in 4:
 		dia.append(3.6 + i * 4.3 + (RNG.rand(fr, i, 41) - 0.5) * 0.7)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var fi := PackedInt32Array()
+			fi.resize(F.size())
+			for i in F.size():
+				fi[i] = int(F[i])
+			var dp := PackedFloat64Array([dia[0], dia[1], dia[2], dia[3]])
+			nat.projectiles_rocket_jet(p.C, fi, dp, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(fr)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x0, y0, J, wob]))
+			return
 	p.shade(x0 - J - 2, y0 - 6, x0, y0 + 6, func(x: float, y: float, _o) -> Variant:
 		var u: float = x0 - x
 		if u < 0:

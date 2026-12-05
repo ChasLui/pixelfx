@@ -43,11 +43,31 @@ static func hot_first(F: Array) -> Array:
 	out.reverse()
 	return out
 
-static func flame_tongue(p, x: float, y: float, h: float, w: float, sx: float, N: Callable, n: float, H: Array, layers = null, jit := 0.5, wob := 1.1) -> void:
+static func flame_tongue(p, x: float, y: float, h: float, w: float, sx: float, N: Callable, n: float, H: Array, layers = null, jit := 0.5, wob := 1.1, t_val := NAN, d_val := 0.0) -> void:
 	if h < 1:
 		return
 	if layers == null:
 		layers = LAYERS
+	if not is_nan(t_val) and p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var nL: int = layers.size()
+			var hp := PackedInt32Array()
+			hp.resize(H.size())
+			for hi in H.size():
+				hp[hi] = int(H[hi])
+			var lwa := PackedFloat64Array()
+			var lha := PackedFloat64Array()
+			var ria := PackedInt32Array()
+			lwa.resize(nL)
+			lha.resize(nL)
+			ria.resize(nL)
+			for li in nL:
+				lwa[li] = float(layers[li][0])
+				lha[li] = float(layers[li][1])
+				ria[li] = int(layers[li][2])
+			nat.fire_flame_tongue(p.C, hp, lwa, lha, ria, nL, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, x, y, h, w, sx, t_val, d_val, int(n), jit, wob)
+			return
 	for e in layers:
 		var lw = e[0]
 		var lh = e[1]
@@ -68,11 +88,45 @@ static func flame_tongue(p, x: float, y: float, h: float, w: float, sx: float, N
 					px += 1
 			r += 1.0
 
-static func flame_blade(p, x: float, y: float, ux: float, uy: float, len: float, w: float, bend: float, N: Callable, n: float, H: Array, layers = null, jit := 0.5, wob := 1.1) -> void:
+static func _pack_i32(arr: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(arr.size())
+	for i in arr.size():
+		out[i] = int(arr[i])
+	return out
+
+static func _merge_ly(p, sp: int) -> void:
+	if sp >= 0:
+		var ly0 := sp & 0xFFFF
+		var ly1 := sp >> 16
+		if ly0 < p.frame.light_y0:
+			p.frame.light_y0 = ly0
+		if ly1 > p.frame.light_y1:
+			p.frame.light_y1 = ly1
+		p.frame.has_light = true
+
+static func flame_blade(p, x: float, y: float, ux: float, uy: float, len: float, w: float, bend: float, N: Callable, n: float, H: Array, layers = null, jit := 0.5, wob := 1.1, t_val := NAN, d_val := 0.0) -> void:
 	if len < 1:
 		return
 	if layers == null:
 		layers = LAYERS
+	if not is_nan(t_val) and p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var nL: int = layers.size()
+			var hp := _pack_i32(H)
+			var lwa := PackedFloat64Array()
+			var lha := PackedFloat64Array()
+			var ria := PackedInt32Array()
+			lwa.resize(nL)
+			lha.resize(nL)
+			ria.resize(nL)
+			for li in nL:
+				lwa[li] = float(layers[li][0])
+				lha[li] = float(layers[li][1])
+				ria[li] = int(layers[li][2])
+			nat.kfa_fire_flame_blade(p.C, hp, lwa, lha, ria, PackedInt32Array([nL, p.w, p.h, p.ox, p.oy, int(n)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, ux, uy, len, w, bend, t_val, d_val, jit, wob]))
+			return
 	var nx := -uy
 	var ny := ux
 	for e in layers:
@@ -101,6 +155,11 @@ static func solid(p, x: float, y: float, r: float, c) -> void:
 		return
 	var cx: float = p.toX(x, y)
 	var cy: float = p.toY(x, y)
+	if not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.fire_solid(p.C, p.w, p.h, p.ox, p.oy, cx, cy, r, int(c), p.fade)
+			return
 	var r2 := r * r
 	var sy := int(floor(cy - r))
 	var sy1 := int(ceil(cy + r))
@@ -124,6 +183,11 @@ static func soft(p, x: float, y: float, r: float, c, a: float) -> void:
 		return
 	var cx: float = p.toX(x, y)
 	var cy: float = p.toY(x, y)
+	if not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.fire_soft(p.C, p.w, p.h, p.ox, p.oy, cx, cy, r, int(c), a * p.fade)
+			return
 	var r2 := r * r
 	var sy := int(floor(cy - r))
 	var sy1 := int(ceil(cy + r))
@@ -245,6 +309,19 @@ static func spark_at(x: float, y: float, vx: float, vy: float, t: float, floor_y
 static func floor_light(p, x: float, y: float, rx: float, ry: float, c, k: float) -> void:
 	if k <= 0.004 or rx < 1 or ry < 0.5:
 		return
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.explosions_pool(p.L, p.frame.light_x0, p.frame.light_x1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, x, y, rx, ry, int(C.hex(c)), k, p.fade * p.lightK)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	p.shade(x - rx, y - ry, x + rx, y + ry, func(px: float, py: float, o) -> void:
 		var dx := (px - x) / rx
 		var dy := (py - y) / ry
@@ -256,6 +333,22 @@ static func floor_light(p, x: float, y: float, rx: float, ry: float, c, k: float
 		o.k = f * f * k)
 
 static func sim_draw(p, ps, H: Array, layer: String) -> void:
+	if ps._soa_active and not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		var nat = p._get_nat()
+		var n_f: int = ps._n
+		var hp := _pack_i32(H)
+		var pf := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK])
+		if layer != "front":
+			ps.draw_native(p, "back", null, 2)
+			if n_f > 0:
+				var sp_b: int = nat.kfa_fire_sim_puffs(p.C, p.L, p.frame.light_x0, p.frame.light_x1, hp, ps._k, ps._x, ps._y, ps._life, ps._max, ps._sz, ps._sd, ps._delay, ps._flag, PackedInt32Array([n_f, p.w, p.h, p.ox, p.oy, 1, H.size()]), pf)
+				_merge_ly(p, sp_b)
+		if layer != "back":
+			if n_f > 0:
+				var sp_f: int = nat.kfa_fire_sim_puffs(p.C, p.L, p.frame.light_x0, p.frame.light_x1, hp, ps._k, ps._x, ps._y, ps._life, ps._max, ps._sz, ps._sd, ps._delay, ps._flag, PackedInt32Array([n_f, p.w, p.h, p.ox, p.oy, 0, H.size()]), pf)
+				_merge_ly(p, sp_f)
+			ps.draw_native(p, "front", null, 2)
+		return
 	var all: Array = ps.list
 	var rest := []
 	var fire := []
@@ -322,11 +415,54 @@ static func burn(p, t: float, T: Array, o: Dictionary) -> Dictionary:
 		var tng: Dictionary = TT[i]
 		var h: float = height.call(i, t)
 		var layers = BACK_LAYERS if tng.back else (BIG_LAYERS if tng.w > 2.2 else LAYERS)
-		flame_tongue(p, X + tng.dx, Y + tng.y, h, tng.w, sweep.call(i, t, h), N, tng.n, H, layers, 0.5, 1.1 + h * 0.04)
+		flame_tongue(p, X + tng.dx, Y + tng.y, h, tng.w, sweep.call(i, t, h), N, tng.n, H, layers, 0.5, 1.1 + h * 0.04, t, D)
 
 	var smoke_life: Array = o.get("smokeLife", [1.6, 2.6])
 	var smoke_size: float = o.get("smokeSize", 3.0)
 	var wind: float = o.get("wind", 3.0)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and TT.size() > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var nT := TT.size()
+			var tt_dx := PackedFloat64Array()
+			var tt_y := PackedFloat64Array()
+			var tt_h := PackedFloat64Array()
+			var tt_w := PackedFloat64Array()
+			var tt_env := PackedFloat64Array()
+			var tt_back := PackedInt32Array()
+			var tt_n := PackedInt32Array()
+			tt_dx.resize(nT)
+			tt_y.resize(nT)
+			tt_h.resize(nT)
+			tt_w.resize(nT)
+			tt_env.resize(nT)
+			tt_back.resize(nT)
+			tt_n.resize(nT)
+			for ti in nT:
+				var td: Dictionary = TT[ti]
+				tt_dx[ti] = float(td.dx)
+				tt_y[ti] = float(td.y)
+				tt_h[ti] = float(td.h)
+				tt_w[ti] = float(td.w)
+				tt_env[ti] = float(td.env)
+				tt_back[ti] = int(td.back)
+				tt_n[ti] = int(td.n)
+			var n_smoke: int = count.call(o.get("smoke", 12))
+			var n_puffs: int = nT * count.call(o.get("puffs", 8))
+			var n_licks: int = nT * count.call(o.get("licks", 4))
+			var n_embers: int = count.call(o.get("embers", 8))
+			var puff_cap: int = maxi(16, n_puffs * 2)
+			var puff_buf := PackedFloat64Array()
+			puff_buf.resize(puff_cap * 5)
+			var hp := _pack_i32(H)
+			var lean_k: float = o.get("lean", 0.1)
+			var pcnt: int = nat.kfa_fire_burn_phase1(p.C, hp, SIM.SMOKE_I32, tt_dx, tt_y, tt_h, tt_w, tt_env, tt_back, tt_n, puff_buf, PackedInt32Array([p.w, p.h, p.ox, p.oy, nT, int(S), n_smoke, n_puffs, puff_cap, int(SMOKE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t, D, HC, X, Y, W, lean_k, float(smoke_life[0]), float(smoke_life[1]), smoke_size, wind]))
+			if o.get("mid") != null:
+				o.mid.call(fl)
+			var glowR: float = o.get("glowR", 46.0)
+			var sp_ly: int = nat.kfa_fire_burn_phase2(p.C, p.L, p.frame.light_x0, p.frame.light_x1, hp, tt_dx, tt_y, tt_h, tt_env, tt_n, puff_buf, PackedInt32Array([p.w, p.h, p.ox, p.oy, nT, int(S), n_licks, pcnt, n_embers, int(GLOW)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, HC, X, Y, W, lean_k, G, glowR, fl]))
+			_merge_ly(p, sp_ly)
+			return { tip = tip, fl = fl }
 	var make_smoke := func(r, _j) -> Dictionary:
 		var x0: float = r.range(-W, W) * 0.7
 		var y0: float = -HC * 0.8 - r.range(0.0, 6.0)

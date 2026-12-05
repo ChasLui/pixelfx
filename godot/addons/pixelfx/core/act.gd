@@ -420,7 +420,7 @@ class Target extends RefCounted:
 				kept.append(s)
 		straw = kept
 
-	func draw(buf: PackedInt64Array, w: int, h: int, ox: float, oy: float, flipped: bool) -> void:
+	func draw(buf: PackedInt32Array, w: int, h: int, ox: float, oy: float, flipped: bool) -> void:
 		var tan_v := M.tan(theta)
 		var sv := 0
 		if shiver > 0.0:
@@ -441,7 +441,7 @@ class Target extends RefCounted:
 				if px >= 0.0 and py >= 0.0 and px < float(w) and py < float(h):
 					buf[int(py) * w + int(px)] = C.mix(c, sk[0], sk[1]) if sk != null else c
 
-	func draw_straw(buf: PackedInt64Array, w: int, h: int, ox: float, oy: float, flipped: bool) -> void:
+	func draw_straw(buf: PackedInt32Array, w: int, h: int, ox: float, oy: float, flipped: bool) -> void:
 		for s in straw:
 			var c: int = SELF.STRAW[mini(4, int(floor((float(s["age"]) / float(s["life"])) * 5.0)))]
 			var lx := int(M.jround(float(s["x"])))
@@ -665,8 +665,10 @@ class Act extends RefCounted:
 		var tgt: Array = targets if show_target else []
 		var FX: float = _x - float(frame.ox)
 		var FY: float = _y - float(frame.oy)
-		var frame_color: PackedInt64Array = frame.color
-		var frame_light: PackedInt64Array = frame.light
+		var frame_color: PackedInt32Array = frame.color
+		var frame_light: PackedInt32Array = frame.light
+		var frame_lx0: PackedInt32Array = frame.light_x0
+		var frame_lx1: PackedInt32Array = frame.light_x1
 		var ghosts: Array = _ghosts
 		var has_ghosts := not ghosts.is_empty()
 		var gc_v := _gc
@@ -736,12 +738,23 @@ class Act extends RefCounted:
 					var py := gy + float(gys[i])
 					if px < 0.0 or py < 0.0 or px >= float(W) or py >= float(H):
 						continue
-					var j := int(py) * W + int(px)
+					var ix := int(px)
+					var iy := int(py)
+					var j := iy * W + ix
 					var d: int = frame_light[j]
 					var rr := int(minf(255.0, float(d & 255) + r0))
 					var gg := int(minf(255.0, float(BITS.ushr(d, 8) & 255) + g0))
 					var bb := int(minf(255.0, float(BITS.ushr(d, 16) & 255) + b0))
 					frame_light[j] = (255 << 24) | (bb << 16) | (gg << 8) | rr
+					if ix < frame_lx0[iy]:
+						frame_lx0[iy] = ix
+					if ix > frame_lx1[iy]:
+						frame_lx1[iy] = ix
+					if iy < frame.light_y0:
+						frame.light_y0 = iy
+					if iy > frame.light_y1:
+						frame.light_y1 = iy
+					frame.has_light = true
 		var shadow := func() -> void:
 			var sy := FY
 			var cx := FX + (-rx if flipped else rx)
@@ -780,6 +793,11 @@ class Act extends RefCounted:
 			fx.draw(fa, "back")
 		fb.color = fa.color.duplicate()
 		fb.light = fa.light.duplicate()
+		fb.light_x0 = fa.light_x0.duplicate()
+		fb.light_x1 = fa.light_x1.duplicate()
+		fb.light_y0 = fa.light_y0
+		fb.light_y1 = fa.light_y1
+		fb.has_light = fa.has_light
 		var tt_actor := M.clamp(_t, 0.0, _duration)
 		if _looping:
 			tt_actor = 0.0 if _t < 0.0 else fmod(_t, _duration)
@@ -813,13 +831,24 @@ class Act extends RefCounted:
 			var py := float(sy) + dy
 			if px < 0.0 or py < 0.0 or px >= float(W) or py >= float(H):
 				return
-			var i := int(py) * W + int(px)
+			var ix := int(px)
+			var iy := int(py)
+			var i := iy * W + ix
 			if light_buf:
 				var dl: int = frame_light[i]
 				var rr := int(minf(255.0, float(dl & 255) + float(s & 255)))
 				var gg := int(minf(255.0, float((dl >> 8) & 255) + float((s >> 8) & 255)))
 				var bb := int(minf(255.0, float((dl >> 16) & 255) + float((s >> 16) & 255)))
 				frame_light[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
+				if ix < frame_lx0[iy]:
+					frame_lx0[iy] = ix
+				if ix > frame_lx1[iy]:
+					frame_lx1[iy] = ix
+				if iy < frame.light_y0:
+					frame.light_y0 = iy
+				if iy > frame.light_y1:
+					frame.light_y1 = iy
+				frame.has_light = true
 			elif BITS.ushr(s, 24) == 255 or frame_color[i] == 0:
 				frame_color[i] = s
 			else:

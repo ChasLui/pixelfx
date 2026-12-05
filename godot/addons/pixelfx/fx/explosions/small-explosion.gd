@@ -35,9 +35,30 @@ static func stone(c) -> Dictionary:
 		dust = C.mix(C.scale(col, 1.2), C.rgb(150, 140, 150), 0.3),
 	}
 
+static var _se_hr := PackedInt32Array()
+static var _se_dummy := PackedInt32Array([0])
+
 static func scorch(p, F: Array, t: float, rx0: float, cool: float, fade: float) -> void:
 	if fade <= 0:
 		return
+	var n := F.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			if _se_hr.size() != n:
+				_se_hr.resize(n)
+			for hi in n:
+				_se_hr[hi] = int(F[n - 1 - hi])
+			var span: int = nat.explosions_scorch(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _se_hr, PackedInt32Array([p.w, p.h, p.ox, p.oy, n, 3, SOOT, SOOT2, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, rx0, cool, fade, 4.0]))
+			if span >= 0:
+				var ly0 := span & 65535
+				var ly1 := span >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var rx := rx0 * minf(1.0, t / 0.08)
 	var ry := 4.0
 	var heat := F.duplicate()
@@ -60,6 +81,11 @@ static func scorch(p, F: Array, t: float, rx0: float, cool: float, fade: float) 
 				p.dot(x, y, SOOT if d < 0.5 else SOOT2, (1.0 if d < 0.95 - k * 0.3 else 1.0 - d) * fade)
 
 static func rock(p, b: Dictionary, st: Dictionary) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.explosions_rock(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _se_dummy, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, OUTLINE, int(st.light), int(st.body), int(st.shade)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, float(b.x), float(b.y), float(b.s), float(b.a), float(b.life), 0.0]))
+			return
 	var r: float = 0.6 + b.s * 0.75
 	var fade := minf(1.0, b.life / 0.5)
 	var lx: float = M.cos(b.a) * r * 0.4

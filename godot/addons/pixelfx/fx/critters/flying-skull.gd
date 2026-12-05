@@ -73,13 +73,17 @@ static func in_jaw(x: float, y: float, jy: float) -> bool:
 	return v >= 0.0 and v <= 5.5 and absf(x) <= hw
 
 static func skull(g, B: Array, F: Array, open: float, t: float) -> void:
+	g.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_flying_skull(g.c, g.a, g.tag, LIB._pi32(B), LIB._pi32(F), PackedInt32Array([g.x0, g.y0, g.w, g.h, SOCKET]), PackedFloat64Array([open]))
+		return
 	var warm: int = C.mix(B[6], F[6], 0.45)
 	var rim: int = C.mix(B[5], F[5], 0.3)
 	var lx := -4.0
 	var ly := -15.0
 	var lit := func(x: float, y: float, k: float) -> bool:
 		return in_skull(lx + (x - lx) / k, ly + (y - ly) / k)
-	g.clear()
 	g.shade(-12.0, -17.0, 12.0, 8.0, func(x: float, y: float, _out):
 		if not in_skull(x, y):
 			return 0

@@ -85,63 +85,84 @@ static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> voi
 	var gB := _grid(0, 6, b0, b1, 0, 5, S + 1)
 	var nxb := b1 - b0 + 1
 	var rd := _col(X0, X1, S + 60)
-	for y in range(int(-H) + 2, 0):
-		var d := y + 0.5 + H
-		var v := d / H
-		var s := sqrt(d + 3.0)
-		var hw0 := half_w(W, d, H)
-		var split := M.smooth(0.56, 0.95, v)
-		var glass := 1.0 - M.smooth(4.0, 24.0, d)
-		var wl := M.tile_noise(2, s * 1.4 - ph * 12.0, 0, 12, S + 2) * (0.4 + 1.8 * v)
-		var wr := M.tile_noise(11, s * 1.4 - ph * 12.0, 0, 12, S + 2) * (0.4 + 1.8 * v)
-		var fan := M.tile_noise(3, s * 0.8 - ph * 4.0, 0, 4, S + 61) * 1.6 if split > 0.0 else 0.0
-		var sd := s * 1.5 - ph * 20.0
-		var sb := s * 0.45 - ph * 6.0
-		var yd := floorf(sd)
-		var fd := sd - yd
-		var uyd := fd * fd * (3.0 - 2.0 * fd)
-		var od0 := int(fposmod(yd, 20.0)) * nxd
-		var od1 := int(fposmod(yd + 1.0, 20.0)) * nxd
-		var yb := floorf(sb)
-		var fb := sb - yb
-		var uyb := fb * fb * (3.0 - 2.0 * fb)
-		var ob0 := int(fposmod(yb, 6.0)) * nxb
-		var ob1 := int(fposmod(yb + 1.0, 6.0)) * nxb
-		for X in range(-int(W) - 8, int(W) + 9):
-			var x := X + 0.5
-			var hw := hw0 + (wl if x < 0.0 else wr)
-			var ax := absf(x)
-			if ax > hw:
-				continue
-			var e := ax / hw
-			var edge := false
-			if split > 0.0:
-				var f := fmod(fmod((x / (1.0 + 0.22 * split) + fan + 64.0) / 5.4, 1.0) + 1.0, 1.0)
-				if f > 1.0 - 0.46 * split:
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var y_start := int(-H) + 2
+			if y_start < 0:
+				var ny := -y_start
+				var wl_a := PackedFloat64Array()
+				var wr_a := PackedFloat64Array()
+				var fan_a := PackedFloat64Array()
+				wl_a.resize(ny)
+				wr_a.resize(ny)
+				fan_a.resize(ny)
+				nat.water_waterfall_sheet_waves(wl_a, wr_a, fan_a, PackedInt32Array([y_start, ny, int(S)]), PackedFloat64Array([ph, H]))
+				var pal_i := PackedInt32Array()
+				pal_i.resize(PAL.size())
+				for pi_i in PAL.size():
+					pal_i[pi_i] = int(PAL[pi_i])
+				nat.water_waterfall_sheet(p.C, pal_i, gD, gB, rd, wl_a, wr_a, fan_a, PackedInt32Array([p.w, p.h, p.ox, p.oy, X0, X1, g0, nxd, b0, nxb, y_start, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, H, W]))
+			used_nat = true
+	if not used_nat:
+		for y in range(int(-H) + 2, 0):
+			var d := y + 0.5 + H
+			var v := d / H
+			var s := sqrt(d + 3.0)
+			var hw0 := half_w(W, d, H)
+			var split := M.smooth(0.56, 0.95, v)
+			var glass := 1.0 - M.smooth(4.0, 24.0, d)
+			var wl := M.tile_noise(2, s * 1.4 - ph * 12.0, 0, 12, S + 2) * (0.4 + 1.8 * v)
+			var wr := M.tile_noise(11, s * 1.4 - ph * 12.0, 0, 12, S + 2) * (0.4 + 1.8 * v)
+			var fan := M.tile_noise(3, s * 0.8 - ph * 4.0, 0, 4, S + 61) * 1.6 if split > 0.0 else 0.0
+			var sd := s * 1.5 - ph * 20.0
+			var sb := s * 0.45 - ph * 6.0
+			var yd := floorf(sd)
+			var fd := sd - yd
+			var uyd := fd * fd * (3.0 - 2.0 * fd)
+			var od0 := int(fposmod(yd, 20.0)) * nxd
+			var od1 := int(fposmod(yd + 1.0, 20.0)) * nxd
+			var yb := floorf(sb)
+			var fb := sb - yb
+			var uyb := fb * fb * (3.0 - 2.0 * fb)
+			var ob0 := int(fposmod(yb, 6.0)) * nxb
+			var ob1 := int(fposmod(yb + 1.0, 6.0)) * nxb
+			for X in range(-int(W) - 8, int(W) + 9):
+				var x := X + 0.5
+				var hw := hw0 + (wl if x < 0.0 else wr)
+				var ax := absf(x)
+				if ax > hw:
 					continue
-				edge = f < 0.2
-			var xd := X * 1.618 + 0.31
-			var ixd := floorf(xd)
-			var fxd := xd - ixd
-			var uxd := fxd * fxd * (3.0 - 2.0 * fxd)
-			var cd := int(ixd) - g0
-			var dash: float = lerp(lerp(gD[od0 + cd], gD[od0 + cd + 1], uxd), lerp(gD[od1 + cd], gD[od1 + cd + 1], uxd), uyd) * 2.0 - 1.0
-			if rd[X + int(W) + 8] < 0.48 and e < 0.86 and not edge:
-				p.blend(x, y + 0.5, PAL[4] if dash > 0.45 else (PAL[3] if glass > 0.5 else PAL[2]), 0.7 if dash > 0.45 else 0.42 + 0.15 * v)
-				continue
-			var xb := floorf((x + 40.0) / 3.0) * 2.7
-			var ixb := floorf(xb)
-			var fxb := xb - ixb
-			var uxb := fxb * fxb * (3.0 - 2.0 * fxb)
-			var cb := int(ixb) - b0
-			var broad: float = lerp(lerp(gB[ob0 + cb], gB[ob0 + cb + 1], uxb), lerp(gB[ob1 + cb], gB[ob1 + cb + 1], uxb), uyb) * 2.0 - 1.0
-			var b := -0.34 + 0.46 * v + 0.3 * broad - glass * 0.5 + 0.35 * M.smooth(0.7, 1.0, e) * (1.0 if x < 0.0 else 0.3) - (0.12 * e if x > 0.0 else 0.0) + (0.3 if edge else 0.0)
-			if dash > 0.2 - 0.22 * v:
-				b += 0.36 + 0.7 * (dash - 0.2)
-			if b > -0.2:
-				p.px(X, y, C.WHITE if b > 0.62 else (PAL[6] if b > 0.34 else (PAL[5] if b > 0.08 else PAL[4])))
-			else:
-				p.blend(x, y + 0.5, PAL[3], 0.8)
+				var e := ax / hw
+				var edge := false
+				if split > 0.0:
+					var f := fmod(fmod((x / (1.0 + 0.22 * split) + fan + 64.0) / 5.4, 1.0) + 1.0, 1.0)
+					if f > 1.0 - 0.46 * split:
+						continue
+					edge = f < 0.2
+				var xd := X * 1.618 + 0.31
+				var ixd := floorf(xd)
+				var fxd := xd - ixd
+				var uxd := fxd * fxd * (3.0 - 2.0 * fxd)
+				var cd := int(ixd) - g0
+				var dash: float = lerp(lerp(gD[od0 + cd], gD[od0 + cd + 1], uxd), lerp(gD[od1 + cd], gD[od1 + cd + 1], uxd), uyd) * 2.0 - 1.0
+				if rd[X + int(W) + 8] < 0.48 and e < 0.86 and not edge:
+					p.blend(x, y + 0.5, PAL[4] if dash > 0.45 else (PAL[3] if glass > 0.5 else PAL[2]), 0.7 if dash > 0.45 else 0.42 + 0.15 * v)
+					continue
+				var xb := floorf((x + 40.0) / 3.0) * 2.7
+				var ixb := floorf(xb)
+				var fxb := xb - ixb
+				var uxb := fxb * fxb * (3.0 - 2.0 * fxb)
+				var cb := int(ixb) - b0
+				var broad: float = lerp(lerp(gB[ob0 + cb], gB[ob0 + cb + 1], uxb), lerp(gB[ob1 + cb], gB[ob1 + cb + 1], uxb), uyb) * 2.0 - 1.0
+				var b := -0.34 + 0.46 * v + 0.3 * broad - glass * 0.5 + 0.35 * M.smooth(0.7, 1.0, e) * (1.0 if x < 0.0 else 0.3) - (0.12 * e if x > 0.0 else 0.0) + (0.3 if edge else 0.0)
+				if dash > 0.2 - 0.22 * v:
+					b += 0.36 + 0.7 * (dash - 0.2)
+				if b > -0.2:
+					p.px(X, y, C.WHITE if b > 0.62 else (PAL[6] if b > 0.34 else (PAL[5] if b > 0.08 else PAL[4])))
+				else:
+					p.blend(x, y + 0.5, PAL[3], 0.8)
 	FLY.cycle(ph * D, D, 16, S + 30, 0.4, func(age: float, life: float, r, _i: int) -> void:
 		var side: int = r.sign_r()
 		var d0: float = r.range(14.0, H * 0.7)
@@ -157,9 +178,22 @@ static func sheet(p, PAL: Array, ph: float, H: float, W: float, S: float) -> voi
 static func rock_map(lumps: Array, x0: float, y0: float, w: int, hgt: int, Lx: float, Ly: float, Lz: float, S: float) -> Dictionary:
 	var id := PackedInt32Array()
 	id.resize(w * hgt)
-	id.fill(-1)
 	var lit := PackedFloat64Array()
 	lit.resize(w * hgt)
+	var nat = PX.native()
+	if nat != null:
+		var nl := lumps.size()
+		var lf := PackedFloat64Array()
+		lf.resize(nl * 4)
+		for k in nl:
+			var lp: Array = lumps[k]
+			lf[k * 4] = float(lp[0])
+			lf[k * 4 + 1] = float(lp[1])
+			lf[k * 4 + 2] = float(lp[2])
+			lf[k * 4 + 3] = float(lp[3])
+		nat.water_waterfall_rock_map(id, lit, lf, nl, w, PackedFloat64Array([float(hgt), x0, y0, Lx, Ly, Lz, S]))
+		return { id = id, lit = lit }
+	id.fill(-1)
 	for j in hgt:
 		for i in w:
 			var x := x0 + i + 0.5
@@ -205,14 +239,35 @@ static func outcrop(p, PAL: Array, ph: float, H: float, W: float, S: float) -> v
 	var map: Dictionary = ROCKS[key]
 	var id: PackedInt32Array = map.id
 	var lit: PackedFloat64Array = map.lit
-	p.each(-W - 26.0, -H, W + 18.0, -H + 20.0, func(x: float, y: float, sx: int, sy: int) -> void:
-		var k := 1.0 - sqrt(M.pow((x + 4.0) / (W + 22.0), 2.0) + M.pow((y + H) / 20.0, 2.0))
-		if k > 0.0:
-			p.blend_px(sx, sy, ST[0], 0.4 * minf(1.0, k * 3.0)))
 	var w0 := int(floorf(x0 * 0.9)) - 1
 	var w1 := int(floorf(x1 * 0.9)) + 1
 	var gW := _grid(0, 8, w0, w1, 0, 7, S + 71)
 	var nxw := w1 - w0 + 1
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var st_i := PackedInt32Array()
+			st_i.resize(ST.size())
+			for si in ST.size():
+				st_i[si] = int(ST[si])
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			var lf := PackedFloat64Array()
+			lf.resize(lumps.size() * 4)
+			for li in lumps.size():
+				var lp: Array = lumps[li]
+				lf[li * 4 + 0] = float(lp[0])
+				lf[li * 4 + 1] = float(lp[1])
+				lf[li * 4 + 2] = float(lp[2])
+				lf[li * 4 + 3] = float(lp[3])
+			nat.water_waterfall_outcrop(p.C, id, lit, gW, st_i, pal_i, lf, PackedInt32Array([p.w, p.h, p.ox, p.oy, w, hgt, w0, nxw, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, H, W, x0, y0]))
+			return
+	p.each(-W - 26.0, -H, W + 18.0, -H + 20.0, func(x: float, y: float, sx: int, sy: int) -> void:
+		var k := 1.0 - sqrt(M.pow((x + 4.0) / (W + 22.0), 2.0) + M.pow((y + H) / 20.0, 2.0))
+		if k > 0.0:
+			p.blend_px(sx, sy, ST[0], 0.4 * minf(1.0, k * 3.0)))
 	for j in hgt:
 		for i in w:
 			var k: int = id[j * w + i]
@@ -288,6 +343,15 @@ static func river(p, PAL: Array, ph: float, H: float, W: float, S: float) -> voi
 	var f1 := int(floorf((W + 3.5) * 0.32)) + 1
 	var gN := _grid(0, 8, f0, f1, 0, 7, S + 3)
 	var nxf := f1 - f0 + 1
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.water_waterfall_river(p.C, gB, gN, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, e0, nxe, f0, nxf]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, H, W]))
+			return
 	p.shade(-W - 3.0, top, W + 3.0, -H, func(x: float, y: float, out) -> void:
 		var xb := x * 0.3
 		var ixb := floorf(xb)
@@ -348,6 +412,27 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 	var RX: float = POOL[0]
 	var RY: float = POOL[1]
 	var cy := 2.0
+	var p0 := int(floorf((-W - 2.5) * 0.9)) - 1
+	var p1 := int(floorf((W + 3.5) * 0.9)) + 1
+	var gP := _grid(0, 6, p0, p1, 0, 5, S + 6)
+	var nxp := p1 - p0 + 1
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			var sp: int = nat.water_waterfall_pool(p.C, p.L, p._lx0, p._lx1, gP, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, p0, nxp]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, W, RX, RY, cy]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var T := ph * M.TAU
 	var cols := []
 	for X in range(-int(RX), int(RX)):
@@ -379,10 +464,6 @@ static func pool(p, PAL: Array, ph: float, W: float, S: float) -> void:
 		var g := M.sin(ph * M.TAU * 2.0 + i * 2.4)
 		if g > 0.2:
 			p.px(x, y, PAL[6] if g > 0.8 else PAL[4])
-	var p0 := int(floorf((-W - 2.5) * 0.9)) - 1
-	var p1 := int(floorf((W + 3.5) * 0.9)) + 1
-	var gP := _grid(0, 6, p0, p1, 0, 5, S + 6)
-	var nxp := p1 - p0 + 1
 	p.shade(-W - 3.0, 3, W + 3.0, 10, func(x: float, y: float, out) -> void:
 		var xp := x * 0.9
 		var ixp := floorf(xp)
@@ -421,71 +502,82 @@ static func foam(p, PAL: Array, t: float, ph: float, W: float, S: float) -> void
 	var z1 := int(floorf(qb * 0.42 + 3.0)) + 1
 	var gB := _grid(0, 8, z0, z1, 0, 7, S + 12)
 	var nxb := z1 - z0 + 1
-	var yl := ph * 6.0
-	var iyl := floorf(yl)
-	var fyl := yl - iyl
-	var uyl := fyl * fyl * (3.0 - 2.0 * fyl)
-	var ol := int(fposmod(iyl, 6.0)) * nxl
-	var ol1 := int(fposmod(iyl + 1.0, 6.0)) * nxl
-	var ym := ph * 12.0
-	var iym := floorf(ym)
-	var fym := ym - iym
-	var uym := fym * fym * (3.0 - 2.0 * fym)
-	var om := int(fposmod(iym, 12.0)) * nxm
-	var om1 := int(fposmod(iym + 1.0, 12.0)) * nxm
-	p.shade(-R, -13, R, 3, func(x: float, y: float, out) -> void:
-		var ax := absf(x)
-		var xl := x * 0.22
-		var ixl := floorf(xl)
-		var fxl := xl - ixl
-		var uxl := fxl * fxl * (3.0 - 2.0 * fxl)
-		var cl := int(ixl) - l0
-		var nl: float = lerp(lerp(gL[ol + cl], gL[ol + cl + 1], uxl), lerp(gL[ol1 + cl], gL[ol1 + cl + 1], uxl), uyl) * 2.0 - 1.0
-		var xm := x * 0.55 + 9.0
-		var ixm := floorf(xm)
-		var fxm := xm - ixm
-		var uxm := fxm * fxm * (3.0 - 2.0 * fxm)
-		var cm := int(ixm) - m0
-		var nm: float = lerp(lerp(gM[om + cm], gM[om + cm + 1], uxm), lerp(gM[om1 + cm], gM[om1 + cm + 1], uxm), uym) * 2.0 - 1.0
-		var lump := nl * 3.0 + nm * 1.5
-		var top := -8.0 + lump + M.pow(ax / R, 2.0) * 7.0
-		if ax > R - maxf(0.0, -y - 1.0) * 0.6 or y < top:
-			return
-		var xnn := x * 0.5
-		var ixnn := floorf(xnn)
-		var fxnn := xnn - ixnn
-		var uxnn := fxnn * fxnn * (3.0 - 2.0 * fxnn)
-		var ynn := (y - top) * 0.5 - ph * 10.0
-		var iynn := floorf(ynn)
-		var fynn := ynn - iynn
-		var uynn := fynn * fynn * (3.0 - 2.0 * fynn)
-		var on0 := int(fposmod(iynn, 10.0)) * nxn
-		var on1 := int(fposmod(iynn + 1.0, 10.0)) * nxn
-		var cnn := int(ixnn) - a0
-		var n: float = lerp(lerp(gN[on0 + cnn], gN[on0 + cnn + 1], uxnn), lerp(gN[on1 + cnn], gN[on1 + cnn + 1], uxnn), uynn) * 2.0 - 1.0
-		var xbb := x * 0.42 + 3.0
-		var ixbb := floorf(xbb)
-		var fxbb := xbb - ixbb
-		var uxbb := fxbb * fxbb * (3.0 - 2.0 * fxbb)
-		var ybb := y * 0.42 - ph * 8.0
-		var iybb := floorf(ybb)
-		var fybb := ybb - iybb
-		var uybb := fybb * fybb * (3.0 - 2.0 * fybb)
-		var ob0 := int(fposmod(iybb, 8.0)) * nxb
-		var ob1 := int(fposmod(iybb + 1.0, 8.0)) * nxb
-		var cbb := int(ixbb) - z0
-		var boil: float = lerp(lerp(gB[ob0 + cbb], gB[ob0 + cbb + 1], uxbb), lerp(gB[ob1 + cbb], gB[ob1 + cbb + 1], uxbb), uybb) * 2.0 - 1.0
-		var u := y - top
-		if y > 1.0:
-			out.c = PAL[5] if n > 0.0 else PAL[4]
-		elif u < 1.2:
-			out.c = C.WHITE
-		elif boil < -0.3:
-			out.c = PAL[4] if u > 4.0 else PAL[5]
-		elif boil < -0.05:
-			out.c = PAL[6]
-		else:
-			out.c = C.WHITE if n > -0.2 else PAL[6])
+	var used_foam_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			nat.water_waterfall_foam(p.C, gL, gM, gN, gB, pal_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, l0, nxl, m0, nxm, a0, nxn, z0, nxb]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, ph, R]))
+			used_foam_nat = true
+	if not used_foam_nat:
+		var yl := ph * 6.0
+		var iyl := floorf(yl)
+		var fyl := yl - iyl
+		var uyl := fyl * fyl * (3.0 - 2.0 * fyl)
+		var ol := int(fposmod(iyl, 6.0)) * nxl
+		var ol1 := int(fposmod(iyl + 1.0, 6.0)) * nxl
+		var ym := ph * 12.0
+		var iym := floorf(ym)
+		var fym := ym - iym
+		var uym := fym * fym * (3.0 - 2.0 * fym)
+		var om := int(fposmod(iym, 12.0)) * nxm
+		var om1 := int(fposmod(iym + 1.0, 12.0)) * nxm
+		p.shade(-R, -13, R, 3, func(x: float, y: float, out) -> void:
+			var ax := absf(x)
+			var xl := x * 0.22
+			var ixl := floorf(xl)
+			var fxl := xl - ixl
+			var uxl := fxl * fxl * (3.0 - 2.0 * fxl)
+			var cl := int(ixl) - l0
+			var nl: float = lerp(lerp(gL[ol + cl], gL[ol + cl + 1], uxl), lerp(gL[ol1 + cl], gL[ol1 + cl + 1], uxl), uyl) * 2.0 - 1.0
+			var xm := x * 0.55 + 9.0
+			var ixm := floorf(xm)
+			var fxm := xm - ixm
+			var uxm := fxm * fxm * (3.0 - 2.0 * fxm)
+			var cm := int(ixm) - m0
+			var nm: float = lerp(lerp(gM[om + cm], gM[om + cm + 1], uxm), lerp(gM[om1 + cm], gM[om1 + cm + 1], uxm), uym) * 2.0 - 1.0
+			var lump := nl * 3.0 + nm * 1.5
+			var top := -8.0 + lump + M.pow(ax / R, 2.0) * 7.0
+			if ax > R - maxf(0.0, -y - 1.0) * 0.6 or y < top:
+				return
+			var xnn := x * 0.5
+			var ixnn := floorf(xnn)
+			var fxnn := xnn - ixnn
+			var uxnn := fxnn * fxnn * (3.0 - 2.0 * fxnn)
+			var ynn := (y - top) * 0.5 - ph * 10.0
+			var iynn := floorf(ynn)
+			var fynn := ynn - iynn
+			var uynn := fynn * fynn * (3.0 - 2.0 * fynn)
+			var on0 := int(fposmod(iynn, 10.0)) * nxn
+			var on1 := int(fposmod(iynn + 1.0, 10.0)) * nxn
+			var cnn := int(ixnn) - a0
+			var n: float = lerp(lerp(gN[on0 + cnn], gN[on0 + cnn + 1], uxnn), lerp(gN[on1 + cnn], gN[on1 + cnn + 1], uxnn), uynn) * 2.0 - 1.0
+			var xbb := x * 0.42 + 3.0
+			var ixbb := floorf(xbb)
+			var fxbb := xbb - ixbb
+			var uxbb := fxbb * fxbb * (3.0 - 2.0 * fxbb)
+			var ybb := y * 0.42 - ph * 8.0
+			var iybb := floorf(ybb)
+			var fybb := ybb - iybb
+			var uybb := fybb * fybb * (3.0 - 2.0 * fybb)
+			var ob0 := int(fposmod(iybb, 8.0)) * nxb
+			var ob1 := int(fposmod(iybb + 1.0, 8.0)) * nxb
+			var cbb := int(ixbb) - z0
+			var boil: float = lerp(lerp(gB[ob0 + cbb], gB[ob0 + cbb + 1], uxbb), lerp(gB[ob1 + cbb], gB[ob1 + cbb + 1], uxbb), uybb) * 2.0 - 1.0
+			var u := y - top
+			if y > 1.0:
+				out.c = PAL[5] if n > 0.0 else PAL[4]
+			elif u < 1.2:
+				out.c = C.WHITE
+			elif boil < -0.3:
+				out.c = PAL[4] if u > 4.0 else PAL[5]
+			elif boil < -0.05:
+				out.c = PAL[6]
+			else:
+				out.c = C.WHITE if n > -0.2 else PAL[6])
 	FLY.cycle(t, D, 30, S + 10, 0.7, func(age: float, life: float, r, _i: int) -> void:
 		var k := age / life
 		var side: int = r.sign_r()
@@ -520,7 +612,7 @@ static func mist(p, PAL: Array, t: float, S: float, n: int, seed: float) -> void
 		var y: float = -r.range(2.0, 7.0) - k * r.range(3.0, 12.0)
 		var rad: float = r.range(4.0, 6.0) + k * r.range(5.0, 9.0)
 		var a: float = r.range(0.2, 0.3) * minf(1.0, k / 0.12) * M.pow(1.0 - k, 1.7)
-		p.disc(x, y, rad, PAL[6], func(d: float, _ang: float) -> float: return a * (1.0 - d * d))
+		p.disc_falloff(x, y, rad, PAL[6], a, 2)
 		if a > 0.05:
 			p.glow(x, y, rad * 1.2, PAL[4], 0.35 * a))
 

@@ -96,6 +96,19 @@ static func place(f: Array, i: int, t: float) -> Dictionary:
 
 static func caustics(p, PAL: Array, t: float) -> void:
 	var a: float = (t / D) * M.TAU
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var ly_res: int = nat.critters_fish_caustics(p.L, p._lx0, p._lx1, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade * p.lightK, a, int(PAL[4]), int(PAL[3]))
+			if ly_res >= 0:
+				var ly0 := ly_res & 0xFFFF
+				var ly1 := ly_res >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var y := -38
 	while y < 38:
 		var x := -66
@@ -124,15 +137,23 @@ static func draw(p, time: float, o: Dictionary) -> void:
 	for shaft in [[-30.0, 10.0, 0.0], [14.0, 7.0, 2.1], [44.0, 12.0, 4.0]]:
 		var sw: float = M.sin((t / D) * M.TAU + shaft[2]) * 4.0
 		p.glow_line(shaft[0] + sw - 12.0, -40.0, shaft[0] + sw + 8.0, 40.0, shaft[1], PAL[4], 0.05)
+	var nat = LIB.FX.native()
+	var pal_i: PackedInt32Array = LIB._pi32(PAL) if nat != null else PackedInt32Array()
+	var sp_i: PackedInt32Array = LIB._pi32(Sp) if nat != null else PackedInt32Array()
 	for back in [true, false]:
+		var back_i := 1 if back else 0
 		for i in SCHOOL.size():
 			var f: Array = SCHOOL[i]
 			if f[3] != back:
 				continue
 			var P := place(f, i, t)
-			fish(g, PAL, Sp, f[2], t, f[4], P.dart)
-			if back:
-				g.recolor(func(_x: float, _y: float, c, _a, _tg): return C.mix(c, PAL[1], 0.42))
+			if nat != null:
+				g.clear()
+				nat.critters_fish(g.c, g.a, g.tag, pal_i, sp_i, PackedInt32Array([g.x0, g.y0, g.w, g.h, back_i]), PackedFloat64Array([f[2], t, f[4], P.dart]))
+			else:
+				fish(g, PAL, Sp, f[2], t, f[4], P.dart)
+				if back:
+					g.recolor(func(_x: float, _y: float, c, _a, _tg): return C.mix(c, PAL[1], 0.42))
 			g.draw(p, 1.0, P.x, P.y)
 	FLY.cycle(t, D, 9, o.seed * 13 + 1, func(r) -> float: return r.range(1.6, 2.6), func(age: float, L: float, r, i: int) -> void:
 		var f: Array = SCHOOL[i % SCHOOL.size()]

@@ -37,6 +37,8 @@ const MX := -48.0
 const MY := 2.0
 
 static var INK := { outline = C.hex("#0d0a14"), rim = C.hex("#5a4f74"), top = C.hex("#2a2338"), body = C.hex("#211b2d"), low = C.hex("#15111c") }
+static var _st_f64 := PackedFloat64Array()
+static var _g_i32 := PackedInt32Array()
 
 static func medal(p, G: Array, Rb: Array, x: float, y: float, s: float, white: bool, shine) -> void:
 	var r := 10 * s
@@ -45,6 +47,21 @@ static func medal(p, G: Array, Rb: Array, x: float, y: float, s: float, white: b
 		p.line(x + sd * 2 * s, y - r + 2, x + sd * 4 * s, PANEL_Y + 1, Rb[0])
 		p.line(x + sd * 7 * s, y - r + 2, x + sd * 9 * s, PANEL_Y + 1, Rb[0])
 	var st: Array = SH.star(x, y + 0.5, 2.8 * s, 6.5 * s, 5)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_m = p._get_nat()
+		if nat_m != null:
+			var nst := st.size()
+			if _st_f64.size() < nst * 2:
+				_st_f64.resize(nst * 2)
+			for si in nst:
+				_st_f64[si * 2] = float(st[si][0])
+				_st_f64[si * 2 + 1] = float(st[si][1])
+			if _g_i32.size() < 8:
+				_g_i32.resize(8)
+			for gi in 8:
+				_g_i32[gi] = int(G[gi])
+			nat_m.ui_achievement_medal(p.C, _st_f64, _g_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, nst, 1 if white else 0, 1 if shine != null else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, r, float(shine) if shine != null else 0.0]))
+			return
 	var in_star := func(px: float, py: float) -> bool:
 		var inside := false
 		var j := st.size() - 1

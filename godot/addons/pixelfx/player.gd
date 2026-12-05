@@ -153,21 +153,31 @@ func _rebuild() -> void:
 	_done_emitted = false
 	_dirty = playing
 	_clip = null
+	_shared_key = ""
 	_clock = 0.0
 	_shown = -1
 	if cache_clip:
-		var fps: float = float(m.get("fps", 30.0))
-		var duration: float = float(m.get("duration", 1.0))
-		var loop: bool = bool(m.get("loop", false))
-		var want := maxi(1, int(floor(duration * fps + 0.5)) + (0 if loop else 1))
-		if want <= CACHE_MAX_FRAMES and w * h * want <= CACHE_PIXEL_FRAMES and CLIP.fits(w, h, want):
-			var clip = CLIP.new()
-			clip.begin(w, h, fps, duration, loop, want)
-			_clip = clip
+		var ckey := "%s|%s|%d|%d|%.4f|%.4f|%d" % [effect_id, ",".join(palette), fx_seed, 1 if flip else 0, angle, light, 1 if show_actor else 0]
+		var existing = CLIP.get_shared(ckey)
+		if existing != null and existing.done:
+			_clip = existing
+			if _clip.frames.size() > 0:
+				_sprite.texture = _clip.frames[0]
+		else:
+			var fps: float = float(m.get("fps", 30.0))
+			var duration: float = float(m.get("duration", 1.0))
+			var loop: bool = bool(m.get("loop", false))
+			var want := maxi(1, int(floor(duration * fps + 0.5)) + (0 if loop else 1))
+			if want <= CACHE_MAX_FRAMES and w * h * want <= CACHE_PIXEL_FRAMES and CLIP.fits(w, h, want):
+				var clip = CLIP.new()
+				clip.begin(w, h, fps, duration, loop, want)
+				_clip = clip
+				_shared_key = ckey
 	if _clip == null and not playing:
 		_render()
 
 var _step_acc := 0.0
+var _shared_key := ""
 
 func _process(delta: float) -> void:
 	if _fx == null or _frame == null:
@@ -200,16 +210,18 @@ func _process(delta: float) -> void:
 
 func _draw_frame() -> void:
 	PX.clear_frame(_frame)
-	_fx.draw(_frame, "back")
 	var m: Dictionary = _fx.meta
 	if show_actor and int(m.get("actor", 0)) > 0:
+		_fx.draw(_frame, "back")
 		var duration: float = float(m.get("duration", 1.0))
 		var tt: float = fposmod(_fx.t, duration) if m.get("loop", false) else minf(_fx.t, duration)
 		var actor_o = _fx.options.get("actor")
 		if actor_o == null:
 			actor_o = ACTOR.stock_actor(2 if int(m["actor"]) == 2 else 1)
 		ACTOR.draw_actor(PX.painter_for(_frame).place(_fx.options.get("x", 0.0), _fx.options.get("y", 0.0), bool(_fx.options.get("flip", false))), actor_o, ACTOR.actor_alpha_of(_mod, tt, _fx.options))
-	_fx.draw(_frame, "front")
+		_fx.draw(_frame, "front")
+	else:
+		_fx.draw(_frame)
 
 func _render() -> void:
 	_draw_frame()
@@ -226,6 +238,9 @@ func _cache_step() -> void:
 		_draw_frame()
 		_clip.push(_frame)
 		_sprite.texture = _clip.frames[_clip.frames.size() - 1]
+	if _clip.done and not _shared_key.is_empty():
+		CLIP.put_shared(_shared_key, _clip)
+		_shared_key = ""
 
 func _play_cached(delta: float) -> void:
 	if playing and not _done_emitted:

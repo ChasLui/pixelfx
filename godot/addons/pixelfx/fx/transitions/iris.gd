@@ -45,6 +45,7 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/transitions/_lib.gd")
 
 	var PAL: Array
+	var _pal_i32 := PackedInt32Array()
 	var ink: int
 	var R
 	var ps
@@ -60,6 +61,9 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		PAL = C.fit(o.palette, 8)
+		_pal_i32.resize(8)
+		for pi_i in 8:
+			_pal_i32[pi_i] = int(PAL[pi_i])
 		ink = C.hex(o.color)
 		R = RNG.Rng.new(o.seed)
 		var focus: Array = o.focus
@@ -139,46 +143,58 @@ class Inst extends RefCounted:
 			hot = 0.7
 		var rw: float = SELF.RW + (3.0 * hot if t >= SELF.POP else 0.0)
 		if t < SELF.OPEN + 0.05 and not (t >= SELF.SHUT and t < SELF.POP and r <= 0.0):
-			for y in LIB.H:
-				var dy: float = y + 0.5 - fy
-				var xo: float = sqrt(maxf(0.0, (r + rw) * (r + rw) - dy * dy))
-				if xo <= 0.0:
-					LIB.rect(p0, 0, y, LIB.W, 1, ink)
-					continue
-				var a0: int = clampi(int(floor(fx - xo)), 0, LIB.W)
-				var b1: int = clampi(int(ceil(fx + xo)), 0, LIB.W)
-				if a0 > 0:
-					LIB.rect(p0, 0, y, a0, 1, ink)
-				if b1 < LIB.W:
-					LIB.rect(p0, b1, y, LIB.W - b1, 1, ink)
-				var g: float = sqrt(maxf(0.0, (r - SELF.GLO) * (r - SELF.GLO) - dy * dy)) if r > SELF.GLO else 0.0
-				for x in range(a0, b1):
-					var dx: float = x + 0.5 - fx
-					if absf(dx) < g:
+			var nat_ir = p0._get_nat() if (not p0._clipped and p0.sn == 0.0 and p0.cs == 1.0) else null
+			if nat_ir != null:
+				var sp_ir: int = nat_ir.transitions_iris(p0.C, p0.L, p0.frame.light_x0, p0.frame.light_x1, _pal_i32, PackedInt32Array([p0.w, p0.h, p0.ox, p0.oy, ink, C.WHITE]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, p0.fade * p0.lightK, fx, fy, r, rw, hot, SELF.GLO]))
+				if sp_ir >= 0:
+					var ly0 := sp_ir & 65535
+					var ly1 := sp_ir >> 16
+					if ly0 < p0.frame.light_y0:
+						p0.frame.light_y0 = ly0
+					if ly1 > p0.frame.light_y1:
+						p0.frame.light_y1 = ly1
+					p0.frame.has_light = true
+			else:
+				for y in LIB.H:
+					var dy: float = y + 0.5 - fy
+					var xo: float = sqrt(maxf(0.0, (r + rw) * (r + rw) - dy * dy))
+					if xo <= 0.0:
+						LIB.rect(p0, 0, y, LIB.W, 1, ink)
 						continue
-					var d: float = sqrt(dx * dx + dy * dy) - r
-					if d >= 0.0:
-						var q: float = d / rw
-						var lit: float = 0.5 - 0.5 * (dx * 0.7 + dy * 0.7) / (r + d + 0.01)
-						var h: float = hot * (0.55 + 0.6 * lit)
-						var col: int
-						if q >= 1.0:
-							col = ink
-						elif q < 0.2:
-							col = C.WHITE if h > 0.5 else (PAL[6] if h > 0.3 else PAL[5])
-						elif q < 0.4:
-							col = PAL[6] if h > 0.38 else PAL[5]
-						elif q < 0.65:
-							col = PAL[5] if h > 0.3 else PAL[4]
-						elif q < 0.85:
-							col = PAL[3]
-						else:
-							col = PAL[2]
-						p0.px(x, y, col)
-						if q < 0.5:
-							p0.light(x, y, PAL[5], 0.45 * h * (1.0 - q * 2.0))
-					elif d > -SELF.GLO:
-						p0.light(x, y, PAL[5], (0.18 + 0.3 * hot) * M.pow(1.0 + d / SELF.GLO, 2.0))
+					var a0: int = clampi(int(floor(fx - xo)), 0, LIB.W)
+					var b1: int = clampi(int(ceil(fx + xo)), 0, LIB.W)
+					if a0 > 0:
+						LIB.rect(p0, 0, y, a0, 1, ink)
+					if b1 < LIB.W:
+						LIB.rect(p0, b1, y, LIB.W - b1, 1, ink)
+					var g: float = sqrt(maxf(0.0, (r - SELF.GLO) * (r - SELF.GLO) - dy * dy)) if r > SELF.GLO else 0.0
+					for x in range(a0, b1):
+						var dx: float = x + 0.5 - fx
+						if absf(dx) < g:
+							continue
+						var d: float = sqrt(dx * dx + dy * dy) - r
+						if d >= 0.0:
+							var q: float = d / rw
+							var lit: float = 0.5 - 0.5 * (dx * 0.7 + dy * 0.7) / (r + d + 0.01)
+							var h: float = hot * (0.55 + 0.6 * lit)
+							var col: int
+							if q >= 1.0:
+								col = ink
+							elif q < 0.2:
+								col = C.WHITE if h > 0.5 else (PAL[6] if h > 0.3 else PAL[5])
+							elif q < 0.4:
+								col = PAL[6] if h > 0.38 else PAL[5]
+							elif q < 0.65:
+								col = PAL[5] if h > 0.3 else PAL[4]
+							elif q < 0.85:
+								col = PAL[3]
+							else:
+								col = PAL[2]
+							p0.px(x, y, col)
+							if q < 0.5:
+								p0.light(x, y, PAL[5], 0.45 * h * (1.0 - q * 2.0))
+						elif d > -SELF.GLO:
+							p0.light(x, y, PAL[5], (0.18 + 0.3 * hot) * M.pow(1.0 + d / SELF.GLO, 2.0))
 		elif t >= SELF.SHUT and t < SELF.POP:
 			LIB.rect(p0, 0, 0, LIB.W, LIB.H, ink)
 		if r > 0.0 and r < 80.0 and t < SELF.SHUT:

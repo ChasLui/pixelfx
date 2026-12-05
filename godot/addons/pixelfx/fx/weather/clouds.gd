@@ -85,6 +85,36 @@ static func cloud(q, t: float, S, Cc: Array, layer: Dictionary, j: int, i: int) 
 	var x: int = maxi(B.x0, int(floor(x1)))
 	var xend: int = mini(B.x1 - 1, int(ceil(x2)))
 	var tone: Array = layer.tone
+	if not q._clipped and q.sn == 0.0 and q.cs == 1.0:
+		var nat = q._get_nat()
+		if nat != null:
+			var np := puffs.size()
+			var pfx_a := PackedFloat64Array()
+			var pfy_a := PackedFloat64Array()
+			var pfr_a := PackedFloat64Array()
+			pfx_a.resize(np)
+			pfy_a.resize(np)
+			pfr_a.resize(np)
+			for pi_i in np:
+				var pf: Array = puffs[pi_i]
+				pfx_a[pi_i] = float(pf[0])
+				pfy_a[pi_i] = float(pf[1])
+				pfr_a[pi_i] = float(pf[2])
+			var cc_i := PackedInt32Array()
+			cc_i.resize(Cc.size())
+			for ci in Cc.size():
+				cc_i[ci] = int(Cc[ci])
+			var tone_i := PackedInt32Array([int(tone[0]), int(tone[1]), int(tone[2]), int(tone[3])])
+			var sp: int = nat.weather_clouds_cloud(q.C, q.L, q._lx0, q._lx1, cc_i, tone_i, pfx_a, pfy_a, pfr_a, PackedInt32Array([q.w, q.h, q.ox, q.oy, x, xend, np, i]), PackedFloat64Array([q.tx, q.ty, q.fx, q.fade, q.fade * q.lightK, x1, x2, H, base, float(layer.alpha), grow, MX, MY]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < q.frame.light_y0:
+					q.frame.light_y0 = ly0
+				if ly1 > q.frame.light_y1:
+					q.frame.light_y1 = ly1
+				q.frame.has_light = true
+			return
 	while x <= xend:
 		var cx: float = x + 0.5
 		var top := INF

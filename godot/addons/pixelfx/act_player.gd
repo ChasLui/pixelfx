@@ -61,6 +61,32 @@ var _elapsed := 0.0
 const CACHE_BUDGET_US := 30000
 const CACHE_PIXEL_FRAMES := 3000000
 const CACHE_MAX_FRAMES := 240
+const MAX_SHARED_ACTS := 32
+
+static var _shared_acts: Dictionary = {}
+static var _shared_act_order: Array[String] = []
+
+static func _get_shared_act(key: String):
+	if not _shared_acts.has(key):
+		return null
+	var idx := _shared_act_order.find(key)
+	if idx >= 0:
+		_shared_act_order.remove_at(idx)
+	_shared_act_order.append(key)
+	return _shared_acts[key]
+
+static func _put_shared_act(key: String, entry: Dictionary) -> void:
+	if _shared_acts.has(key):
+		var idx := _shared_act_order.find(key)
+		if idx >= 0:
+			_shared_act_order.remove_at(idx)
+	_shared_acts[key] = entry
+	_shared_act_order.append(key)
+	while _shared_act_order.size() > MAX_SHARED_ACTS:
+		var old: String = _shared_act_order.pop_front()
+		_shared_acts.erase(old)
+
+var _shared_key := ""
 
 func _ready() -> void:
 	_sprite = Sprite2D.new()
@@ -146,18 +172,29 @@ func _rebuild() -> void:
 	_clock = 0.0
 	_shown = -1
 	_elapsed = 0.0
+	_shared_key = ""
 	if cache_clip and not bool(meta.get("loop", false)):
-		var fps: float = float(meta.get("fps", 30.0))
-		var timing: Dictionary = ACT.act_timing(mod)
-		var span: Dictionary = ACT.act_span(mod)
-		var freezes := 0.0
-		for hit in timing.get("hits", []):
-			freezes += float(hit.get("freeze", 0.0))
-		var want := int(ceil((float(span.get("to", 0.0)) + freezes) * fps)) + 2
-		if want <= CACHE_MAX_FRAMES and w * h * want <= CACHE_PIXEL_FRAMES and CLIP.fits(w, h, want):
-			var clip = CLIP.new()
-			clip.begin(w, h, fps, float(meta.get("duration", 1.0)), false, want)
-			_clip = clip
+		var ckey := "%s|%s|%d|%d|%d|%d" % [effect_id, ",".join(palette), fx_seed, 1 if flip else 0, 1 if show_body else 0, 1 if show_target else 0]
+		var existing = _get_shared_act(ckey)
+		if existing != null and existing.clip.done:
+			_clip = existing.clip
+			_shakes = existing.shakes
+			if _clip.frames.size() > 0:
+				_sprite.texture = _clip.frames[0]
+				_sprite.position = -_base + (_shakes[0] if _shakes.size() > 0 else Vector2.ZERO)
+		else:
+			var fps: float = float(meta.get("fps", 30.0))
+			var timing: Dictionary = ACT.act_timing(mod)
+			var span: Dictionary = ACT.act_span(mod)
+			var freezes := 0.0
+			for hit in timing.get("hits", []):
+				freezes += float(hit.get("freeze", 0.0))
+			var want := int(ceil((float(span.get("to", 0.0)) + freezes) * fps)) + 2
+			if want <= CACHE_MAX_FRAMES and w * h * want <= CACHE_PIXEL_FRAMES and CLIP.fits(w, h, want):
+				var clip = CLIP.new()
+				clip.begin(w, h, fps, float(meta.get("duration", 1.0)), false, want)
+				_clip = clip
+				_shared_key = ckey
 	if _clip == null and not playing:
 		_render()
 
@@ -205,6 +242,8 @@ func _cache_step() -> void:
 		_sprite.position = -_base + _shakes[_shakes.size() - 1]
 		if _act.done():
 			_clip.done = true
+			if not _shared_key.is_empty():
+				_put_shared_act(_shared_key, { clip = _clip, shakes = _shakes })
 
 func _play_cached(delta: float) -> void:
 	if _clip.frames.is_empty():

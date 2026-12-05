@@ -208,72 +208,167 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	while gx <= 40.0:
 		p.glow(gx, -2, 20, PAL[3], 0.12)
 		gx += 20.0
-	var ph: float = t / D
-	var gA := _grid(3, -9, 1, S + 7)
-	var gB := _grid(6, -18, 1, S + 108)
-	for y in range(-60, 0):
-		var vy := (y + 0.5) / 7.0 + 0.4 * M.sin(M.TAU * ph)
-		var ly := floorf(vy)
-		var fy := vy - ly
-		var uy := fy * fy * (3.0 - 2.0 * fy)
-		var ry := (int(ly) + 9) * 3
-		var vy2 := vy * 2.0
-		var ly2 := floorf(vy2)
-		var fy2 := vy2 - ly2
-		var uy2 := fy2 * fy2 * (3.0 - 2.0 * fy2)
-		var ry2 := (int(ly2) + 18) * 6
-		for x in range(int(-IN) + 1, int(IN)):
-			var d := 99.0
-			for b in B:
-				d = minf(d, near(b, x + 0.5, y + 0.5))
-			if d > 11.0:
-				continue
-			var low: float = 0.35 + 0.65 * M.clamp((y + 60.0) / 50.0)
-			var vx := (x + 0.5) / 18.0 + ph * 3.0
-			var lx := floorf(vx)
-			var fx := vx - lx
-			var ux := fx * fx * (3.0 - 2.0 * fx)
-			var mx0 := int(fposmod(lx, 3.0))
-			var mx1 := int(fposmod(lx + 1.0, 3.0))
-			var p00 := gA[ry + mx0]
-			var p01 := gA[ry + mx1]
-			var p10 := gA[ry + 3 + mx0]
-			var p11 := gA[ry + 3 + mx1]
-			var w0 := p00 + (p01 - p00) * ux
-			var w1 := p10 + (p11 - p10) * ux
-			var n0 := (w0 + (w1 - w0) * uy) * 2.0 - 1.0
-			var vx2 := vx * 2.0
-			var lx2 := floorf(vx2)
-			var fx2 := vx2 - lx2
-			var ux2 := fx2 * fx2 * (3.0 - 2.0 * fx2)
-			var qx0 := int(fposmod(lx2, 6.0))
-			var qx1 := int(fposmod(lx2 + 1.0, 6.0))
-			var q00 := gB[ry2 + qx0]
-			var q01 := gB[ry2 + qx1]
-			var q10 := gB[ry2 + 6 + qx0]
-			var q11 := gB[ry2 + 6 + qx1]
-			var z0 := q00 + (q01 - q00) * ux2
-			var z1 := q10 + (q11 - q10) * ux2
-			var n1 := (z0 + (z1 - z0) * uy2) * 2.0 - 1.0
-			var n: float = 0.5 + 0.5 * ((n0 * 0.5 + n1 * 0.25) / 0.75)
-			var dens: float = M.clamp((n - 0.42) * 2.2) * low
-			if dens <= 0.02:
-				continue
-			var lit: float = M.exp(-d / 4.5)
-			p.blend(x + 0.5, y + 0.5, PAL[4] if lit > 0.5 else (PAL[3] if lit > 0.15 else PAL[1]), dens * 0.8 * lit)
-	for s in [-1, 1]:
-		post(p, s, H, PAL, t)
-	for b in B:
-		laser(p, b, PAL, t, S)
-	for i in 90:
-		var x: float = (RNG.rand(S, i) * 2.0 - 1.0) * (IN - 3.0) + 4.0 * M.sin(M.TAU * (t / D) + i)
-		var y: float = -2.0 - RNG.rand(S, i, 1) * 62.0 + 3.0 * M.sin(M.TAU * 2.0 * (t / D) + i * 1.7)
-		var d := 9.0
+	var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+	var nat = p._get_nat() if direct else null
+	if nat != null:
+		var bf := PackedFloat64Array()
+		bf.resize(20)
+		for bi in 5:
+			var bm: Array = B[bi]
+			bf[bi * 4] = float(bm[0])
+			bf[bi * 4 + 1] = float(bm[1])
+			bf[bi * 4 + 2] = float(bm[2])
+			bf[bi * 4 + 3] = float(bm[3])
+		var sp: int = nat.khss_scifi_laser_grid(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array(H), bf, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, PX, TOP, IN]))
+		if sp >= 0:
+			var ly0 := sp & 0xFFFF
+			var ly1 := sp >> 16
+			if ly0 < p.frame.light_y0:
+				p.frame.light_y0 = ly0
+			if ly1 > p.frame.light_y1:
+				p.frame.light_y1 = ly1
+			p.frame.has_light = true
+	else:
+		var ph: float = t / D
+		var ph3: float = ph * 3.0
+		var sin_ph: float = 0.4 * sin(M.TAU * ph)
+		var gA: PackedFloat64Array = _grid(3, -9, 1, S + 7)
+		var gB: PackedFloat64Array = _grid(6, -18, 1, S + 108)
+		var by0: float = B[0][1]
+		var by1: float = B[1][1]
+		var by2: float = B[2][1]
+		var b3x0: float = B[3][0]
+		var b3y0: float = B[3][1]
+		var b3dx: float = B[3][2] - b3x0
+		var b3dy: float = B[3][3] - b3y0
+		var b3inv: float = 1.0 / (b3dx * b3dx + b3dy * b3dy)
+		var b4x0: float = B[4][0]
+		var b4y0: float = B[4][1]
+		var b4dx: float = B[4][2] - b4x0
+		var b4dy: float = B[4][3] - b4y0
+		var b4inv: float = 1.0 / (b4dx * b4dx + b4dy * b4dy)
+		var c1: int = PAL[1]
+		var c3: int = PAL[3]
+		var c4: int = PAL[4]
+		var cbuf: PackedInt32Array = p.C
+		var pw: int = p.w
+		var ph_h: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var x_start := int(-IN) + 1
+		var x_end := int(IN)
+		for y in range(-60, 0):
+			var py: float = y + 0.5
+			var dh: float = absf(py - by0)
+			var dh1: float = absf(py - by1)
+			if dh1 < dh:
+				dh = dh1
+			var dh2: float = absf(py - by2)
+			if dh2 < dh:
+				dh = dh2
+			var low: float = 0.35 + 0.65 * clampf((y + 60.0) / 50.0, 0.0, 1.0)
+			var vy := py / 7.0 + sin_ph
+			var ly := floorf(vy)
+			var fy := vy - ly
+			var uy := fy * fy * (3.0 - 2.0 * fy)
+			var ry := (int(ly) + 9) * 3
+			var vy2 := vy * 2.0
+			var ly2 := floorf(vy2)
+			var fy2 := vy2 - ly2
+			var uy2 := fy2 * fy2 * (3.0 - 2.0 * fy2)
+			var ry2 := (int(ly2) + 18) * 6
+			var b3py: float = (py - b3y0) * b3dy
+			var b4py: float = (py - b4y0) * b4dy
+			var ry_s: int = int(floor(pty + float(y) + 0.5)) - poy
+			var ok_y: bool = direct and ry_s >= 0 and ry_s < ph_h
+			var rbase: int = ry_s * pw
+			for x in range(x_start, x_end):
+				var px: float = x + 0.5
+				var d: float = dh
+				var u3: float = clampf(((px - b3x0) * b3dx + b3py) * b3inv, 0.0, 1.0)
+				var e3x: float = b3x0 + b3dx * u3 - px
+				var e3y: float = b3y0 + b3dy * u3 - py
+				var d3: float = sqrt(e3x * e3x + e3y * e3y)
+				if d3 < d:
+					d = d3
+				var u4: float = clampf(((px - b4x0) * b4dx + b4py) * b4inv, 0.0, 1.0)
+				var e4x: float = b4x0 + b4dx * u4 - px
+				var e4y: float = b4y0 + b4dy * u4 - py
+				var d4: float = sqrt(e4x * e4x + e4y * e4y)
+				if d4 < d:
+					d = d4
+				if d > 11.0:
+					continue
+				var vx := px / 18.0 + ph3
+				var lx := int(floor(vx))
+				var fx := vx - float(lx)
+				var ux := fx * fx * (3.0 - 2.0 * fx)
+				var mx0 := ((lx % 3) + 3) % 3
+				var mx1 := (((lx + 1) % 3) + 3) % 3
+				var p00 := gA[ry + mx0]
+				var p01 := gA[ry + mx1]
+				var p10 := gA[ry + 3 + mx0]
+				var p11 := gA[ry + 3 + mx1]
+				var w0 := p00 + (p01 - p00) * ux
+				var w1 := p10 + (p11 - p10) * ux
+				var n0 := (w0 + (w1 - w0) * uy) * 2.0 - 1.0
+				var vx2 := vx * 2.0
+				var lx2 := int(floor(vx2))
+				var fx2 := vx2 - float(lx2)
+				var ux2 := fx2 * fx2 * (3.0 - 2.0 * fx2)
+				var qx0 := ((lx2 % 6) + 6) % 6
+				var qx1 := (((lx2 + 1) % 6) + 6) % 6
+				var q00 := gB[ry2 + qx0]
+				var q01 := gB[ry2 + qx1]
+				var q10 := gB[ry2 + 6 + qx0]
+				var q11 := gB[ry2 + 6 + qx1]
+				var z0 := q00 + (q01 - q00) * ux2
+				var z1 := q10 + (q11 - q10) * ux2
+				var n1 := (z0 + (z1 - z0) * uy2) * 2.0 - 1.0
+				var n: float = 0.5 + 0.5 * ((n0 * 0.5 + n1 * 0.25) / 0.75)
+				var dens: float = clampf((n - 0.42) * 2.2, 0.0, 1.0) * low
+				if dens <= 0.02:
+					continue
+				var lit: float = exp(-d / 4.5)
+				var bc: int = c4 if lit > 0.5 else (c3 if lit > 0.15 else c1)
+				if direct:
+					if ok_y:
+						var ba: float = (dens * 0.8 * lit) * fd
+						if ba > 0.004:
+							var rx_s: int = int(floor(ptx + (float(x) + 0.5) * pfx)) - pox
+							if rx_s >= 0 and rx_s < pw:
+								var idx: int = rbase + rx_s
+								var dd: int = cbuf[idx]
+								if dd == 0:
+									cbuf[idx] = ((int(ba * 255.0) & 255) << 24) | (bc & 0xFFFFFF)
+								else:
+									var da: float = float((dd >> 24) & 255) / 255.0
+									var oa: float = ba + da * (1.0 - ba)
+									var kb: float = ba / oa
+									var ik: float = 1.0 - kb
+									var cr: int = int(float((bc >> 16) & 255) * kb + float((dd >> 16) & 255) * ik) & 255
+									var cg: int = int(float((bc >> 8) & 255) * kb + float((dd >> 8) & 255) * ik) & 255
+									var cb: int = int(float(bc & 255) * kb + float(dd & 255) * ik) & 255
+									cbuf[idx] = ((int(oa * 255.0) & 255) << 24) | (cr << 16) | (cg << 8) | cb
+				else:
+					p.blend(px, py, bc, dens * 0.8 * lit)
+		for s in [-1, 1]:
+			post(p, s, H, PAL, t)
 		for b in B:
-			d = minf(d, near(b, x, y))
-		if d < 1.6:
-			p.px(x, y, C.WHITE if d < 0.9 else PAL[6])
-			p.glow(x, y, 3, PAL[5], 0.45)
+			laser(p, b, PAL, t, S)
+		for i in 90:
+			var x: float = (RNG.rand(S, i) * 2.0 - 1.0) * (IN - 3.0) + 4.0 * M.sin(M.TAU * (t / D) + i)
+			var y: float = -2.0 - RNG.rand(S, i, 1) * 62.0 + 3.0 * M.sin(M.TAU * 2.0 * (t / D) + i * 1.7)
+			var d := 9.0
+			for b in B:
+				d = minf(d, near(b, x, y))
+			if d < 1.6:
+				p.px(x, y, C.WHITE if d < 0.9 else PAL[6])
+				p.glow(x, y, 3, PAL[5], 0.45)
 	for i in B.size():
 		for j in range(i + 1, B.size()):
 			var c: Variant = cross(B[i], B[j])

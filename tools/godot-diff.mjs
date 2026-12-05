@@ -31,6 +31,7 @@
 
 import { spawnSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync, rmSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { ROOT, allIds, resolveIds, loadEffect, renderFrames, renderAct } from "./lib/fxlib.mjs";
 import { encodePNG } from "./lib/png.mjs";
@@ -159,6 +160,31 @@ function runGodot(script, args, timeout = 300000) {
   return { out, status: run.status, error: run.error };
 }
 
+function runGodotAsync(script, args, timeout = 7200000) {
+  return new Promise((resolve) => {
+    const child = spawn(process.env.GODOT ?? "godot", ["--headless", "--path", join(ROOT, "godot"), "-s", script, "--", ...args], {
+      env: { ...process.env, PFX_NO_THREADS: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "";
+    let timedOut = false;
+    const timer = timeout > 0 ? setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeout) : null;
+    child.stdout.on("data", (d) => (out += d.toString()));
+    child.stderr.on("data", (d) => (out += d.toString()));
+    child.on("error", (error) => {
+      if (timer) clearTimeout(timer);
+      resolve({ out, status: 1, error });
+    });
+    child.on("close", (status) => {
+      if (timer) clearTimeout(timer);
+      if (/SCRIPT ERROR|MISSING|Parse Error/.test(out)) {
+        console.error(out.split("\n").filter((l) => /SCRIPT ERROR|MISSING|Invalid|Cannot|Parse Error|at: GDScript/.test(l)).slice(0, 40).join("\n"));
+      }
+      resolve({ out, status, error: timedOut ? new Error("timeout") : null });
+    });
+  });
+}
+
 function readMeta(dir) {
   return JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
 }
@@ -171,14 +197,55 @@ let fails = 0, passed = 0;
 if (!actMode) {
   const GD_DIR = "/tmp/pfx-gd";
   mkdirSync(GD_DIR, { recursive: true });
-  for (let i = 0; i < ids.length; i += 40) {
-    const chunk = ids.slice(i, i + 40);
-    if (reuseMode && !extraOptions && chunk.every((id) => existsSync(join(GD_DIR, id, "meta.json")))) continue;
-    const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
-    const run = runGodot("res://verify_effect.gd", args, 7200000);
-    if (run.error || (run.status !== 0 && run.status !== null)) {
-      console.error(`godot render failed (status ${run.status}${run.error ? ", " + run.error.message : ""})`);
-      process.exit(1);
+  const toRender = reuseMode && !extraOptions
+    ? ids.filter((id) => !existsSync(join(GD_DIR, id, "meta.json")))
+    : [...ids];
+  if (toRender.length) {
+    const workers = Math.max(1, Math.min(+(process.env.PFX_WORKERS ?? Math.min(availableParallelism(), 8)), toRender.length));
+    if (workers <= 1 || toRender.length <= 4) {
+      for (let i = 0; i < toRender.length; i += 40) {
+        const chunk = toRender.slice(i, i + 40);
+        const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
+        const run = runGodot("res://verify_effect.gd", args, 7200000);
+        if (run.error || (run.status !== 0 && run.status !== null)) {
+          console.error(`godot render failed (status ${run.status}${run.error ? ", " + run.error.message : ""})`);
+          process.exit(1);
+        }
+      }
+    } else {
+      // Heavy categories first so long-running effects start immediately and don't tail-stall.
+      const heavyRank = (id) => {
+        const c = id.split("/")[0];
+        return c === "weather" ? 0 : c === "explosions" ? 1 : c === "transitions" ? 2 : c === "moves" ? 3 : 4;
+      };
+      const sorted = [...toRender].sort((a, b) => heavyRank(a) - heavyRank(b) || a.localeCompare(b));
+      const batches = [];
+      let idx = 0;
+      while (idx < sorted.length) {
+        const step = heavyRank(sorted[idx]) <= 1 ? 1 : heavyRank(sorted[idx]) <= 3 ? 2 : 6;
+        batches.push(sorted.slice(idx, idx + step));
+        idx += step;
+      }
+      let nextBatch = 0;
+      let failedRun = null;
+      const runWorker = async () => {
+        while (!failedRun) {
+          const bi = nextBatch++;
+          if (bi >= batches.length) break;
+          const chunk = batches[bi];
+          const args = extraOptions ? [...chunk, "--opts", JSON.stringify(extraOptions)] : chunk;
+          const run = await runGodotAsync("res://verify_effect.gd", args, 7200000);
+          if (run.error || (run.status !== 0 && run.status !== null)) {
+            failedRun = run;
+            break;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: workers }, runWorker));
+      if (failedRun) {
+        console.error(`godot render failed (status ${failedRun.status}${failedRun.error ? ", " + failedRun.error.message : ""})`);
+        process.exit(1);
+      }
     }
   }
   for (const id of ids) {

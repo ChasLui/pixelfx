@@ -14,6 +14,62 @@ const HALF := 512
 static var GRID := PackedByteArray()
 static var HIT: Array = []
 
+static func _apply_light_span(p, span: int) -> void:
+	if span < 0:
+		return
+	var ly0 := span & 65535
+	var ly1 := span >> 16
+	if ly0 < p.frame.light_y0:
+		p.frame.light_y0 = ly0
+	if ly1 > p.frame.light_y1:
+		p.frame.light_y1 = ly1
+	p.frame.has_light = true
+
+static func _pack_bolt(b: Dictionary) -> Array:
+	var cached = b.get("_nat_packed")
+	if cached != null:
+		return cached
+	var paths: Array = b.paths
+	var n_paths := paths.size()
+	if n_paths == 0:
+		return []
+	var total := 0
+	for q in paths:
+		total += (q.pts as Array).size()
+	if total == 0:
+		return []
+	var pts_xy := PackedFloat64Array()
+	pts_xy.resize(total * 2)
+	var path_off := PackedInt32Array()
+	path_off.resize(n_paths * 2)
+	var path_w := PackedFloat64Array()
+	path_w.resize(n_paths)
+	var cur := 0
+	for qi in n_paths:
+		var q: Dictionary = paths[qi]
+		var pts: Array = q.pts
+		var plen := pts.size()
+		path_off[qi * 2] = cur
+		path_off[qi * 2 + 1] = plen
+		path_w[qi] = float(q.w)
+		for pi in plen:
+			var pt: Array = pts[pi]
+			var idx := (cur + pi) * 2
+			pts_xy[idx] = float(pt[0])
+			pts_xy[idx + 1] = float(pt[1])
+		cur += plen
+	var packed := [pts_xy, path_off, path_w, n_paths]
+	b["_nat_packed"] = packed
+	return packed
+
+static func _pack_cols(cols: Array) -> PackedInt32Array:
+	var n := cols.size()
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = int(cols[i])
+	return out
+
 static func zigzag(R, x0: float, y0: float, x1: float, y1: float, jag := 0.32, forks := 0.35, w := 1.0, depth := 0) -> Dictionary:
 	var out := { paths = [] }
 	var L := sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
@@ -90,28 +146,84 @@ static func mark(x: float, y: float, lvl: int) -> void:
 		GRID[i] = lvl
 
 static func stamp(x: float, y: float, r: float, lvl: int) -> void:
+	if GRID.is_empty():
+		GRID.resize(N * N)
+	var grid := GRID
+	var hit := HIT
 	if r <= 0.5:
-		mark(M.jround(x), M.jround(y), lvl)
+		var X := int(floor(floor(x + 0.5))) + HALF
+		var Y := int(floor(floor(y + 0.5))) + HALF
+		if X >= 0 and Y >= 0 and X < N and Y < N:
+			var idx := Y * N + X
+			var v: int = grid[idx]
+			if v == 0:
+				hit.append(idx)
+			if lvl > v:
+				grid[idx] = lvl
 		return
 	var r2 := r * r
-	var py := int(floor(y - r))
-	var py_end := int(ceil(y + r))
-	var px_start := int(floor(x - r))
-	var px_end := int(ceil(x + r))
-	while py <= py_end:
+	var py_start := maxi(-HALF, int(floor(y - r)))
+	var py_end := mini(HALF - 1, int(ceil(y + r)))
+	var px_min := maxi(-HALF, int(floor(x - r)))
+	var px_max := mini(HALF - 1, int(ceil(x + r)))
+	for py in range(py_start, py_end + 1):
 		var dy := py + 0.5 - y
-		var px := px_start
-		while px <= px_end:
+		var dy2 := dy * dy
+		if dy2 > r2:
+			continue
+		var hw := sqrt(r2 - dy2)
+		var ex0 := maxi(px_min, int(floor(x - hw - 1.0)))
+		var ex1 := mini(px_max, int(ceil(x + hw + 1.0)))
+		var row := (py + HALF) * N + HALF
+		for px in range(ex0, ex1 + 1):
 			var dx := px + 0.5 - x
-			if dx * dx + dy * dy <= r2:
-				mark(px, py, lvl)
-			px += 1
-		py += 1
+			if dx * dx + dy2 <= r2:
+				var idx := row + px
+				var v: int = grid[idx]
+				if v == 0:
+					hit.append(idx)
+				if lvl > v:
+					grid[idx] = lvl
 
 static func flush(p, cols: Array, alphas = null) -> void:
-	for i in HIT:
-		var v: int = GRID[i]
-		GRID[i] = 0
+	var grid := GRID
+	var hit := HIT
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var cbuf: PackedInt32Array = p.C
+		var pw: int = p.w
+		var ph: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var bayer: PackedFloat64Array = p.BAYER
+		var has_a: bool = alphas != null
+		for i in hit:
+			var v: int = grid[i]
+			grid[i] = 0
+			var c: int = cols[v - 1]
+			if c == 0:
+				continue
+			var a: float = (float(alphas[v - 1]) if has_a else 1.0) * fd
+			if a <= 0.0:
+				continue
+			var x: int = (i & 1023) - HALF
+			var y: int = (i >> 10) - HALF
+			var sx := int(floor(ptx + (float(x) + 0.5) * pfx))
+			var sy := int(floor(pty + float(y) + 0.5))
+			if a < 1.0 and a <= bayer[((sy & 3) << 2) | (sx & 3)]:
+				continue
+			var rx := sx - pox
+			var ry := sy - poy
+			if rx >= 0 and ry >= 0 and rx < pw and ry < ph:
+				cbuf[ry * pw + rx] = c
+		hit.clear()
+		return
+	for i in hit:
+		var v: int = grid[i]
+		grid[i] = 0
 		var x: int = (i % N) - HALF
 		var y := int(i / N) - HALF
 		var a: float = alphas[v - 1] if alphas != null else 1.0
@@ -119,12 +231,30 @@ static func flush(p, cols: Array, alphas = null) -> void:
 			p.px(x, y, cols[v - 1])
 		elif a > 0.0:
 			p.dot(x, y, cols[v - 1], a)
-	HIT.clear()
+	hit.clear()
 
 static func stroke(p, b: Dictionary, k: float, cols: Array, s := 1.0, o := {}) -> void:
 	if k <= 0.02:
 		return
 	var lk: float = o.get("light", 0.5)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and cols.size() >= 8:
+		var nat = p._get_nat()
+		if nat != null:
+			var packed := _pack_bolt(b)
+			if not packed.is_empty():
+				var cols_i := _pack_cols(cols)
+				var has_upto := 1 if o.has("upTo") else 0
+				var has_miny := 1 if o.has("minY") else 0
+				var hero_f := 1 if o.get("hero", false) else 0
+				var core_r: float = float(o.get("core", 0.0)) if o.get("core", 0) else 0.0
+				var a_val: float = float(o.get("a", 1.0))
+				var upto_v: float = float(o.upTo) if has_upto != 0 else 1.0
+				var miny_v: float = float(o.minY) if has_miny != 0 else 0.0
+				var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, packed[3], hero_f, has_upto, has_miny])
+				var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, s, lk, core_r, a_val, upto_v, miny_v])
+				var span: int = nat.lightning_stroke(p.C, p.L, p.frame.light_x0, p.frame.light_x1, packed[0], packed[1], packed[2], cols_i, pi32, pf64)
+				_apply_light_span(p, span)
+			return
 	for q in b.paths:
 		var trunk: bool = q.w >= 1
 		if not trunk and k < 0.5:
@@ -163,6 +293,17 @@ static func stroke(p, b: Dictionary, k: float, cols: Array, s := 1.0, o := {}) -
 static func crackle(p, b: Dictionary, k: float, cols: Array, glow_k := 0.5, a := 1.0) -> void:
 	if k <= 0.02:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and cols.size() >= 8:
+		var nat = p._get_nat()
+		if nat != null:
+			var packed := _pack_bolt(b)
+			if not packed.is_empty():
+				var cols_i := _pack_cols(cols)
+				var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, packed[3]])
+				var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, k, glow_k, a])
+				var span: int = nat.lightning_crackle(p.C, p.L, p.frame.light_x0, p.frame.light_x1, packed[0], packed[1], packed[2], cols_i, pi32, pf64)
+				_apply_light_span(p, span)
+			return
 	for q in b.paths:
 		var thick: bool = q.w >= 1
 		var pts: Array = q.pts
@@ -204,6 +345,14 @@ static func scorch(p, cx: float, cy: float, rx: float, T0: float, fade := 1.0, r
 	var ryv: float = ry if ry >= 0.0 else maxf(2.5, rx * 0.12)
 	var F := SIM.FIRE_RAMP
 	var n := F.size()
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and n > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, n, int(SOOT), int(SOOT2)])
+			var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, cx, cy, rx, ryv, T0, fade])
+			var span: int = nat.lightning_scorch(p.C, p.L, p.frame.light_x0, p.frame.light_x1, SIM.FIRE_I32, pi32, pf64)
+			_apply_light_span(p, span)
+			return
 	for y in range(int(floor(cy)), int(floor(cy + ryv)) + 1):
 		for x in range(int(floor(cx - rx)), int(ceil(cx + rx)) + 1):
 			var dx := (x + 0.5 - cx) / rx

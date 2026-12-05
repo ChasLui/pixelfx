@@ -5,39 +5,52 @@ const IEEE = preload("res://addons/pixelfx/core/ieee.gd")
 const LIBM = preload("res://addons/pixelfx/core/libm.gd")
 
 const TAU := PI * 2.0
+const INV_LN2 := 1.4426950408889634
+static var _tile_cache := {}
+static var _nat = null
+static var _nat_checked := false
+
+static func _get_nat():
+	if not _nat_checked:
+		_nat_checked = true
+		if OS.get_environment("PFX_NO_NATIVE").is_empty() and ClassDB.class_exists(&"PixelfxNative"):
+			_nat = ClassDB.instantiate(&"PixelfxNative")
+	return _nat
 
 static func sin(x: float) -> float:
-	return IEEE.sin(x)
+	return LIBM.isin(x)
 
 static func cos(x: float) -> float:
-	return IEEE.cos(x)
+	return LIBM.icos(x)
 
 static func tan(x: float) -> float:
-	return IEEE.tan(x)
+	return LIBM.itan(x)
 
 static func asin(x: float) -> float:
-	return IEEE.asin(x)
+	return LIBM.iasin(x)
 
 static func acos(x: float) -> float:
-	return IEEE.acos(x)
+	return LIBM.iacos(x)
 
 static func atan(x: float) -> float:
-	return IEEE.atan(x)
+	return LIBM.iatan(x)
 
 static func atan2(y: float, x: float) -> float:
-	return IEEE.atan2(y, x)
+	return LIBM.iatan2(y, x)
 
 static func exp(x: float) -> float:
-	return IEEE.exp(x)
+	return LIBM.iexp(x)
 
 static func log(x: float) -> float:
-	return IEEE.log(x)
+	return LIBM.ilog(x)
 
 static func log2(x: float) -> float:
-	return IEEE.log2(x)
+	return LIBM.ilog(x) * INV_LN2
 
 static func cbrt(x: float) -> float:
-	return IEEE.cbrt(x)
+	if x == 0.0:
+		return x
+	return -LIBM.ipow(-x, 1.0 / 3.0) if x < 0.0 else LIBM.ipow(x, 1.0 / 3.0)
 
 static func pow(x: float, y: float) -> float:
 	if is_nan(y):
@@ -115,17 +128,23 @@ static func ease(kind: String, t: float, s := 1.70158) -> float:
 		"outQuad":
 			return 1.0 - (1.0 - t) * (1.0 - t)
 		"inOutQuad":
-			return 2.0 * t * t if t < 0.5 else 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0
+			var q2 := -2.0 * t + 2.0
+			return 2.0 * t * t if t < 0.5 else 1.0 - q2 * q2 * 0.5
 		"inCubic":
 			return t * t * t
 		"outCubic":
-			return 1.0 - pow(1.0 - t, 3.0)
+			var oc := 1.0 - t
+			return 1.0 - oc * oc * oc
 		"inOutCubic":
-			return 4.0 * t * t * t if t < 0.5 else 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0
+			var ic := -2.0 * t + 2.0
+			return 4.0 * t * t * t if t < 0.5 else 1.0 - ic * ic * ic * 0.5
 		"inQuart":
-			return t * t * t * t
+			var t2 := t * t
+			return t2 * t2
 		"outQuart":
-			return 1.0 - pow(1.0 - t, 4.0)
+			var oq := 1.0 - t
+			var oq2 := oq * oq
+			return 1.0 - oq2 * oq2
 		"inExpo":
 			return 0.0 if t <= 0 else pow(2.0, 10.0 * t - 10.0)
 		"outExpo":
@@ -158,24 +177,56 @@ static func ease(kind: String, t: float, s := 1.70158) -> float:
 			return n * u * u + 0.984375
 	return t
 
+static func _h2(x: int, seed: int) -> float:
+	var h: int = 0x9e3779b9
+	h = ((h ^ (x & 0xFFFFFFFF)) * -2048144789) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * -1028477387) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	h = ((h ^ (seed & 0xFFFFFFFF)) * -2048144789) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * -1028477387) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	return h / 4294967296.0
+
+static func _h3(x: int, y: int, seed: int) -> float:
+	var h: int = 0x9e3779b9
+	h = ((h ^ (x & 0xFFFFFFFF)) * -2048144789) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * -1028477387) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	h = ((h ^ (y & 0xFFFFFFFF)) * -2048144789) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * -1028477387) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	h = ((h ^ (seed & 0xFFFFFFFF)) * -2048144789) & 0xFFFFFFFF
+	h = h ^ (h >> 13)
+	h = (h * -1028477387) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	return h / 4294967296.0
+
 static func noise(x: float, seed := 0) -> float:
-	var i := floorf(x)
+	var i := int(floor(x))
 	var f := x - i
 	var u := f * f * (3.0 - 2.0 * f)
-	return lerp(RNG.rand(i, seed), RNG.rand(i + 1.0, seed), u) * 2.0 - 1.0
+	var a := _h2(i, seed)
+	var b := _h2(i + 1, seed)
+	return (a + (b - a) * u) * 2.0 - 1.0
 
 static func noise2(x: float, y: float, seed := 0) -> float:
-	var ix := floorf(x)
-	var iy := floorf(y)
+	var ix := int(floor(x))
+	var iy := int(floor(y))
 	var fx := x - ix
 	var fy := y - iy
 	var ux := fx * fx * (3.0 - 2.0 * fx)
 	var uy := fy * fy * (3.0 - 2.0 * fy)
-	var a := RNG.rand(ix, iy, seed)
-	var b := RNG.rand(ix + 1.0, iy, seed)
-	var c := RNG.rand(ix, iy + 1.0, seed)
-	var d := RNG.rand(ix + 1.0, iy + 1.0, seed)
-	return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2.0 - 1.0
+	var a := _h3(ix, iy, seed)
+	var b := _h3(ix + 1, iy, seed)
+	var c := _h3(ix, iy + 1, seed)
+	var d := _h3(ix + 1, iy + 1, seed)
+	var ab := a + (b - a) * ux
+	var cd := c + (d - c) * ux
+	return (ab + (cd - ab) * uy) * 2.0 - 1.0
 
 static func fbm(x: float, y: float, seed := 0, octaves := 3) -> float:
 	var s := 0.0
@@ -190,21 +241,50 @@ static func fbm(x: float, y: float, seed := 0, octaves := 3) -> float:
 	return s / n
 
 static func tile_noise(x: float, y: float, px := 0, py := 0, seed := 0) -> float:
-	var ix := floorf(x)
-	var iy := floorf(y)
+	var ix := int(floor(x))
+	var iy := int(floor(y))
 	var fx := x - ix
 	var fy := y - iy
 	var ux := fx * fx * (3.0 - 2.0 * fx)
 	var uy := fy * fy * (3.0 - 2.0 * fy)
-	var x0 := fposmod(ix, px) if px != 0 else ix
-	var x1 := fposmod(ix + 1.0, px) if px != 0 else ix + 1.0
-	var y0 := fposmod(iy, py) if py != 0 else iy
-	var y1 := fposmod(iy + 1.0, py) if py != 0 else iy + 1.0
-	var a := RNG.rand(x0, y0, seed)
-	var b := RNG.rand(x1, y0, seed)
-	var c := RNG.rand(x0, y1, seed)
-	var d := RNG.rand(x1, y1, seed)
-	return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2.0 - 1.0
+	var iseed := int(seed)
+	var ipx := int(px)
+	var ipy := int(py)
+	var x0: int = ((ix % ipx) + ipx) % ipx if ipx != 0 else ix
+	var x1: int = (((ix + 1) % ipx) + ipx) % ipx if ipx != 0 else ix + 1
+	var y0: int = ((iy % ipy) + ipy) % ipy if ipy != 0 else iy
+	var y1: int = (((iy + 1) % ipy) + ipy) % ipy if ipy != 0 else iy + 1
+	if ipx > 0 and ipy > 0 and ipx * ipy <= 4096:
+		var key := (ipx << 40) | (ipy << 24) | (iseed & 0xFFFFFF)
+		var g: PackedFloat64Array
+		if _tile_cache.has(key):
+			g = _tile_cache[key]
+		else:
+			if _tile_cache.size() > 256:
+				_tile_cache.clear()
+			g = PackedFloat64Array()
+			g.resize(ipx * ipy)
+			for gy in ipy:
+				var row := gy * ipx
+				for gx in ipx:
+					g[row + gx] = _h3(gx, gy, iseed)
+			_tile_cache[key] = g
+		var r0 := y0 * ipx
+		var r1 := y1 * ipx
+		var a := g[r0 + x0]
+		var b := g[r0 + x1]
+		var c := g[r1 + x0]
+		var d := g[r1 + x1]
+		var ab := a + (b - a) * ux
+		var cd := c + (d - c) * ux
+		return (ab + (cd - ab) * uy) * 2.0 - 1.0
+	var a2 := _h3(x0, y0, iseed)
+	var b2 := _h3(x1, y0, iseed)
+	var c2 := _h3(x0, y1, iseed)
+	var d2 := _h3(x1, y1, iseed)
+	var ab2 := a2 + (b2 - a2) * ux
+	var cd2 := c2 + (d2 - c2) * ux
+	return (ab2 + (cd2 - ab2) * uy) * 2.0 - 1.0
 
 static func tile_fbm(x: float, y: float, px := 0, py := 0, seed := 0, octaves := 3) -> float:
 	var s := 0.0
@@ -212,11 +292,140 @@ static func tile_fbm(x: float, y: float, px := 0, py := 0, seed := 0, octaves :=
 	var n := 0.0
 	var k := 1.0
 	for o in octaves:
-		s += tile_noise(x * k, y * k, px * k, py * k, seed + o * 101) * a
+		s += tile_noise(x * k, y * k, int(px * k), int(py * k), seed + o * 101) * a
 		n += a
 		a *= 0.5
 		k *= 2.0
 	return s / n
+
+static func tile_fbm_row(out: PackedFloat64Array, x0: float, dx: float, count: int, y: float, px := 0, py := 0, seed := 0, octaves := 3) -> void:
+	var nat = _get_nat()
+	if nat != null:
+		nat.tile_fbm_row(out, x0, dx, count, y, int(px), int(py), int(seed), octaves)
+		return
+	var amp := 0.5
+	var norm := 0.0
+	var k := 1.0
+	for o in octaves:
+		var ty := y * k
+		var iy := int(floor(ty))
+		var fy := ty - float(iy)
+		var uy := fy * fy * (3.0 - 2.0 * fy)
+		var ipx := int(px * k)
+		var ipy := int(py * k)
+		var iseed := int(seed) + o * 101
+		var y0: int = ((iy % ipy) + ipy) % ipy if ipy != 0 else iy
+		var y1: int = (((iy + 1) % ipy) + ipy) % ipy if ipy != 0 else iy + 1
+		var prev_ix := -2147483647
+		var a := 0.0
+		var ba := 0.0
+		var c := 0.0
+		var dc := 0.0
+		var first := o == 0
+		if ipx > 0 and ipy > 0 and ipx * ipy <= 4096:
+			var key := (ipx << 40) | (ipy << 24) | (iseed & 0xFFFFFF)
+			var g: PackedFloat64Array
+			if _tile_cache.has(key):
+				g = _tile_cache[key]
+			else:
+				if _tile_cache.size() > 256:
+					_tile_cache.clear()
+				g = PackedFloat64Array()
+				g.resize(ipx * ipy)
+				for gy in ipy:
+					var r := gy * ipx
+					for gx in ipx:
+						g[r + gx] = _h3(gx, gy, iseed)
+				_tile_cache[key] = g
+			var r0 := y0 * ipx
+			var r1 := y1 * ipx
+			for i in count:
+				var tx := (x0 + float(i) * dx) * k
+				var ix := int(floor(tx))
+				if ix != prev_ix:
+					prev_ix = ix
+					var gx0 := ((ix % ipx) + ipx) % ipx
+					var gx1 := (((ix + 1) % ipx) + ipx) % ipx
+					a = g[r0 + gx0]
+					ba = g[r0 + gx1] - a
+					c = g[r1 + gx0]
+					dc = g[r1 + gx1] - c
+				var fx := tx - float(ix)
+				var ux := fx * fx * (3.0 - 2.0 * fx)
+				var ab := a + ba * ux
+				var v := ((ab + (c + dc * ux - ab) * uy) * 2.0 - 1.0) * amp
+				if first:
+					out[i] = v
+				else:
+					out[i] += v
+		else:
+			for i in count:
+				var tx := (x0 + float(i) * dx) * k
+				var ix := int(floor(tx))
+				if ix != prev_ix:
+					prev_ix = ix
+					var gx0: int = ((ix % ipx) + ipx) % ipx if ipx != 0 else ix
+					var gx1: int = (((ix + 1) % ipx) + ipx) % ipx if ipx != 0 else ix + 1
+					a = _h3(gx0, y0, iseed)
+					ba = _h3(gx1, y0, iseed) - a
+					c = _h3(gx0, y1, iseed)
+					dc = _h3(gx1, y1, iseed) - c
+				var fx := tx - float(ix)
+				var ux := fx * fx * (3.0 - 2.0 * fx)
+				var ab := a + ba * ux
+				var v := ((ab + (c + dc * ux - ab) * uy) * 2.0 - 1.0) * amp
+				if first:
+					out[i] = v
+				else:
+					out[i] += v
+		norm += amp
+		amp *= 0.5
+		k *= 2.0
+	for i in count:
+		out[i] /= norm
+
+static func fbm_row(out: PackedFloat64Array, x0: float, dx: float, count: int, y: float, seed := 0, octaves := 3) -> void:
+	var nat = _get_nat()
+	if nat != null:
+		nat.fbm_row(out, x0, dx, count, y, int(seed), octaves)
+		return
+	var amp := 0.5
+	var norm := 0.0
+	var k := 1.0
+	for o in octaves:
+		var ty := y * k
+		var iy := int(floor(ty))
+		var fy := ty - float(iy)
+		var uy := fy * fy * (3.0 - 2.0 * fy)
+		var iseed := int(seed) + o * 101
+		var prev_ix := -2147483647
+		var a := 0.0
+		var ba := 0.0
+		var c := 0.0
+		var dc := 0.0
+		var first := o == 0
+		for i in count:
+			var tx := (x0 + float(i) * dx) * k
+			var ix := int(floor(tx))
+			if ix != prev_ix:
+				prev_ix = ix
+				a = _h3(ix, iy, iseed)
+				ba = _h3(ix + 1, iy, iseed) - a
+				c = _h3(ix, iy + 1, iseed)
+				dc = _h3(ix + 1, iy + 1, iseed) - c
+			var fx := tx - float(ix)
+			var ux := fx * fx * (3.0 - 2.0 * fx)
+			var ab := a + ba * ux
+			var v := ((ab + (c + dc * ux - ab) * uy) * 2.0 - 1.0) * amp
+			if first:
+				out[i] = v
+			else:
+				out[i] += v
+		norm += amp
+		amp *= 0.5
+		k *= 2.03
+	for i in count:
+		out[i] /= norm
 
 static func loop_noise(phase: float, radius := 1.0, seed := 0) -> float:
 	var a := phase * TAU

@@ -55,6 +55,19 @@ static func pose(t: float) -> Array:
 	return pts
 
 static func haze(p, pts: Array, c, a: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var np := pts.size()
+			if np < 3:
+				return
+			var pa := PackedFloat64Array()
+			pa.resize(np * 2)
+			for i in np:
+				pa[i * 2] = float(pts[i][0])
+				pa[i * 2 + 1] = float(pts[i][1])
+			nat.nature_vine_whip_haze(p.C, pa, PackedInt32Array([p.w, p.h, p.ox, p.oy, np, int(c)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, a]))
+			return
 	var x0 := INF
 	var y0 := INF
 	var x1 := -INF
@@ -83,6 +96,20 @@ static func seg_width(s: float) -> float:
 	return 1.2 + 4.8 * MATH.pow(1.0 - s, 0.7)
 
 static func vine(p, pts: Array, C: Array) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pa := PackedFloat64Array()
+			pa.resize((N + 1) * 2)
+			for i in N + 1:
+				pa[i * 2] = float(pts[i][0])
+				pa[i * 2 + 1] = float(pts[i][1])
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			nat.nature_vine_whip_vine(p.C, c_i, pa, PackedInt32Array([p.w, p.h, p.ox, p.oy, N]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, LS]))
+			return
 	for i in N:
 		var A: Array = pts[i]
 		var B: Array = pts[i + 1]

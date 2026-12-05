@@ -7,6 +7,8 @@ const W := 320
 const H := 180
 
 static var _clips := {}
+static var _fc_px := PackedFloat64Array()
+static var _fc_py := PackedFloat64Array()
 
 class Clipped extends "res://addons/pixelfx/core/painter.gd":
 	const W := 320
@@ -63,6 +65,31 @@ static func rect(p, x: float, y: float, w: float, h: float, c) -> void:
 	var Y1 := int(M.jround(y + h))
 	var fx := int(p.fx)
 	var b := col0(p)
+	if p.fade >= 1.0 and c != 0 and c != null:
+		var Cbuf: PackedInt32Array = p.C
+		var PW: int = p.w
+		var PH: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ci: int = int(c)
+		if fx == 1 and b == 0 and pox == 0 and poy == 0 and X0 == 0 and X1 == PW and Y0 == 0 and Y1 == PH:
+			Cbuf.fill(ci)
+			return
+		if not p._clipped and (not (p is Clipped) or p.exact):
+			var nat = p._get_nat()
+			if nat != null:
+				nat.rect_const(Cbuf, PW, PH, pox, poy, p.tx, p.ty, p.fx, X0, Y0, X1, Y1, ci, 1.0)
+				return
+		for yy in range(Y0, Y1):
+			var sy := int(floor(p.ty + yy + 0.5)) - poy
+			if sy < 0 or sy >= PH:
+				continue
+			var row := sy * PW
+			for xx in range(X0, X1):
+				var sx := b + fx * xx - pox
+				if sx >= 0 and sx < PW:
+					Cbuf[row + sx] = ci
+		return
 	for yy in range(Y0, Y1):
 		var sy := int(floor(p.ty + yy + 0.5))
 		for xx in range(X0, X1):
@@ -79,6 +106,17 @@ static func fill_convex(p, pts: Array, c, a := 1.0) -> void:
 	var n := pts.size()
 	var fc := c is Callable
 	var flat := unrotated(p)
+	if not fc and flat and n >= 3 and c != 0 and c != null and not p._clipped and (not (p is Clipped) or p.exact):
+		var nat_fc = p._get_nat()
+		if nat_fc != null:
+			if _fc_px.size() < n:
+				_fc_px.resize(n)
+				_fc_py.resize(n)
+			for i in n:
+				_fc_px[i] = float(pts[i][0])
+				_fc_py[i] = float(pts[i][1])
+			nat_fc.transitions_fill_convex(p.C, _fc_px, _fc_py, PackedInt32Array([n, p.w, p.h, p.ox, p.oy, int(c), W, H]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(a)]))
+			return
 	var fx := int(p.fx)
 	var b := col0(p)
 	for y in range(r0, r1 + 1):
@@ -234,6 +272,13 @@ static func pixels(p) -> Pix:
 static func glint(p, x: float, y: float, L: float, ang: float, c1: int, c2: int, a := 1.0) -> void:
 	if L < 0.8 or a <= 0.0:
 		return
+	if not p._clipped and (not (p is Clipped) or p.exact) and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.transitions_glint(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, c1, c2, int(C.WHITE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, L, ang, a]))
+			p.glow(x, y, 4.0 + L * 1.4, c1, 0.5 * a)
+			p.glow(x, y, 2.0 + L * 0.5, C.WHITE, 0.4 * a)
+			return
 	for i in 8:
 		var diag := i % 2 == 1
 		var an := ang + (i * M.TAU) / 8.0

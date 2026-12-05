@@ -113,6 +113,11 @@ class Inst extends RefCounted:
 		var inv: bool = f == 2 or f == 3
 		var ink: int = PAPER if inv else INK
 		var paper: int = INK if inv else PAPER
+		if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+			var nat = p._get_nat()
+			if nat != null:
+				nat.blit_mask3(p.C, m, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, ink, paper if f < 4 else PAPER, SELF.W, SELF.H, SELF.OX, SELF.OY)
+				return
 		p.shade(-SELF.OX, -SELF.OY, -SELF.OX + SELF.W, -SELF.OY + SELF.H, func(x: float, y: float, _out) -> int:
 			var i: int = int(floor(x + SELF.OX))
 			var j: int = int(floor(y + SELF.OY))

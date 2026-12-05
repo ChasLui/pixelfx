@@ -34,6 +34,27 @@ static func surf(x: float, W: float, t: float) -> float:
 	return -float(int(MATH.jround(lens + swell * (1.0 - d))))
 
 static func pool(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			var sh_i := PackedInt32Array()
+			sh_i.resize(Sh.size())
+			for si in Sh.size():
+				sh_i[si] = int(Sh[si])
+			var sp: int = nat.nature_toxic_puddle_pool(p.C, p.L, p._lx0, p._lx1, c_i, sh_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(seed)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, W, t, D]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var ph := t / D
 	var x := int(floor(-W - 1.0))
 	while x <= int(ceil(W + 1.0)):
@@ -104,6 +125,11 @@ static func ribbon(p, C: Array, x0: float, y0: float, age: float, life: float, R
 	var fade := MATH.smooth(0, 0.12, u) * (1.0 - MATH.smooth(0.5, 1, u)) * k
 	if fade < 0.02:
 		return
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			nat.nature_toxic_puddle_ribbon(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(GREY), int(C[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x0, y0, age, amp, w, ph, head, tail, fray, fade]))
+			return
 	var n := 3 if fray > 0.05 else 1
 	var h := tail
 	while h <= head:
@@ -135,29 +161,40 @@ static func bubbles(p, C: Array, Sh: Array, W: float, t: float, seed) -> void:
 			var X := int(MATH.jround(x))
 			var Y := int(MATH.jround(sy))
 			var inner := 0.35 + 0.65 * k
-			for j in range(-int(ceil(ry)) - 1, 1):
-				for i in range(-int(ceil(rx)) - 1, int(ceil(rx)) + 2):
-					var dd := sqrt(MATH.pow(i / maxf(0.6, rx), 2) + MATH.pow(j / maxf(0.6, ry), 2))
-					if dd > 1.1:
-						continue
-					var c: int
-					if dd > 0.9:
-						c = C[0]
-					elif dd < 0.55 * inner and j > -ry * 0.75:
-						c = C[6] if dd < 0.3 * inner else C[5]
-					elif dd < 0.8 * inner:
-						c = C[4]
-					else:
-						c = C[2] if j < -ry * 0.5 else C[3]
-					p.px(X + i, Y + j, c)
-			if rx > 1.8:
-				var a := 3.5
-				while a < 4.7:
-					p.px(X + MATH.cos(a) * rx * 0.68, Y + MATH.sin(a) * ry * 0.68, Sh[3] if a < 3.9 else (C[7] if a < 4.3 else Sh[1]))
-					a += 0.16
-			if rx > 1.2:
-				p.px(X - int(MATH.jround(rx * 0.35)), Y - int(MATH.jround(ry * 0.62)), COLOR.WHITE)
-				p.px(X - int(MATH.jround(rx * 0.35)) + 1, Y - int(MATH.jround(ry * 0.62)), C[7])
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+				var c_i := PackedInt32Array()
+				c_i.resize(C.size())
+				for ci in C.size():
+					c_i[ci] = int(C[ci])
+				var sh_i := PackedInt32Array()
+				sh_i.resize(Sh.size())
+				for si in Sh.size():
+					sh_i[si] = int(Sh[si])
+				p._get_nat().nature_toxic_puddle_bubble(p.C, c_i, sh_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, X, Y]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, rx, ry, inner]))
+			else:
+				for j in range(-int(ceil(ry)) - 1, 1):
+					for i in range(-int(ceil(rx)) - 1, int(ceil(rx)) + 2):
+						var dd := sqrt(MATH.pow(i / maxf(0.6, rx), 2) + MATH.pow(j / maxf(0.6, ry), 2))
+						if dd > 1.1:
+							continue
+						var c: int
+						if dd > 0.9:
+							c = C[0]
+						elif dd < 0.55 * inner and j > -ry * 0.75:
+							c = C[6] if dd < 0.3 * inner else C[5]
+						elif dd < 0.8 * inner:
+							c = C[4]
+						else:
+							c = C[2] if j < -ry * 0.5 else C[3]
+						p.px(X + i, Y + j, c)
+				if rx > 1.8:
+					var a := 3.5
+					while a < 4.7:
+						p.px(X + MATH.cos(a) * rx * 0.68, Y + MATH.sin(a) * ry * 0.68, Sh[3] if a < 3.9 else (C[7] if a < 4.3 else Sh[1]))
+						a += 0.16
+				if rx > 1.2:
+					p.px(X - int(MATH.jround(rx * 0.35)), Y - int(MATH.jround(ry * 0.62)), COLOR.WHITE)
+					p.px(X - int(MATH.jround(rx * 0.35)) + 1, Y - int(MATH.jround(ry * 0.62)), C[7])
 			p.glow(x, sy - ry * 0.5, 7 + rx * 1.4, C[6], (0.2 + 0.35 * st) * gr)
 			return
 		var e := age - swell

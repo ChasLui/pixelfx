@@ -76,6 +76,19 @@ static func pad(p, t: float, PAL: Array, H: Array) -> void:
 			p.glow(x, y, 4, PAL[4], 0.35 * kk)
 
 static func lift(p, t: float, PAL: Array, near: bool) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_scifi_teleporter_pad(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 2 if near else 1]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, RX, RY, PY, IN, HIGH]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	for i in 4:
 		var k: float = LIB.since(t, (i / 4.0) * D, D) / 1.25
 		if k >= 1.0:
@@ -105,16 +118,31 @@ static func lift(p, t: float, PAL: Array, near: bool) -> void:
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var H: Array = C.fit(o.metal, 6)
-	pad(p, t, PAL, H)
 	var W: float = RX * IN
-	for y in range(int(HIGH), int(PY)):
-		var v: float = (y - PY) / (HIGH - PY)
-		var fade: float = M.pow(1.0 - v, 1.6)
-		for x in range(int(floor(-W)), int(ceil(W)) + 1):
-			var q: float = absf(x + 0.5) / W
-			if q > 1.0:
-				continue
-			p.blend(x + 0.5, y + 0.5, PAL[6] if q > 0.9 else PAL[5], fade * (0.07 + 0.26 * M.pow(q, 4.0) + 0.12 * M.pow(1.0 - v, 4.0)))
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_scifi_teleporter_pad(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array(H), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, D, RX, RY, PY, IN, HIGH]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		pad(p, t, PAL, H)
+		for y in range(int(HIGH), int(PY)):
+			var v: float = (y - PY) / (HIGH - PY)
+			var fade: float = M.pow(1.0 - v, 1.6)
+			for x in range(int(floor(-W)), int(ceil(W)) + 1):
+				var q: float = absf(x + 0.5) / W
+				if q > 1.0:
+					continue
+				p.blend(x + 0.5, y + 0.5, PAL[6] if q > 0.9 else PAL[5], fade * (0.07 + 0.26 * M.pow(q, 4.0) + 0.12 * M.pow(1.0 - v, 4.0)))
 	FLY.cycle(t, D, 30, o.seed + 3, func(r) -> float: return r.range(0.6, 1.1), func(age: float, life: float, r, _i) -> void:
 		var k: float = age / life
 		var x: float = r.range(-0.9, 0.9) * W

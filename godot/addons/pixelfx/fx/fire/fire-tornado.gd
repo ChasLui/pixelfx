@@ -34,6 +34,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		return NL.call(t, rate, seed, off)
 	var GLOW := C.mix(C.mix(H[3], H[4], 0.5), C.WHITE, 0.25)
 	var SMOKE := C.mix(SMOKE1, H[6], 0.25)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_fire_tornado_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(H), LIB.SIM.SMOKE_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(GLOW), int(SMOKE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, HT]))
+			LIB._merge_ly(p, sp_ly)
+			return
 	var EMB := [H[1], H[2], H[4], H[6]]
 	var cx := func(v: float, tt: float) -> float:
 		return 3.2 * M.sin(v * 4.2 - (tt / D) * M.TAU * 2.0) * v + 2.0 * M.sin((tt / D) * M.TAU) * v

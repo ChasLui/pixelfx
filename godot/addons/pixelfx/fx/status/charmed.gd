@@ -58,7 +58,11 @@ static func hearts(p, F: Array, a: Dictionary, t: float, seed: int, back: bool) 
 			SIM.sparkle(p, x, y, int(M.jround(2.0 * (1.0 - q))), F[5], F[4], 0.4 * (1.0 - q))
 			return
 		var R := [F[0], F[1], F[2], F[3]] if back else [F[0], F[2], F[3], F[4]]
-		L.icon(p, x, y, 4, h7 if big else h5, R, k)
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var ba := L.pack_rows(HEART7 if big else HEART5)
+			p._get_nat().khss_status_icon(p.C, PackedInt32Array(R), ba, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0, 4, 7 if big else 5, 6 if big else 5, 1, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, k, 1.0, 0.0, 0.0]))
+		else:
+			L.icon(p, x, y, 4, h7 if big else h5, R, k)
 		if not back:
 			p.px(x - (2.0 if big else 1.0), y - 1, F[6])
 		p.glow(x, y, 6, F[3], (0.12 if back else 0.22) * k))
@@ -94,14 +98,20 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		if u < 0.0 or u > 1.0:
 			continue
 		var S1 := 5.6 * (1.25 + 1.3 * u)
-		var outer := L.shaped(L.heart_fn(), S1)
-		var inner := L.shaped(L.heart_fn(), S1 - 1.3)
-		var E := int(ceil(S1 * 1.2)) + 1
-		for dy in range(-E, E + 1):
-			for dx in range(-E, E + 1):
-				if outer.call(dx, dy) != "" and inner.call(dx, dy) == "":
-					p.dot(hx + dx, hy + dy, F[5] if u < 0.3 else F[4], (1.0 - u) * pair[1] * 1.3)
-	L.icon(p, hx, hy, 9, L.shaped(L.heart_fn(), s), [F[0], F[2], F[3], F[4]])
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			p._get_nat().khss_status_icon(p.C, PackedInt32Array([int(F[5] if u < 0.3 else F[4])]), L._DUMMY_BA, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 3, 0, 0, 0, 1, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, hx, hy, (1.0 - u) * pair[1] * 1.3, S1, u, 0.0]))
+		else:
+			var outer := L.shaped(L.heart_fn(), S1)
+			var inner := L.shaped(L.heart_fn(), S1 - 1.3)
+			var E := int(ceil(S1 * 1.2)) + 1
+			for dy in range(-E, E + 1):
+				for dx in range(-E, E + 1):
+					if outer.call(dx, dy) != "" and inner.call(dx, dy) == "":
+						p.dot(hx + dx, hy + dy, F[5] if u < 0.3 else F[4], (1.0 - u) * pair[1] * 1.3)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+		p._get_nat().khss_status_icon(p.C, PackedInt32Array([int(F[0]), int(F[2]), int(F[3]), int(F[4])]), L._DUMMY_BA, L._DUMMY_I32, L._DUMMY_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, 9, 0, 0, 1, 0, 0, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, hx, hy, 1.0, s, 0.0, 0.0]))
+	else:
+		L.icon(p, hx, hy, 9, L.shaped(L.heart_fn(), s), [F[0], F[2], F[3], F[4]])
 	var gx := hx - int(M.jround(s * 0.55))
 	var gy := hy - int(M.jround(s * 0.45))
 	p.px(gx, gy, F[6])

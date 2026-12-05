@@ -121,20 +121,24 @@ static func wing_color(PAL: Array, Sp: Array, hind: bool, u: float, v: float) ->
 
 static func paint(g, PAL: Array, Sp: Array, w: float, t: float) -> void:
 	g.clear()
-	for s in [-1.0, 1.0]:
-		for hind in [true, false]:
-			var pts: Array = HIND if hind else FORE
-			g.shade(-20.0, -15.0, 20.0, 16.0, func(x: float, y: float, _out):
-				if sign(x + 0.001) != s:
-					return 0
-				var u: float = (absf(x) - 1.0) / w
-				var v: float = y
-				if u < 0.0 or not in_poly(pts, u, v):
-					return 0
-				var col: int = wing_color(PAL, Sp, hind, u, v)
-				if w < 0.5 and col != PAL[0]:
-					col = C.mix(col, PAL[1], (0.5 - w) * 1.6)
-				return col)
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_butterfly_wings(g.c, g.a, g.tag, LIB._pi32(PAL), LIB._pi32(Sp), PackedInt32Array([g.x0, g.y0, g.w, g.h]), PackedFloat64Array([w]))
+	else:
+		for s in [-1.0, 1.0]:
+			for hind in [true, false]:
+				var pts: Array = HIND if hind else FORE
+				g.shade(-20.0, -15.0, 20.0, 16.0, func(x: float, y: float, _out):
+					if sign(x + 0.001) != s:
+						return 0
+					var u: float = (absf(x) - 1.0) / w
+					var v: float = y
+					if u < 0.0 or not in_poly(pts, u, v):
+						return 0
+					var col: int = wing_color(PAL, Sp, hind, u, v)
+					if w < 0.5 and col != PAL[0]:
+						col = C.mix(col, PAL[1], (0.5 - w) * 1.6)
+					return col)
 	g.ellipse(0.0, 0.5, 1.6, 2.6, func(nx: float, ny: float) -> int: return PAL[3] if nx + ny < -0.4 else PAL[1])
 	var y := 3
 	while y < 10:
@@ -150,7 +154,7 @@ static func paint(g, PAL: Array, Sp: Array, w: float, t: float) -> void:
 		var tip := [s * 4.0 - (0.0 if s > 0.0 else 1.0), -9.5]
 		g.line(0.0 if s > 0.0 else -1.0, -5.0, tip[0], tip[1], PAL[2])
 		g.set_px(tip[0], tip[1], PAL[6])
-	g.outline(func(_x: float, _y: float, _nx: int, _ny: int) -> int: return PAL[0])
+	g.outline(PAL[0])
 
 static func draw(p, time: float, o: Dictionary) -> void:
 	if GRID == null:

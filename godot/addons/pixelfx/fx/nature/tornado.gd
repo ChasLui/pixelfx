@@ -69,6 +69,28 @@ static func body(p, C: Array, Dst: Array, g: Geo, t: float, seed) -> void:
 	var y0 := -int(ceil(FH)) + 2
 	var ry0 := int(floorf(float(y0) * 0.34))
 	var nz := _grid(6, ry0, 1, seed)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var ny := 1 - y0
+			var cx_a := PackedFloat64Array()
+			var rad_a := PackedFloat64Array()
+			cx_a.resize(ny)
+			rad_a.resize(ny)
+			for yi in ny:
+				var u := -float(y0 + yi) / FH
+				cx_a[yi] = g.ax(u)
+				rad_a[yi] = g.rad(u)
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			var d_i := PackedInt32Array()
+			d_i.resize(Dst.size())
+			for di in Dst.size():
+				d_i[di] = int(Dst[di])
+			nat.nature_tornado_body(p.C, c_i, d_i, nz, cx_a, rad_a, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, FH, y0, ry0, t, META.duration, int(seed))
+			return
 	for y in range(y0, 1):
 		var u := -float(y) / FH
 		var cx := g.ax(u)
@@ -116,6 +138,45 @@ static func body(p, C: Array, Dst: Array, g: Geo, t: float, seed) -> void:
 
 static func bands(p, C: Array, g: Geo, t: float, seed, back: bool) -> void:
 	var FH := g.FH
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var cx_a := PackedFloat64Array()
+			var r_a := PackedFloat64Array()
+			var y0_a := PackedFloat64Array()
+			var head_a := PackedFloat64Array()
+			var span_a := PackedFloat64Array()
+			var lvl_a := PackedFloat64Array()
+			var heads := []
+			for j in 58:
+				var R = RNG.rng(seed, j)
+				var u: float = (j + R.range(0.1, 0.9)) / 58.0
+				var K: int = R.int_r(2, 4)
+				var span: float = R.range(0.7, 2.1)
+				var lvl: float = R.next()
+				var cx := g.ax(u)
+				var r := g.rad(u) * R.range(1.0, 1.1)
+				var y0 := -u * FH
+				var head: float = R.range(0, MATH.TAU) + (MATH.TAU * K * t) / META.duration
+				if u > 0.97:
+					continue
+				cx_a.append(cx)
+				r_a.append(r)
+				y0_a.append(y0)
+				head_a.append(head)
+				span_a.append(span)
+				lvl_a.append(lvl)
+				if not back and lvl > 0.6 and MATH.sin(head) > 0.0:
+					heads.append([cx + r * MATH.cos(head), y0 + r * SY * MATH.sin(head)])
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			nat.nature_tornado_bands(p.C, c_i, cx_a, r_a, y0_a, head_a, span_a, lvl_a, PackedInt32Array([p.w, p.h, p.ox, p.oy, cx_a.size(), 1 if back else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, SY]))
+			for hd in heads:
+				p.dot(hd[0], hd[1], COLOR.WHITE)
+				p.glow(hd[0], hd[1], 5, C[6], 0.3)
+			return
 	for j in 58:
 		var R = RNG.rng(seed, j)
 		var u: float = (j + R.range(0.1, 0.9)) / 58.0
@@ -162,6 +223,13 @@ static func bands(p, C: Array, g: Geo, t: float, seed, back: bool) -> void:
 			p.glow(hx, hy, 5, C[6], 0.3)
 
 static func blob(p, cx: float, cy: float, rx: float, ry: float, c, a: float) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var aa: float = a * p.fade
+			if c != 0 and c != null and aa > 0.004:
+				nat.ellipse_blend(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, cx, cy, rx, ry, int(c), aa)
+			return
 	for y in range(int(floor(cy - ry)), int(ceil(cy + ry)) + 1):
 		for x in range(int(floor(cx - rx)), int(ceil(cx + rx)) + 1):
 			var dx := (x + 0.5 - cx) / rx
@@ -178,6 +246,15 @@ static func crown(p, C: Array, g: Geo, t: float, seed, back: bool, flash: float)
 	if back:
 		blob(p, cx, y0 + 1, r * 0.85, 6, C[1], 0.6)
 		blob(p, cx - 4, y0 - 3, r * 0.6, 3.5, lit_c.call(C[3]), 0.45)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			nat.nature_tornado_crown(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if back else 0, int(seed)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, FH, cx, r, t, META.duration, flash, SY]))
+			return
 	for j in 16:
 		var R = RNG.rng(seed, j)
 		var rr: float = r * R.range(0.4, 1.15)

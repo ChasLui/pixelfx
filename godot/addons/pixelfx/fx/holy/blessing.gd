@@ -41,6 +41,9 @@ static var MID := PackedFloat64Array()
 static var TW := 0
 static var TX0 := 0
 static var TY0 := 0
+static var _land_seed = null
+static var _land_s = null
+static var _land_out: Array = []
 
 static func half_w(y: float) -> float:
 	return M.lerp(5.0, 20.0, (y - TOP) / -TOP)
@@ -56,6 +59,8 @@ static func ray(q: float, t: float) -> float:
 	return I * M.smooth(1.25, 0.75, absf(q))
 
 static func landings(o: Dictionary, S: Dictionary) -> Array:
+	if _land_s != null and is_same(_land_s, S) and _land_seed == o.seed:
+		return _land_out
 	var out := []
 	for i in 20:
 		var R = RNG.rng(o.seed, i)
@@ -74,6 +79,9 @@ static func landings(o: Dictionary, S: Dictionary) -> Array:
 				break
 			a += 0.02
 		out.append({ q = q, v = v, sway = sway, ph = ph, size = size, land = land })
+	_land_seed = o.seed
+	_land_s = S
+	_land_out = out
 	return out
 
 static func _table(p) -> void:
@@ -109,6 +117,20 @@ static func _table(p) -> void:
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.khss_holy_blessing(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), PackedInt32Array([0]), PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, TOP, t, T]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			p.glow(0.0, -4.0, 30.0, PAL[4], 0.22)
+			return
 	_table(p)
 	MID.resize(4)
 	for k in 4:
@@ -120,18 +142,33 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var m1 := MID[1]
 	var m2 := MID[2]
 	var m3 := MID[3]
-	p.each(-24.0, TOP, 24.0, 0.5, func(_x: float, _y: float, sx: int, sy: int) -> void:
-		var i := ((sy - TY0) * TW + (sx - TX0)) * 8
-		var I := TE[i]
-		I += (TE[i + 3] * m0) * 0.6
-		I += (TE[i + 4] * m1) * 0.6
-		I += (TE[i + 5] * m2) * 0.6
-		I += (TE[i + 6] * m3) * 0.6
-		I = (I * TE[i + 1]) * TE[i + 2]
-		if I < 0.02:
-			return
-		p.blend_px(sx, sy, PAL[6], I * 0.13)
-		p.add(sx, sy, PAL[4], I * 0.22))
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and TW > 0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp: int = nat.holy_blessing_cone(p.C, p.L, p._lx0, p._lx1, TE, PackedInt32Array([p.w, p.h, p.ox, p.oy, TW, TX0, TY0, int(PAL[6]), int(PAL[4])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, TOP, m0, m1, m2, m3]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		p.each(-24.0, TOP, 24.0, 0.5, func(_x: float, _y: float, sx: int, sy: int) -> void:
+			var i := ((sy - TY0) * TW + (sx - TX0)) * 8
+			var I := TE[i]
+			I += (TE[i + 3] * m0) * 0.6
+			I += (TE[i + 4] * m1) * 0.6
+			I += (TE[i + 5] * m2) * 0.6
+			I += (TE[i + 6] * m3) * 0.6
+			I = (I * TE[i + 1]) * TE[i + 2]
+			if I < 0.02:
+				return
+			p.blend_px(sx, sy, PAL[6], I * 0.13)
+			p.add(sx, sy, PAL[4], I * 0.22))
 	for idx in [1, 2]:
 		var e: Array = RAYS[idx]
 		var o2: float = e[0]
@@ -148,24 +185,38 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var PAL: Array = C.fit(o.palette, 8)
 	var A = o.get("actor")
 	var S = LIB.shape_of(A) if A != null else null
-	if A != null:
-		var m: Dictionary = A.mask
-		var px: PackedInt32Array = A.pixels
-		for i in m.w:
-			for j in m.h:
-				var c: int = px[j * m.w + i]
-				if c == 0 or C.luma(c) < 0.15:
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var aw: int = A.mask.w if A != null else 0
+			var ah: int = A.mask.h if A != null else 0
+			var ax: int = A.x if A != null else 0
+			var ay: int = A.y if A != null else 0
+			var apx: PackedInt32Array = A.pixels if (A != null and A.pixels.size() > 0) else PackedInt32Array([0])
+			nat.khss_holy_blessing(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(PAL), apx, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, aw, ah, ax, ay]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK]))
+			if A != null:
+				p.glow(0.0, -30.0, 20.0, PAL[5], 0.22)
+			used_nat = true
+	if not used_nat:
+		if A != null:
+			var m: Dictionary = A.mask
+			var px: PackedInt32Array = A.pixels
+			for i in m.w:
+				for j in m.h:
+					var c: int = px[j * m.w + i]
+					if c == 0 or C.luma(c) < 0.15:
+						continue
+					p.px(A.x + i, A.y + j, C.mix(c, PAL[6], 0.35))
+					break
+			p.glow(0.0, -30.0, 20.0, PAL[5], 0.22)
+		for y in 4:
+			for x in range(-24, 25):
+				var u := sqrt(M.pow(x / 24.0, 2.0) + M.pow(y / 4.0, 2.0))
+				if u >= 1.0:
 					continue
-				p.px(A.x + i, A.y + j, C.mix(c, PAL[6], 0.35))
-				break
-		p.glow(0.0, -30.0, 20.0, PAL[5], 0.22)
-	for y in 4:
-		for x in range(-24, 25):
-			var u := sqrt(M.pow(x / 24.0, 2.0) + M.pow(y / 4.0, 2.0))
-			if u >= 1.0:
-				continue
-			var col: int = (PAL[5] if y != 0 else C.WHITE) if u < 0.3 else (PAL[5] if u < 0.6 else (PAL[4] if u < 0.85 else PAL[3]))
-			p.dot(x, y, col, sqrt(1.0 - u) if y == 0 else (1.0 - u) * 0.7)
+				var col: int = (PAL[5] if y != 0 else C.WHITE) if u < 0.3 else (PAL[5] if u < 0.6 else (PAL[4] if u < 0.85 else PAL[3]))
+				p.dot(x, y, col, sqrt(1.0 - u) if y == 0 else (1.0 - u) * 0.7)
 	if S != null:
 		var L := landings(o, S)
 		FLY.cycle(t, T, L.size(), o.seed, func(_g) -> float: return 3.0, func(age: float, _life: float, R, i: int) -> void:

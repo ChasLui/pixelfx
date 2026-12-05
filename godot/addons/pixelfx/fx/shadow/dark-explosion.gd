@@ -30,6 +30,23 @@ static var SMOKE: int = C.hex("#5d5468")
 static func sphere(p, pal: Array, r: float, t: float, heat: float) -> void:
 	if r < 0.6:
 		return
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var pp := PackedInt32Array()
+			pp.resize(pal.size())
+			for pi in pal.size():
+				pp[pi] = int(pal[pi])
+			var sp: int = nat.shadow_sphere(p.C, p.L, p.frame.light_x0, p.frame.light_x1, pp, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, Y, r, t, heat)
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			return
 	var E: float = r + 12.0 * heat + 2.0
 	p.shade(-E, Y - E, E, Y + E, func(x: float, y: float, out) -> void:
 		var dx: float = x
@@ -78,7 +95,7 @@ static func floor_ring(p, pal: Array, r: Dictionary, back: bool) -> void:
 	if rr <= -Y:
 		return
 	var rf: float = sqrt(rr * rr - Y * Y)
-	SIM.band(p, 0, 0.5, rf, 0.16, maxf(1.0, 3.0 * q), minf(1.0, q * 1.5), [pal[3], pal[4], pal[5], pal[6]], func(g: float) -> bool: return (M.sin(g) < 0.0) == back)
+	SIM.band_half(p, 0, 0.5, rf, 0.16, maxf(1.0, 3.0 * q), minf(1.0, q * 1.5), [pal[3], pal[4], pal[5], pal[6]], -1 if back else 1)
 	if not back:
 		for s in [-1, 1]:
 			p.glow(s * rf, -2, 16, pal[5], 0.4 * q)
@@ -365,20 +382,19 @@ class Inst extends RefCounted:
 			var q: float = r.life / r.max
 			var rr: float = r.r0 + (r.r1 - r.r0) * (1.0 - q * q * q)
 			var th: float = maxf(1.0, r.th * q + 0.4)
-			LIB.ring_fast(p, 0, SELF.Y, rr, th, func(v: float, _a: float) -> int:
-				if r.hot:
-					return CL.WHITE if v > 0.6 else (C[6] if v > 0.3 else C[5])
-				return C[5] if v > 0.5 else C[4], func(v: float, g: float) -> float:
-				return 0.0 if (SELF.Y + M.sin(g) * rr > 0.5) else minf(1.0, q * 1.6))
 			if r.hot:
-				LIB.ring_light(p, 0, SELF.Y, rr, 4, C[5], 0.4 * q, func(x: float, y: float) -> bool: return y < 0.5)
+				LIB.ring_fast_cut(p, 0, SELF.Y, rr, th, 1, CL.WHITE, C[6], C[5], minf(1.0, q * 1.6), 0.5)
+			else:
+				LIB.ring_fast_cut(p, 0, SELF.Y, rr, th, 2, C[5], C[4], 0, minf(1.0, q * 1.6), 0.5)
+			if r.hot:
+				LIB.ring_light_cut(p, 0, SELF.Y, rr, 4, C[5], 0.4 * q, 0.5)
 		SELF.sphere(p, C, sr, t, 1.0 if t < SELF.BURN else 1.0 + 0.5 * M.clamp((t - SELF.BURN) / (SELF.POP - SELF.BURN)))
 		var star = LIB.black_star(SELF.Y, L, star_rot(t), 0.5, 0.4) if L > 0.0 else null
 		if star != null:
 			var age: float = t - SELF.REL
 			var fr: float = (36.0 * (1.0 - 0.3 * (age / 0.12)) + 1.5) if age < 0.12 else 0.0
 			var cut: float = maxf(fr, sr)
-			star.draw(p, C[0], C[5] if age < 0.1 else C[4], func(x: float, y: float) -> bool: return x * x + M.pow(y - SELF.Y, 2.0) < cut * cut)
+			star.draw_cut(p, C[0], C[5] if age < 0.1 else C[4], SELF.Y, cut * cut)
 		puffs.draw(p, LIB.PK.FLAME)
 		for b in bits.list:
 			LIB.shard(p, b, C, 0.0, SELF.Y, minf(1.0, k) * 0.9)
@@ -395,6 +411,7 @@ class Inst extends RefCounted:
 			p.glow(0, SELF.Y, sr + 54.0, C[4], 0.5 * flick * minf(1.0, k))
 		var B0: float = maxf(sr, cr) + 1.0
 		if B0 > 2.0:
-			LIB.unlight(p, -B0, SELF.Y - B0, B0, SELF.Y + B0, func(x: float, y: float) -> bool: return x * x + M.pow(y - SELF.Y, 2.0) < M.pow(maxf(sr, cr) - 0.5, 2.0))
+			var ur: float = maxf(sr, cr) - 0.5
+			LIB.unlight_circle(p, -B0, SELF.Y - B0, B0, SELF.Y + B0, 0.0, SELF.Y, ur * ur)
 		if star != null:
 			star.unlight(p)

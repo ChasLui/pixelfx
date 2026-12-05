@@ -262,9 +262,95 @@ export function dome(p, F, x, r, k) {
  */
 export function lobe(p, x, y, r, FR, SM, fire, glow, a, z = 0, dark = 0, style = 0) {
   if (r < 0.7 || a <= 0.01) return;
-  const n = FR.length, m = SM.length, back = z < -0.35 ? 1 : 0, rim = 1 - Math.min(0.35, 1.6 / r), seam = 1 - Math.min(0.3, 1.3 / r);
+  const n = FR.length, m = SM.length, back = z < -0.35 ? 1 : 0, bd = back + dark, rim = 1 - Math.min(0.35, 1.6 / r), seam = 1 - Math.min(0.3, 1.3 / r);
   // the soft edge: a step more see-through than the body, less of a step as the whole lobe thins (no bubble rims)
-  const D = (i) => SM[Math.min(m - 1, i + back + dark)], soft = 0.55 + 0.4 * (1 - Math.min(1, a));
+  const soft = 0.55 + 0.4 * (1 - Math.min(1, a));
+  if (p.sn === 0 && p.cs === 1) {
+    const ptx = p.tx, pty = p.ty, pfx = p.fx, pox = p.ox, poy = p.oy, pw = p.w;
+    const ax = ptx + (x - r) * pfx, bx = ptx + (x + r) * pfx;
+    const sx0 = Math.max(pox, Math.floor(Math.min(ax, bx))), sx1 = Math.min(pox + pw - 1, Math.ceil(Math.max(ax, bx)));
+    const sy0 = Math.max(poy, Math.floor(pty + y - r)), sy1 = Math.min(poy + p.h - 1, Math.ceil(pty + y + r));
+    if (sx0 > sx1 || sy0 > sy1) return;
+    const C = p.C, L = p.L, lrows = p.frame.lightRows, fd = p.fade, lk = fd * p.lightK, cx = ptx + x * pfx;
+    const sm0 = SM[Math.min(m - 1, 0 + bd)], sm1 = SM[Math.min(m - 1, 1 + bd)], sm2 = SM[Math.min(m - 1, 2 + bd)];
+    const sm3 = SM[Math.min(m - 1, 3 + bd)], sm4 = SM[Math.min(m - 1, 4 + bd)];
+    const hasFire = fire > 0, hasGlow = glow > 0;
+    const fr4 = hasGlow && n >= 8 ? FR[4] : 0, fr5 = hasGlow && n >= 8 ? FR[5] : 0, fr6 = hasGlow && n >= 8 ? FR[6] : 0, fr7 = hasGlow && n >= 8 ? FR[7] : 0;
+    const sm3g6 = hasGlow && n >= 8 ? mix(sm3, fr6, 0.6) : 0, sm4g6 = hasGlow && n >= 8 ? mix(sm4, fr6, 0.6) : 0;
+    const sm3g7 = hasGlow && n >= 8 ? mix(sm3, fr7, 0.45) : 0, sm4g7 = hasGlow && n >= 8 ? mix(sm4, fr7, 0.45) : 0;
+    const aSolid = a * fd, aRim = a * soft * fd;
+    let anyLit = false;
+    for (let sy = sy0; sy <= sy1; sy++) {
+      const ly = sy + 0.5 - pty, dy = (ly - y) / r, dy2 = dy * dy;
+      if (dy2 >= 1) continue;
+      const hw = r * Math.sqrt(1 - dy2), ry = sy - poy, row = ry * pw - pox;
+      let rowLit = false;
+      for (let sx = Math.max(sx0, Math.floor(cx - hw - 0.5)), e = Math.min(sx1, Math.ceil(cx + hw)); sx <= e; sx++) {
+        const dx = ((sx + 0.5 - ptx) * pfx - x) / r, d2 = dx * dx + dy2;
+        if (d2 > 1) continue;
+        const d = Math.sqrt(d2), nz = Math.sqrt(1 - d2), sky = -0.5 * dx - 0.66 * dy + 0.56 * nz;
+        const v = hasFire ? fire * (1.32 - 0.78 * d) + 0.14 * sky * fire : 0;
+        let c, k = 0, solid = false;
+        if (v > 0.44) {
+          let i = Math.min(n - 3, Math.max(0, Math.floor((1.3 - v) * (n - 1) * 0.78)));
+          if (d > seam) i = Math.min(6, Math.max(4, i + 2));
+          else if (d > seam - 0.22) i = Math.min(n - 3, i + 1);
+          c = FR[i]; k = 0.05 * fire; solid = true;
+        } else if (style) {
+          const lam = -0.42 * dx - 0.78 * dy + 0.46 * nz;
+          if (lam > 0.66 && d > 0.4) c = sm0;
+          else if (lam > 0.16) c = sm1;
+          else if (lam > -0.3) c = sm2;
+          else {
+            const deep = lam < -0.64;
+            c = deep ? sm4 : sm3;
+            if (hasGlow) {
+              const g = glow * (0.6 + 0.4 * dy);
+              if (g > 0.55) (c = g > 0.8 ? fr5 : fr6), (k = 0.08 * g);
+              else if (g > 0.34) c = deep ? sm4g6 : sm3g6;
+              else if (g > 0.16) c = deep ? sm4g7 : sm3g7;
+            }
+          }
+        } else {
+          const g = hasGlow ? glow * (0.82 * dy + 0.3 * nz) : 0;
+          if (g > 0.45) (c = g > 0.66 ? fr4 : fr5), (k = 0.1 * glow);
+          else if (g > 0.3) c = fr6;
+          else if (g > 0.2) c = fr7;
+          else {
+            const s = sky * 0.5 + 0.5;
+            c = s > 0.8 ? sm0 : s > 0.62 ? sm1 : s > 0.42 ? sm2 : s > 0.22 ? sm3 : sm4;
+          }
+        }
+        const aa = solid || d <= rim ? aSolid : aRim, idx = row + sx;
+        if (c && aa > 0.004) {
+          const dd = C[idx];
+          if (dd === 0) C[idx] = (((aa * 255) & 255) << 24) | (c & 0xffffff);
+          else {
+            const da = (dd >>> 24) / 255, oa = aa + da * (1 - aa), kb = aa / oa, ik = 1 - kb;
+            const cr = (((c >>> 16) & 255) * kb + ((dd >>> 16) & 255) * ik) & 255;
+            const cg = (((c >>> 8) & 255) * kb + ((dd >>> 8) & 255) * ik) & 255;
+            const cb = ((c & 255) * kb + (dd & 255) * ik) & 255;
+            C[idx] = (((oa * 255) & 255) << 24) | (cr << 16) | (cg << 8) | cb;
+          }
+        }
+        if (k > 0) {
+          const k2 = k * lk;
+          if (k2 > 0.004) {
+            const dl = L[idx];
+            const lr = Math.min(255, (dl & 255) + (c & 255) * k2) | 0;
+            const lg = Math.min(255, ((dl >>> 8) & 255) + ((c >>> 8) & 255) * k2) | 0;
+            const lb = Math.min(255, ((dl >>> 16) & 255) + ((c >>> 16) & 255) * k2) | 0;
+            L[idx] = (255 << 24) | (lb << 16) | (lg << 8) | lr;
+            rowLit = true;
+          }
+        }
+      }
+      if (rowLit) { if (lrows) lrows[ry] = 1; anyLit = true; }
+    }
+    if (anyLit) p.frame.hasLight = true;
+    return;
+  }
+  const D = (i) => SM[Math.min(m - 1, i + bd)];
   const px = (lx, ly, sx, sy) => {
     const dx = (lx - x) / r, dy = (ly - y) / r, d2 = dx * dx + dy * dy;
     if (d2 > 1) return;
@@ -303,18 +389,7 @@ export function lobe(p, x, y, r, FR, SM, fire, glow, a, z = 0, dark = 0, style =
     p.blendPx(sx, sy, c, solid || d <= rim ? a : a * soft);
     if (k > 0) p.add(sx, sy, c, k);
   };
-  if (p.sn !== 0 || p.cs !== 1) return p.each(x - r, y - r, x + r, y + r, px);
-  // unrotated (the usual case): walk the screen pixels directly
-  const ax = p.tx + (x - r) * p.fx, bx = p.tx + (x + r) * p.fx;
-  const sx0 = Math.max(p.ox, Math.floor(Math.min(ax, bx))), sx1 = Math.min(p.ox + p.w - 1, Math.ceil(Math.max(ax, bx)));
-  const sy0 = Math.max(p.oy, Math.floor(p.ty + y - r)), sy1 = Math.min(p.oy + p.h - 1, Math.ceil(p.ty + y + r));
-  for (let sy = sy0; sy <= sy1; sy++) {
-    const ly = sy + 0.5 - p.ty, q = (ly - y) / r;
-    if (q * q >= 1) continue;
-    // only the span of this row inside the circle
-    const hw = r * Math.sqrt(1 - q * q), cx = p.tx + x * p.fx;
-    for (let sx = Math.max(sx0, Math.floor(cx - hw - 0.5)), e = Math.min(sx1, Math.ceil(cx + hw)); sx <= e; sx++) px((sx + 0.5 - p.tx) * p.fx, ly, sx, sy);
-  }
+  p.each(x - r, y - r, x + r, y + r, px);
 }
 
 /**

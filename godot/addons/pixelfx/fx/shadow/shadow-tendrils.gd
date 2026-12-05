@@ -127,6 +127,8 @@ class Inst extends RefCounted:
 
 	var C: Array
 	var DIM: Array
+	var _cp: PackedInt32Array
+	var _dp: PackedInt32Array
 	var R
 	var ps
 	var puffs
@@ -142,6 +144,8 @@ class Inst extends RefCounted:
 		C = CL.fit(o.palette, 8)
 		R = RNG.Rng.new(o.seed)
 		DIM = [C[0], C[0], C[1], C[1], C[3], C[4], C[5], C[6]]
+		_cp = PackedInt32Array(C)
+		_dp = PackedInt32Array(DIM)
 		ps = SIM.Particles.new({ rng = R, ground = func(_x: float) -> float: return 0.0, sparks = [C[7], C[6], C[5], C[4]], haze = C[4] })
 		puffs = LIB.Puffs.new({ rng = R, flame = [C[7], C[6], C[5], C[4], C[3], C[2], C[1], C[1], C[0]], soot = [CL.mix(C[3], C[2], 0.55), CL.mix(C[2], C[1], 0.5)], cap = CL.mix(C[4], C[2], 0.5), rim = [C[6], C[5], C[4]], floor = func(_x: float) -> float: return 0.0 })
 		drops = LIB.Drops.new({ onLand = _on_land })
@@ -247,18 +251,46 @@ class Inst extends RefCounted:
 			p.glow(0, 0, r * 1.15, C[5], 0.18 * k)
 		puffs.draw(p, LIB.PK.SOOT, { x = 0, y = 6, k = k, reach = 70 })
 		ps.draw(p, "back")
+		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		var nat = p._get_nat() if direct else null
 		for T in tents:
 			if T.back:
-				var pts = SELF.spine(T, t)
-				if pts != null:
-					SELF.tentacle(p, T, pts, DIM, t)
+				if nat != null:
+					var hw := 1 if T.whip != null else 0
+					var sp: int = nat.khss_shadow_tendril(p.C, p.L, p._lx0, p._lx1, _dp, PackedInt32Array([p.w, p.h, p.ox, p.oy, hw]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, float(T.x), float(T.y), float(T.L), float(T.W), float(T.lean), float(T.curl), float(T.lam), float(T.om), float(T.ph), float(T.A), float(T.H), float(T.t0), float(T.t1), float(T.whip.t) if hw else 0.0, float(T.whip.a) if hw else 0.0]))
+					if sp >= 0:
+						var ly0 := sp & 0xFFFF
+						var ly1 := sp >> 16
+						if ly0 < p.frame.light_y0:
+							p.frame.light_y0 = ly0
+						if ly1 > p.frame.light_y1:
+							p.frame.light_y1 = ly1
+						p.frame.has_light = true
+				else:
+					var pts = SELF.spine(T, t)
+					if pts != null:
+						SELF.tentacle(p, T, pts, DIM, t)
 
 	func draw(p, t2: float, o: Dictionary) -> void:
+		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		var nat = p._get_nat() if direct else null
 		for T in tents:
 			if not T.back:
-				var pts = SELF.spine(T, t)
-				if pts != null:
-					SELF.tentacle(p, T, pts, C, t)
+				if nat != null:
+					var hw := 1 if T.whip != null else 0
+					var sp: int = nat.khss_shadow_tendril(p.C, p.L, p._lx0, p._lx1, _cp, PackedInt32Array([p.w, p.h, p.ox, p.oy, hw]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, float(T.x), float(T.y), float(T.L), float(T.W), float(T.lean), float(T.curl), float(T.lam), float(T.om), float(T.ph), float(T.A), float(T.H), float(T.t0), float(T.t1), float(T.whip.t) if hw else 0.0, float(T.whip.a) if hw else 0.0]))
+					if sp >= 0:
+						var ly0 := sp & 0xFFFF
+						var ly1 := sp >> 16
+						if ly0 < p.frame.light_y0:
+							p.frame.light_y0 = ly0
+						if ly1 > p.frame.light_y1:
+							p.frame.light_y1 = ly1
+						p.frame.has_light = true
+				else:
+					var pts = SELF.spine(T, t)
+					if pts != null:
+						SELF.tentacle(p, T, pts, C, t)
 		drops.draw(p, C[1], C[5])
 		for s in splats:
 			var a: float = 1.0 - (t - s.t0) / 0.6

@@ -101,11 +101,16 @@ static func cracks(p, C8: Array, spin: float, cy: float, ph: float) -> void:
 			i += 1
 
 static func splinter(p, C8: Array, x: float, y: float, ln: float, a: float, far: bool) -> void:
-	var ca := M.cos(a)
-	var sa := M.sin(a)
 	var X := int(M.jround(x))
 	var Y := int(M.jround(y))
 	SL.begin(X - 7.0, Y - 7.0)
+	var nat = LIB.PX.native()
+	if nat != null:
+		nat.pickups_crystal_splinter(SL.f.color, LIB._pi32(C8), PackedInt32Array([int(SL.f.w), int(SL.f.h), int(SL.f.ox), int(SL.f.oy), X, Y, 1 if far else 0]), PackedFloat64Array([ln, a]))
+		SL.outline(C8[1] if far else C8[0]).draw(p)
+		return
+	var ca := M.cos(a)
+	var sa := M.sin(a)
 	SL.fill(X - 7.0, Y - 7.0, X + 6.0, Y + 6.0, func(px: float, py: float) -> int:
 		var dx: float = px - X
 		var dy: float = py - Y

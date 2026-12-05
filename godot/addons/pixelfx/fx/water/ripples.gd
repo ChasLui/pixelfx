@@ -48,6 +48,23 @@ static func surface(p, PAL: Array, t: float) -> void:
 	for e in alive(t):
 		var a: float = e[0]
 		rs.append([radius(a), power(a), 3.0 + a * 2.2])
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var pal_i := PackedInt32Array()
+			pal_i.resize(PAL.size())
+			for pi_i in PAL.size():
+				pal_i[pi_i] = int(PAL[pi_i])
+			var nr := rs.size()
+			var rs_f := PackedFloat64Array()
+			rs_f.resize(maxi(3, nr * 3))
+			for ri in nr:
+				var q: Array = rs[ri]
+				rs_f[ri * 3 + 0] = float(q[0])
+				rs_f[ri * 3 + 1] = float(q[1])
+				rs_f[ri * 3 + 2] = float(q[2])
+			nat.water_ripples_surface(p.C, pal_i, rs_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, nr]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, PATCH, SY]))
+			return
 	for Y in range(int(floor(-PATCH * SY)), int(ceil(PATCH * SY))):
 		for X in range(-int(PATCH), int(PATCH)):
 			var x := X + 0.5

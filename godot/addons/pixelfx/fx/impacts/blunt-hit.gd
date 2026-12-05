@@ -52,6 +52,7 @@ class Inst extends RefCounted:
 	var wedges := []
 	var puffs := []
 	var kicks := []
+	var _pf_arr := PackedFloat64Array()
 	var t := 0.0
 
 	func _init(o: Dictionary) -> void:
@@ -155,22 +156,51 @@ class Inst extends RefCounted:
 		lights.update(dt)
 
 	func draw(p, _tt: float, _o: Dictionary) -> void:
-		var all: Array = []
-		for q in puffs:
-			all.append(q)
-		for q in kicks:
-			all.append(q)
-		for q in all:
-			var k: float = q.life / q.max
-			if t < q.t0 or k <= 0:
-				continue
-			var r: float = q.r * (0.7 + (1 - k) * 0.85)
-			var a: float = M.pow(k, 1.25) * minf(1.0, (t - q.t0) / 0.03)
-			var c: int = C.mix(DUST, WARM, M.clamp(1 - (t - 0.03) / 0.25) * 0.55)
-			var ca := func(d: float, _ang: float) -> float: return 0.58 * a * (1 - d * d * 0.75)
-			p.disc(q.x, q.y, r, c, ca)
-			var cb := func(d: float, _ang: float) -> float: return 0.48 * a * (1 - d * d)
-			p.disc(q.x - r * 0.22, q.y - r * 0.32, r * 0.58, C.mix(c, C.WHITE, 0.55), cb)
+		var np := puffs.size() + kicks.size()
+		var drew_puffs := false
+		if np > 0 and not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+			var nat_bp = p._get_nat()
+			if nat_bp != null:
+				if _pf_arr.size() < np * 6:
+					_pf_arr.resize(np * 6)
+				var pi_i := 0
+				for q in puffs:
+					_pf_arr[pi_i * 6 + 0] = float(q.x)
+					_pf_arr[pi_i * 6 + 1] = float(q.y)
+					_pf_arr[pi_i * 6 + 2] = float(q.r)
+					_pf_arr[pi_i * 6 + 3] = float(q.life)
+					_pf_arr[pi_i * 6 + 4] = float(q.max)
+					_pf_arr[pi_i * 6 + 5] = float(q.t0)
+					pi_i += 1
+				for q in kicks:
+					_pf_arr[pi_i * 6 + 0] = float(q.x)
+					_pf_arr[pi_i * 6 + 1] = float(q.y)
+					_pf_arr[pi_i * 6 + 2] = float(q.r)
+					_pf_arr[pi_i * 6 + 3] = float(q.life)
+					_pf_arr[pi_i * 6 + 4] = float(q.max)
+					_pf_arr[pi_i * 6 + 5] = float(q.t0)
+					pi_i += 1
+				var c_p: int = C.mix(DUST, WARM, M.clamp(1 - (t - 0.03) / 0.25) * 0.55)
+				var c_lit: int = C.mix(c_p, C.WHITE, 0.55)
+				nat_bp.impacts_blunt_puffs(p.C, _pf_arr, PackedInt32Array([np, p.w, p.h, p.ox, p.oy, c_p, c_lit]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, t]))
+				drew_puffs = true
+		if not drew_puffs:
+			var all: Array = []
+			for q in puffs:
+				all.append(q)
+			for q in kicks:
+				all.append(q)
+			for q in all:
+				var k: float = q.life / q.max
+				if t < q.t0 or k <= 0:
+					continue
+				var r: float = q.r * (0.7 + (1 - k) * 0.85)
+				var a: float = M.pow(k, 1.25) * minf(1.0, (t - q.t0) / 0.03)
+				var c: int = C.mix(DUST, WARM, M.clamp(1 - (t - 0.03) / 0.25) * 0.55)
+				var ca := func(d: float, _ang: float) -> float: return 0.58 * a * (1 - d * d * 0.75)
+				p.disc(q.x, q.y, r, c, ca)
+				var cb := func(d: float, _ang: float) -> float: return 0.48 * a * (1 - d * d)
+				p.disc(q.x - r * 0.22, q.y - r * 0.32, r * 0.58, C.mix(c, C.WHITE, 0.55), cb)
 		for b in bits.list:
 			LIB.rock(p, b, st)
 		if t < 0.058:

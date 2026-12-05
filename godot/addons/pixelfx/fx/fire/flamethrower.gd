@@ -38,6 +38,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var GLOW := C.mix(C.mix(H[3], H[4], 0.5), C.WHITE, 0.25)
 	var SPARKS := [H[1], H[2], H[4], H[5]]
 	var SMOKE := C.mix(SOOT, H[7], 0.3)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_flamethrower_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(H), LIB._pack_i32(PL), LIB.SIM.SMOKE_I32, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(GLOW), int(SMOKE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, L, V]))
+			LIB._merge_ly(p, sp_ly)
+			return
 	var flow := func(te: float) -> float:
 		var u: float = fposmod(te, D)
 		var g: float = 1.0 - M.smooth(COUGH, COUGH + 0.04, u) * (1.0 - M.smooth(COUGH + 0.1, COUGH + 0.16, u))

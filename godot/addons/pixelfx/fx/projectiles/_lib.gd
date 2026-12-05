@@ -35,6 +35,40 @@ static func cloud(p, list: Array, R: Array, WR: Array, opts := {}) -> void:
 	var maxa: float = opts.get("max", 0.86)
 	var clip = opts.get("clip")
 	var lit: float = opts.get("lit", 1.0)
+	if clip == null and p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var cnt := list.size()
+			var xs := PackedFloat64Array()
+			var ys := PackedFloat64Array()
+			var rs := PackedFloat64Array()
+			var as_ := PackedFloat64Array()
+			var bs := PackedFloat64Array()
+			var ws := PackedFloat64Array()
+			xs.resize(cnt)
+			ys.resize(cnt)
+			rs.resize(cnt)
+			as_.resize(cnt)
+			bs.resize(cnt)
+			ws.resize(cnt)
+			for qi in cnt:
+				var q: Dictionary = list[qi]
+				xs[qi] = float(q.x)
+				ys[qi] = float(q.y)
+				rs[qi] = float(q.r)
+				as_[qi] = float(q.a)
+				bs[qi] = float(q.b)
+				ws[qi] = float(q.w)
+			var nR := R.size()
+			var rp := PackedInt32Array()
+			var wrp := PackedInt32Array()
+			rp.resize(nR)
+			wrp.resize(nR)
+			for ri in nR:
+				rp[ri] = int(R[ri])
+				wrp[ri] = int(WR[ri])
+			nat.projectiles_cloud(p.C, xs, ys, rs, as_, bs, ws, cnt, rp, wrp, nR, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, dens, maxa, lit)
+			return
 	var X0 := INF
 	var Y0 := INF
 	var X1 := -INF
@@ -161,11 +195,29 @@ static func _profile(l: Dictionary, u: float) -> float:
 	return float(l.wid) * M.pow(maxf(0.0, 1.0 - k), 0.8) * minf(1.0, 0.45 + k * 3.0)
 
 static func flash(p, x: float, y: float, a: float, L: Array, Cc: Array, seed) -> float:
-	var c := M.cos(a)
-	var s := M.sin(a)
 	var ext := 2.0
 	for l in L:
 		ext = maxf(ext, float(l.off) + float(l.len) + 2.0)
+	if not p._clipped and not L.is_empty():
+		var nat = p._get_nat()
+		if nat != null:
+			var nl := L.size()
+			var lp := PackedFloat64Array()
+			lp.resize(nl * 5)
+			for i in nl:
+				var l: Dictionary = L[i]
+				lp[i * 5 + 0] = float(l.off)
+				lp[i * 5 + 1] = float(l.a)
+				lp[i * 5 + 2] = float(l.len)
+				lp[i * 5 + 3] = float(l.wid)
+				lp[i * 5 + 4] = float(l.core)
+			var cols := PackedInt32Array([int(Cc[0]), int(Cc[1]), int(Cc[2]), int(Cc[3])])
+			var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, int(seed)])
+			var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, x, y, a, ext])
+			nat.projectiles_flash(p.C, lp, nl, cols, pi32, pf64)
+			return ext
+	var c := M.cos(a)
+	var s := M.sin(a)
 	p.shade(x - ext, y - ext, x + ext, y + ext, func(px: float, py: float, _o) -> Variant:
 		var dx := px - x
 		var dy := py - y

@@ -81,6 +81,10 @@ static func fly(t: float):
 
 static func paint(g, PAL: Array, Bl: Array, Pz: Dictionary, _t: float) -> void:
 	g.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_frog_paint(g.c, g.a, g.tag, LIB._pi32(PAL), LIB._pi32(Bl), LIB._pi32(EYE), PackedInt32Array([g.x0, g.y0, g.w, g.h, 1 if Pz.air else 0]), PackedFloat64Array([Pz.rot, Pz.sq, Pz.leg, Pz.throat, Pz.shut]))
+		return
 	var cs: float = M.cos(Pz.rot)
 	var sn: float = M.sin(Pz.rot)
 	var sx: float = 1.0 + Pz.sq * -0.6

@@ -35,7 +35,16 @@ const HEAD := -40.0
 const REST := -45.0
 const POP := 1.1
 
+static var _cp_i32 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0])
+
 static func bang(p, Cp: Array, x: float, y: float, sx: float, sy: float, a: float, white: bool) -> void:
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat_b = p._get_nat()
+		if nat_b != null:
+			for ci in 8:
+				_cp_i32[ci] = int(Cp[ci])
+			nat_b.ui_exclamation_bang(p.C, _cp_i32, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1 if white else 0, C.WHITE]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x, y, sx, sy, a]))
+			return
 	var ca := M.cos(a)
 	var sa := M.sin(a)
 	var hw := func(V: float) -> float: return 2.3 + (-V - 10) * 0.09

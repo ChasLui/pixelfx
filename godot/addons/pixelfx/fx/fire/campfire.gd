@@ -132,6 +132,12 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var fl: float = fla.call(t)
 	var GLOW := C.mix(C.mix(H[3], H[4], 0.5), C.WHITE, 0.25)
 	var SMOKE := C.mix(SMOKE1, H[6], 0.25)
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sp_ly: int = nat.kfa_campfire_draw(p.C, p.L, p.frame.light_x0, p.frame.light_x1, LIB._pack_i32(H), LIB._pack_i32(W), LIB.SIM.SMOKE_I32, LIB._pack_i32(ASH), PackedInt32Array([p.w, p.h, p.ox, p.oy, int(S), int(GLOW), int(SMOKE)]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, HC]))
+			LIB._merge_ly(p, sp_ly)
+			return
 	var SPARKS := [H[1], H[2], H[4], H[5]]
 	var EMB := [H[1], H[2], H[4], H[6]]
 
@@ -159,7 +165,7 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		var tng: Dictionary = T[i]
 		var h: float = height.call(i, t)
 		var layers = LIB.BACK_LAYERS if tng.back != 0 else (LIB.BIG_LAYERS if tng.w > 2.2 else LIB.LAYERS)
-		LIB.flame_tongue(p, tng.dx, tng.y, h, tng.w, sweep.call(i, t, h), N, tng.n, H, layers, 0.5, 1.1 + h * 0.04)
+		LIB.flame_tongue(p, tng.dx, tng.y, h, tng.w, sweep.call(i, t, h), N, tng.n, H, layers, 0.5, 1.1 + h * 0.04, t, D)
 
 	var make_smoke := func(r, _j) -> Dictionary:
 		var x0: float = r.range(-5.0, 5.0)

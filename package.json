@@ -31,6 +31,7 @@
     "godot:diff": "node tools/godot-diff.mjs",
     "godot:diff:act": "node tools/godot-diff.mjs --act",
     "build:godot-web": "node tools/build-godot-web.mjs",
+    "build:native": "node tools/build-native.mjs",
     "gallery": "node tools/serve.mjs"
   },
   "devDependencies": {

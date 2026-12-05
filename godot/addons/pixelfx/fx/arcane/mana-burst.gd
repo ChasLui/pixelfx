@@ -149,8 +149,18 @@ class Inst extends RefCounted:
 					p.circle(0, CY, 12.0 * (1.0 - q / 0.12), C.WHITE)
 				if q < 0.32:
 					SIM.flare(p, 0, CY, 30.0 * (1.0 - q / 0.32) + 4.0, 1.0 - q / 0.32, F)
-				p.ring(0, CY, 4.0 + 62.0 * e, maxf(1.0, 5.0 * (1.0 - q)), C.WHITE if q < 0.2 else F[6], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * (4.0 + 62.0 * e) > 0 else 1.2 - q)
-				p.ring(0, CY, 2.0 + 38.0 * M.ease("outCubic", minf(1.0, q * 1.4)), maxf(1.0, 2.0 * (1.0 - q)), F[5], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * 40.0 > 0 else 1.0 - q)
+				var used_nat_r := false
+				if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+					var nat = p._get_nat()
+					if nat != null:
+						var r1 := 4.0 + 62.0 * e
+						var r2 := 2.0 + 38.0 * M.ease("outCubic", minf(1.0, q * 1.4))
+						nat.kfa_mana_burst_ring(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(C.WHITE if q < 0.2 else F[6])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, CY, r1, maxf(1.0, 5.0 * (1.0 - q)), r1, 1.2 - q]))
+						nat.kfa_mana_burst_ring(p.C, PackedInt32Array([p.w, p.h, p.ox, p.oy, int(F[5])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, 0.0, CY, r2, maxf(1.0, 2.0 * (1.0 - q)), 40.0, 1.0 - q]))
+						used_nat_r = true
+				if not used_nat_r:
+					p.ring(0, CY, 4.0 + 62.0 * e, maxf(1.0, 5.0 * (1.0 - q)), C.WHITE if q < 0.2 else F[6], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * (4.0 + 62.0 * e) > 0 else 1.2 - q)
+					p.ring(0, CY, 2.0 + 38.0 * M.ease("outCubic", minf(1.0, q * 1.4)), maxf(1.0, 2.0 * (1.0 - q)), F[5], func(_v: float, ang: float) -> float: return 0.0 if CY + M.sin(ang) * 40.0 > 0 else 1.0 - q)
 				p.glow(0, CY, 60.0 * (0.4 + 0.6 * e), F[5], 0.9 * (1.0 - q))
 		for r in runes:
 			if not released or r.popped:

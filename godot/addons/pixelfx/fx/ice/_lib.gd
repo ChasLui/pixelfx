@@ -81,6 +81,19 @@ static func ice_of(c: int, C: Array) -> int:
 	return C[int(MATH.clamp(MATH.jround(v / 7.0), 1, n - 1))]
 
 static func glass_poly(p, pts: Array, c: int, a: float) -> void:
+	if p.sn == 0.0 and p.cs == 1.0 and not p._clipped:
+		var nat = p._get_nat()
+		if nat != null and pts.size() > 0:
+			var np := pts.size()
+			var pxs := PackedFloat64Array()
+			var pys := PackedFloat64Array()
+			pxs.resize(np)
+			pys.resize(np)
+			for i in np:
+				pxs[i] = float(pts[i][0])
+				pys[i] = float(pts[i][1])
+			nat.poly_blend(p.C, pxs, pys, np, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, c, a * p.fade)
+			return
 	var x0 := INF
 	var y0 := INF
 	var x1 := -INF
@@ -233,9 +246,20 @@ class Panes extends RefCounted:
 					var mid: int = C[n - 2]
 					var qx: float = q.x
 					var qy: float = q.y
-					p.poly(pts, func(x: float, y: float) -> int:
-						var d: float = (x - qx) * nx + (y - qy) * ny
-						return lit_c if d > 0.6 else (mid if d > -0.6 else deep), a)
+					if p.sn == 0.0 and p.cs == 1.0 and not p._clipped and p._get_nat() != null and pts.size() > 0:
+						var np := pts.size()
+						var pxs := PackedFloat64Array()
+						var pys := PackedFloat64Array()
+						pxs.resize(np)
+						pys.resize(np)
+						for pi in np:
+							pxs[pi] = float(pts[pi][0])
+							pys[pi] = float(pts[pi][1])
+						p._get_nat().poly_ridge(p.C, pxs, pys, np, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, qx, qy, nx, ny, lit_c, mid, deep, a)
+					else:
+						p.poly(pts, func(x: float, y: float) -> int:
+							var d: float = (x - qx) * nx + (y - qy) * ny
+							return lit_c if d > 0.6 else (mid if d > -0.6 else deep), a)
 				else:
 					var ci: int = C[n - 1] if flash else C[int(MATH.clamp(MATH.jround(3.0 + lv * 3.0), 3, n - 2))]
 					SELF.glass_poly(p, pts, ci, (0.3 + 0.35 * lv + (0.3 if flash else 0.0)) * a)
@@ -294,6 +318,15 @@ static func blade(p, bx: float, by: float, tx: float, ty: float, w: float, C: Ar
 	var white := bool(opts.get("white", false))
 	var hw := w * 0.5
 	var n := C.size()
+	if not p._clipped:
+		var nat = p._get_nat()
+		if nat != null:
+			var cp := PackedInt32Array()
+			cp.resize(n)
+			for ci in n:
+				cp[ci] = int(C[ci])
+			nat.ice_blade(p.C, cp, n, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.cs, p.sn, p.fade, bx, by, tx, ty, w, a, dim, jag, glint, white)
+			return
 	var K := func(i: int) -> int: return C[clampi(i - dim, 0, n - 1)]
 	var left := func(u: float) -> float: return hw * (1.0 - u) + 0.35
 	var right := func(u: float) -> float: return hw * (1.0 - u) * (0.55 if (jag >= 0.0 and u > jag) else 1.0) + 0.35

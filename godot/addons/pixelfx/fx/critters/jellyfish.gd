@@ -62,82 +62,89 @@ static func draw_bell(p, PAL: Array, G: Array, B: Dictionary, t: float) -> void:
 	var g = GRID.clear()
 	var bx := int(M.jround(B.x))
 	var by := int(M.jround(B.y))
-	var inside := func(x: float, y: float) -> bool:
-		var dx: float = x - B.x
-		var h: float = B.y - y
-		if h < -scallop(dx, B):
-			return false
-		var hw: float = half_w(maxf(0.0, h), B)
-		return hw >= 0.0 and absf(dx) <= hw
-	g.shade(-20.0, -26.0, 20.0, 3.0, func(x: float, y: float, out):
-		var X: float = x + bx
-		var Y: float = y + by
-		if not inside.call(X, Y):
-			return 0
-		out.t = 1
-		return PAL[3])
-	g.depths(4)
-	var iw: float = B.W * 0.36
-	var ih: float = B.H * 0.66
-	var lx: float = B.x - B.W * 0.22
-	var ly: float = B.y - B.H * 0.78
-	g.recolor(func(x: float, y: float, c, _a, tag):
-		if tag != 1:
-			return c
-		var X: float = x + bx + 0.5
-		var Y: float = y + by + 0.5
-		var dp: int = g.depth(x, y)
-		var dx: float = X - B.x
-		var h: float = B.y - Y
-		var v: float = h / B.H
-		var i: int = g.idx(x, y)
-		var col: int = PAL[3]
-		var al: float = 0.26 + 0.2 * M.clamp(v)
-		var ie: float = M.pow(dx / iw, 2.0) + M.pow(maxf(0.0, h) / ih, 2.0)
-		if ie > 0.8 and ie < 1.12 and h > 0.5:
-			col = PAL[4]
-			al = 0.55
-		if h < 1.0:
-			col = PAL[5]
-			al = 0.85
-		if dp == 2:
-			col = PAL[5] if v > 0.5 and dx < 0.0 else PAL[4]
-			al = 0.75
-		if dp == 1:
-			col = PAL[6] if dx < 0.0 and v > 0.25 else PAL[5]
-			al = 0.92
-		var gx: float = X - lx
-		var gy: float = Y - ly
-		if dp == 2 and dx < -1.0 and v > 0.45 and gx * gx + gy * gy < 26.0:
-			col = PAL[7]
-			al = 1.0
-		g.a[i] = al
-		return col)
-	for s in [-0.62, 0.62]:
-		var h := 2.0
-		while h < B.H - 2.0:
-			var hw2: float = half_w(h, B)
-			var x: float = B.x + s * hw2 * 0.9
-			var y: float = B.y - h
-			if g.depth(x - bx, y - by) >= 3:
-				g.set_px(x - bx, y - by, PAL[4], 0.5)
-			h += 1.0
 	var pulse: float = 0.5 + 0.5 * B.c
-	var cy: float = B.y - B.H * 0.42
-	var rx: float = B.W * 0.2
-	var ry: float = B.H * 0.2
-	var y2 := int(floor(cy - ry))
-	var yend := int(cy + ry)
-	while y2 <= yend:
-		var x2 := int(floor(B.x - rx))
-		var xend := int(B.x + rx)
-		while x2 <= xend:
-			var d: float = M.pow((x2 + 0.5 - B.x) / rx, 2.0) + M.pow((y2 + 0.5 - cy) / ry, 2.0)
-			if d <= 1.0 and g.depth(x2 - bx, y2 - by) >= 2:
-				g.set_px(x2 - bx, y2 - by, PAL[6] if d < 0.3 else (PAL[5] if d < 0.65 else PAL[4]), 0.9 if d < 0.3 else 0.6)
-			x2 += 1
-		y2 += 1
-	g.outline(func(_x: float, _y: float, _nx: int, ny: int) -> int: return 0 if ny > 0 else PAL[1], 0.9)
+	var nat = LIB.FX.native()
+	if nat != null:
+		var dd := PackedByteArray()
+		dd.resize(g.w * g.h)
+		nat.critters_jellyfish_bell(g.c, g.a, g.tag, dd, LIB._pi32(PAL), PackedInt32Array([g.x0, g.y0, g.w, g.h, bx, by]), PackedFloat64Array([B.x, B.y, B.c, B.W, B.H]))
+		g.d = dd
+	else:
+		var inside := func(x: float, y: float) -> bool:
+			var dx: float = x - B.x
+			var h: float = B.y - y
+			if h < -scallop(dx, B):
+				return false
+			var hw: float = half_w(maxf(0.0, h), B)
+			return hw >= 0.0 and absf(dx) <= hw
+		g.shade(-20.0, -26.0, 20.0, 3.0, func(x: float, y: float, out):
+			var X: float = x + bx
+			var Y: float = y + by
+			if not inside.call(X, Y):
+				return 0
+			out.t = 1
+			return PAL[3])
+		g.depths(4)
+		var iw: float = B.W * 0.36
+		var ih: float = B.H * 0.66
+		var lx: float = B.x - B.W * 0.22
+		var ly: float = B.y - B.H * 0.78
+		g.recolor(func(x: float, y: float, c, _a, tag):
+			if tag != 1:
+				return c
+			var X: float = x + bx + 0.5
+			var Y: float = y + by + 0.5
+			var dp: int = g.depth(x, y)
+			var dx: float = X - B.x
+			var h: float = B.y - Y
+			var v: float = h / B.H
+			var i: int = g.idx(x, y)
+			var col: int = PAL[3]
+			var al: float = 0.26 + 0.2 * M.clamp(v)
+			var ie: float = M.pow(dx / iw, 2.0) + M.pow(maxf(0.0, h) / ih, 2.0)
+			if ie > 0.8 and ie < 1.12 and h > 0.5:
+				col = PAL[4]
+				al = 0.55
+			if h < 1.0:
+				col = PAL[5]
+				al = 0.85
+			if dp == 2:
+				col = PAL[5] if v > 0.5 and dx < 0.0 else PAL[4]
+				al = 0.75
+			if dp == 1:
+				col = PAL[6] if dx < 0.0 and v > 0.25 else PAL[5]
+				al = 0.92
+			var gx: float = X - lx
+			var gy: float = Y - ly
+			if dp == 2 and dx < -1.0 and v > 0.45 and gx * gx + gy * gy < 26.0:
+				col = PAL[7]
+				al = 1.0
+			g.a[i] = al
+			return col)
+		for s in [-0.62, 0.62]:
+			var h := 2.0
+			while h < B.H - 2.0:
+				var hw2: float = half_w(h, B)
+				var x: float = B.x + s * hw2 * 0.9
+				var y: float = B.y - h
+				if g.depth(x - bx, y - by) >= 3:
+					g.set_px(x - bx, y - by, PAL[4], 0.5)
+				h += 1.0
+		var cy: float = B.y - B.H * 0.42
+		var rx: float = B.W * 0.2
+		var ry: float = B.H * 0.2
+		var y2 := int(floor(cy - ry))
+		var yend := int(cy + ry)
+		while y2 <= yend:
+			var x2 := int(floor(B.x - rx))
+			var xend := int(B.x + rx)
+			while x2 <= xend:
+				var d: float = M.pow((x2 + 0.5 - B.x) / rx, 2.0) + M.pow((y2 + 0.5 - cy) / ry, 2.0)
+				if d <= 1.0 and g.depth(x2 - bx, y2 - by) >= 2:
+					g.set_px(x2 - bx, y2 - by, PAL[6] if d < 0.3 else (PAL[5] if d < 0.65 else PAL[4]), 0.9 if d < 0.3 else 0.6)
+				x2 += 1
+			y2 += 1
+		g.outline_ny(0, PAL[1], 0.9)
 	g.draw(p, 1.0, bx, by)
 	p.glow(B.x, B.y - B.H * 0.45, 30.0 + 6.0 * B.c, PAL[4], 0.22 + 0.12 * pulse)
 	p.glow(B.x, B.y - B.H * 0.45, 11.0, PAL[6], 0.14 + 0.16 * pulse)
@@ -190,6 +197,25 @@ static func draw_tentacle(p, PAL: Array, G: Array, pts: Array, back: bool, t: fl
 
 static func draw_arms(p, PAL: Array, list: Array, back: bool) -> void:
 	var g = ARMS.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		var pal_i: PackedInt32Array = LIB._pi32(PAL)
+		var back_i := 1 if back else 0
+		for arm in list:
+			if arm.back != back:
+				continue
+			var pts: Array = arm.pts
+			var n := pts.size()
+			if n < 2:
+				continue
+			var pxy := PackedFloat64Array()
+			pxy.resize(n * 2)
+			for k in n:
+				pxy[k * 2] = pts[k][0]
+				pxy[k * 2 + 1] = pts[k][1]
+			nat.critters_jellyfish_arm(g.c, g.a, g.tag, pal_i, pxy, PackedInt32Array([g.x0, g.y0, g.w, g.h, n, back_i]))
+		g.draw(p)
+		return
 	var a: float = 0.6 if back else 0.88
 	for arm in list:
 		if arm.back != back:
@@ -243,20 +269,43 @@ static func draw(p, time: float, o: Dictionary) -> void:
 		var tw: float = M.sin(age * 2.2 + r.next() * 6.0)
 		var a: float = minf(1.0, minf(age * 2.0, (L - age) * 2.0)) * (0.35 + 0.35 * tw)
 		p.dot(x, y, G[2] if tw > 0.8 else PAL[3], a))
+	var use_nat_strands: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0 and LIB.FX.native() != null
 	var tents := []
 	var arms := []
-	for i in 9:
-		var r = RNG.rng(o.seed, i, 4)
-		var q: float = -0.88 + (1.76 * i) / 8.0 + r.range(-0.05, 0.05)
-		var back: bool = i % 2 == 1
-		var qq := q
-		tents.append({ back = back, i = i, pts = strand(t, func(b): return [qq * half_w(0.5, b), 0.5], r.range(36.0, 50.0), 1.5, 0.022, 0.065, r.range(0.0, M.TAU), 1.0) })
-	for i in 4:
-		var r = RNG.rng(o.seed, i, 9)
+	var tspecs := PackedFloat64Array()
+	var aspecs := PackedFloat64Array()
+	if use_nat_strands:
+		tspecs.resize(9 * 5)
+		for i in 9:
+			var r = RNG.rng(o.seed, i, 4)
+			var q: float = -0.88 + (1.76 * i) / 8.0 + r.range(-0.05, 0.05)
+			tspecs[i * 5] = q
+			tspecs[i * 5 + 1] = r.range(36.0, 50.0)
+			tspecs[i * 5 + 2] = r.range(0.0, M.TAU)
+			tspecs[i * 5 + 3] = 1.0 if i % 2 == 1 else 0.0
+			tspecs[i * 5 + 4] = float(i)
+		aspecs.resize(4 * 5)
 		var qs := [-0.32, -0.1, 0.12, 0.3]
-		var back: bool = i == 1 or i == 2
-		var qq: float = qs[i]
-		arms.append({ back = back, pts = strand(t, func(b): return [qq * b.W * 0.5, -1.0], r.range(20.0, 27.0), 1.0, 0.03, 0.06, r.range(0.0, M.TAU) + i, 0.4) })
+		for i in 4:
+			var r = RNG.rng(o.seed, i, 9)
+			aspecs[i * 5] = qs[i]
+			aspecs[i * 5 + 1] = r.range(20.0, 27.0)
+			aspecs[i * 5 + 2] = r.range(0.0, M.TAU) + i
+			aspecs[i * 5 + 3] = 1.0 if (i == 1 or i == 2) else 0.0
+			aspecs[i * 5 + 4] = float(i)
+	else:
+		for i in 9:
+			var r = RNG.rng(o.seed, i, 4)
+			var q: float = -0.88 + (1.76 * i) / 8.0 + r.range(-0.05, 0.05)
+			var back: bool = i % 2 == 1
+			var qq := q
+			tents.append({ back = back, i = i, pts = strand(t, func(b): return [qq * half_w(0.5, b), 0.5], r.range(36.0, 50.0), 1.5, 0.022, 0.065, r.range(0.0, M.TAU), 1.0) })
+		for i in 4:
+			var r = RNG.rng(o.seed, i, 9)
+			var qs := [-0.32, -0.1, 0.12, 0.3]
+			var back: bool = i == 1 or i == 2
+			var qq: float = qs[i]
+			arms.append({ back = back, pts = strand(t, func(b): return [qq * b.W * 0.5, -1.0], r.range(20.0, 27.0), 1.0, 0.03, 0.06, r.range(0.0, M.TAU) + i, 0.4) })
 	for b in 2:
 		var age: float = LIB.js_wrap(t - b * BEAT - 0.05, D)
 		if age > 0.9:
@@ -292,15 +341,39 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			if y < -33.0:
 				continue
 			LIB.bubble(p, x + M.sin(ag * 5.0 + i) * 0.8, y, rad, [G[3], G[3], G[2], G[1]], minf(1.0, minf(ag * 6.0, minf((L - ag) * 3.0, (y + 33.0) / 6.0))))
-	for a in tents:
-		if a.back:
-			draw_tentacle(p, PAL, G, a.pts, true, t, a.i)
-	draw_arms(p, PAL, arms, true)
-	draw_bell(p, PAL, G, B, t)
-	draw_arms(p, PAL, arms, false)
-	for a in tents:
-		if not a.back:
-			draw_tentacle(p, PAL, G, a.pts, false, t, a.i)
+	if use_nat_strands:
+		var nat_s = LIB.FX.native()
+		var pal_i := LIB._pi32(PAL)
+		var g_i := LIB._pi32(G)
+		var pf_s := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t])
+		var ag = ARMS
+		nat_s.critters_jellyfish_strands(p.C, p.L, p._lx0, p._lx1, ag.c, ag.a, ag.tag, pal_i, g_i, tspecs, PackedInt32Array([p.w, p.h, p.ox, p.oy, ag.x0, ag.y0, ag.w, ag.h, 0, 9]), pf_s)
+		ag.clear()
+		nat_s.critters_jellyfish_strands(p.C, p.L, p._lx0, p._lx1, ag.c, ag.a, ag.tag, pal_i, g_i, aspecs, PackedInt32Array([p.w, p.h, p.ox, p.oy, ag.x0, ag.y0, ag.w, ag.h, 2, 4]), pf_s)
+		ag.draw(p)
+		draw_bell(p, PAL, G, B, t)
+		ag.clear()
+		nat_s.critters_jellyfish_strands(p.C, p.L, p._lx0, p._lx1, ag.c, ag.a, ag.tag, pal_i, g_i, aspecs, PackedInt32Array([p.w, p.h, p.ox, p.oy, ag.x0, ag.y0, ag.w, ag.h, 3, 4]), pf_s)
+		ag.draw(p)
+		var sp_t: int = nat_s.critters_jellyfish_strands(p.C, p.L, p._lx0, p._lx1, ag.c, ag.a, ag.tag, pal_i, g_i, tspecs, PackedInt32Array([p.w, p.h, p.ox, p.oy, ag.x0, ag.y0, ag.w, ag.h, 1, 9]), pf_s)
+		if sp_t >= 0:
+			var ly0_t := sp_t & 0xFFFF
+			var ly1_t := sp_t >> 16
+			if ly0_t < p.frame.light_y0:
+				p.frame.light_y0 = ly0_t
+			if ly1_t > p.frame.light_y1:
+				p.frame.light_y1 = ly1_t
+			p.frame.has_light = true
+	else:
+		for a in tents:
+			if a.back:
+				draw_tentacle(p, PAL, G, a.pts, true, t, a.i)
+		draw_arms(p, PAL, arms, true)
+		draw_bell(p, PAL, G, B, t)
+		draw_arms(p, PAL, arms, false)
+		for a in tents:
+			if not a.back:
+				draw_tentacle(p, PAL, G, a.pts, false, t, a.i)
 	FLY.cycle(t, D, 7, o.seed * 5 + 2, func(r) -> float: return r.range(1.8, 3.0), func(age: float, L: float, r, _i: int) -> void:
 		var rad: float = r.range(0.6, 1.4) if r.chance(0.6) else r.range(1.6, 2.6)
 		var x0: float = r.range(-30.0, 30.0)

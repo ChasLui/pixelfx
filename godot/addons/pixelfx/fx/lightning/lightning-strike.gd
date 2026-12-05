@@ -144,6 +144,10 @@ class Inst extends RefCounted:
 	const LIB = preload("res://addons/pixelfx/fx/lightning/_lib.gd")
 
 	var PAL: Array
+	var PAL_I32: PackedInt32Array
+	var _crack_xyd: PackedFloat64Array
+	var _crack_meta: PackedInt32Array
+	var _crack_n := 0
 	var R
 	var ps
 	var hot
@@ -174,6 +178,34 @@ class Inst extends RefCounted:
 		var bent3 := LIB.bend({ paths = [{ pts = trunk, w = 1.0 }] }, func(x, y) -> Array: return [x + d3 * M.sin((PI * y) / SELF.TOP), y])
 		bolts = [main, bent1, bent3]
 		tree = SELF.cracks(R)
+		PAL_I32 = PackedInt32Array()
+		PAL_I32.resize(PAL.size())
+		for pi_i in PAL.size():
+			PAL_I32[pi_i] = int(PAL[pi_i])
+		var total_c := 0
+		for br in tree:
+			total_c += (br.pts as Array).size()
+		_crack_n = tree.size()
+		_crack_xyd = PackedFloat64Array()
+		_crack_meta = PackedInt32Array()
+		if total_c > 0 and _crack_n > 0:
+			_crack_xyd.resize(total_c * 3)
+			_crack_meta.resize(_crack_n * 3)
+			var cur_c := 0
+			for bi in _crack_n:
+				var br: Dictionary = tree[bi]
+				var pts: Array = br.pts
+				var blen := pts.size()
+				_crack_meta[bi * 3] = cur_c
+				_crack_meta[bi * 3 + 1] = blen
+				_crack_meta[bi * 3 + 2] = 1 if br.w >= 1 else 0
+				for pj in blen:
+					var pt: Array = pts[pj]
+					var idx := (cur_c + pj) * 3
+					_crack_xyd[idx] = float(pt[0])
+					_crack_xyd[idx + 1] = float(pt[1])
+					_crack_xyd[idx + 2] = float(pt[2])
+				cur_c += blen
 		var last: Dictionary = SELF.STROKES[SELF.STROKES.size() - 1]
 		var end: Array = bolts[SELF.STROKES.size() - 1].paths[0].pts
 		for i in end.size():
@@ -244,12 +276,19 @@ class Inst extends RefCounted:
 	func draw_back(p, t2: float, o: Dictionary) -> void:
 		var dark := 0.5 * M.smooth(0.46, 0.66, t) * (1.0 - M.smooth(SELF.S1 - 0.01, SELF.S1 + 0.02, t))
 		if dark > 0.01:
-			for y in range(-228, 36):
-				for x in range(-int(SELF.W), int(SELF.W)):
-					var d := sqrt((x / SELF.W) * (x / SELF.W) + ((y + 96.0) / 132.0) * ((y + 96.0) / 132.0))
-					var a := dark * (1.0 - M.smooth(0.55, 1.0, d))
-					if a > 0.01:
-						p.blend(x + 0.5, y + 0.5, SELF.NIGHT, a)
+			var used_nat := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+				var nat = p._get_nat()
+				if nat != null:
+					nat.lightning_strike_dark(p.C, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, SELF.W, dark, int(SELF.NIGHT))
+					used_nat = true
+			if not used_nat:
+				for y in range(-228, 36):
+					for x in range(-int(SELF.W), int(SELF.W)):
+						var d := sqrt((x / SELF.W) * (x / SELF.W) + ((y + 96.0) / 132.0) * ((y + 96.0) / 132.0))
+						var a := dark * (1.0 - M.smooth(0.55, 1.0, d))
+						if a > 0.01:
+							p.blend(x + 0.5, y + 0.5, SELF.NIGHT, a)
 		SELF.sigil(p, t, PAL, charge(), false)
 		if struck >= 0:
 			var s = now()
@@ -257,33 +296,43 @@ class Inst extends RefCounted:
 			var T0 := heat_at()
 			var fade := 1.0 - M.smooth(2.3, 2.95, t)
 			var elec: float = s.s.k * (1.0 - s.a / 0.14) if s.a < 0.14 else 0.0
-			for br in tree:
-				var pts: Array = br.pts
-				for pt in pts:
-					var x: float = pt[0]
-					var y: float = pt[1]
-					var d: float = pt[2]
-					if d > front:
-						break
-					var q := d / SELF.REACH
-					var n := RNG.rand(M.jround(x * 2.0), M.jround(y * 2.0), 9)
-					var fresh := d > front - 6.0 and front < SELF.REACH
-					var T := T0 * (1.15 - q) * (0.8 if br.w < 1 else 1.0) - n * 0.25
-					var c: int
-					if fresh or (elec > 0.3 and n < 0.85):
-						c = C.WHITE if q < 0.5 else PAL[6]
-					else:
-						c = LIB.heat(T)
-						if c == 0:
-							c = LIB.SOOT2
-					p.dot(x, y + 1.0, LIB.SOOT, fade)
-					p.dot(x, y, c, fade)
-					if br.w >= 1 and d < 9.0:
-						p.dot(x, y + 2.0, LIB.SOOT, fade)
-					if (fresh or elec > 0.3) and (int(M.jround(d)) & 3) == 0:
-						p.glow(x, y, 7.0, PAL[5], 0.4)
-					elif T > 0.2 and (int(M.jround(d)) & 3) == 0:
-						p.glow(x, y, 5.0, c, 0.2 * T)
+			var used_cr := false
+			if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and _crack_n > 0 and _crack_xyd.size() > 0:
+				var nat = p._get_nat()
+				if nat != null:
+					var pi32 := PackedInt32Array([p.w, p.h, p.ox, p.oy, _crack_n, SIM.FIRE_I32.size(), int(LIB.SOOT), int(LIB.SOOT2), int(C.WHITE)])
+					var pf64 := PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, SELF.REACH, front, T0, fade, elec])
+					var span: int = nat.lightning_strike_cracks(p.C, p.L, p.frame.light_x0, p.frame.light_x1, _crack_xyd, _crack_meta, PAL_I32, SIM.FIRE_I32, pi32, pf64)
+					LIB._apply_light_span(p, span)
+					used_cr = true
+			if not used_cr:
+				for br in tree:
+					var pts: Array = br.pts
+					for pt in pts:
+						var x: float = pt[0]
+						var y: float = pt[1]
+						var d: float = pt[2]
+						if d > front:
+							break
+						var q := d / SELF.REACH
+						var n := RNG.rand(M.jround(x * 2.0), M.jround(y * 2.0), 9)
+						var fresh := d > front - 6.0 and front < SELF.REACH
+						var T := T0 * (1.15 - q) * (0.8 if br.w < 1 else 1.0) - n * 0.25
+						var c: int
+						if fresh or (elec > 0.3 and n < 0.85):
+							c = C.WHITE if q < 0.5 else PAL[6]
+						else:
+							c = LIB.heat(T)
+							if c == 0:
+								c = LIB.SOOT2
+						p.dot(x, y + 1.0, LIB.SOOT, fade)
+						p.dot(x, y, c, fade)
+						if br.w >= 1 and d < 9.0:
+							p.dot(x, y + 2.0, LIB.SOOT, fade)
+						if (fresh or elec > 0.3) and (int(M.jround(d)) & 3) == 0:
+							p.glow(x, y, 7.0, PAL[5], 0.4)
+						elif T > 0.2 and (int(M.jround(d)) & 3) == 0:
+							p.glow(x, y, 5.0, c, 0.2 * T)
 			LIB.scorch(p, 0.0, 0.0, 12.0, T0, fade)
 			if T0 > 0.0:
 				p.glow(0.0, -2.0, 34.0, LIB.heat(0.55), 0.3 * T0)

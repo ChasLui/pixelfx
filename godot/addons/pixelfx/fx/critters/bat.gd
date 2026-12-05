@@ -52,8 +52,12 @@ static func wing_pts(F: Dictionary, s: float) -> Dictionary:
 	var hip := [s * 2.0, 3.5]
 	return { sh = sh, wr = wr, tips = tips, hip = hip, poly = [sh, wr, tips[0], pull.call(tips[0], tips[1], 0.22), tips[1], pull.call(tips[1], tips[2], 0.22), tips[2], pull.call(tips[2], hip, 0.38), hip] }
 
-static func paint(g, PAL: Array, E: Array, F: Dictionary, t: float) -> void:
+static func paint(g, PAL: Array, E: Array, F: Dictionary, t: float, recolor := false) -> void:
 	g.clear()
+	var nat = LIB.FX.native()
+	if nat != null:
+		nat.critters_bat_paint(g.c, g.a, g.tag, LIB._pi32(PAL), LIB._pi32(E), PackedInt32Array([g.x0, g.y0, g.w, g.h, 1 if recolor else 0]), PackedFloat64Array([F.arm, F.al, F.f[0], F.f[1], F.f[2], F.fl[0], F.fl[1], F.fl[2]]))
+		return
 	for s in [-1.0, 1.0]:
 		var w := wing_pts(F, s)
 		var lead := func(x: float, y: float) -> float:
@@ -124,9 +128,12 @@ static func draw(p, time: float, o: Dictionary) -> void:
 			p.glow(x, y, 3.0, PAL[5], 0.2 * a))
 	var g = GRID
 	if fi == 2:
-		paint(g, PAL, E, FRAMES[1], t)
-		g.recolor(func(_x: float, _y: float, c, _a, _tg): return C.mix(c, PAL[4], 0.35))
-		g.a.fill(0.35)
+		if LIB.FX.native() != null:
+			paint(g, PAL, E, FRAMES[1], t, true)
+		else:
+			paint(g, PAL, E, FRAMES[1], t)
+			g.recolor(func(_x: float, _y: float, c, _a, _tg): return C.mix(c, PAL[4], 0.35))
+			g.a.fill(0.35)
 		g.draw(p, 1.0, X, Y - FRAMES[1].lift + F.lift)
 	paint(g, PAL, E, F, t)
 	g.draw(p, 1.0, X, Y)

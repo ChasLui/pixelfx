@@ -74,45 +74,69 @@ static func sheet(p, C: Array, sh: Dictionary, si: int, E: float, t: float, seed
 	var fw := int(sh.flow)
 	var iy0 := int(floorf(float(-int(ceilf(float(sh.h))) - 1) * 0.55))
 	var lg := _grid(fw, iy0, 1, seed + 9 + si)
-	for x in range(-X, X + 1):
-		var H := height(sh, si, E, x + 0.5, ph, T, seed)
-		if H < 0.6:
-			continue
-		var top := -int(MATH.jround(H))
-		var sx := 1.0 if x == 0 else float(sign(x))
-		var vx := x * 0.05 - ph * float(fw) * sx
-		var jx := floorf(vx)
-		var fx := vx - jx
-		var ux := fx * fx * (3.0 - 2.0 * fx)
-		var m0 := int(fposmod(jx, float(fw)))
-		var m1 := int(fposmod(jx + 1.0, float(fw)))
-		for y in range(top, 2):
-			var v := MATH.clamp(-float(y) / H)
-			var vy := y * 0.55
-			var jy := floorf(vy)
-			var fy := vy - jy
-			var uy := fy * fy * (3.0 - 2.0 * fy)
-			var ro := (int(jy) - iy0) * fw
-			var s0 := lg[ro + m0]
-			var s1 := lg[ro + m1]
-			var s2 := lg[ro + fw + m0]
-			var s3 := lg[ro + fw + m1]
-			var t0 := s0 + (s1 - s0) * ux
-			var t1 := s2 + (s3 - s2) * ux
-			var streak := 0.7 + 0.3 * ((t0 + (t1 - t0) * uy) * 2.0 - 1.0)
-			var lv := v - (streak - 0.7) * 0.6
-			var c: int
-			if y == top:
-				c = C[maxi(1, 4 - d)]
-			elif lv < 0.16:
-				c = C[6 - d]
-			elif lv < 0.42:
-				c = C[5 - d]
-			elif lv < 0.68:
-				c = C[4 - d]
-			else:
-				c = C[maxi(1, 3 - d)]
-			p.blend(x, y, c, float(sh.a) * (0.65 if y == top else (0.6 + 0.4 * (1.0 - v)) * streak))
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var nT := T.size()
+			var t_f64 := PackedFloat64Array()
+			t_f64.resize(maxi(4, nT * 4))
+			for ti in nT:
+				var g: Dictionary = T[ti]
+				t_f64[ti * 4 + 0] = float(g.s)
+				t_f64[ti * 4 + 1] = float(g.q)
+				t_f64[ti * 4 + 2] = float(g.x)
+				t_f64[ti * 4 + 3] = float(g.h)
+			var H_a := PackedFloat64Array()
+			H_a.resize(X * 2 + 1)
+			nat.nature_poison_cloud_heights(H_a, t_f64, PackedInt32Array([X, si, fw, int(seed), nT]), PackedFloat64Array([E, float(sh.h), float(sh.e), ph]))
+			var c_i := PackedInt32Array()
+			c_i.resize(C.size())
+			for ci in C.size():
+				c_i[ci] = int(C[ci])
+			nat.nature_poison_cloud_sheet(p.C, H_a, lg, c_i, p.w, p.h, p.ox, p.oy, p.tx, p.ty, p.fx, p.fade, X, fw, iy0, d, float(sh.a), ph)
+			nat.nature_poison_cloud_curls(p.C, c_i, t_f64, PackedInt32Array([p.w, p.h, p.ox, p.oy, d, nT]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, float(sh.a)]))
+			return
+	if not used_nat:
+		for x in range(-X, X + 1):
+			var H := height(sh, si, E, x + 0.5, ph, T, seed)
+			if H < 0.6:
+				continue
+			var top := -int(MATH.jround(H))
+			var sx := 1.0 if x == 0 else float(sign(x))
+			var vx := x * 0.05 - ph * float(fw) * sx
+			var jx := floorf(vx)
+			var fx := vx - jx
+			var ux := fx * fx * (3.0 - 2.0 * fx)
+			var m0 := int(fposmod(jx, float(fw)))
+			var m1 := int(fposmod(jx + 1.0, float(fw)))
+			for y in range(top, 2):
+				var v := MATH.clamp(-float(y) / H)
+				var vy := y * 0.55
+				var jy := floorf(vy)
+				var fy := vy - jy
+				var uy := fy * fy * (3.0 - 2.0 * fy)
+				var ro := (int(jy) - iy0) * fw
+				var s0 := lg[ro + m0]
+				var s1 := lg[ro + m1]
+				var s2 := lg[ro + fw + m0]
+				var s3 := lg[ro + fw + m1]
+				var t0 := s0 + (s1 - s0) * ux
+				var t1 := s2 + (s3 - s2) * ux
+				var streak := 0.7 + 0.3 * ((t0 + (t1 - t0) * uy) * 2.0 - 1.0)
+				var lv := v - (streak - 0.7) * 0.6
+				var c: int
+				if y == top:
+					c = C[maxi(1, 4 - d)]
+				elif lv < 0.16:
+					c = C[6 - d]
+				elif lv < 0.42:
+					c = C[5 - d]
+				elif lv < 0.68:
+					c = C[4 - d]
+				else:
+					c = C[maxi(1, 3 - d)]
+				p.blend(x, y, c, float(sh.a) * (0.65 if y == top else (0.6 + 0.4 * (1.0 - v)) * streak))
 	for g in T:
 		var k := MATH.sin(PI * float(g.q))
 		if k < 0.15 or float(g.h) < 4.0:
@@ -136,6 +160,12 @@ static func sheet(p, C: Array, sh: Dictionary, si: int, E: float, t: float, seed
 			a += 0.1
 
 static func plumes(p, C: Array, E: float, t: float, seed) -> void:
+	var nat = p._get_nat() if (not p._clipped and p.sn == 0.0 and p.cs == 1.0) else null
+	var c_i := PackedInt32Array()
+	if nat != null:
+		c_i.resize(C.size())
+		for ci in C.size():
+			c_i[ci] = int(C[ci])
 	FLY.cycle(t, D, 5, seed, func(g: RNG.Rng) -> float: return g.range(2.4, 3.2), func(age: float, L: float, R: RNG.Rng, _i: int) -> void:
 		var u := age / L
 		var x0: float = R.range(-0.55, 0.55) * E
@@ -146,6 +176,9 @@ static func plumes(p, C: Array, E: float, t: float, seed) -> void:
 		var head := 14.0 + rise * age
 		var tail := maxf(10.0, head - ln)
 		var fade := MATH.smooth(0, 0.15, u) * (1.0 - MATH.smooth(0.5, 1, u))
+		if nat != null:
+			nat.nature_poison_cloud_plume(p.C, c_i, PackedInt32Array([p.w, p.h, p.ox, p.oy]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, x0, amp, ph, age, head, tail, fade]))
+			return
 		var h := tail
 		while h <= head:
 			var s := (h - tail) / maxf(1.0, head - tail)

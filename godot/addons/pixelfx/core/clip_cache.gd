@@ -3,6 +3,30 @@ extends RefCounted
 const PX = preload("res://addons/pixelfx/core/fx.gd")
 
 const MAX_BYTES := 64 << 20
+const MAX_SHARED := 64
+
+static var _shared := {}
+static var _shared_order: Array = []
+
+static func get_shared(key: String):
+	if not _shared.has(key):
+		return null
+	var idx := _shared_order.find(key)
+	if idx >= 0:
+		_shared_order.remove_at(idx)
+	_shared_order.append(key)
+	return _shared[key]
+
+static func put_shared(key: String, clip) -> void:
+	if _shared.has(key):
+		var idx := _shared_order.find(key)
+		if idx >= 0:
+			_shared_order.remove_at(idx)
+	_shared[key] = clip
+	_shared_order.append(key)
+	while _shared_order.size() > MAX_SHARED:
+		var oldest: String = _shared_order.pop_front()
+		_shared.erase(oldest)
 
 var frames: Array = []
 var fps := 30.0

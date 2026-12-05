@@ -30,6 +30,7 @@ const META := {
 }
 
 static var _bands := {}
+static var _bands_soa := {}
 
 static func bands(seed) -> Array:
 	if _bands.has(seed):
@@ -58,6 +59,23 @@ static func bands(seed) -> Array:
 		y += int(h)
 		i += 1
 	_bands[seed] = out
+	var nb := out.size()
+	var bi := PackedInt32Array()
+	var bf := PackedFloat64Array()
+	bi.resize(nb * 4)
+	bf.resize(nb * 5)
+	for k in nb:
+		var b: Dictionary = out[k]
+		bi[k * 4 + 0] = int(b.i)
+		bi[k * 4 + 1] = int(b.y)
+		bi[k * 4 + 2] = int(b.h)
+		bi[k * 4 + 3] = int(b.dir)
+		bf[k * 5 + 0] = float(b.off)
+		bf[k * 5 + 1] = float(b.t0)
+		bf[k * 5 + 2] = float(b.t1)
+		bf[k * 5 + 3] = float(b.o0)
+		bf[k * 5 + 4] = float(b.o1)
+	_bands_soa[seed] = { n = nb, bi = bi, bf = bf }
 	return out
 
 static func tear(b: Dictionary, t: float, t0: float, t1: float, salt: int) -> float:
@@ -80,6 +98,21 @@ static func draw(p0, t: float, o: Dictionary) -> void:
 	var B := bands(o.seed)
 	var fr: int = int(floor(t / TICK))
 	var out: bool = t >= OUT0
+	if p.exact and not p0._clipped and p0.sn == 0.0 and p0.cs == 1.0:
+		var nat_gw = p0._get_nat()
+		if nat_gw != null:
+			var soa: Dictionary = _bands_soa[o.seed]
+			var pal_i := PackedInt32Array([int(PAL[0]), int(PAL[1]), int(PAL[2]), int(PAL[3]), int(PAL[4]), int(PAL[5]), int(PAL[6]), int(PAL[7])])
+			var sp_gw: int = nat_gw.transitions_glitch_wipe(p0.C, p0.L, p0.frame.light_x0, p0.frame.light_x1, soa.bi, soa.bf, pal_i, PackedInt32Array([soa.n, p0.w, p0.h, p0.ox, p0.oy, ink, RED, C.WHITE, fr, 1 if out else 0]), PackedFloat64Array([p0.tx, p0.ty, p0.fx, p0.fade, p0.fade * p0.lightK, t]))
+			if sp_gw >= 0:
+				var ly0 := sp_gw & 65535
+				var ly1 := sp_gw >> 16
+				if ly0 < p0.frame.light_y0:
+					p0.frame.light_y0 = ly0
+				if ly1 > p0.frame.light_y1:
+					p0.frame.light_y1 = ly1
+				p0.frame.has_light = true
+			return
 	for b in B:
 		var k: float = tear(b, t, b.o0, b.o1, 7) if out else tear(b, t, b.t0, b.t1, 3)
 		if (not out and k <= 0.0) or (out and k >= 1.0):

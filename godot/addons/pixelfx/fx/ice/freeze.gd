@@ -109,6 +109,11 @@ class Inst extends RefCounted:
 	const BW := 36
 
 	var col: Array
+	var _col_p: PackedInt32Array
+	var _ord_i := PackedInt32Array()
+	var _ord_f := PackedFloat64Array()
+	var _blk_i := PackedInt32Array()
+	var _blk_f := PackedFloat64Array()
 	var R
 	var ps
 	var bits
@@ -140,6 +145,7 @@ class Inst extends RefCounted:
 
 	func _init(o: Dictionary) -> void:
 		col = CL.fit(o.palette, 8)
+		_col_p = PackedInt32Array(col)
 		R = RNG.Rng.new(o.seed)
 		A = o.actor
 		seed_v = int(o.seed)
@@ -231,6 +237,15 @@ class Inst extends RefCounted:
 			var dx: int = -1 if not _on(x - 1, y) else (1 if not _on(x + 1, y) else (-1 if RNG.rand(i, 9) < 0.5 else 1))
 			var dy: int = -1 if not _on(x, y - 1) else (-1 if RNG.rand(i, 4) < 0.5 else 0)
 			feathers.append({ x = int(A.x) + x + dx, y = int(A.y) + y + dy, dx = dx, dy = dy, L = 1 + int(floor(RNG.rand(i, 7) * 2.6)), at = reach[i] + 0.04 })
+		var no := order.size()
+		_ord_i.resize(maxi(1, no) * 3)
+		_ord_f.resize(maxi(1, no))
+		for k in no:
+			var idx: int = order[k]
+			_ord_i[k * 3] = idx % W
+			_ord_i[k * 3 + 1] = int(idx / W)
+			_ord_i[k * 3 + 2] = int(ice[idx])
+			_ord_f[k] = float(reach[idx])
 
 	func _build_block() -> void:
 		fid.resize(BW * (Y1 - Y0))
@@ -303,6 +318,18 @@ class Inst extends RefCounted:
 			e.at = at
 		for k in SELF.VERT_KEYS:
 			verts.append(SELF.V[k])
+		var bh := Y1 - Y0
+		var nf := facets.size()
+		_blk_i.resize(BW * bh + nf)
+		for bi in BW * bh:
+			_blk_i[bi] = fid[bi]
+		for fi in nf:
+			_blk_i[BW * bh + fi] = int(facets[fi].tint)
+		_blk_f.resize(nf * 3)
+		for fi in nf:
+			_blk_f[fi * 3] = float(facets[fi].at)
+			_blk_f[fi * 3 + 1] = 0.0
+			_blk_f[fi * 3 + 2] = float(facets[fi].alpha)
 
 	func _facet_pts(k: int) -> Array:
 		var out := []
@@ -330,6 +357,9 @@ class Inst extends RefCounted:
 			ps.spawn(SIM.P.STAR, x, y - 2.0, 0.0, -6.0, R.range(0.2, 0.4), CL.WHITE, R.range(0.8, 1.6))
 
 	func _floor_frost(p, out: float) -> void:
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			p._get_nat().khss_ice_freeze(p.C, p.L, p._lx0, p._lx1, _col_p, _ord_i, _ord_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, out, REACH, SNAP]))
+			return
 		for x in range(-int(REACH), int(REACH) + 1):
 			var d := absf(x + 0.5) / REACH
 			var arrive := SNAP * (1.0 - d)
@@ -361,26 +391,37 @@ class Inst extends RefCounted:
 		var thaw := -1.0
 		if t >= BURST:
 			thaw = MATH.ease("inQuad", MATH.seg(t, BURST, BURST + THAW)) * (H + 2) - 2.0
-		for i in order:
-			var age: float = t - reach[i]
-			if age < 0.0:
-				break
-			var x: int = i % W
-			var y: int = int(i / W)
-			if y < thaw:
-				continue
-			var c: int
-			if y < thaw + 1.2 and t >= BURST:
-				c = col[7]
-			elif age < 0.016:
-				c = CL.WHITE
-			elif age < 0.045:
-				c = col[6]
-			else:
-				c = ice[i]
-			p.px(A.x + x, A.y + y, c)
-			if age < 0.03:
-				p.light(A.x + x, A.y + y, col[6], 0.3)
+		if not order.is_empty() and not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var sp: int = p._get_nat().khss_ice_freeze(p.C, p.L, p._lx0, p._lx1, _col_p, _ord_i, _ord_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, order.size(), int(A.x), int(A.y), 1 if t >= BURST else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, thaw]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+		else:
+			for i in order:
+				var age: float = t - reach[i]
+				if age < 0.0:
+					break
+				var x: int = i % W
+				var y: int = int(i / W)
+				if y < thaw:
+					continue
+				var c: int
+				if y < thaw + 1.2 and t >= BURST:
+					c = col[7]
+				elif age < 0.016:
+					c = CL.WHITE
+				elif age < 0.045:
+					c = col[6]
+				else:
+					c = ice[i]
+				p.px(A.x + x, A.y + y, c)
+				if age < 0.03:
+					p.light(A.x + x, A.y + y, col[6], 0.3)
 		if t >= BURST:
 			return
 		for f in feathers:
@@ -396,31 +437,44 @@ class Inst extends RefCounted:
 			return
 		var jx := float(_jolt())
 		var wh := t >= FLASH
-		for F in facets:
+		for fi in facets.size():
+			var F: Dictionary = facets[fi]
 			var g := 0.0
 			for s0 in SWEEPS:
 				g = maxf(g, M.sin(PI * MATH.clamp((t - s0 - F.d * 0.32) / 0.13)))
 			F.g = g * (0.35 + 0.65 * F.lit)
-		for y in range(Y0, Y1):
-			for x in range(X0, X1):
-				var f := _at(x, y)
-				if f < 0:
-					continue
-				var F: Dictionary = facets[f]
-				var age: float = t - F.at
-				if age < 0.0:
-					continue
-				if wh:
-					p.px(x + jx, y, CL.WHITE)
-					continue
-				if age < 0.03:
-					p.blend(x + jx, y, col[7], 0.55)
-					continue
-				var fresh: float = 1.0 - MATH.clamp((age - 0.03) / 0.1)
-				var g: float = F.g
-				p.blend(x + jx, y, col[6] if (fresh > 0.5 or g > 0.5) else F.tint, F.alpha + 0.25 * fresh + 0.15 * g)
-				if g > 0.05:
-					p.light(x + jx, y, col[5], 0.42 * g)
+			_blk_f[fi * 3 + 1] = F.g
+		if not p._clipped and p.sn == 0.0 and p.cs == 1.0 and p._get_nat() != null:
+			var sp: int = p._get_nat().khss_ice_freeze(p.C, p.L, p._lx0, p._lx1, _col_p, _blk_i, _blk_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 2, X0, X1, Y0, Y1, 1 if wh else 0]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, t, jx]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+		else:
+			for y in range(Y0, Y1):
+				for x in range(X0, X1):
+					var f := _at(x, y)
+					if f < 0:
+						continue
+					var F: Dictionary = facets[f]
+					var age: float = t - F.at
+					if age < 0.0:
+						continue
+					if wh:
+						p.px(x + jx, y, CL.WHITE)
+						continue
+					if age < 0.03:
+						p.blend(x + jx, y, col[7], 0.55)
+						continue
+					var fresh: float = 1.0 - MATH.clamp((age - 0.03) / 0.1)
+					var g: float = F.g
+					p.blend(x + jx, y, col[6] if (fresh > 0.5 or g > 0.5) else F.tint, F.alpha + 0.25 * fresh + 0.15 * g)
+					if g > 0.05:
+						p.light(x + jx, y, col[5], 0.42 * g)
 		for e in edges:
 			if e.floor or t < e.at:
 				continue

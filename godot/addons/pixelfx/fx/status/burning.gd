@@ -44,6 +44,9 @@ const ACT := {
 const D := 1.2
 const TICK := 0.6
 const WIND := -14.0
+static var _sp_key := ""
+static var _sp_data := PackedByteArray()
+static var _sp_res := {}
 
 static func since(t: float) -> float:
 	return L.wpos(t, TICK)
@@ -60,6 +63,9 @@ static func edge_of(S: Dictionary, H: int, q: float, side: int) -> Array:
 	return [row[0] if side < 0 else row[1], my]
 
 static func spots(a: Dictionary, seed: int) -> Dictionary:
+	var key := "%d:%d:%d:%d:%d" % [a.x, a.y, a.mask.w, a.mask.h, seed]
+	if key == _sp_key and a.mask.data == _sp_data:
+		return _sp_res
 	var S := L.shape(a)
 	var H: int = S.h
 	var W: int = S.w
@@ -110,7 +116,11 @@ static func spots(a: Dictionary, seed: int) -> Dictionary:
 			var pick: Array = cand[int(floor(R.next() * cand.size()))]
 			batch.append({ x = a.x + pick[0] + 0.5, y = a.y + pick[1] + 0.5, r = R.range(3.2, 4.4) })
 		scorch.append(batch)
-	return { list = list, scorch = scorch }
+	var res := { list = list, scorch = scorch }
+	_sp_key = key
+	_sp_data = a.mask.data
+	_sp_res = res
+	return res
 
 static func draw_back(p, t: float, o: Dictionary) -> void:
 	var F := C.fit(o.palette, 9)
@@ -118,11 +128,7 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var a: Dictionary = o.actor
 	var fl := flare(t)
 	var flick := 0.8 + 0.2 * L.tnoise(t, D, 7.5, 3)
-	p.shade(-30, -3, 30, 7, func(x: float, y: float, out) -> void:
-		var d := sqrt(M.pow(x / 26.0, 2.0) + M.pow((y - 0.5) / 4.5, 2.0))
-		if d < 1.0:
-			out.l = C.mix(F[3], F[4], 0.5)
-			out.k = (0.16 + 0.22 * fl) * flick * (1.0 - d) * (1.0 - d))
+	L.floor_light(p, -30.0, -3.0, 30.0, 7.0, 0.0, 0.5, 26.0, 4.5, C.mix(F[3], F[4], 0.5), (0.16 + 0.22 * fl) * flick)
 	var smoke_c := C.mix(C.hex(o.smoke), F[6], 0.2)
 	var list: Array = spots(a, o.seed).list
 	FLY.cycle(t, D, 16, o.seed + 4, func(r) -> float: return r.range(0.8, 1.2), func(age: float, life: float, r, i: int) -> void:
@@ -143,33 +149,56 @@ static func draw(p, t: float, o: Dictionary) -> void:
 	var ph := since(t)
 	var tick := int(floor(t / TICK)) % 2
 	var fl := flare(t)
-	if ph < 0.034:
-		for bp in S.body:
-			p.px(a.x + bp[0], a.y + bp[1], C.WHITE)
-	elif ph < 0.22:
-		var k := 1.0 - (ph - 0.034) / 0.186
-		for bp in S.body:
-			p.blend(a.x + bp[0], a.y + bp[1], F[4], 0.55 * k)
-	for sc in scorch[tick]:
-		var grow := M.clamp(ph / 0.14)
-		var fade := 1.0 - M.clamp((ph - 0.25) / 0.33)
-		var r: float = sc.r * (0.4 + 0.6 * grow)
-		if fade <= 0.0:
-			continue
-		for bp in S.body:
-			var mx: int = bp[0]
-			var my: int = bp[1]
-			var x: float = a.x + mx + 0.5
-			var y: float = a.y + my + 0.5
-			var d := sqrt(M.pow(x - sc.x, 2.0) + M.pow((y - sc.y) * 1.2, 2.0)) + RNG.rand(mx, my, 7) * 0.9
-			if d > r:
+	var used_nat := false
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var nat = p._get_nat()
+		if nat != null:
+			var sc_list: Array = scorch[tick]
+			var aux_f := PackedFloat64Array()
+			aux_f.resize(maxi(1, sc_list.size()) * 3)
+			for si in sc_list.size():
+				var sc: Dictionary = sc_list[si]
+				aux_f[si * 3] = float(sc.x)
+				aux_f[si * 3 + 1] = float(sc.y)
+				aux_f[si * 3 + 2] = float(sc.r)
+			var sp: int = nat.khss_status_effects(p.C, p.L, p._lx0, p._lx1, PackedInt32Array(F), S.body_xy, L._DUMMY_I32, aux_f, PackedInt32Array([p.w, p.h, p.ox, p.oy, 1, S.body.size(), int(a.x), int(a.y), sc_list.size(), int(CH[0]), int(CH[1])]), PackedFloat64Array([p.tx, p.ty, p.fx, p.fade, p.fade * p.lightK, ph, t]))
+			if sp >= 0:
+				var ly0 := sp & 0xFFFF
+				var ly1 := sp >> 16
+				if ly0 < p.frame.light_y0:
+					p.frame.light_y0 = ly0
+				if ly1 > p.frame.light_y1:
+					p.frame.light_y1 = ly1
+				p.frame.has_light = true
+			used_nat = true
+	if not used_nat:
+		if ph < 0.034:
+			for bp in S.body:
+				p.px(a.x + bp[0], a.y + bp[1], C.WHITE)
+		elif ph < 0.22:
+			var k := 1.0 - (ph - 0.034) / 0.186
+			for bp in S.body:
+				p.blend(a.x + bp[0], a.y + bp[1], F[4], 0.55 * k)
+		for sc in scorch[tick]:
+			var grow := M.clamp(ph / 0.14)
+			var fade := 1.0 - M.clamp((ph - 0.25) / 0.33)
+			var r: float = sc.r * (0.4 + 0.6 * grow)
+			if fade <= 0.0:
 				continue
-			var edge: bool = d > r - 1.0
-			if edge:
-				p.dot(x - 0.5, y - 0.5, F[3] if RNG.rand(mx, my, int(floor(t * 20.0))) < 0.5 else F[4], fade * 1.2)
-			else:
-				p.dot(x - 0.5, y - 0.5, CH[0] if d < r * 0.5 else CH[1], fade * 1.1)
-		p.glow(sc.x, sc.y, 6, F[4], 0.3 * fade)
+			for bp in S.body:
+				var mx: int = bp[0]
+				var my: int = bp[1]
+				var x: float = a.x + mx + 0.5
+				var y: float = a.y + my + 0.5
+				var d := sqrt(M.pow(x - sc.x, 2.0) + M.pow((y - sc.y) * 1.2, 2.0)) + RNG.rand(mx, my, 7) * 0.9
+				if d > r:
+					continue
+				var edge: bool = d > r - 1.0
+				if edge:
+					p.dot(x - 0.5, y - 0.5, F[3] if RNG.rand(mx, my, int(floor(t * 20.0))) < 0.5 else F[4], fade * 1.2)
+				else:
+					p.dot(x - 0.5, y - 0.5, CH[0] if d < r * 0.5 else CH[1], fade * 1.1)
+			p.glow(sc.x, sc.y, 6, F[4], 0.3 * fade)
 	for sp in list:
 		for tg in sp.tongues:
 			var h: float = tg.h * (0.85 + 0.25 * L.tnoise(t, D, 5.0, tg.n)) * (1.0 + 1.6 * fl)
