@@ -17,15 +17,15 @@ const META := {
 
 static func spec() -> Dictionary:
 	return {
-		"palette": ["#1E0D22", "#8C2C4E", "#48C8A0", "#F0FFF6"],
+		"palette": S.PAL["scarlet_rot"],
 		"layers": [
-			# Mycelial fungal ring blooming beneath the sprouting toadstool
+			# Creeping Scarlet Rot mycelial tendrils blooming beneath the sprouting cap
 			S.decal({
 				"t0": 0.0, "t1": 0.92,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [0.4, 1.0, 0.4], "scale1": [3.2, 1.0, 3.2],
+				"scale0": [0.45, 1.0, 0.45], "scale1": [3.6, 1.0, 3.6],
 				"c0": 1, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.35,
-				"hdr": 2.4, "style": S.DECAL_ABYSS, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 3.4, "style": S.DECAL_ABYSS, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Phase 1: toadstool stalk & cap pushing up, swelling & trembling before pop
 			S.solid({
@@ -50,22 +50,34 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.7,
 				"hdr": 4.8, "turbulence": 0.4, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Phase 3: heavy billowing volumetric scarlet-teal spore cloud
+			# Phase 3: heavy self-shadowed billowing Scarlet Rot miasma cloud
 			S.burst({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.29, "t1": 0.98, "count": 34, "seed_off": 67,
-				"pos0": [0.0, 0.85, 0.0], "pos1": [0.0, 1.8, 0.0],
-				"scale0": [0.48, 0.48, 0.48], "scale1": [1.7, 1.7, 1.7],
-				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.52,
-				"hdr": 0.78, "style": S.PARTICLE_SMOKE,
+				"t0": 0.29, "t1": 0.98, "count": 36, "seed_off": 67,
+				"pos0": [0.0, 0.85, 0.0], "pos1": [0.0, 1.85, 0.0],
+				"scale0": [0.54, 0.54, 0.54], "scale1": [1.85, 1.85, 1.85],
+				"c0": 1, "c1": 0, "alpha_in": 0.08, "alpha_out": 0.52,
+				"hdr": 0.58, "style": S.PARTICLE_SMOKE,
 				"emit_mode": S.EMIT_SPHERE, "spread": 0.55, "speed": 3.0,
 				"gravity": 0.25, "drag": 1.85, "turbulence": 0.6,
 				"life_min": 0.55, "life_max": 1.0,
 			}),
-			# Dense constellation of glowing turquoise spores drifting down twinkling
+			# Curled glowing Aeonia rot flakes fluttering outward
+			S.burst({
+				"batch_mode": S.MODE_ALPHA,
+				"t0": 0.30, "t1": 1.0, "count": 26, "seed_off": 91,
+				"pos0": [0.0, 0.9, 0.0], "pos1": [0.0, 1.65, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.07, 0.07, 0.07],
+				"c0": 3, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.45,
+				"hdr": 2.8, "style": S.PARTICLE_ASH,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.62, "speed": 3.6,
+				"gravity": -1.0, "drag": 2.2, "swirl": 1.5, "turbulence": 0.62,
+				"life_min": 0.55, "life_max": 1.0,
+			}),
+			# Dense constellation of glowing rot spores drifting down twinkling
 			S.burst({
 				"batch_mode": S.MODE_ADD,
-				"t0": 0.29, "t1": 1.0, "count": 44, "seed_off": 107,
+				"t0": 0.29, "t1": 1.0, "count": 28, "seed_off": 107,
 				"pos0": [0.0, 0.9, 0.0], "pos1": [0.0, 1.6, 0.0],
 				"scale0": [0.14, 0.14, 0.14], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.45,

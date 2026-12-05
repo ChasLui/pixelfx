@@ -17,39 +17,48 @@ const META := {
 
 static func spec() -> Dictionary:
 	return {
-		"palette": ["#0D1538", "#3A6CE8", "#9AE6FF", "#FFFFFA"],
+		"palette": ["#140B29", "#7C3FD4", "#FFBA6B", "#FFFBF0"],
 		"layers": [
 			# Streaking Radahn-style celestial comets slashing diagonally across the night sky
 			S.stream({
 				"t0": 0.0, "t1": 1.0, "count": 28, "seed_off": 11,
 				"pos0": [-7.5, 9.4, -4.5], "pos1": [7.5, 4.2, -1.5],
-				"scale0": [0.20, 0.20, 0.20], "scale1": [0.04, 0.04, 0.04],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.42,
-				"hdr": 5.8, "style": S.PARTICLE_STREAK, "emit_mode": S.EMIT_LINE,
+				"hdr": 6.0, "style": S.PARTICLE_STREAK, "emit_mode": S.EMIT_LINE,
 				"spread": 5.2, "speed": 13.8, "gravity": -1.8, "drag": 0.15,
-				"turbulence": 0.25, "stretch": 5.6, "life_min": 0.22, "life_max": 0.56,
+				"turbulence": 0.25, "stretch": 5.8, "life_min": 0.22, "life_max": 0.56,
 			}),
-			# Hero comet blaze 1 scorching across the upper sky
+			# Glowing Radahn meteor cores tumbling diagonally along the comet arcs
+			S.solid({
+				"t0": 0.06, "t1": 0.52, "count": 1, "seed_off": 19,
+				"pos0": [-6.8, 9.8, -4.2], "pos1": [4.4, 4.8, -1.8],
+				"scale0": [0.34, 0.34, 0.34], "scale1": [0.22, 0.22, 0.22],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [4.2, 5.4, 3.6],
+				"c0": 1, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.35,
+				"hdr": 3.4, "style": S.SOLID_ROCK, "ease": S.EASE_OUT_CUBIC,
+			}),
+			# Hero Radahn comet blaze 1 scorching across the upper sky
 			S.beam({
 				"t0": 0.06, "t1": 0.46, "seed_off": 29,
 				"pos0": [-6.8, 9.8, -4.2], "pos1": [4.4, 4.8, -1.8],
-				"scale0": [0.18, 1.0, 0.18], "scale1": [0.04, 1.0, 0.04],
+				"scale0": [0.22, 1.0, 0.22], "scale1": [0.05, 1.0, 0.05],
 				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.55,
-				"hdr": 5.6, "style": S.BEAM_LASER, "swirl": 1.2,
+				"hdr": 6.0, "style": S.BEAM_FLAME, "swirl": 1.6,
 				"ease": S.EASE_OUT_CUBIC,
 			}),
-			# Hero comet blaze 2 on the opposite arc
+			# Hero Radahn comet blaze 2 with gravity-violet plasma tail
 			S.beam({
 				"t0": 0.52, "t1": 0.92, "seed_off": 43,
 				"pos0": [-4.4, 10.2, -5.0], "pos1": [6.8, 5.2, -2.0],
-				"scale0": [0.16, 1.0, 0.16], "scale1": [0.03, 1.0, 0.03],
-				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.55,
-				"hdr": 5.2, "style": S.BEAM_LASER, "swirl": -1.0,
+				"scale0": [0.20, 1.0, 0.20], "scale1": [0.04, 1.0, 0.04],
+				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.55,
+				"hdr": 5.6, "style": S.BEAM_LASER, "swirl": -1.2,
 				"ease": S.EASE_OUT_CUBIC,
 			}),
 			# High twinkling starfield glints across the night dome
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 44, "seed_off": 61,
+				"t0": 0.0, "t1": 1.0, "count": 36, "seed_off": 61,
 				"pos0": [0.0, 9.0, -3.5], "pos1": [0.0, 8.5, -3.5],
 				"scale0": [0.22, 0.22, 0.22], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.15, "alpha_out": 0.48,

@@ -19,14 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": ["#0B100A", "#325214", "#9AD22C", "#EDFF8A"],
 		"layers": [
-			# Deep black tar bed veined from within by glowing chartreuse fissures
+			# Deep black tar bed veined by creeping rot & venom tendrils
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
-				"scale0": [3.5, 1.0, 3.5], "scale1": [3.75, 1.0, 3.75],
+				"scale0": [3.6, 1.0, 3.6], "scale1": [4.0, 1.0, 4.0],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 0.7854, 0.0],
 				"c0": 1, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.1,
-				"hdr": 2.4, "style": S.DECAL_ABYSS, "ease": S.EASE_PULSE,
+				"hdr": 3.2, "style": S.DECAL_ABYSS, "ease": S.EASE_PULSE,
 			}),
 			# Drifting iridescent oil-sheen ripple skimming across the tar surface
 			S.decal({
@@ -64,15 +64,15 @@ static func spec() -> Dictionary:
 				"emit_mode": S.EMIT_CYLINDER, "spread": 1.25, "speed": 1.85,
 				"gravity": -6.0, "drag": 0.85, "life_min": 0.25, "life_max": 0.65,
 			}),
-			# Fraying toxic vapour ribbons curling upward from the tar surface
+			# Self-shadowed billowing toxic miasma curling upward from the tar surface
 			S.stream({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.0, "t1": 1.0, "count": 24, "seed_off": 113,
-				"pos0": [0.0, 0.14, 0.0], "pos1": [0.0, 1.95, 0.0],
-				"scale0": [0.4, 0.4, 0.4], "scale1": [1.3, 1.3, 1.3],
-				"c0": 2, "c1": 0, "alpha_in": 0.2, "alpha_out": 0.5,
-				"hdr": 0.7, "style": S.PARTICLE_SMOKE,
-				"emit_mode": S.EMIT_CYLINDER, "spread": 1.3, "speed": 1.05,
+				"t0": 0.0, "t1": 1.0, "count": 28, "seed_off": 113,
+				"pos0": [0.0, 0.14, 0.0], "pos1": [0.0, 2.05, 0.0],
+				"scale0": [0.46, 0.46, 0.46], "scale1": [1.45, 1.45, 1.45],
+				"c0": 1, "c1": 0, "alpha_in": 0.2, "alpha_out": 0.5,
+				"hdr": 0.65, "style": S.PARTICLE_SMOKE,
+				"emit_mode": S.EMIT_CYLINDER, "spread": 1.35, "speed": 1.05,
 				"gravity": 0.72, "drag": 0.75, "swirl": 1.2, "turbulence": 0.55,
 				"life_min": 0.5, "life_max": 0.95,
 			}),

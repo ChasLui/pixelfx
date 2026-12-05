@@ -67,15 +67,15 @@ static func spec() -> Dictionary:
 				"hdr": 3.2, "style": S.BEAM_PILLAR, "speed": 1.8,
 				"swirl": 1.2, "turbulence": 0.15, "ease": S.EASE_OUT_QUAD,
 			}),
-			# Phase 3: detached petals & golden leaves lifting gently skyward
+			# Phase 3: curled detached petals & golden Erdtree leaves lifting gently skyward
 			S.stream({
-				"batch_mode": S.MODE_ADD,
+				"batch_mode": S.MODE_ALPHA,
 				"t0": 0.3, "t1": 1.0, "count": 28, "seed_off": 83,
 				"pos0": [0.0, 0.85, 0.0], "pos1": [0.0, 2.8, 0.0],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.05, 0.05, 0.05],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.08, 0.08, 0.08],
 				"c0": 3, "c1": 2, "color": "#FFD8E4",
 				"alpha_in": 0.12, "alpha_out": 0.45,
-				"hdr": 3.2, "style": S.PARTICLE_ASH,
+				"hdr": 2.8, "style": S.PARTICLE_ASH,
 				"emit_mode": S.EMIT_HELIX, "spread": 1.15, "speed": 1.35,
 				"gravity": 0.85, "drag": 0.7, "swirl": 2.2, "turbulence": 0.45,
 				"life_min": 0.55, "life_max": 1.0,

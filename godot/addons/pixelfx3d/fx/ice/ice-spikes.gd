@@ -19,13 +19,13 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["frostbite"],
 		"layers": [
-			# Racing floor rime path stretching forward along +X
+			# Racing floor rime mandala path stretching forward along +X
 			S.decal({
 				"t0": 0.0, "t1": 0.88,
 				"pos0": [0.6, 0.03, 0.0], "pos1": [2.4, 0.03, 0.0],
-				"scale0": [1.2, 1.0, 0.9], "scale1": [4.8, 1.0, 1.85],
-				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.35,
-				"hdr": 2.4, "style": S.DECAL_FROST, "ease": S.EASE_OUT_QUAD,
+				"scale0": [1.2, 1.0, 0.9], "scale1": [5.0, 1.0, 2.05],
+				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.35,
+				"hdr": 3.2, "style": S.DECAL_FROST, "ease": S.EASE_OUT_QUAD,
 			}),
 			# Wave 1: near cluster of jagged ice blades erupting first
 			S.solid({
@@ -82,13 +82,25 @@ static func spec() -> Dictionary:
 			# Cold glacial vapour rolling off the erupting line
 			S.burst({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.08, "t1": 0.95, "count": 30, "seed_off": 139,
+				"t0": 0.08, "t1": 0.95, "count": 28, "seed_off": 139,
 				"pos0": [0.6, 0.25, 0.0], "pos1": [3.7, 0.55, 0.0],
 				"scale0": [0.42, 0.42, 0.42], "scale1": [1.25, 1.25, 1.25],
 				"c0": 2, "c1": 1, "alpha_in": 0.12, "alpha_out": 0.48,
-				"hdr": 0.65, "style": S.PARTICLE_FROST,
+				"hdr": 1.12, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_LINE, "spread": 0.65, "speed": 2.2,
 				"gravity": -0.4, "drag": 1.8, "turbulence": 0.42,
+				"life_min": 0.45, "life_max": 0.95,
+			}),
+			# 6-fold dendritic frost stars bursting along the spike ridge
+			S.burst({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.10, "t1": 0.94, "count": 24, "seed_off": 157,
+				"pos0": [0.7, 0.45, 0.0], "pos1": [3.6, 1.55, 0.0],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.06, 0.06, 0.06],
+				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.45,
+				"hdr": 4.0, "style": S.PARTICLE_FROST,
+				"emit_mode": S.EMIT_LINE, "spread": 0.72, "speed": 3.0,
+				"gravity": -0.8, "drag": 1.9, "swirl": 1.1, "turbulence": 0.45,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
 			# Travelling cold light sweeping forward with the spikes

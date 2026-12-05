@@ -28,14 +28,14 @@ static func spec() -> Dictionary:
 				"c0": 0, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.08,
 				"hdr": 1.6, "style": S.DECAL_ABYSS, "ease": S.EASE_LINEAR,
 			}),
-			# Wide rotating concentric ripple funnel
+			# Wide rotating concentric capillary ripple funnel
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.035, 0.0], "pos1": [0.0, 0.035, 0.0],
-				"scale0": [4.4, 1.0, 4.4], "scale1": [3.8, 1.0, 3.8],
+				"scale0": [4.5, 1.0, 4.5], "scale1": [3.9, 1.0, 3.9],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, -6.2832, 0.0],
 				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.08,
-				"hdr": 2.8, "style": S.DECAL_RIPPLE, "ease": S.EASE_LINEAR,
+				"hdr": 3.3, "style": S.DECAL_RIPPLE, "ease": S.EASE_LINEAR,
 			}),
 			# Three spiraling white-foam ribbon arms curling inward toward the eye
 			S.ribbon({
@@ -47,15 +47,24 @@ static func spec() -> Dictionary:
 				"hdr": 3.4, "arc_span": 0.9, "stretch": 0.55,
 				"turbulence": 0.25, "ease": S.EASE_LINEAR,
 			}),
-			# Central swirling vortex funnel wall
+			# Central swirling vortex funnel wall + aerated foam liner
 			S.beam({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.02, 0.0], "pos1": [0.0, 0.72, 0.0],
 				"scale0": [0.45, 1.0, 0.45], "scale1": [1.55, 1.0, 1.55],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, -6.2832, 0.0],
 				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.08,
-				"hdr": 2.2, "style": S.BEAM_TORNADO, "speed": 4.5,
+				"hdr": 2.4, "style": S.BEAM_TORNADO, "speed": 4.5,
 				"swirl": -4.8, "turbulence": 0.3, "ease": S.EASE_LINEAR,
+			}),
+			S.beam({
+				"t0": 0.0, "t1": 1.0, "seed_off": 49,
+				"pos0": [0.0, 0.02, 0.0], "pos1": [0.0, 0.62, 0.0],
+				"scale0": [0.32, 1.0, 0.32], "scale1": [1.18, 1.0, 1.18],
+				"rot0": [0.0, 0.8, 0.0], "rot1": [0.0, -5.4832, 0.0],
+				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.08,
+				"hdr": 3.0, "style": S.BEAM_WATER, "speed": 5.5,
+				"swirl": -4.2, "turbulence": 0.32, "ease": S.EASE_LINEAR,
 			}),
 			# Foam flecks spiraling inward down into the maelstrom
 			S.stream({

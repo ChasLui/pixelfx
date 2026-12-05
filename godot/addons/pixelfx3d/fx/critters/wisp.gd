@@ -54,15 +54,24 @@ static func spec() -> Dictionary:
 				"spread": 0.96, "speed": 2.2, "gravity": 0.65, "drag": 0.65,
 				"swirl": 3.6, "turbulence": 0.78, "life_min": 0.4, "life_max": 0.9,
 			}),
-			# Wandering blue-gold star embers spiralling upward
+			# Wandering blue-gold star embers & rotating rune motes spiralling upward
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 71,
+				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 71,
 				"pos0": [0.0, 1.38, 0.0], "pos1": [0.0, 2.55, 0.0],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.02, 0.02, 0.02],
+				"scale0": [0.22, 0.16, 0.18], "scale1": [0.03, 0.02, 0.03],
 				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.48,
-				"hdr": 4.8, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_HELIX,
+				"hdr": 5.2, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_HELIX,
 				"spread": 0.76, "speed": 1.2, "gravity": 1.35, "drag": 0.55,
 				"swirl": 2.4, "turbulence": 0.65, "life_min": 0.4, "life_max": 0.88,
+			}),
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 12, "seed_off": 79,
+				"pos0": [0.0, 1.45, 0.0], "pos1": [0.0, 2.15, 0.0],
+				"scale0": [0.16, 0.16, 0.16], "scale1": [0.04, 0.04, 0.04],
+				"c0": 3, "c1": 2, "alpha_in": 0.14, "alpha_out": 0.48,
+				"hdr": 4.4, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_ORBIT,
+				"spread": 0.82, "speed": 1.4, "gravity": 0.45, "drag": 0.6,
+				"swirl": -2.4, "turbulence": 0.35, "life_min": 0.45, "life_max": 0.9,
 			}),
 			# Cool spectral mist puffs trailing off the orbital path
 			S.stream({

@@ -68,9 +68,9 @@ static func spec() -> Dictionary:
 			S.decal({
 				"t0": 0.35, "t1": 0.96,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [0.45, 1.0, 0.45], "scale1": [3.0, 1.0, 3.0],
-				"c0": 1, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.4,
-				"hdr": 2.6, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
+				"scale0": [0.55, 1.0, 0.55], "scale1": [3.25, 1.0, 3.25],
+				"c0": 2, "c1": 1, "alpha_in": 0.05, "alpha_out": 0.4,
+				"hdr": 3.2, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Skidding & bouncing ice shards bursting radially from impact
 			S.solid({
@@ -83,17 +83,29 @@ static func spec() -> Dictionary:
 				"emit_mode": S.EMIT_RING, "spread": 0.32, "speed": 5.2,
 				"gravity": -12.0, "drag": 1.15, "life_min": 0.55, "life_max": 1.0,
 			}),
-			# Rolling frost vapour ring hugging the floor
+			# Rolling sparkling frost vapour ring hugging the floor
 			S.burst({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.36, "t1": 1.0, "count": 26, "seed_off": 117,
+				"t0": 0.36, "t1": 1.0, "count": 24, "seed_off": 117,
 				"pos0": [0.0, 0.22, 0.0], "pos1": [0.0, 0.45, 0.0],
 				"scale0": [0.4, 0.4, 0.4], "scale1": [1.2, 1.2, 1.2],
 				"c0": 3, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.55,
-				"hdr": 0.68, "style": S.PARTICLE_FROST,
+				"hdr": 1.15, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_RING, "spread": 0.4, "speed": 3.0,
 				"gravity": -0.35, "drag": 1.9, "turbulence": 0.45,
 				"life_min": 0.5, "life_max": 1.0,
+			}),
+			# 6-fold dendritic frost stars bursting radially on icicle impact
+			S.burst({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.36, "t1": 0.96, "count": 22, "seed_off": 139,
+				"pos0": [0.0, 0.35, 0.0], "pos1": [0.0, 1.15, 0.0],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.06, 0.06, 0.06],
+				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.45,
+				"hdr": 4.2, "style": S.PARTICLE_FROST,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.45, "speed": 4.0,
+				"gravity": -1.4, "drag": 2.2, "swirl": 1.2, "turbulence": 0.4,
+				"life_min": 0.45, "life_max": 0.95,
 			}),
 			# Impact flash light
 			S.light({

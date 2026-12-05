@@ -19,14 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["frostbite"],
 		"layers": [
-			# Frozen rime star rotating beneath the cyclone foot
+			# Frozen 6-fold rime mandala rotating beneath the cyclone foot
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [2.2, 1.0, 2.2], "scale1": [2.4, 1.0, 2.4],
+				"scale0": [2.3, 1.0, 2.3], "scale1": [2.6, 1.0, 2.6],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.1416, 0.0],
-				"c0": 1, "c1": 2, "alpha_in": 0.15, "alpha_out": 0.15,
-				"hdr": 2.2, "style": S.DECAL_FROST, "ease": S.EASE_LINEAR,
+				"c0": 2, "c1": 1, "alpha_in": 0.15, "alpha_out": 0.15,
+				"hdr": 3.0, "style": S.DECAL_FROST, "ease": S.EASE_LINEAR,
 			}),
 			# Leaning central icy tornado throat
 			S.beam({
@@ -55,31 +55,31 @@ static func spec() -> Dictionary:
 				"pos0": [0.0, 0.2, 0.0], "pos1": [0.15, 1.1, 0.0],
 				"scale0": [0.55, 0.55, 0.55], "scale1": [1.05, 1.05, 1.05],
 				"c0": 2, "c1": 1, "alpha_in": 0.22, "alpha_out": 0.45,
-				"hdr": 0.65, "style": S.PARTICLE_FROST,
+				"hdr": 1.12, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_RING, "spread": 0.95, "speed": 1.4,
 				"gravity": 0.65, "drag": 0.7, "swirl": 4.2, "turbulence": 0.55,
 				"life_min": 0.45, "life_max": 0.9,
 			}),
-			# Helical snow crystals & flakes whipping around the column
+			# Helical 6-fold dendritic snowflakes whipping around the column
 			S.stream({
 				"batch_mode": S.MODE_ADD,
-				"t0": 0.0, "t1": 1.0, "count": 32, "seed_off": 73,
+				"t0": 0.0, "t1": 1.0, "count": 30, "seed_off": 73,
 				"pos0": [0.0, 0.25, 0.0], "pos1": [0.3, 3.6, 0.12],
-				"scale0": [0.14, 0.14, 0.14], "scale1": [0.05, 0.05, 0.05],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.06, 0.06, 0.06],
 				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.35,
-				"hdr": 3.2, "style": S.PARTICLE_FROST,
+				"hdr": 3.8, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_HELIX, "spread": 1.15, "speed": 2.4,
 				"gravity": 1.2, "drag": 0.35, "swirl": 5.6, "turbulence": 0.4,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
-			# Orbiting jagged ice crystal shards caught in the updraft
+			# Orbiting 3-crystal ice clusters caught in the updraft
 			S.solid({
 				"t0": 0.0, "t1": 1.0, "count": 8, "seed_off": 103,
 				"pos0": [0.0, 0.6, 0.0], "pos1": [0.25, 3.0, 0.1],
-				"scale0": [0.11, 0.28, 0.11], "scale1": [0.08, 0.22, 0.08],
+				"scale0": [0.16, 0.36, 0.16], "scale1": [0.11, 0.26, 0.11],
 				"rot0": [0.3, 0.0, 0.2], "rot1": [1.8, 6.2832, 1.2],
 				"c0": 2, "c1": 3, "alpha_in": 0.1, "alpha_out": 0.1,
-				"hdr": 2.4, "style": S.SOLID_CRYSTAL,
+				"hdr": 2.8, "style": S.SOLID_CRYSTAL,
 				"emit_mode": S.EMIT_ORBIT, "spread": 1.05, "speed": 1.8,
 				"swirl": 4.8, "gravity": 0.4, "drag": 0.2,
 				"life_min": 0.65, "life_max": 1.0,

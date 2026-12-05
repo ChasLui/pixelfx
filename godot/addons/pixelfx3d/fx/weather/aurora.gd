@@ -49,22 +49,32 @@ static func spec() -> Dictionary:
 				"hdr": 3.4, "stretch": 0.75, "turbulence": 0.58,
 				"ease": S.EASE_PULSE,
 			}),
+			# Celestial iridescent violet-teal upper veil sweeping behind
+			S.ribbon({
+				"t0": 0.0, "t1": 1.0, "seed_off": 43,
+				"pos0": [0.4, 9.2, -4.8], "pos1": [-0.4, 8.8, -4.4],
+				"scale0": [10.6, 2.2, 10.6], "scale1": [9.8, 2.0, 9.8],
+				"rot0": [0.24, -0.35, 0.14], "rot1": [0.24, 0.35, -0.14],
+				"color": "#7B68EE", "alpha_in": 0.08, "alpha_out": 0.08,
+				"hdr": 2.4, "stretch": 0.88, "turbulence": 0.78,
+				"ease": S.EASE_IN_OUT,
+			}),
 			# Vertical celestial light-curtain strands descending from the ribbons
 			S.beam({
-				"t0": 0.0, "t1": 1.0, "count": 6, "seed_off": 53,
+				"t0": 0.0, "t1": 1.0, "count": 7, "seed_off": 53,
 				"pos0": [0.0, 5.2, -3.0], "pos1": [0.0, 10.4, -3.0],
 				"scale0": [0.65, 1.0, 0.65], "scale1": [0.82, 1.0, 0.82],
 				"c0": 1, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.06,
-				"hdr": 2.2, "style": S.BEAM_PILLAR, "spread": 6.0,
+				"hdr": 2.5, "style": S.BEAM_PILLAR, "spread": 6.0,
 				"swirl": 0.65, "turbulence": 0.42, "ease": S.EASE_PULSE,
 			}),
 			# High-altitude drifting stardust glints across the night sky
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 40, "seed_off": 71,
+				"t0": 0.0, "t1": 1.0, "count": 36, "seed_off": 71,
 				"pos0": [0.0, 7.8, -1.0], "pos1": [0.0, 5.8, -1.0],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.03, 0.03, 0.03],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.14, "alpha_out": 0.45,
-				"hdr": 4.2, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_BOX_RAIN,
+				"hdr": 4.6, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_BOX_RAIN,
 				"spread": 10.0, "speed": 0.35, "gravity": -0.12, "drag": 0.8,
 				"swirl": 0.45, "turbulence": 0.6, "life_min": 0.45, "life_max": 0.95,
 			}),

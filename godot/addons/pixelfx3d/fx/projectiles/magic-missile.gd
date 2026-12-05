@@ -19,6 +19,15 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["carian"],
 		"layers": [
+			# Ground Carian Glintstone casting seal under caster's boots
+			S.decal({
+				"t0": 0.0, "t1": 0.52, "count": 1, "seed_off": 5,
+				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
+				"scale0": [0.45, 1.0, 0.45], "scale1": [1.85, 1.0, 1.85],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 2.2, 0.0],
+				"c0": 1, "c1": 2, "hdr": 3.8, "style": S.DECAL_RUNE,
+				"alpha_in": 0.12, "alpha_out": 0.55, "ease": S.EASE_OUT_CUBIC,
+			}),
 			# Phase 1: Starlight motes implode into caster's hand to form Carian glintstone
 			S.burst({
 				"t0": 0.0, "t1": 0.26, "count": 26, "seed_off": 11,
@@ -71,6 +80,14 @@ static func spec() -> Dictionary:
 				"scale0": [0.22, 0.22, 0.22], "scale1": [1.55, 1.55, 1.55],
 				"c0": 3, "c1": 2, "hdr": 6.2, "turbulence": 0.45,
 				"alpha_in": 0.08, "alpha_out": 0.65, "ease": S.EASE_OUT_CUBIC,
+			}),
+			S.burst({
+				"t0": 0.58, "t1": 0.88, "count": 4, "seed_off": 149,
+				"pos0": [4.2, 1.15, 0.0], "pos1": [4.2, 1.15, 0.0],
+				"scale0": [2.2, 0.68, 1.0], "scale1": [3.0, 0.18, 1.0],
+				"c0": 3, "c1": 2, "hdr": 6.8, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.08, "speed": 0.12,
+				"alpha_in": 0.04, "alpha_out": 0.6, "life_min": 0.6, "life_max": 1.0,
 			}),
 			S.burst({
 				"t0": 0.60, "t1": 0.98, "count": 28, "seed_off": 163,

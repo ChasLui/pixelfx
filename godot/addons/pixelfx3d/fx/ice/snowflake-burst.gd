@@ -38,14 +38,25 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.7,
 				"hdr": 5.0, "turbulence": 0.22, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Expanding frost star projected onto the floor below
+			# Expanding 6-fold frost mandala projected onto the floor below
 			S.decal({
 				"t0": 0.13, "t1": 0.88,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [0.5, 1.0, 0.5], "scale1": [2.8, 1.0, 2.8],
+				"scale0": [0.55, 1.0, 0.55], "scale1": [3.1, 1.0, 3.1],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 0.52, 0.0],
 				"c0": 2, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.45,
-				"hdr": 2.4, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 3.2, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
+			}),
+			# 3-crystal frost clusters popping radially from the core
+			S.solid({
+				"t0": 0.12, "t1": 0.72, "count": 6, "seed_off": 41,
+				"pos0": [0.0, 0.0, 0.0], "pos1": [0.0, 0.1, 0.0],
+				"scale0": [0.14, 0.32, 0.14], "scale1": [0.05, 0.12, 0.05],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [3.2, 4.4, 2.8],
+				"c0": 1, "c1": 3, "alpha_in": 0.05, "alpha_out": 0.38,
+				"hdr": 2.8, "style": S.SOLID_CRYSTAL,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.25, "speed": 3.2,
+				"gravity": -2.6, "drag": 1.8, "life_min": 0.55, "life_max": 1.0,
 			}),
 			# Phase 3: crisp six-armed snowflakes spinning out, slowing & drifting down
 			S.burst({
@@ -71,14 +82,14 @@ static func spec() -> Dictionary:
 				"gravity": -0.8, "drag": 2.6, "turbulence": 0.4,
 				"life_min": 0.4, "life_max": 0.9,
 			}),
-			# Delicate frosty mist puff expanding softly
+			# Delicate sparkling frosty mist puff expanding softly
 			S.burst({
 				"batch_mode": S.MODE_ALPHA,
 				"t0": 0.13, "t1": 0.82, "count": 16, "seed_off": 127,
 				"pos0": [0.0, 0.0, 0.0], "pos1": [0.0, 0.2, 0.0],
 				"scale0": [0.35, 0.35, 0.35], "scale1": [1.05, 1.05, 1.05],
 				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.55,
-				"hdr": 0.6, "style": S.PARTICLE_FROST,
+				"hdr": 1.15, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_SPHERE, "spread": 0.3, "speed": 2.0,
 				"gravity": -0.3, "drag": 2.2, "turbulence": 0.4,
 				"life_min": 0.5, "life_max": 1.0,

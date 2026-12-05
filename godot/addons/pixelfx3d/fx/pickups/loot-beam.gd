@@ -47,14 +47,14 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.04,
 				"hdr": 4.8, "turbulence": 0.22, "ease": S.EASE_PULSE,
 			}),
-			# Subtle engraved ground rune seal beneath the drop
+			# Engraved Great Rune seal beneath the legendary Site-of-Grace drop
 			S.decal({
 				"t0": 0.0, "t1": 1.0, "seed_off": 53,
 				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
-				"scale0": [1.45, 1.0, 1.45], "scale1": [1.55, 1.0, 1.55],
+				"scale0": [1.65, 1.0, 1.65], "scale1": [1.80, 1.0, 1.80],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.57, 0.0],
-				"c0": 1, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.04,
-				"hdr": 2.8, "style": S.DECAL_RUNE, "ease": S.EASE_LINEAR,
+				"c0": 2, "c1": 1, "alpha_in": 0.04, "alpha_out": 0.04,
+				"hdr": 3.4, "style": S.DECAL_RUNE, "ease": S.EASE_LINEAR,
 			}),
 			# Expanding rare-drop floor pulse ring
 			S.decal({
@@ -74,13 +74,23 @@ static func spec() -> Dictionary:
 				"spread": 0.36, "speed": 1.4, "gravity": 2.1, "drag": 0.4,
 				"swirl": 1.4, "turbulence": 0.35, "life_min": 0.45, "life_max": 0.95,
 			}),
-			# Helical rare-item 4-point glints spiralling around the pillar
+			# Rotating golden-violet rune motes ascending around the pillar
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 91,
+				"pos0": [0.0, 0.25, 0.0], "pos1": [0.0, 4.4, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
+				"c0": 2, "c1": 1, "alpha_in": 0.14, "alpha_out": 0.48,
+				"hdr": 4.8, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_HELIX,
+				"spread": 0.62, "speed": 1.2, "gravity": 1.5, "drag": 0.45,
+				"swirl": -2.2, "turbulence": 0.25, "life_min": 0.45, "life_max": 0.92,
+			}),
+			# Helical rare-item anamorphic 4-point glints spiralling around the pillar
 			S.stream({
 				"t0": 0.0, "t1": 1.0, "count": 14, "seed_off": 97,
 				"pos0": [0.0, 0.25, 0.0], "pos1": [0.0, 4.2, 0.0],
-				"scale0": [0.18, 0.18, 0.18], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 1, "alpha_in": 0.12, "alpha_out": 0.48,
-				"hdr": 5.0, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_HELIX,
+				"scale0": [0.32, 0.16, 0.20], "scale1": [0.04, 0.03, 0.04],
+				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.48,
+				"hdr": 5.4, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_HELIX,
 				"spread": 0.52, "speed": 1.1, "gravity": 1.65, "drag": 0.45,
 				"swirl": 2.4, "turbulence": 0.3, "life_min": 0.4, "life_max": 0.88,
 			}),

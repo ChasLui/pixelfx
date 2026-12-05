@@ -46,23 +46,32 @@ static func spec() -> Dictionary:
 				"spread": 0.48, "speed": 1.0, "gravity": 0.85, "drag": 0.5,
 				"swirl": 4.2, "turbulence": 0.35, "life_min": 0.42, "life_max": 0.9,
 			}),
-			# Counter-orbiting engraved rune motes
+			# Counter-orbiting engraved Great Rune motes + golden glint flares
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 14, "seed_off": 53,
-				"pos0": [0.0, 0.94, 0.0], "pos1": [0.0, 1.05, 0.0],
-				"scale0": [0.14, 0.14, 0.14], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 1, "alpha_in": 0.14, "alpha_out": 0.48,
-				"hdr": 4.4, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_ORBIT,
-				"spread": 0.68, "speed": 1.1, "gravity": 0.25, "drag": 0.55,
+				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 53,
+				"pos0": [0.0, 0.94, 0.0], "pos1": [0.0, 1.08, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 2, "alpha_in": 0.14, "alpha_out": 0.48,
+				"hdr": 5.0, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_ORBIT,
+				"spread": 0.72, "speed": 1.1, "gravity": 0.25, "drag": 0.55,
 				"swirl": -2.8, "turbulence": 0.3, "life_min": 0.4, "life_max": 0.88,
 			}),
-			# Soft verdant-gold ground glow pool beneath the orb
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 8, "seed_off": 61,
+				"pos0": [0.0, 0.94, 0.0], "pos1": [0.0, 1.12, 0.0],
+				"scale0": [0.34, 0.16, 0.22], "scale1": [0.04, 0.03, 0.04],
+				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.45,
+				"hdr": 5.2, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_SPHERE,
+				"spread": 0.32, "speed": 0.5, "drag": 1.4, "life_min": 0.3, "life_max": 0.7,
+			}),
+			# Engraved Rune seal beneath the floating orb
 			S.decal({
 				"t0": 0.0, "t1": 1.0, "seed_off": 71,
 				"pos0": [0.0, 0.025, 0.0], "pos1": [0.0, 0.025, 0.0],
-				"scale0": [1.15, 1.0, 1.15], "scale1": [1.35, 1.0, 1.35],
+				"scale0": [1.25, 1.0, 1.25], "scale1": [1.45, 1.0, 1.45],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.57, 0.0],
 				"c0": 1, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.04,
-				"hdr": 2.4, "style": S.DECAL_GLOW, "ease": S.EASE_PULSE,
+				"hdr": 2.8, "style": S.DECAL_RUNE, "ease": S.EASE_PULSE,
 			}),
 			# Floating rune soul light
 			S.light({

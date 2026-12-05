@@ -38,7 +38,7 @@ static func spec() -> Dictionary:
 				"spread": 0.22, "speed": 1.4, "gravity": 0.4, "drag": 2.0,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
-			# Phase 2: Blinding white-gold hero flash as lid flings wide
+			# Phase 2: Blinding white-gold hero flash + anamorphic Site-of-Grace flare
 			S.shell({
 				"t0": 0.17, "t1": 0.40, "seed_off": 29,
 				"pos0": [0.0, 0.55, 0.0], "pos1": [0.0, 0.72, 0.0],
@@ -46,6 +46,15 @@ static func spec() -> Dictionary:
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.4, 0.0],
 				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.55,
 				"hdr": 5.6, "turbulence": 0.32, "ease": S.EASE_OUT_CUBIC,
+			}),
+			S.burst({
+				"t0": 0.17, "t1": 0.38, "count": 4, "seed_off": 35,
+				"pos0": [0.0, 0.65, 0.0], "pos1": [0.0, 0.95, 0.0],
+				"scale0": [2.2, 0.68, 1.0], "scale1": [0.22, 0.10, 0.22],
+				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.62,
+				"hdr": 6.4, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_SPHERE,
+				"spread": 0.24, "speed": 0.6, "ease": S.EASE_POP,
+				"life_min": 0.55, "life_max": 1.0,
 			}),
 			# Towering golden treasure light shaft erupting from chest interior
 			S.beam({
@@ -86,14 +95,14 @@ static func spec() -> Dictionary:
 				"spread": 0.75, "speed": 4.2, "gravity": -2.4, "drag": 1.35,
 				"swirl": 1.4, "turbulence": 0.55, "life_min": 0.45, "life_max": 0.98,
 			}),
-			# Lingering helical Grace dust rising out of the open chest
+			# Lingering helical Great Rune motes rising out of the open chest
 			S.stream({
-				"t0": 0.22, "t1": 0.98, "count": 28, "seed_off": 97,
-				"pos0": [0.0, 0.52, 0.0], "pos1": [0.0, 3.2, 0.0],
-				"scale0": [0.14, 0.14, 0.14], "scale1": [0.03, 0.03, 0.03],
-				"c0": 2, "c1": 1, "alpha_in": 0.14, "alpha_out": 0.52,
-				"hdr": 3.2, "style": S.PARTICLE_ORB, "emit_mode": S.EMIT_HELIX,
-				"spread": 0.65, "speed": 1.6, "gravity": 1.25, "drag": 0.55,
+				"t0": 0.22, "t1": 0.98, "count": 24, "seed_off": 97,
+				"pos0": [0.0, 0.52, 0.0], "pos1": [0.0, 3.3, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 2, "alpha_in": 0.14, "alpha_out": 0.52,
+				"hdr": 4.4, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_HELIX,
+				"spread": 0.68, "speed": 1.6, "gravity": 1.25, "drag": 0.55,
 				"swirl": 2.2, "turbulence": 0.4, "life_min": 0.4, "life_max": 0.9,
 			}),
 			# Warm golden chest light impulse & linger

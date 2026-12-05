@@ -19,6 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["carian"],
 		"layers": [
+			S.decal({
+				"t0": 0.0, "t1": 0.92, "seed_off": 7,
+				"pos0": [0.0, 0.024, 0.0], "pos1": [0.0, 0.024, 0.0],
+				"scale0": [0.85, 1.0, 0.85], "scale1": [3.85, 1.0, 3.85],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 2.4, 0.0],
+				"c0": 2, "c1": 1, "alpha_in": 0.12, "alpha_out": 0.42,
+				"hdr": 3.6, "style": S.DECAL_RUNE,
+			}),
 			S.shell({
 				"t0": 0.0, "t1": 0.56, "seed_off": 13,
 				"pos0": [1.8, 6.6, -1.0], "pos1": [1.8, 6.6, -1.0],
@@ -43,14 +51,14 @@ static func spec() -> Dictionary:
 			S.solid({
 				"t0": 0.12, "t1": 0.78, "count": 12, "seed_off": 61,
 				"pos0": [1.2, 6.4, -0.5], "pos1": [0.0, 0.1, 0.0],
-				"scale0": [0.16, 0.52, 0.16], "scale1": [0.12, 0.36, 0.12],
+				"scale0": [0.22, 0.58, 0.22], "scale1": [0.14, 0.38, 0.14],
 				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.3,
-				"hdr": 4.4, "style": S.SOLID_SHARD, "emit_mode": S.EMIT_BOX_RAIN,
+				"hdr": 4.6, "style": S.SOLID_CRYSTAL, "emit_mode": S.EMIT_BOX_RAIN,
 				"spread": 2.8, "speed": 4.2, "gravity": -16.0, "drag": 0.15,
 				"life_min": 0.4, "life_max": 0.85,
 			}),
 			S.stream({
-				"t0": 0.08, "t1": 0.82, "count": 48, "seed_off": 79,
+				"t0": 0.08, "t1": 0.82, "count": 32, "seed_off": 79,
 				"pos0": [1.1, 6.6, -0.4], "pos1": [-0.3, 0.05, 0.2],
 				"scale0": [0.16, 0.16, 0.16], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.35,
@@ -63,7 +71,7 @@ static func spec() -> Dictionary:
 				"pos0": [0.0, 0.42, 0.0], "pos1": [0.0, 0.42, 0.0],
 				"scale0": [0.24, 0.24, 0.24], "scale1": [2.4, 1.5, 2.4],
 				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.52,
-				"hdr": 5.4, "turbulence": 0.3, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 5.4, "style": 1, "turbulence": 0.3, "ease": S.EASE_OUT_CUBIC,
 			}),
 			S.decal({
 				"t0": 0.34, "t1": 0.92, "seed_off": 113,
@@ -73,13 +81,22 @@ static func spec() -> Dictionary:
 				"hdr": 4.6, "style": S.DECAL_RING, "ease": S.EASE_OUT_CUBIC,
 			}),
 			S.burst({
-				"t0": 0.36, "t1": 0.96, "count": 38, "seed_off": 131,
+				"t0": 0.36, "t1": 0.96, "count": 20, "seed_off": 131,
 				"pos0": [0.0, 0.12, 0.0], "pos1": [0.0, 2.2, 0.0],
-				"scale0": [0.20, 0.20, 0.20], "scale1": [0.03, 0.03, 0.03],
+				"scale0": [0.36, 0.36, 0.36], "scale1": [0.05, 0.05, 0.05],
 				"c0": 3, "c1": 1, "alpha_in": 0.05, "alpha_out": 0.45,
-				"hdr": 5.0, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_CONE,
-				"spread": 1.6, "speed": 5.4, "gravity": -7.5, "drag": 1.6,
-				"stretch": 2.4, "life_min": 0.4, "life_max": 0.95,
+				"hdr": 5.4, "style": S.PARTICLE_FLARE, "emit_mode": S.EMIT_CONE,
+				"spread": 1.6, "speed": 4.6, "gravity": -6.0, "drag": 1.6,
+				"stretch": 0.0, "life_min": 0.4, "life_max": 0.95,
+			}),
+			S.burst({
+				"t0": 0.36, "t1": 0.98, "count": 10, "seed_off": 143,
+				"pos0": [0.0, 0.35, 0.0], "pos1": [0.0, 2.6, 0.0],
+				"scale0": [0.24, 0.24, 0.24], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.5,
+				"hdr": 4.4, "style": S.PARTICLE_RUNE, "emit_mode": S.EMIT_RING,
+				"spread": 2.2, "speed": 1.8, "gravity": 0.8, "drag": 1.5,
+				"swirl": 2.2, "stretch": 0.0, "life_min": 0.45, "life_max": 0.95,
 			}),
 			S.light({
 				"t0": 0.16, "t1": 0.88, "seed_off": 157,

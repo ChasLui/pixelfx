@@ -49,12 +49,12 @@ static func spec() -> Dictionary:
 				"spread": 0.22, "speed": 3.2, "gravity": 0.0, "drag": 1.2,
 				"stretch": 2.9, "life_min": 0.2, "life_max": 0.48,
 			}),
-			# Low floor dust scuffed up as the viper coils across stone
+			# Low floor dust scuffed up as the viper coils across stone (strictly isotropic smoke)
 			S.stream({
 				"t0": 0.0, "t1": 1.0, "count": 22, "seed_off": 53,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 0.12, 0.0], "pos1": [0.0, 0.45, 0.0],
-				"scale0": [0.36, 0.24, 0.36], "scale1": [0.72, 0.48, 0.72],
+				"scale0": [0.32, 0.32, 0.32], "scale1": [0.64, 0.64, 0.64],
 				"c0": 1, "c1": 0, "alpha_in": 0.14, "alpha_out": 0.5,
 				"hdr": 0.5, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_RING,
 				"spread": 1.18, "speed": 0.85, "gravity": 0.25, "drag": 0.75,

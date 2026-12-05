@@ -19,6 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["frostbite"],
 		"layers": [
+			# Subtle ground frost rime wake trailing below the flying lance
+			S.decal({
+				"t0": 0.0, "t1": 1.0,
+				"pos0": [-0.35, 0.03, 0.0], "pos1": [-0.35, 0.03, 0.0],
+				"scale0": [2.2, 1.0, 1.0], "scale1": [2.6, 1.0, 1.15],
+				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.08,
+				"hdr": 2.4, "style": S.DECAL_FROST, "ease": S.EASE_PULSE,
+			}),
 			# Faceted crystal spearhead flying point-first along +X
 			S.solid({
 				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 17,
@@ -47,16 +55,28 @@ static func spec() -> Dictionary:
 				"hdr": 3.4, "arc_span": 0.9, "stretch": 0.4,
 				"turbulence": 0.2, "ease": S.EASE_OUT_QUAD,
 			}),
-			# Frosted vapour wake peeling off behind the lance
+			# Sparkling glacial vapour wake peeling off behind the lance
 			S.stream({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.0, "t1": 1.0, "count": 24, "seed_off": 67,
+				"t0": 0.0, "t1": 1.0, "count": 22, "seed_off": 67,
 				"pos0": [0.8, 0.0, 0.0], "pos1": [-2.8, 0.0, 0.0],
 				"scale0": [0.22, 0.22, 0.22], "scale1": [0.68, 0.68, 0.68],
 				"c0": 2, "c1": 1, "alpha_in": 0.1, "alpha_out": 0.45,
-				"hdr": 0.65, "style": S.PARTICLE_FROST,
+				"hdr": 1.12, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_CONE, "spread": 0.22, "speed": 5.5,
 				"gravity": -0.3, "drag": 1.2, "turbulence": 0.35,
+				"life_min": 0.35, "life_max": 0.8,
+			}),
+			# Dendritic 6-fold frost stars spiralling in the lance slipstream
+			S.stream({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 81,
+				"pos0": [0.9, 0.0, 0.0], "pos1": [-2.5, 0.0, 0.0],
+				"scale0": [0.18, 0.18, 0.18], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.38,
+				"hdr": 3.8, "style": S.PARTICLE_FROST,
+				"emit_mode": S.EMIT_CONE, "spread": 0.26, "speed": 4.8,
+				"gravity": -0.3, "drag": 1.0, "swirl": 2.4, "turbulence": 0.35,
 				"life_min": 0.35, "life_max": 0.8,
 			}),
 			# High-velocity crystalline streaks and shed frost splinters

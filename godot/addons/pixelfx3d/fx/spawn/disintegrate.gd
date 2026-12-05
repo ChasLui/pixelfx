@@ -45,13 +45,13 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "hdr": 4.6, "stretch": 0.5, "turbulence": 0.4,
 				"alpha_in": 0.1, "alpha_out": 0.45, "ease": S.EASE_IN_OUT,
 			}),
-			# Phase 2: Iconic Soulsborne spirit-ash flakes peeling & drifting on the wind
+			# Phase 2: Iconic Soulsborne glowing-edge spirit-ash flakes peeling & drifting on the wind
 			S.stream({
 				"t0": 0.16, "t1": 0.94, "count": 48, "seed_off": 71,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 0.25, 0.0], "pos1": [1.8, 1.95, 0.2],
-				"scale0": [0.18, 0.18, 0.18], "scale1": [0.04, 0.04, 0.04],
-				"c0": 2, "c1": 0, "hdr": 0.55, "style": S.PARTICLE_ASH,
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 1, "hdr": 2.9, "style": S.PARTICLE_ASH,
 				"emit_mode": S.EMIT_CYLINDER, "spread": 0.62, "speed": 2.4,
 				"gravity": 1.35, "drag": 1.0, "swirl": 1.8, "turbulence": 0.65,
 				"life_min": 0.45, "life_max": 0.95,

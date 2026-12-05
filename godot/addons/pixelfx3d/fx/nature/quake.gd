@@ -19,14 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["earth"],
 		"layers": [
-			# Glowing volcanic fault fissure tearing wide across the arena stone
+			# Glowing volcanic Voronoi fault fissure tearing wide across the arena stone
 			S.decal({
 				"t0": 0.04, "t1": 0.96,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [0.8, 1.0, 0.5], "scale1": [6.2, 1.0, 4.4],
-				"c0": 2, "c1": 3, "color": "#FF7E24",
+				"scale0": [0.8, 1.0, 0.5], "scale1": [6.4, 1.0, 4.6],
+				"c0": 2, "c1": 3, "color": "#FF7620",
 				"alpha_in": 0.08, "alpha_out": 0.35,
-				"hdr": 3.8, "style": S.DECAL_CRACKS, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 4.6, "style": S.DECAL_CRACKS, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Triple-jolt seismic shockwave ring pulsing outward
 			S.decal({
@@ -37,25 +37,25 @@ static func spec() -> Dictionary:
 				"alpha_in": 0.05, "alpha_out": 0.62,
 				"hdr": 3.8, "style": S.DECAL_RING, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Heaving slabs of basalt floor thrusting up askew along the rift line
+			# Heaving slabs of magma-fissured basalt thrusting up askew along the rift line
 			S.solid({
 				"t0": 0.14, "t1": 0.88, "count": 12, "seed_off": 37,
 				"pos0": [-2.4, -0.25, 0.0], "pos1": [2.4, 0.05, 0.0],
-				"scale0": [0.42, 0.18, 0.45], "scale1": [0.58, 0.95, 0.52],
+				"scale0": [0.42, 0.18, 0.45], "scale1": [0.58, 0.98, 0.52],
 				"rot0": [0.25, 0.0, -0.35], "rot1": [0.45, 0.3, -0.52],
 				"c0": 0, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.25,
-				"hdr": 0.95, "style": S.SOLID_ROCK,
+				"hdr": 1.85, "style": S.SOLID_ROCK,
 				"emit_mode": S.EMIT_LINE, "spread": 0.75, "speed": 0.0,
 				"ease": S.EASE_POP,
 			}),
-			# Outer tilted tectonic slabs ringing the upheaval
+			# Outer tilted tectonic basalt slabs ringing the upheaval
 			S.solid({
 				"t0": 0.22, "t1": 0.86, "count": 10, "seed_off": 67,
 				"pos0": [0.0, -0.2, 0.0], "pos1": [0.0, 0.02, 0.0],
-				"scale0": [0.35, 0.15, 0.35], "scale1": [0.46, 0.78, 0.46],
+				"scale0": [0.35, 0.15, 0.35], "scale1": [0.46, 0.82, 0.46],
 				"rot0": [0.38, 0.0, 0.12], "rot1": [0.52, 0.0, 0.18],
 				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.28,
-				"hdr": 0.9, "style": S.SOLID_ROCK,
+				"hdr": 1.65, "style": S.SOLID_ROCK,
 				"emit_mode": S.EMIT_RING, "spread": 2.0, "speed": 0.0,
 				"ease": S.EASE_POP,
 			}),

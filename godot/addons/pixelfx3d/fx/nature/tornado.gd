@@ -80,12 +80,12 @@ static func spec() -> Dictionary:
 				"gravity": 0.75, "drag": 0.7, "swirl": 5.2, "turbulence": 0.6,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
-			# Whirling autumn leaves & torn twigs orbiting up the vortex
+			# Whirling curled autumn leaves & torn debris orbiting up the vortex
 			S.stream({
-				"batch_mode": S.MODE_ADD,
+				"batch_mode": S.MODE_ALPHA,
 				"t0": 0.0, "t1": 1.0, "count": 28, "seed_off": 149,
 				"pos0": [0.0, 0.35, 0.0], "pos1": [0.38, 4.6, 0.15],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.08, 0.08, 0.08],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.10, 0.10, 0.10],
 				"c0": 3, "c1": 2, "color": "#E6A246",
 				"alpha_in": 0.1, "alpha_out": 0.3,
 				"hdr": 2.4, "style": S.PARTICLE_ASH,

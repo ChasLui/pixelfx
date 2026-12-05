@@ -48,27 +48,27 @@ static func spec() -> Dictionary:
 				"hdr": 3.0, "arc_span": 0.9, "stretch": 0.5,
 				"turbulence": 0.22, "ease": S.EASE_LINEAR,
 			}),
-			# Rising helical stream of emerald & sunlit leaves tumbling around the body
+			# Rising helical stream of curled emerald & sunlit leaves tumbling around the body
 			S.stream({
-				"batch_mode": S.MODE_ADD,
+				"batch_mode": S.MODE_ALPHA,
 				"t0": 0.0, "t1": 1.0, "count": 32, "seed_off": 67,
 				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 2.65, 0.0],
-				"scale0": [0.18, 0.18, 0.18], "scale1": [0.1, 0.1, 0.1],
-				"c0": 2, "c1": 3, "alpha_in": 0.12, "alpha_out": 0.32,
-				"hdr": 2.6, "style": S.PARTICLE_ASH,
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.12, 0.12, 0.12],
+				"c0": 2, "c1": 1, "alpha_in": 0.12, "alpha_out": 0.32,
+				"hdr": 2.2, "style": S.PARTICLE_ASH,
 				"emit_mode": S.EMIT_HELIX, "spread": 1.15, "speed": 1.9,
 				"gravity": 0.85, "drag": 0.45, "swirl": 4.6, "turbulence": 0.55,
 				"life_min": 0.5, "life_max": 0.95,
 			}),
-			# Contrasting autumn-gold Erdtree leaves weaving through the green canopy
+			# Contrasting curled autumn-gold Erdtree leaves weaving through the canopy
 			S.stream({
-				"batch_mode": S.MODE_ADD,
-				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 103,
+				"batch_mode": S.MODE_ALPHA,
+				"t0": 0.0, "t1": 1.0, "count": 20, "seed_off": 103,
 				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 2.5, 0.0],
-				"scale0": [0.17, 0.17, 0.17], "scale1": [0.09, 0.09, 0.09],
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.11, 0.11, 0.11],
 				"c0": 3, "c1": 2, "color": "#F5C452",
 				"alpha_in": 0.12, "alpha_out": 0.35,
-				"hdr": 3.0, "style": S.PARTICLE_ASH,
+				"hdr": 2.8, "style": S.PARTICLE_ASH,
 				"emit_mode": S.EMIT_HELIX, "spread": 1.25, "speed": 2.1,
 				"gravity": 0.75, "drag": 0.4, "swirl": 5.0, "turbulence": 0.6,
 				"life_min": 0.5, "life_max": 0.95,

@@ -63,25 +63,25 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "hdr": 5.4, "stretch": 0.55, "turbulence": 0.12,
 				"alpha_in": 0.08, "alpha_out": 0.35, "ease": S.EASE_OUT_QUAD,
 			}),
-			# Ascending luminous grace motes spiraling up around the reborn warrior
+			# Ascending luminous Great Rune motes spiraling up around the reborn warrior
 			S.stream({
-				"t0": 0.18, "t1": 0.98, "count": 36, "seed_off": 131,
+				"t0": 0.18, "t1": 0.98, "count": 30, "seed_off": 131,
 				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 3.6, 0.0],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 2, "hdr": 5.0, "style": S.PARTICLE_ORB,
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 2, "hdr": 5.0, "style": S.PARTICLE_RUNE,
 				"emit_mode": S.EMIT_HELIX, "spread": 0.95, "speed": 2.4,
 				"gravity": 1.8, "drag": 0.45, "swirl": 2.8,
 				"life_min": 0.4, "life_max": 0.95,
 			}),
-			# Soft golden spirit-ash flakes drifting upward out of the grace light
+			# Glowing golden spirit-ash flakes drifting upward out of the grace light
 			S.stream({
-				"t0": 0.22, "t1": 1.0, "count": 24, "seed_off": 163,
+				"t0": 0.22, "t1": 1.0, "count": 26, "seed_off": 163,
 				"batch_mode": S.MODE_ALPHA,
-				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 2.8, 0.0],
-				"scale0": [0.16, 0.16, 0.16], "scale1": [0.04, 0.04, 0.04],
-				"c0": 2, "c1": 1, "hdr": 0.55, "style": S.PARTICLE_ASH,
+				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 2.9, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 1, "hdr": 2.9, "style": S.PARTICLE_ASH,
 				"emit_mode": S.EMIT_CYLINDER, "spread": 0.85, "speed": 1.4,
-				"gravity": 1.5, "drag": 0.7, "swirl": 1.6,
+				"gravity": 1.5, "drag": 0.7, "swirl": 1.8,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
 			# Radiant Site of Grace dynamic light

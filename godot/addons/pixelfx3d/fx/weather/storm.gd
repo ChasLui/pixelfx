@@ -21,7 +21,7 @@ static func spec() -> Dictionary:
 		"layers": [
 			# Driving diagonal storm downpour slicing across the arena
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 112, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 84, "seed_off": 11,
 				"pos0": [1.5, 8.8, 0.0], "pos1": [-1.8, 0.0, 0.0],
 				"scale0": [0.065, 0.065, 0.065], "scale1": [0.04, 0.04, 0.04],
 				"c0": 2, "c1": 3, "alpha_in": 0.06, "alpha_out": 0.25,

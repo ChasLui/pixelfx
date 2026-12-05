@@ -324,6 +324,8 @@ static func burst(opts: Dictionary = {}) -> Dictionary:
 		"life_max": 1.0,
 	}
 	d.merge(opts, true)
+	if not opts.has("stretch") and int(d.get("style", PARTICLE_STREAK)) != PARTICLE_STREAK:
+		d["stretch"] = 1.0
 	return d
 
 static func stream(opts: Dictionary = {}) -> Dictionary:

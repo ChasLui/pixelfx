@@ -37,14 +37,22 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.08,
 				"hdr": 3.6, "turbulence": 0.42, "ease": S.EASE_PULSE,
 			}),
-			# Main wide plunging curtain of deep turquoise & white aerated water
+			# Deep Liurnia moonlit plunging curtain + aerated white foam core
 			S.beam({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 3.75, 0.0], "pos1": [0.0, 0.0, 0.12],
-				"scale0": [0.9, 1.0, 0.38], "scale1": [1.18, 1.0, 0.52],
+				"scale0": [1.05, 1.0, 0.46], "scale1": [1.38, 1.0, 0.62],
+				"c0": 1, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.06,
+				"hdr": 2.6, "style": S.BEAM_WATER, "speed": 6.4,
+				"swirl": 0.8, "turbulence": 0.34, "ease": S.EASE_LINEAR,
+			}),
+			S.beam({
+				"t0": 0.0, "t1": 1.0, "seed_off": 37,
+				"pos0": [0.0, 3.75, 0.05], "pos1": [0.0, 0.0, 0.18],
+				"scale0": [0.68, 1.0, 0.28], "scale1": [0.92, 1.0, 0.38],
 				"c0": 2, "c1": 3, "alpha_in": 0.06, "alpha_out": 0.06,
-				"hdr": 3.0, "style": S.BEAM_WATER, "speed": 7.2,
-				"swirl": 0.6, "turbulence": 0.3, "ease": S.EASE_LINEAR,
+				"hdr": 3.6, "style": S.BEAM_WATER, "speed": 8.0,
+				"swirl": -0.5, "turbulence": 0.28, "ease": S.EASE_LINEAR,
 			}),
 			# Fast falling frothy strands streaking down the face of the cascade
 			S.stream({
@@ -81,13 +89,20 @@ static func spec() -> Dictionary:
 				"gravity": 0.45, "drag": 1.25, "turbulence": 0.5,
 				"life_min": 0.5, "life_max": 1.0,
 			}),
-			# Spreading concentric plunge-pool ripples
+			# Spreading concentric plunge-pool capillary ripples & caustics
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.03, 0.12], "pos1": [0.0, 0.03, 0.12],
-				"scale0": [1.1, 1.0, 1.1], "scale1": [4.2, 1.0, 4.2],
+				"scale0": [1.1, 1.0, 1.1], "scale1": [4.4, 1.0, 4.4],
 				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.42,
-				"hdr": 2.8, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
+				"hdr": 3.3, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
+			}),
+			S.decal({
+				"t0": 0.35, "t1": 1.0, "seed_off": 157,
+				"pos0": [0.0, 0.036, 0.18], "pos1": [0.0, 0.036, 0.18],
+				"scale0": [0.85, 1.0, 0.85], "scale1": [3.5, 1.0, 3.5],
+				"c0": 1, "c1": 2, "alpha_in": 0.10, "alpha_out": 0.48,
+				"hdr": 2.6, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
 			}),
 			# Cool misty cascade illumination
 			S.light({

@@ -53,16 +53,16 @@ static func spec() -> Dictionary:
 				"speed": 6.5, "swirl": 2.4, "turbulence": 0.5,
 				"alpha_in": 0.14, "alpha_out": 0.55, "ease": S.EASE_OUT_QUAD,
 			}),
-			# Phase 2: Dense Soulsborne rising charred ash flakes swirling upward
+			# Phase 2: Iconic Soulsborne glowing burn-front ash flakes curling upward
 			S.stream({
 				"t0": 0.12, "t1": 0.98, "count": 50, "seed_off": 97,
 				"batch_mode": S.MODE_ALPHA,
-				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 2.2, 0.0],
-				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
-				"color": "#2C262B", "c1": 0, "hdr": 0.35,
+				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 2.3, 0.0],
+				"scale0": [0.23, 0.23, 0.23], "scale1": [0.06, 0.06, 0.06],
+				"c0": 2, "c1": 0, "hdr": 3.4,
 				"style": S.PARTICLE_ASH, "emit_mode": S.EMIT_CYLINDER,
 				"spread": 0.68, "speed": 1.6, "gravity": 1.85, "drag": 0.9,
-				"swirl": 2.2, "turbulence": 0.65, "life_min": 0.45, "life_max": 0.95,
+				"swirl": 2.4, "turbulence": 0.65, "life_min": 0.45, "life_max": 0.95,
 			}),
 			# Incandescent rising cinder embers spiraling up in the updraft
 			S.stream({

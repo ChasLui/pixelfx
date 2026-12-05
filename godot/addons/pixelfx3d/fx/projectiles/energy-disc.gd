@@ -24,8 +24,17 @@ static func spec() -> Dictionary:
 				"t0": 0.0, "t1": 1.0, "count": 1, "seed_off": 11,
 				"pos0": [0.35, 0.0, 0.0], "pos1": [0.35, 0.0, 0.0],
 				"scale0": [0.32, 0.08, 0.32], "scale1": [0.36, 0.10, 0.36],
-				"c0": 3, "c1": 2, "hdr": 6.0, "turbulence": 0.25,
+				"c0": 3, "c1": 2, "hdr": 6.2, "turbulence": 0.25,
 				"alpha_in": 0.02, "alpha_out": 0.02, "ease": S.EASE_PULSE,
+			}),
+			# Golden Order anamorphic cross-flare pulsing at the discus hub
+			S.stream({
+				"t0": 0.0, "t1": 1.0, "count": 4, "seed_off": 19,
+				"pos0": [0.35, 0.0, 0.0], "pos1": [0.35, 0.0, 0.0],
+				"scale0": [1.85, 0.52, 1.0], "scale1": [1.35, 0.32, 1.0],
+				"c0": 3, "c1": 2, "hdr": 6.4, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.04, "speed": 0.1,
+				"alpha_in": 0.12, "alpha_out": 0.4, "life_min": 0.55, "life_max": 0.9,
 			}),
 			# Primary spinning horizontal golden blade-disc ribbon
 			S.ribbon({
@@ -69,7 +78,7 @@ static func spec() -> Dictionary:
 				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 131,
 				"pos0": [0.1, 0.0, 0.0], "pos1": [-1.8, 0.0, 0.0],
 				"scale0": [0.16, 0.16, 0.16], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 2, "hdr": 4.2, "style": S.PARTICLE_RUNE,
+				"c0": 3, "c1": 2, "hdr": 4.8, "style": S.PARTICLE_RUNE,
 				"emit_mode": S.EMIT_LINE, "spread": 0.35, "speed": 1.8,
 				"swirl": 2.0, "turbulence": 0.3, "life_min": 0.3, "life_max": 0.75,
 			}),

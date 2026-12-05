@@ -64,23 +64,23 @@ static func spec() -> Dictionary:
 				"speed": 5.2, "gravity": -9.2, "drag": 0.8,
 				"life_min": 0.55, "life_max": 1.0,
 			}),
-			# Dense swirling Spirit-Calling Bell ash motes ascending in a helix
+			# Dense swirling glowing Spirit-Calling Bell ash flakes ascending in a helix
 			S.stream({
-				"t0": 0.18, "t1": 0.98, "count": 42, "seed_off": 131,
+				"t0": 0.18, "t1": 0.98, "count": 40, "seed_off": 131,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 3.2, 0.0],
-				"scale0": [0.20, 0.20, 0.20], "scale1": [0.05, 0.05, 0.05],
-				"color": "#98CED4", "c1": 0, "hdr": 0.55,
+				"scale0": [0.22, 0.22, 0.22], "scale1": [0.06, 0.06, 0.06],
+				"color": "#98CED4", "c1": 0, "hdr": 2.7,
 				"style": S.PARTICLE_ASH, "emit_mode": S.EMIT_HELIX,
 				"spread": 1.1, "speed": 2.0, "gravity": 1.6, "drag": 0.7,
 				"swirl": 2.8, "turbulence": 0.45, "life_min": 0.45, "life_max": 0.95,
 			}),
-			# Ascending golden grace embers rising with the summoned spirit
+			# Ascending golden Great Rune motes rising with the summoned spirit
 			S.stream({
-				"t0": 0.20, "t1": 0.98, "count": 34, "seed_off": 163,
+				"t0": 0.20, "t1": 0.98, "count": 28, "seed_off": 163,
 				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 3.6, 0.0],
-				"scale0": [0.15, 0.15, 0.15], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 2, "hdr": 5.0, "style": S.PARTICLE_ORB,
+				"scale0": [0.18, 0.18, 0.18], "scale1": [0.04, 0.04, 0.04],
+				"c0": 3, "c1": 2, "hdr": 5.0, "style": S.PARTICLE_RUNE,
 				"emit_mode": S.EMIT_HELIX, "spread": 1.0, "speed": 2.6,
 				"gravity": 2.0, "drag": 0.45, "swirl": 3.0,
 				"life_min": 0.4, "life_max": 0.9,

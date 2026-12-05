@@ -21,7 +21,7 @@ static func spec() -> Dictionary:
 		"layers": [
 			# Driving wind-lashed frost streaks slicing across the arena
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 92, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 72, "seed_off": 11,
 				"pos0": [1.5, 7.2, 0.0], "pos1": [-2.5, 0.1, 0.0],
 				"scale0": [0.09, 0.09, 0.09], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.35,
@@ -32,7 +32,7 @@ static func spec() -> Dictionary:
 			}),
 			# Swirling crystalline ice flakes whipping through mid-air
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 68, "seed_off": 29,
+				"t0": 0.0, "t1": 1.0, "count": 54, "seed_off": 29,
 				"pos0": [0.8, 6.6, 0.0], "pos1": [-1.2, 0.1, 0.0],
 				"scale0": [0.16, 0.16, 0.16], "scale1": [0.06, 0.06, 0.06],
 				"c0": 3, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.4,

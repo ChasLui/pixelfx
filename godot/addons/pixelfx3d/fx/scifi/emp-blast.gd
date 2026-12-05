@@ -46,22 +46,31 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "hdr": 6.8, "turbulence": 0.3,
 				"alpha_in": 0.06, "alpha_out": 0.65, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Massive iridescent Fresnel EMP shockwave dome swelling across the arena
+			# Massive iridescent Fresnel contact-lit hex EMP shockwave dome swelling across the arena
 			S.shell({
 				"t0": 0.16, "t1": 0.72, "count": 1, "seed_off": 71,
 				"pos0": [0.0, 0.2, 0.0], "pos1": [0.0, 0.2, 0.0],
 				"scale0": [0.45, 0.45, 0.45], "scale1": [4.6, 3.8, 4.6],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.2, 0.0],
-				"c0": 2, "c1": 1, "hdr": 4.4, "turbulence": 0.55,
+				"c0": 2, "c1": 1, "hdr": 4.8, "style": 1, "turbulence": 0.55,
 				"alpha_in": 0.06, "alpha_out": 0.55, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Expanding holographic hex-grid shock pulse along the stone floor
+			# Cyan-gold anamorphic EMP detonation cross-flare
+			S.burst({
+				"t0": 0.15, "t1": 0.56, "count": 5, "seed_off": 83,
+				"pos0": [0.0, 0.75, 0.0], "pos1": [0.0, 0.85, 0.0],
+				"scale0": [3.2, 0.85, 1.0], "scale1": [4.6, 0.22, 1.0],
+				"c0": 3, "c1": 2, "hdr": 7.4, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.1, "speed": 0.15,
+				"alpha_in": 0.05, "alpha_out": 0.6, "life_min": 0.65, "life_max": 1.0,
+			}),
+			# Expanding Nokron astrolabe hex-grid shock pulse along the stone floor
 			S.decal({
 				"t0": 0.16, "t1": 0.85, "count": 1, "seed_off": 97,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
 				"scale0": [0.6, 1.0, 0.6], "scale1": [6.8, 1.0, 6.8],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.2, 0.0],
-				"c0": 2, "c1": 3, "hdr": 4.2, "style": S.DECAL_HEX,
+				"c0": 2, "c1": 3, "hdr": 4.8, "style": S.DECAL_HEX,
 				"alpha_in": 0.06, "alpha_out": 0.55, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Magenta-fringed chromatic shockwave ribbon expanding horizontally

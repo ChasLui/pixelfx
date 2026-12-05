@@ -27,6 +27,15 @@ static func spec() -> Dictionary:
 				"c0": 3, "c1": 2, "hdr": 6.5, "turbulence": 0.5,
 				"alpha_in": 0.08, "alpha_out": 0.65, "ease": S.EASE_OUT_CUBIC,
 			}),
+			# Anamorphic muzzle flash cross-flare
+			S.burst({
+				"t0": 0.0, "t1": 0.22, "count": 4, "seed_off": 19,
+				"pos0": [0.25, 1.05, 0.0], "pos1": [0.55, 1.05, 0.0],
+				"scale0": [2.1, 0.68, 1.0], "scale1": [2.8, 0.2, 1.0],
+				"c0": 3, "c1": 2, "hdr": 6.8, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.08, "speed": 0.2,
+				"alpha_in": 0.05, "alpha_out": 0.6, "life_min": 0.6, "life_max": 1.0,
+			}),
 			# Roaring cannon muzzle flame tongue shooting along +X
 			S.beam({
 				"t0": 0.0, "t1": 0.24, "count": 1, "seed_off": 29,
@@ -66,16 +75,35 @@ static func spec() -> Dictionary:
 				"gravity": -6.5, "drag": 2.2, "turbulence": 0.4,
 				"stretch": 3.2, "life_min": 0.3, "life_max": 0.85,
 			}),
-			# Massive rolling coal gunsmoke cloud billowing from muzzle
+			# Massive rolling self-shadowed charcoal gunsmoke cloud billowing from muzzle
 			S.burst({
-				"t0": 0.04, "t1": 1.0, "count": 30, "seed_off": 131,
+				"t0": 0.04, "t1": 1.0, "count": 28, "seed_off": 131,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.3, 1.05, 0.0], "pos1": [2.4, 1.4, 0.0],
-				"scale0": [0.35, 0.35, 0.35], "scale1": [1.35, 1.35, 1.35],
-				"color": "#3B3644", "c1": 0, "hdr": 0.4,
+				"scale0": [0.38, 0.38, 0.38], "scale1": [1.4, 1.4, 1.4],
+				"color": "#1C171B", "c1": 0, "hdr": 0.34,
 				"style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_CONE,
 				"spread": 0.65, "speed": 3.4, "gravity": 0.75, "drag": 2.6,
 				"swirl": 0.9, "turbulence": 0.55, "life_min": 0.65, "life_max": 1.0,
+			}),
+			# Curled glowing black-powder ash embers tumbling in the gunsmoke
+			S.burst({
+				"t0": 0.04, "t1": 0.92, "count": 20, "seed_off": 149,
+				"batch_mode": S.MODE_ALPHA,
+				"pos0": [0.25, 1.05, 0.0], "pos1": [2.2, 1.25, 0.0],
+				"scale0": [0.16, 0.16, 0.16], "scale1": [0.05, 0.05, 0.05],
+				"c0": 2, "c1": 1, "hdr": 3.2,
+				"style": S.PARTICLE_ASH, "emit_mode": S.EMIT_CONE,
+				"spread": 0.7, "speed": 4.2, "gravity": 0.45, "drag": 2.0,
+				"swirl": 1.6, "turbulence": 0.65, "life_min": 0.55, "life_max": 0.95,
+			}),
+			# Ground muzzle-blast Voronoi molten scorch under cannon barrel
+			S.decal({
+				"t0": 0.02, "t1": 0.72, "count": 1, "seed_off": 157,
+				"pos0": [0.6, 0.025, 0.0], "pos1": [0.6, 0.025, 0.0],
+				"scale0": [0.7, 1.0, 0.7], "scale1": [2.4, 1.0, 2.4],
+				"c0": 1, "c1": 0, "hdr": 3.4, "style": S.DECAL_CRACKS,
+				"alpha_in": 0.06, "alpha_out": 0.62, "ease": S.EASE_OUT_QUAD,
 			}),
 			# Ground muzzle-blast shockwave ring
 			S.decal({

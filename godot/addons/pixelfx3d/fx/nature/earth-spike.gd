@@ -19,14 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": S.PAL["earth"],
 		"layers": [
-			# Phase 1: glowing molten fault cracks tearing open across the floor
+			# Phase 1: glowing Voronoi molten fault cracks tearing open across the floor
 			S.decal({
 				"t0": 0.0, "t1": 0.94,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [0.5, 1.0, 0.5], "scale1": [4.2, 1.0, 4.2],
-				"c0": 2, "c1": 3, "color": "#FF8C2A",
+				"scale0": [0.5, 1.0, 0.5], "scale1": [4.4, 1.0, 4.4],
+				"c0": 2, "c1": 3, "color": "#FF7A22",
 				"alpha_in": 0.08, "alpha_out": 0.36,
-				"hdr": 3.4, "style": S.DECAL_CRACKS, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 4.4, "style": S.DECAL_CRACKS, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Shockwave ring radiating at eruption
 			S.decal({
@@ -37,25 +37,37 @@ static func spec() -> Dictionary:
 				"alpha_in": 0.05, "alpha_out": 0.6,
 				"hdr": 4.0, "style": S.DECAL_RING, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Phase 2: colossal faceted central basalt spike ramming skyward
+			# Phase 2: colossal sculpted basalt obelisk with glowing magma cracks ramming skyward
 			S.solid({
 				"t0": 0.11, "t1": 0.82, "count": 1, "seed_off": 23,
 				"pos0": [0.0, 0.0, 0.0], "pos1": [0.0, 0.12, 0.0],
-				"scale0": [0.62, 1.45, 0.62], "scale1": [0.84, 3.05, 0.84],
+				"scale0": [0.64, 1.45, 0.64], "scale1": [0.88, 3.10, 0.88],
 				"rot0": [0.05, 0.2, -0.06], "rot1": [0.05, 0.2, -0.06],
 				"c0": 1, "c1": 2, "alpha_in": 0.04, "alpha_out": 0.12,
-				"hdr": 1.25, "style": S.SOLID_ROCK, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 2.1, "style": S.SOLID_ROCK, "ease": S.EASE_OUT_CUBIC,
 			}),
-			# Flanking angled secondary stone spears bursting up at the base
+			# Flanking angled secondary basalt spears bursting up at the base
 			S.solid({
 				"t0": 0.14, "t1": 0.82, "count": 5, "seed_off": 53,
 				"pos0": [0.0, 0.0, 0.0], "pos1": [0.0, 0.06, 0.0],
 				"scale0": [0.30, 0.95, 0.30], "scale1": [0.42, 1.72, 0.42],
 				"rot0": [0.35, 0.0, 0.18], "rot1": [0.42, 0.0, 0.22],
 				"c0": 0, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.14,
-				"hdr": 1.05, "style": S.SOLID_ROCK,
+				"hdr": 1.8, "style": S.SOLID_ROCK,
 				"emit_mode": S.EMIT_RING, "spread": 0.72, "speed": 0.0,
 				"ease": S.EASE_OUT_CUBIC,
+			}),
+			# Hero fissure flare bursting on eruption
+			S.burst({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.11, "t1": 0.28, "count": 4, "seed_off": 71,
+				"pos0": [0.0, 0.45, 0.0], "pos1": [0.0, 0.85, 0.0],
+				"scale0": [1.8, 0.65, 1.0], "scale1": [0.22, 0.10, 0.22],
+				"c0": 3, "c1": 2, "color": "#FFB852",
+				"alpha_in": 0.04, "alpha_out": 0.65,
+				"hdr": 6.0, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.32, "speed": 0.8,
+				"ease": S.EASE_POP, "life_min": 0.55, "life_max": 1.0,
 			}),
 			# Erupting stone chips & gravel rocketing skyward and raining down
 			S.solid({

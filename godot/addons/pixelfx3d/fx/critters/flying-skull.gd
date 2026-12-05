@@ -26,8 +26,18 @@ static func spec() -> Dictionary:
 				"scale0": [0.46, 0.54, 0.48], "scale1": [0.46, 0.54, 0.48],
 				"rot0": [0.10, -0.35, 0.0], "rot1": [0.10, 0.35, 0.0],
 				"c0": 2, "c1": 3, "alpha_in": 0.02, "alpha_out": 0.02,
-				"hdr": 3.8, "style": S.SOLID_DARK_CORE, "dark_core": 0.92,
+				"hdr": 4.2, "style": S.SOLID_DARK_CORE, "dark_core": 1.0,
 				"ease": S.EASE_IN_OUT,
+			}),
+			# Licking Blackflame / Ghostflame crown rising off the Rancorcall cranium
+			S.beam({
+				"t0": 0.0, "t1": 1.0, "seed_off": 17,
+				"pos0": [0.0, 1.52, 0.0], "pos1": [0.0, 2.75, -0.35],
+				"scale0": [0.38, 1.0, 0.38], "scale1": [0.12, 1.0, 0.12],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 3.14, 0.0],
+				"c0": 2, "c1": 3, "alpha_in": 0.04, "alpha_out": 0.04,
+				"hdr": 3.8, "style": S.BEAM_FLAME, "swirl": 2.4,
+				"turbulence": 0.52, "ease": S.EASE_LINEAR,
 			}),
 			# Roaring Blackflame / Ghostflame mantle engulfing the skull
 			S.shell({
@@ -58,13 +68,14 @@ static func spec() -> Dictionary:
 				"spread": 0.12, "speed": 0.05, "gravity": 0.0, "drag": 2.0,
 				"life_min": 0.78, "life_max": 1.0,
 			}),
-			# Wandering pale Rancorcall ash embers rising from the flames
+			# Wandering curled glowing Rancorcall ash embers rising from the flames
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 28, "seed_off": 71,
-				"pos0": [0.0, 1.46, 0.0], "pos1": [0.0, 2.65, 0.0],
-				"scale0": [0.14, 0.14, 0.14], "scale1": [0.03, 0.03, 0.03],
-				"c0": 3, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.48,
-				"hdr": 4.2, "style": S.PARTICLE_ASH, "emit_mode": S.EMIT_SPHERE,
+				"t0": 0.0, "t1": 1.0, "count": 26, "seed_off": 71,
+				"batch_mode": S.MODE_ALPHA,
+				"pos0": [0.0, 1.46, 0.0], "pos1": [0.0, 2.75, 0.0],
+				"scale0": [0.19, 0.19, 0.19], "scale1": [0.05, 0.05, 0.05],
+				"c0": 3, "c1": 1, "alpha_in": 0.1, "alpha_out": 0.48,
+				"hdr": 2.9, "style": S.PARTICLE_ASH, "emit_mode": S.EMIT_SPHERE,
 				"spread": 0.76, "speed": 2.0, "gravity": 1.2, "drag": 0.65,
 				"swirl": 1.85, "turbulence": 0.75, "life_min": 0.4, "life_max": 0.9,
 			}),

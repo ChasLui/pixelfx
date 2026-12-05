@@ -19,14 +19,14 @@ static func spec() -> Dictionary:
 	return {
 		"palette": ["#0F223B", "#3B7EB5", "#A6E4FF", "#F5FDFF"],
 		"layers": [
-			# Soft 6-point frosted shimmer resting on the ground beneath
+			# Soft 6-point frosted mandala resting on the ground beneath
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.03, 0.0], "pos1": [0.0, 0.03, 0.0],
-				"scale0": [1.25, 1.0, 1.25], "scale1": [1.45, 1.0, 1.45],
+				"scale0": [1.35, 1.0, 1.35], "scale1": [1.60, 1.0, 1.60],
 				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 1.0472, 0.0],
-				"c0": 1, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.1,
-				"hdr": 2.0, "style": S.DECAL_FROST, "ease": S.EASE_PULSE,
+				"c0": 2, "c1": 1, "alpha_in": 0.1, "alpha_out": 0.1,
+				"hdr": 2.8, "style": S.DECAL_FROST, "ease": S.EASE_PULSE,
 			}),
 			# Primary levitating faceted ice crystal rotating smoothly
 			S.solid({
@@ -68,16 +68,28 @@ static func spec() -> Dictionary:
 				"emit_mode": S.EMIT_SPHERE, "spread": 0.42, "speed": 0.25,
 				"gravity": 0.1, "drag": 1.5, "life_min": 0.22, "life_max": 0.5,
 			}),
-			# Orbiting frost motes & cold dust drifting softly around it
+			# Orbiting 6-fold dendritic frost stars drifting softly around it
 			S.stream({
 				"batch_mode": S.MODE_ADD,
 				"t0": 0.0, "t1": 1.0, "count": 20, "seed_off": 117,
 				"pos0": [0.0, 1.25, 0.0], "pos1": [0.0, 1.75, 0.0],
-				"scale0": [0.11, 0.11, 0.11], "scale1": [0.03, 0.03, 0.03],
+				"scale0": [0.16, 0.16, 0.16], "scale1": [0.04, 0.04, 0.04],
 				"c0": 3, "c1": 2, "alpha_in": 0.18, "alpha_out": 0.45,
-				"hdr": 3.0, "style": S.PARTICLE_FROST,
+				"hdr": 3.6, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_ORBIT, "spread": 0.95, "speed": 0.65,
 				"gravity": 0.2, "drag": 0.6, "swirl": 1.8, "turbulence": 0.3,
+				"life_min": 0.5, "life_max": 0.95,
+			}),
+			# Sparkling glacial frost vapour sinking off the relic
+			S.stream({
+				"batch_mode": S.MODE_ALPHA,
+				"t0": 0.0, "t1": 1.0, "count": 16, "seed_off": 139,
+				"pos0": [0.0, 1.25, 0.0], "pos1": [0.0, 0.55, 0.0],
+				"scale0": [0.34, 0.34, 0.34], "scale1": [0.82, 0.82, 0.82],
+				"c0": 2, "c1": 1, "alpha_in": 0.18, "alpha_out": 0.45,
+				"hdr": 1.10, "style": S.PARTICLE_FROST,
+				"emit_mode": S.EMIT_RING, "spread": 0.55, "speed": 0.7,
+				"gravity": -0.45, "drag": 1.2, "swirl": 1.2, "turbulence": 0.32,
 				"life_min": 0.5, "life_max": 0.95,
 			}),
 			# Serene glacial light radiating from the crystal

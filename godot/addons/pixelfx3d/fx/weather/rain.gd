@@ -21,7 +21,7 @@ static func spec() -> Dictionary:
 		"layers": [
 			# Fast slanting foreground rain streaks slicing downward
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 112, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 84, "seed_off": 11,
 				"pos0": [0.9, 8.6, 0.0], "pos1": [-0.9, 0.0, 0.0],
 				"scale0": [0.06, 0.06, 0.06], "scale1": [0.04, 0.04, 0.04],
 				"c0": 2, "c1": 3, "alpha_in": 0.06, "alpha_out": 0.25,
@@ -32,7 +32,7 @@ static func spec() -> Dictionary:
 			}),
 			# Mid-distance finer rainfall curtain adding 3D depth
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 84, "seed_off": 29,
+				"t0": 0.0, "t1": 1.0, "count": 62, "seed_off": 29,
 				"pos0": [0.6, 9.6, -1.2], "pos1": [-0.6, 0.2, -1.2],
 				"scale0": [0.05, 0.05, 0.05], "scale1": [0.03, 0.03, 0.03],
 				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.3,
@@ -43,7 +43,7 @@ static func spec() -> Dictionary:
 			}),
 			# Ground raindrop impact splash droplets rebounding off stone
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 48, "seed_off": 43,
+				"t0": 0.0, "t1": 1.0, "count": 40, "seed_off": 43,
 				"pos0": [0.0, 0.08, 0.0], "pos1": [0.0, 0.65, 0.0],
 				"scale0": [0.08, 0.08, 0.08], "scale1": [0.02, 0.02, 0.02],
 				"c0": 3, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.45,
@@ -60,14 +60,14 @@ static func spec() -> Dictionary:
 				"hdr": 2.4, "style": S.DECAL_RIPPLE, "spread": 5.8,
 				"ease": S.EASE_OUT_QUAD,
 			}),
-			# Subtle isotropic low-alpha rain mist hugging the wet stone surface
+			# Subtle soft low-alpha grey-blue ground mist hugging the wet stone surface
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 20, "seed_off": 79,
+				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 79,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 0.55, 0.0], "pos1": [0.0, 0.72, 0.0],
 				"scale0": [1.4, 1.4, 1.4], "scale1": [1.85, 1.85, 1.85],
-				"c0": 1, "c1": 0, "alpha_in": 0.22, "alpha_out": 0.52,
-				"hdr": 0.22, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_CYLINDER,
+				"color": "#4A5D70", "alpha_in": 0.28, "alpha_out": 0.58,
+				"hdr": 0.16, "style": S.PARTICLE_SMOKE, "emit_mode": S.EMIT_CYLINDER,
 				"spread": 8.8, "speed": 1.05, "gravity": 0.05, "drag": 0.35,
 				"swirl": 0.35, "turbulence": 0.4, "life_min": 0.45, "life_max": 0.85,
 			}),

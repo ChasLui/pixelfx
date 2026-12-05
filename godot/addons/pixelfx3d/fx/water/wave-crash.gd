@@ -47,6 +47,15 @@ static func spec() -> Dictionary:
 				"c0": 1, "c1": 2, "alpha_in": 0.06, "alpha_out": 0.65,
 				"hdr": 1.4, "turbulence": 0.58, "ease": S.EASE_OUT_CUBIC,
 			}),
+			# Aerated breaker foam roller surging across the breaking wave line
+			S.beam({
+				"t0": 0.28, "t1": 0.66, "seed_off": 53,
+				"pos0": [1.35, 0.42, -1.85], "pos1": [1.35, 0.42, 1.85],
+				"scale0": [0.35, 1.0, 0.35], "scale1": [0.62, 1.0, 0.62],
+				"c0": 2, "c1": 3, "alpha_in": 0.06, "alpha_out": 0.52,
+				"hdr": 3.4, "style": S.BEAM_WATER, "speed": 6.2,
+				"swirl": 2.4, "turbulence": 0.38, "ease": S.EASE_OUT_CUBIC,
+			}),
 			# Surging white spray streaks blasting forward from the break
 			S.burst({
 				"batch_mode": S.MODE_ADD,
@@ -71,13 +80,20 @@ static func spec() -> Dictionary:
 				"gravity": -0.6, "drag": 1.65, "turbulence": 0.52,
 				"life_min": 0.55, "life_max": 1.0,
 			}),
-			# Wide foaming surf wash & lacy ripple footprint sliding forward
+			# Wide foaming surf wash & lacy capillary ripple footprint sliding forward
 			S.decal({
 				"t0": 0.28, "t1": 0.98,
 				"pos0": [1.1, 0.03, 0.0], "pos1": [2.45, 0.03, 0.0],
-				"scale0": [1.4, 1.0, 2.2], "scale1": [4.8, 1.0, 4.4],
+				"scale0": [1.4, 1.0, 2.2], "scale1": [4.9, 1.0, 4.5],
 				"c0": 2, "c1": 3, "alpha_in": 0.08, "alpha_out": 0.48,
-				"hdr": 2.8, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 3.3, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_CUBIC,
+			}),
+			S.decal({
+				"t0": 0.44, "t1": 1.0, "seed_off": 149,
+				"pos0": [1.5, 0.036, 0.0], "pos1": [3.1, 0.036, 0.0],
+				"scale0": [1.0, 1.0, 1.6], "scale1": [3.8, 1.0, 3.6],
+				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.52,
+				"hdr": 2.6, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
 			}),
 			# Breaking crest flash light
 			S.light({

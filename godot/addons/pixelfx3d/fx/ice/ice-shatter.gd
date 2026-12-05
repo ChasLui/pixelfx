@@ -70,25 +70,37 @@ static func spec() -> Dictionary:
 				"gravity": -8.5, "drag": 1.5, "stretch": 2.8,
 				"life_min": 0.45, "life_max": 0.95,
 			}),
-			# Rolling ice-dust & glacial vapour billowing along the floor
+			# Rolling ice-dust & sparkling glacial vapour billowing along the floor
 			S.burst({
 				"batch_mode": S.MODE_ALPHA,
-				"t0": 0.24, "t1": 1.0, "count": 28, "seed_off": 113,
+				"t0": 0.24, "t1": 1.0, "count": 26, "seed_off": 113,
 				"pos0": [0.2, 0.55, 0.0], "pos1": [2.5, 0.45, 0.0],
 				"scale0": [0.45, 0.45, 0.45], "scale1": [1.35, 1.35, 1.35],
 				"c0": 2, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.55,
-				"hdr": 0.68, "style": S.PARTICLE_FROST,
+				"hdr": 1.15, "style": S.PARTICLE_FROST,
 				"emit_mode": S.EMIT_CONE, "spread": 0.68, "speed": 3.8,
 				"gravity": -0.9, "drag": 2.0, "turbulence": 0.48,
 				"life_min": 0.55, "life_max": 1.0,
 			}),
-			# Ground frost skid scar beneath the blast
+			# 6-fold dendritic snowflakes bursting out of the fractured monolith
+			S.burst({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.24, "t1": 0.96, "count": 22, "seed_off": 137,
+				"pos0": [0.2, 0.85, 0.0], "pos1": [2.4, 0.85, 0.0],
+				"scale0": [0.24, 0.24, 0.24], "scale1": [0.06, 0.06, 0.06],
+				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.45,
+				"hdr": 4.2, "style": S.PARTICLE_FROST,
+				"emit_mode": S.EMIT_CONE, "spread": 0.72, "speed": 4.8,
+				"gravity": -1.4, "drag": 2.2, "swirl": 1.4, "turbulence": 0.45,
+				"life_min": 0.5, "life_max": 0.95,
+			}),
+			# Ground frost mandala scar beneath the blast
 			S.decal({
 				"t0": 0.22, "t1": 0.92,
 				"pos0": [0.65, 0.03, 0.0], "pos1": [0.85, 0.03, 0.0],
-				"scale0": [1.0, 1.0, 1.0], "scale1": [3.4, 1.0, 2.6],
+				"scale0": [1.0, 1.0, 1.0], "scale1": [3.5, 1.0, 2.8],
 				"c0": 2, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.42,
-				"hdr": 2.5, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
+				"hdr": 3.2, "style": S.DECAL_FROST, "ease": S.EASE_OUT_CUBIC,
 			}),
 			# Shatter impulse light
 			S.light({

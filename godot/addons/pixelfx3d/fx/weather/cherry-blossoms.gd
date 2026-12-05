@@ -19,19 +19,20 @@ static func spec() -> Dictionary:
 	return {
 		"palette": ["#4A1C2B", "#D97B9A", "#FFC8DB", "#FFF7FA"],
 		"layers": [
-			# Primary sunlit pale-rose petals fluttering across the arena
+			# Primary sunlit curled pale-rose petals fluttering across the arena
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 84, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 64, "seed_off": 11,
+				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 7.6, 0.0], "pos1": [0.0, 0.1, 0.0],
-				"scale0": [0.22, 0.15, 0.22], "scale1": [0.16, 0.11, 0.16],
+				"scale0": [0.24, 0.24, 0.24], "scale1": [0.16, 0.16, 0.16],
 				"c0": 2, "c1": 3, "alpha_in": 0.1, "alpha_out": 0.35,
-				"hdr": 2.8, "style": S.PARTICLE_ASH, "emit_mode": S.EMIT_BOX_RAIN,
+				"hdr": 2.4, "style": S.PARTICLE_ASH, "emit_mode": S.EMIT_BOX_RAIN,
 				"spread": 9.5, "speed": 1.4, "gravity": -0.68, "drag": 1.45,
 				"swirl": 1.5, "turbulence": 1.25, "life_min": 0.34, "life_max": 0.64,
 			}),
 			# Larger soft translucent blossom petals drifting closer to earth
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 46, "seed_off": 29,
+				"t0": 0.0, "t1": 1.0, "count": 36, "seed_off": 29,
 				"batch_mode": S.MODE_ALPHA,
 				"pos0": [0.0, 6.4, 0.0], "pos1": [0.0, 0.05, 0.0],
 				"scale0": [0.32, 0.22, 0.32], "scale1": [0.24, 0.16, 0.24],

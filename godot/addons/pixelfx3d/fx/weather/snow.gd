@@ -21,7 +21,7 @@ static func spec() -> Dictionary:
 		"layers": [
 			# Soft drifting crystalline snowflakes floating across the arena
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 84, "seed_off": 11,
+				"t0": 0.0, "t1": 1.0, "count": 66, "seed_off": 11,
 				"pos0": [0.0, 8.2, 0.0], "pos1": [0.0, 0.05, 0.0],
 				"scale0": [0.18, 0.18, 0.18], "scale1": [0.12, 0.12, 0.12],
 				"c0": 3, "c1": 2, "alpha_in": 0.1, "alpha_out": 0.35,
@@ -31,7 +31,7 @@ static func spec() -> Dictionary:
 			}),
 			# Fine distant powder snow drifting slowly for deep parallax
 			S.stream({
-				"t0": 0.0, "t1": 1.0, "count": 68, "seed_off": 29,
+				"t0": 0.0, "t1": 1.0, "count": 50, "seed_off": 29,
 				"pos0": [0.0, 9.0, 0.0], "pos1": [0.0, 0.2, 0.0],
 				"scale0": [0.10, 0.10, 0.10], "scale1": [0.05, 0.05, 0.05],
 				"c0": 2, "c1": 3, "alpha_in": 0.12, "alpha_out": 0.4,

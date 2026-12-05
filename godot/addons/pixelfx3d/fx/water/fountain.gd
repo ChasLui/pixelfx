@@ -29,14 +29,22 @@ static func spec() -> Dictionary:
 				"emit_mode": S.EMIT_RING, "spread": 1.35, "speed": 0.0,
 				"ease": S.EASE_LINEAR,
 			}),
-			# Central pressurized rising water spout
+			# Central pressurized rising water spout + moonlit teal sheath
 			S.beam({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 2.45, 0.0],
 				"scale0": [0.22, 1.0, 0.22], "scale1": [0.38, 1.0, 0.38],
 				"c0": 2, "c1": 3, "alpha_in": 0.06, "alpha_out": 0.06,
-				"hdr": 3.2, "style": S.BEAM_WATER, "speed": 5.5,
+				"hdr": 3.6, "style": S.BEAM_WATER, "speed": 5.5,
 				"swirl": 1.4, "turbulence": 0.22, "ease": S.EASE_LINEAR,
+			}),
+			S.beam({
+				"t0": 0.0, "t1": 1.0, "seed_off": 31,
+				"pos0": [0.0, 0.15, 0.0], "pos1": [0.0, 2.25, 0.0],
+				"scale0": [0.36, 1.0, 0.36], "scale1": [0.58, 1.0, 0.58],
+				"c0": 1, "c1": 2, "alpha_in": 0.08, "alpha_out": 0.08,
+				"hdr": 2.2, "style": S.BEAM_WATER, "speed": 4.2,
+				"swirl": -1.2, "turbulence": 0.32, "ease": S.EASE_LINEAR,
 			}),
 			# Churning luminous foam bloom at the jet apex
 			S.shell({
@@ -81,13 +89,24 @@ static func spec() -> Dictionary:
 				"gravity": 0.35, "drag": 1.1, "turbulence": 0.4,
 				"life_min": 0.5, "life_max": 0.95,
 			}),
-			# Continuous expanding pool ripples inside the basin
+			# Continuous expanding pool capillary ripples inside the basin
 			S.decal({
 				"t0": 0.0, "t1": 1.0,
 				"pos0": [0.0, 0.04, 0.0], "pos1": [0.0, 0.04, 0.0],
-				"scale0": [0.65, 1.0, 0.65], "scale1": [2.75, 1.0, 2.75],
+				"scale0": [0.65, 1.0, 0.65], "scale1": [2.85, 1.0, 2.85],
 				"c0": 2, "c1": 3, "alpha_in": 0.1, "alpha_out": 0.42,
-				"hdr": 2.6, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
+				"hdr": 3.2, "style": S.DECAL_RIPPLE, "ease": S.EASE_OUT_QUAD,
+			}),
+			# Moonlit specular glints sparkling at the basin surface
+			S.stream({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.0, "t1": 1.0, "count": 10, "seed_off": 151,
+				"pos0": [0.0, 0.12, 0.0], "pos1": [0.0, 0.22, 0.0],
+				"scale0": [0.20, 0.20, 0.20], "scale1": [0.03, 0.03, 0.03],
+				"c0": 3, "c1": 2, "alpha_in": 0.15, "alpha_out": 0.45,
+				"hdr": 4.2, "style": S.PARTICLE_FLARE,
+				"emit_mode": S.EMIT_RING, "spread": 1.05, "speed": 0.6,
+				"gravity": 0.0, "drag": 1.2, "life_min": 0.25, "life_max": 0.6,
 			}),
 			# Serene moonlit fountain glow
 			S.light({
