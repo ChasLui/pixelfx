@@ -136,23 +136,28 @@ for (const id of ids) {
         bounds();
         spillLight = Math.max(spillLight, count(frame.light, (c, j) => (c & 255) + ((c >>> 8) & 255) + ((c >>> 16) & 255) > 90 && !inside(j)));
       }
-      // other seeds can throw particles further: look for spills with a few more
-      for (const seed of [2, 3, 7]) {
+      // other seeds can throw particles further or live longer: look for spills and late one-shot pixels with a few more
+      let lateSeedLeft = 0;
+      for (const seed of [1, 2, 3, 7]) {
         const o2 = { ...opts, seed };
         for (let i = 0; i <= n; i += 2) {
           drawAt(fx, meta.loop ? ((i % n) / n) * meta.duration : (i / n) * meta.duration, frame, o2);
           const sp = count(frame.color, (c, j) => c >>> 24 && !inside(j));
           if (sp > spill) (spill = sp), bounds();
         }
+        if (!meta.loop) {
+          drawAt(fx, meta.duration, frame, o2);
+          lateSeedLeft = Math.max(lateSeedLeft, count(frame.color, (c, j) => c >>> 24 && inside(j)));
+        }
       }
       if (maxPx === 0) errs.push("draws nothing");
       if (spill > 0) notes.push(`${spill} px drawn outside the ${W}x${H} canvas (drawing spans x ${bx0}..${bx1}, y ${by0}..${by1}): grow size or move origin`);
       if (spillLight > 60) notes.push(`glow spills ${spillLight} px past the canvas`);
-      // one-shots end clean
+      // one-shots end clean across default and alternate seeds
       if (!meta.loop) {
         drawAt(fx, meta.duration, frame, opts);
-        const left = count(frame.color, (c, j) => c >>> 24 && inside(j));
-        if (left > 0) notes.push(`${left} px still drawn at t = duration: one-shots should end empty`);
+        const left = Math.max(lateSeedLeft, count(frame.color, (c, j) => c >>> 24 && inside(j)));
+        if (left > 0) notes.push(`${left} px still drawn at t = duration: one-shots should end empty across all seeds`);
       }
       // loops have no seam: stepping from the last frame back to the first changes no more than a normal step
       if (meta.loop) {
@@ -174,12 +179,14 @@ for (const id of ids) {
         return put.call(this, sx, sy, c, a);
       };
       try {
-        const short = resolveOptions(meta, { palette: ["#141024", "#5a3c8c", "#c8a0f0", "#ffffff"] });
-        for (let i = 0; i <= 8; i++) drawAt(fx, (i / 8) * meta.duration * (meta.loop ? 0.999 : 1), frame, short);
+        for (const pal of [["#141024", "#ffffff"], ["#141024", "#5a3c8c", "#c8a0f0", "#ffffff"]]) {
+          const short = resolveOptions(meta, { palette: pal });
+          for (let i = 0; i <= 8; i++) drawAt(fx, (i / 8) * meta.duration * (meta.loop ? 0.999 : 1), frame, short);
+        }
       } finally {
         Painter.prototype.put = put;
       }
-      if (holes) errs.push(`${holes} pixels drawn with an undefined color when given a 4-step palette: use fit(o.palette, n)`);
+      if (holes) errs.push(`${holes} pixels drawn with an undefined color when given a short palette: use fit(o.palette, n)`);
       // deterministic: the same t twice gives the same frame
       const tt = meta.duration * 0.37;
       drawAt(fx, tt, frame, opts);
@@ -209,7 +216,11 @@ for (const id of ids) {
         return shots;
       };
       const a = run(opts.seed), b = run(opts.seed);
-      for (const seed of [2, 3, 7]) run(seed);
+      let altLate = 0;
+      for (const seed of [1, 2, 3, 7]) {
+        const alt = run(seed);
+        if (!meta.loop) altLate = Math.max(altLate, count(alt[alt.length - 1], (c, j) => c >>> 24 && inside(j)));
+      }
       let holes = 0;
       const put = Painter.prototype.put;
       Painter.prototype.put = function (sx, sy, c, a) {
@@ -217,23 +228,25 @@ for (const id of ids) {
         return put.call(this, sx, sy, c, a);
       };
       try {
-        const shortInst = createFx(mod, { x: meta.origin[0], y: meta.origin[1], palette: ["#141024", "#5a3c8c", "#c8a0f0", "#ffffff"] });
-        for (let i = 0; i <= Math.min(n, 24); i++) {
-          if (i) shortInst.update(1 / meta.fps);
-          clearFrame(frame);
-          shortInst.draw(frame);
+        for (const pal of [["#141024", "#ffffff"], ["#141024", "#5a3c8c", "#c8a0f0", "#ffffff"]]) {
+          const shortInst = createFx(mod, { x: meta.origin[0], y: meta.origin[1], palette: pal });
+          for (let i = 0; i <= Math.min(n, 24); i++) {
+            if (i) shortInst.update(1 / meta.fps);
+            clearFrame(frame);
+            shortInst.draw(frame);
+          }
         }
       } finally {
         Painter.prototype.put = put;
       }
-      if (holes) errs.push(`${holes} pixels drawn with an undefined color when given a 4-step palette: use fit(o.palette, n)`);
+      if (holes) errs.push(`${holes} pixels drawn with an undefined color when given a short palette: use fit(o.palette, n)`);
       if (maxPx === 0) errs.push("draws nothing");
       if (spill > 0) notes.push(`${spill} px drawn outside the ${W}x${H} canvas (drawing spans x ${bx0}..${bx1}, y ${by0}..${by1}): grow size or move origin`);
       if (spillLight > 60) notes.push(`glow spills ${spillLight} px past the canvas`);
       if (a.some((s, i) => count(s, (c, j) => c !== b[i][j]) > 0)) errs.push("not deterministic: two runs with the same seed differ");
       if (!meta.loop) {
-        const left = count(a[a.length - 1], (c, j) => c >>> 24 && inside(j));
-        if (left > 0) notes.push(`${left} px still drawn at t = duration: one-shots should end empty`);
+        const left = Math.max(altLate, count(a[a.length - 1], (c, j) => c >>> 24 && inside(j)));
+        if (left > 0) notes.push(`${left} px still drawn at t = duration: one-shots should end empty across all seeds`);
       }
       ms.sort((x, y) => x - y);
       if (ms[ms.length >> 1] > 4) notes.push(`slow: ${ms[ms.length >> 1].toFixed(1)} ms a frame`);

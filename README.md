@@ -236,8 +236,7 @@ node tools/check.mjs arcane/my-spell     # spills, seams, unseeded randomness, s
 
 Then go round: look at the contact sheet, fix the worst thing, render again. `--gif` and `--mp4` show the motion,
 `--all` shows every frame. `node tools/act.mjs arcane/my-spell` shows an act as consecutive 12 fps steps, because motion
-bugs don't show in samples. [docs/AUTHORING.md](docs/AUTHORING.md) has the contract, the drawing API and the quality
-bar. `node tools/serve.mjs` runs the gallery locally with your effects in it.
+bugs don't show in samples. [AGENTS.md](AGENTS.md) and [src/core/types.d.ts](src/core/types.d.ts) cover the API types, craft bar and verification commands. `node tools/serve.mjs` runs the gallery locally with your effects in it.
 
 ## publish it on patch.
 

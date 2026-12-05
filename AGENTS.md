@@ -1,42 +1,18 @@
 # AGENTS.md
 
-pixelfx is a Node library of pixel art effects, packaged as a skill for Claude Code (`.claude-plugin/`), Codex
-(`.codex-plugin/`, `.agents/plugins/`) and Antigravity (`.antigravity-plugin/`). pi installs the repo as a package,
-which exposes `skills/`; opencode, dsh and omp read `.agents/skills/pixelfx`, a copy of `skills/pixelfx/SKILL.md`.
+Pixel art effects in `src/fx/<category>/<name>.js` with 1:1 Godot 4.7 ports in `godot/addons/pixelfx/fx/<category>/<name>.gd`.
 
-Measured performance facts live in `CONTEXT.md`: the per-pixel budget, the noise lattice cache, and what does not pay.
+- Types & API signatures: `src/core/types.d.ts` and `src/core/index.js`
+- Scripts & checks: `package.json` (`npm run check:all`, `node tools/check.mjs <id>`, `node tools/check-godot.mjs --parse <id>`, `node tools/godot-diff.mjs [--act] <id>`, `node tools/index.mjs`, `node tools/render.mjs <id>`, `node tools/act.mjs <id>`)
+- Godot JS↔GDScript semantic traps: `godot/PORTING.md`
 
-## Commands
+## Visual craft bar
 
-| Task | Command |
-|---|---|
-| One effect | `node tools/check.mjs fire/torch` |
-| Every effect | `node tools/check.mjs` |
-| See an effect | `node tools/render.mjs fire/torch` then open `records/fire/torch/contact.png` |
-| See the motion | `node tools/render.mjs fire/torch --gif` |
-| Search effects | `node tools/list.mjs frost` |
-| Start a new effect | `node tools/new.mjs arcane/my-spell` |
-| Verify the Godot ports | `node tools/godot-diff.mjs fire ice` |
-| Verify the Godot acts | `node tools/godot-diff.mjs --act` |
-| Godot gallery | open `godot/` in Godot 4.7 |
-| Godot web demo | `node tools/build-godot-web.mjs` → `dist/gallery/godot/` |
-| Regenerate registry and catalog | `node tools/index.mjs` |
-| Plugin manifests | `node tools/check-plugins.mjs` |
+Read `src/fx/melee/sword-slash.js`, `src/fx/ice/frost-nova.js`, and `src/fx/explosions/small-explosion.js` as visual references. Render `records/<id>/contact.png` (and `act.png` for acts) and visually inspect at least 2–3 rounds.
 
-## Rules
-
-- One effect is one file: `src/fx/<category>/<name>.js`, kebab-case. Shared code lives in `src/core/` and
-  `src/fx/<category>/_lib.js`; effects import them.
-- Deterministic: never `Math.random()` or `Date`. Use `rng`, `rand`, `burst`, `cycle` and `o.seed`.
-- Fill `meta`: `name`, `desc` (12..180 chars), `tags`, `size` `[w, h]` whole pixels 8..480, `origin` `[x, y]`,
-  `duration` 0..12 s, `bg` from the backdrops. `x`, `y`, `flip`, `angle`, `light` are reserved option names.
-- One-shots draw nothing at `t = duration`. Loops are seamless.
-- Honour `o.palette` (`fit(o.palette, n)` accepts any length) and `o.seed`.
-- Report errors and warnings. Fix what `node tools/check.mjs <id>` reports, then look at the render.
-- `src/fx/index.js` and `docs/CATALOG.md` are generated. Edit the effect, then run `node tools/index.mjs`.
-- The version lives in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and
-  `.antigravity-plugin/plugin.json`. Change all four, then run `node tools/check-plugins.mjs`.
-- Keep `README.md` and `skills/pixelfx/SKILL.md` commands true. A command that fails is a bug.
-- Keep `godot/addons/pixelfx` in pixel parity with `src/`: port every new or changed effect there, and keep
-  `node tools/godot-diff.mjs` passing for the whole library. Rules live in `godot/PORTING.md`.
-- The quality bar is `docs/AUTHORING.md` ("The bar"): lines and light, not fills. Credit an adapted recipe.
+- Lines and light, not flat fills: 1 px rims, rings, arcs, streaks, white-hot cores, dark outer steps, soft additive glow pools (`Lights`, `p.glow`).
+- Translucent volumes: smoke, vapour, dust, mist must use `P.SMOKE` / `P.VAPOUR` / `P.DUST` or `p.disc`, never dithered checkerboards.
+- Choreography in phases: anticipation/charge → 1–2 frame white hero flash → spread → lingering decay. Vary particle size, speed, delay, and life.
+- Coordinates & depth: `(0, 0)` is anchor (feet/impact/base), `y = 0` is floor, directional faces right. Split tilted floor rings (`sy ~ 0.16`) with far half in `drawBack` and near half in `draw`.
+- Acts: opposite-direction wind-up before `t = 0`, bold silhouette change on release, hit-stop `0.03..0.2 s` aligned to the effect's hit constant, overshoot follow-through, blade lag on swings, `yaw` for body turns, `onBody: true` when using `o.actor`.
+- Credit Hugo Duprez / Sprite Fusion MIT header if adapting one of his recipes; never copy a specific game's sprite or logo.
