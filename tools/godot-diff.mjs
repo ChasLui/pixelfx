@@ -86,9 +86,15 @@ const exprs = argv.filter((a, k) => {
 });
 const GD_FX = join(ROOT, "godot", "addons", "pixelfx", "fx");
 const ported = (id) => existsSync(join(GD_FX, id + ".gd"));
-const ids = (exprs.length ? resolveIds(exprs) : allIds()).filter(ported);
+const requested = exprs.length ? resolveIds(exprs) : allIds();
+const missingPorts = requested.filter((id) => !ported(id));
+if (missingPorts.length) {
+  console.error(`missing Godot port(s): ${missingPorts.join(", ")}`);
+  process.exit(1);
+}
+const ids = requested;
 if (!ids.length) {
-  console.error("no ported effects match");
+  console.error("no effects match");
   process.exit(1);
 }
 

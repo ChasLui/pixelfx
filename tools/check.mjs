@@ -6,9 +6,10 @@
 //   node tools/check.mjs fire ui/level-up
 
 import { readFileSync } from "node:fs";
-import { shortfall } from "../src/core/rig.js";
+import { shortfall, WEAPONS } from "../src/core/rig.js";
+import { categories } from "../src/fx/categories.js";
 import { resolveIds, allIds, loadEffect } from "./lib/fxlib.mjs";
-import { createFrame, clearFrame, painterFor, createFx, createAct, poseAt, stockActor, resolveOptions, Painter, BACKDROPS } from "../src/core/index.js";
+import { createFrame, clearFrame, painterFor, createFx, createAct, poseAt, stockActor, resolveOptions, Painter, BACKDROPS, SKINS } from "../src/core/index.js";
 
 const ids = process.argv.slice(2).length ? resolveIds(process.argv.slice(2)) : allIds();
 const M = 24; // margin around the canvas, to catch pixels drawn outside it
@@ -22,14 +23,21 @@ function drawAt(fx, t, frame, opts) {
 }
 // an act: its data makes sense, and the body doesn't teleport when no key asked it to
 const POSE_KEYS = new Set("x y crouch lean twist turn yaw hx hy fx fy fz bx by bz ffx ffy fbx fby fzz bzz weapon sa two offWeapon sb armsFront toeF toeB face ghost wl wz pull nocked".split(" "));
+const POSE_HOW = new Set(["snap", "out", "in", "line"]);
+const WEAPON_KEYS = new Set(Object.keys(WEAPONS));
+const SKIN_KEYS = new Set(Object.keys(SKINS));
+const CATEGORY_IDS = new Set(categories.map((c) => c.id));
 const hands = (q) => [q.fx ?? 7, q.fy ?? -14, q.bx ?? -8, q.by ?? -14];
 function checkAct(fx, errs, notes) {
   const { mod, meta } = fx, a = mod.act, k = a.poses;
   if (!Array.isArray(k) || !k.length) return errs.push("act.poses is empty");
-  k.forEach(([t, pose], i) => {
+  k.forEach(([t, pose, how], i) => {
     if (typeof t !== "number") errs.push(`act key ${i}: no time`);
     if (i && t < k[i - 1][0]) errs.push(`act keys out of order at ${t}`);
+    if (how !== undefined && !POSE_HOW.has(how)) errs.push(`act key at ${t}: unknown transition "${how}"`);
     for (const n of Object.keys(pose)) if (!POSE_KEYS.has(n)) errs.push(`act key at ${t}: unknown pose field "${n}"`);
+    if (pose.weapon != null && !WEAPON_KEYS.has(pose.weapon)) errs.push(`act key at ${t}: unknown weapon "${pose.weapon}"`);
+    if (pose.offWeapon != null && !WEAPON_KEYS.has(pose.offWeapon)) errs.push(`act key at ${t}: unknown offWeapon "${pose.offWeapon}"`);
   });
   // arms don't stretch: a hand asked to go further than it can falls short of where the effect needs it
   for (const [t, pose] of k) {
@@ -39,6 +47,7 @@ function checkAct(fx, errs, notes) {
   const first = k[0][0], last = k[k.length - 1][0], D = meta.duration;
   for (const h of a.hits ?? []) {
     if (!(h.t >= first && h.t <= Math.max(last, D))) errs.push(`act hit at ${h.t} is outside the act`);
+    if (h.skin != null && !SKIN_KEYS.has(h.skin)) errs.push(`act hit at ${h.t}: unknown skin "${h.skin}"`);
     if (h.stop > 0.3) notes.push(`act hit at ${h.t} freezes for ${h.stop} s: past 0.3 s it reads as a stall`);
   }
   if (meta.loop) {
@@ -80,6 +89,14 @@ for (const id of ids) {
     const fx = await loadEffect(id), { meta, mod } = fx;
     const src = readFileSync(fx.file, "utf8");
     // meta
+    const [cat, slug] = id.split("/");
+    if (!CATEGORY_IDS.has(cat)) errs.push(`unknown category "${cat}"`);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) errs.push(`effect filename "${slug}" must be kebab-case`);
+    if (typeof mod.create !== "function" && typeof mod.draw !== "function") errs.push("must export create(o) or draw(p, t, o)");
+    for (const m of src.matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
+      if (!m[1].startsWith("./") && !m[1].startsWith("../")) errs.push(`external import "${m[1]}" is forbidden`);
+    }
+    if (/\b(?:Date\.|new\s+Date\b|performance\.now\b)/.test(src)) errs.push("uses wall-clock time (Date/performance.now): effects must be deterministic");
     if (typeof meta.name !== "string" || !meta.name) errs.push("meta.name missing");
     if (typeof meta.desc !== "string" || meta.desc.length < 12) errs.push("meta.desc missing or too short");
     if (meta.desc?.length > 180) notes.push(`desc is ${meta.desc.length} chars (keep it under 180)`);
@@ -193,6 +210,23 @@ for (const id of ids) {
       };
       const a = run(opts.seed), b = run(opts.seed);
       for (const seed of [2, 3, 7]) run(seed);
+      let holes = 0;
+      const put = Painter.prototype.put;
+      Painter.prototype.put = function (sx, sy, c, a) {
+        if (typeof c !== "number" || c !== c) holes++;
+        return put.call(this, sx, sy, c, a);
+      };
+      try {
+        const shortInst = createFx(mod, { x: meta.origin[0], y: meta.origin[1], palette: ["#141024", "#5a3c8c", "#c8a0f0", "#ffffff"] });
+        for (let i = 0; i <= Math.min(n, 24); i++) {
+          if (i) shortInst.update(1 / meta.fps);
+          clearFrame(frame);
+          shortInst.draw(frame);
+        }
+      } finally {
+        Painter.prototype.put = put;
+      }
+      if (holes) errs.push(`${holes} pixels drawn with an undefined color when given a 4-step palette: use fit(o.palette, n)`);
       if (maxPx === 0) errs.push("draws nothing");
       if (spill > 0) notes.push(`${spill} px drawn outside the ${W}x${H} canvas (drawing spans x ${bx0}..${bx1}, y ${by0}..${by1}): grow size or move origin`);
       if (spillLight > 60) notes.push(`glow spills ${spillLight} px past the canvas`);

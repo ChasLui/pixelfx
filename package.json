@@ -7,14 +7,30 @@
   "engines": {
     "node": ">=18"
   },
+  "types": "./src/core/types.d.ts",
   "exports": {
-    ".": "./src/core/index.js",
+    ".": {
+      "types": "./src/core/types.d.ts",
+      "default": "./src/core/index.js"
+    },
     "./fx/*": "./src/fx/*.js",
     "./core/*": "./src/core/*.js"
   },
   "scripts": {
     "render": "node tools/render.mjs",
+    "act": "node tools/act.mjs",
+    "list": "node tools/list.mjs",
+    "new": "node tools/new.mjs",
+    "index": "node tools/index.mjs",
     "check": "node tools/check.mjs",
+    "check:plugins": "node tools/check-plugins.mjs",
+    "check:index": "node tools/index.mjs --check",
+    "check:godot": "node tools/check-godot.mjs",
+    "check:docs": "node tools/check-docs.mjs",
+    "check:all": "npm run check:plugins && npm run check:index && npm run check:godot && npm run check:docs && npm run check",
+    "godot:diff": "node tools/godot-diff.mjs",
+    "godot:diff:act": "node tools/godot-diff.mjs --act",
+    "build:godot-web": "node tools/build-godot-web.mjs",
     "gallery": "node tools/serve.mjs"
   },
   "devDependencies": {

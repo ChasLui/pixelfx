@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { ROOT, FX_DIR, allIds, loadEffect } from "./lib/fxlib.mjs";
 import { categories } from "../src/fx/categories.js";
 
+const checkOnly = process.argv.includes("--check");
 const metas = [];
 for (const id of allIds()) {
   try {
@@ -35,7 +36,8 @@ const lines = [
   "};",
   "",
 ];
-writeFileSync(join(FX_DIR, "index.js"), lines.join("\n"));
+const indexPath = join(FX_DIR, "index.js");
+const indexOut = lines.join("\n");
 
 const md = [
   "# Catalog",
@@ -52,17 +54,33 @@ for (const c of categories) {
     md.push(`| ${m.name} | \`${m.id}\` | ${m.loop ? "loop" : "one-shot"} ${+m.duration.toFixed(2)}s | ${m.size[0]}×${m.size[1]} | ${m.desc.replace(/\|/g, "\\|")} |`);
   md.push("");
 }
-writeFileSync(join(ROOT, "docs", "CATALOG.md"), md.join("\n"));
-console.log(`${ids.length} effects -> src/fx/index.js, docs/CATALOG.md`);
+const catalogPath = join(ROOT, "docs", "CATALOG.md");
+const catalogOut = md.join("\n");
 
-// README: the count and the category table
 const readme = join(ROOT, "README.md");
 const rows = categories
   .map((c) => [c, metas.filter((m) => m.id.startsWith(c.id + "/"))])
   .filter(([, list]) => list.length)
   .map(([c, list]) => `| **${c.name}** | ${list.length} | ${list.slice(0, 6).map((m) => m.name.toLowerCase()).join(", ")}${list.length > 6 ? "…" : ""} |`);
 const table = ["| category | effects | some of them |", "|---|---|---|", ...rows].join("\n");
-let text = readFileSync(readme, "utf8");
+const prevReadme = readFileSync(readme, "utf8");
+let text = prevReadme;
 text = text.replace(/<!-- count -->[\s\S]*?<!-- \/count -->/, `<!-- count -->${ids.length}<!-- /count -->`);
 text = text.replace(/<!-- catalog -->[\s\S]*?<!-- \/catalog -->/, `<!-- catalog -->\n${table}\n<!-- /catalog -->`);
-writeFileSync(readme, text);
+
+if (checkOnly) {
+  const stale = [];
+  if (readFileSync(indexPath, "utf8") !== indexOut) stale.push("src/fx/index.js");
+  if (readFileSync(catalogPath, "utf8") !== catalogOut) stale.push("docs/CATALOG.md");
+  if (prevReadme !== text) stale.push("README.md");
+  if (stale.length) {
+    console.error(`stale generated files: ${stale.join(", ")} (run: node tools/index.mjs)`);
+    process.exit(1);
+  }
+  console.log(`index ok: ${ids.length} effects in sync across src/fx/index.js, docs/CATALOG.md, README.md`);
+} else {
+  writeFileSync(indexPath, indexOut);
+  writeFileSync(catalogPath, catalogOut);
+  writeFileSync(readme, text);
+  console.log(`${ids.length} effects -> src/fx/index.js, docs/CATALOG.md`);
+}
