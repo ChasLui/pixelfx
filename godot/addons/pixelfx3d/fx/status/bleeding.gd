@@ -1,0 +1,102 @@
+extends RefCounted
+
+const S = preload("res://addons/pixelfx3d/core/schema.gd")
+
+const META := {
+	"id": "status/bleeding",
+	"category": "status",
+	"theme": "Hemorrhage Bloodflame",
+	"duration": 2.4,
+	"loop": true,
+	"scale": 1.0,
+	"hit_time": -1.0,
+	"shake": 0.18,
+	"origin_y": 0.0,
+	"flags": S.FLAG_DARK_CORE,
+}
+
+static func spec() -> Dictionary:
+	return {
+		"palette": S.PAL["bloodflame"],
+		"layers": [
+			S.decal({
+				"t0": 0.0, "t1": 1.0, "seed_off": 11,
+				"pos0": [0.0, 0.02, 0.0], "pos1": [0.0, 0.02, 0.0],
+				"scale0": [0.95, 1.0, 0.95], "scale1": [2.25, 1.0, 2.25],
+				"rot0": [0.0, 0.0, 0.0], "rot1": [0.0, 0.55, 0.0],
+				"c0": 1, "c1": 2, "alpha_in": 0.14, "alpha_out": 0.35,
+				"hdr": 2.4, "style": S.DECAL_ABYSS, "ease": S.EASE_OUT_QUAD,
+			}),
+			S.ribbon({
+				"t0": 0.0, "t1": 0.42, "count": 2, "seed_off": 23,
+				"pos0": [0.0, 1.02, 0.0], "pos1": [0.0, 1.12, 0.0],
+				"scale0": [0.58, 0.24, 0.58], "scale1": [1.22, 0.34, 1.22],
+				"rot0": [0.42, -0.9, -0.35], "rot1": [0.42, 1.65, -0.35],
+				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.52,
+				"hdr": 3.8, "spread": 0.24, "stretch": 0.65,
+				"turbulence": 0.42, "dark_core": 1.0, "ease": S.EASE_OUT_CUBIC,
+			}),
+			S.ribbon({
+				"t0": 0.5, "t1": 0.92, "count": 2, "seed_off": 37,
+				"pos0": [0.0, 0.96, 0.0], "pos1": [0.0, 1.08, 0.0],
+				"scale0": [0.56, 0.24, 0.56], "scale1": [1.18, 0.32, 1.18],
+				"rot0": [-0.38, 1.1, 0.38], "rot1": [-0.38, 3.65, 0.38],
+				"c0": 2, "c1": 1, "alpha_in": 0.08, "alpha_out": 0.52,
+				"hdr": 3.7, "spread": 0.24, "stretch": 0.65,
+				"turbulence": 0.4, "dark_core": 1.0, "ease": S.EASE_OUT_CUBIC,
+			}),
+			S.stream({
+				"batch_mode": S.MODE_ALPHA,
+				"t0": 0.0, "t1": 1.0, "count": 50, "seed_off": 53,
+				"pos0": [0.0, 0.55, 0.0], "pos1": [0.0, 1.55, 0.0],
+				"scale0": [0.24, 0.24, 0.24], "scale1": [0.09, 0.09, 0.09],
+				"c0": 2, "c1": 1, "alpha_in": 0.06, "alpha_out": 0.32,
+				"hdr": 1.85, "style": S.PARTICLE_BLOOD,
+				"emit_mode": S.EMIT_CYLINDER, "spread": 0.55,
+				"speed": 2.9, "gravity": -8.8, "drag": 0.95,
+				"swirl": 0.35, "turbulence": 0.28, "stretch": 1.75,
+				"life_min": 0.28, "life_max": 0.62,
+			}),
+			S.burst({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.04, "t1": 0.58, "count": 26, "seed_off": 71,
+				"pos0": [0.0, 1.15, 0.0], "pos1": [0.0, 1.25, 0.0],
+				"scale0": [0.14, 0.14, 0.14], "scale1": [0.03, 0.03, 0.03],
+				"c0": 3, "c1": 2, "alpha_in": 0.05, "alpha_out": 0.5,
+				"hdr": 4.4, "style": S.PARTICLE_STREAK,
+				"emit_mode": S.EMIT_SPHERE, "spread": 0.42,
+				"speed": 4.4, "gravity": -6.8, "drag": 1.6,
+				"stretch": 3.0, "life_min": 0.35, "life_max": 0.85,
+			}),
+			S.stream({
+				"batch_mode": S.MODE_ALPHA,
+				"t0": 0.0, "t1": 1.0, "count": 22, "seed_off": 89,
+				"pos0": [0.0, 0.35, 0.0], "pos1": [0.0, 1.35, 0.0],
+				"scale0": [0.34, 0.34, 0.34], "scale1": [0.68, 0.68, 0.68],
+				"c0": 1, "c1": 0, "alpha_in": 0.22, "alpha_out": 0.55,
+				"hdr": 0.7, "style": S.PARTICLE_SMOKE,
+				"emit_mode": S.EMIT_CYLINDER, "spread": 0.64,
+				"speed": 0.85, "gravity": 0.7, "drag": 1.2,
+				"swirl": 1.4, "turbulence": 0.45,
+				"life_min": 0.45, "life_max": 0.9,
+			}),
+			S.stream({
+				"batch_mode": S.MODE_ADD,
+				"t0": 0.0, "t1": 1.0, "count": 18, "seed_off": 107,
+				"pos0": [0.0, 0.4, 0.0], "pos1": [0.0, 1.7, 0.0],
+				"scale0": [0.11, 0.11, 0.11], "scale1": [0.03, 0.03, 0.03],
+				"c0": 3, "c1": 2, "alpha_in": 0.12, "alpha_out": 0.45,
+				"hdr": 3.9, "style": S.PARTICLE_ORB,
+				"emit_mode": S.EMIT_HELIX, "spread": 0.58,
+				"speed": 1.4, "gravity": 1.3, "drag": 0.7,
+				"swirl": 2.2, "turbulence": 0.3,
+				"life_min": 0.4, "life_max": 0.85,
+			}),
+			S.light({
+				"t0": 0.0, "t1": 1.0, "seed_off": 131,
+				"pos0": [0.0, 1.0, 0.0], "pos1": [0.0, 1.0, 0.0],
+				"c0": 2, "c1": 1, "hdr": 3.3, "light_range": 5.6,
+				"turbulence": 0.35, "ease": S.EASE_PULSE,
+			}),
+		],
+	}

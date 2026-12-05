@@ -32,6 +32,10 @@
     "godot:diff:act": "node tools/godot-diff.mjs --act",
     "build:godot-web": "node tools/build-godot-web.mjs",
     "build:native": "node tools/build-native.mjs",
+    "build:native3d": "node tools/build-native3d.mjs",
+    "check:godot3d": "node tools/check-godot3d.mjs --parse",
+    "check:godot3d:native": "node tools/check-godot3d.mjs --parse --require-native",
+    "bench:godot3d": "node tools/bench-godot3d.mjs",
     "gallery": "node tools/serve.mjs"
   },
   "devDependencies": {

@@ -1,0 +1,2343 @@
+#include "../../pixelfx/native/gdextension_interface.h"
+
+#include <algorithm>
+#include <atomic>
+#include <climits>
+#include <cmath>
+#include <condition_variable>
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace {
+
+constexpr float PI_F = 3.14159265358979323846f;
+constexpr float TAU_F = 6.28318530717958647692f;
+constexpr float HALF_PI_F = 1.57079632679489661923f;
+
+constexpr int HEADER_FLOATS = 8;
+constexpr int PALETTE_FLOATS = 16;
+constexpr int LAYER_STRIDE = 48;
+constexpr int INSTANCE_STRIDE = 20;
+constexpr int MAX_LIGHTS = 8;
+constexpr int LIGHT_STRIDE = 8;
+constexpr int BATCH_COUNT = 7;
+
+constexpr int KIND_RIBBON = 0;
+constexpr int KIND_SHELL = 1;
+constexpr int KIND_SOLID = 2;
+constexpr int KIND_BEAM = 3;
+constexpr int KIND_DECAL = 4;
+constexpr int KIND_BURST = 5;
+constexpr int KIND_STREAM = 6;
+constexpr int KIND_BOLTS = 7;
+constexpr int KIND_LIGHT = 8;
+
+constexpr int BATCH_PARTICLE_ADD = 0;
+constexpr int BATCH_PARTICLE_ALPHA = 1;
+constexpr int BATCH_SLASH_RIBBON = 2;
+constexpr int BATCH_SHELL_ADD = 3;
+constexpr int BATCH_SHELL_SOLID = 4;
+constexpr int BATCH_BEAM_CYL = 5;
+constexpr int BATCH_GROUND_DECAL = 6;
+
+constexpr int MODE_ALPHA = 1;
+
+constexpr int EASE_LINEAR = 0;
+constexpr int EASE_OUT_QUAD = 1;
+constexpr int EASE_OUT_CUBIC = 2;
+constexpr int EASE_IN_QUAD = 3;
+constexpr int EASE_IN_OUT = 4;
+constexpr int EASE_PULSE = 5;
+constexpr int EASE_POP = 6;
+
+constexpr int EMIT_SPHERE = 0;
+constexpr int EMIT_CONE = 1;
+constexpr int EMIT_RING = 2;
+constexpr int EMIT_CYLINDER = 3;
+constexpr int EMIT_HELIX = 4;
+constexpr int EMIT_BOX_RAIN = 5;
+constexpr int EMIT_LINE = 6;
+constexpr int EMIT_ORBIT = 7;
+constexpr int EMIT_IMPLODE = 8;
+
+constexpr int PARTICLE_STREAK = 1;
+constexpr int DECAL_GLOW = 0;
+constexpr int BEAM_LIGHTNING = 3;
+
+// =========================================================================
+// Fast deterministic math & RNG utilities
+// =========================================================================
+
+static inline float finite_or(float v, float fallback = 0.0f) {
+    return std::isfinite(v) ? v : fallback;
+}
+
+static inline float clampf_fast(float v, float lo, float hi) {
+    if (!std::isfinite(v)) return lo;
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static inline float clamp01(float v) {
+    if (!std::isfinite(v)) return 0.0f;
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static inline int safe_lround_int(float v, int lo, int hi, int fallback = 0) {
+    if (!std::isfinite(v)) return fallback;
+    double r = std::round((double)v);
+    if (r <= (double)lo) return lo;
+    if (r >= (double)hi) return hi;
+    return (int)r;
+}
+
+static inline uint32_t safe_lround_u32(float v, uint32_t fallback = 0u) {
+    if (!std::isfinite(v)) return fallback;
+    double r = std::round((double)v);
+    if (r <= 0.0) return 0u;
+    if (r >= 4294967295.0) return 4294967295u;
+    return (uint32_t)r;
+}
+
+static inline float lerpf_fast(float a, float b, float t) {
+    return a + (b - a) * t;
+}
+
+static inline float fast_sinf(float x) {
+    if (!std::isfinite(x)) return 0.0f;
+    if (std::fabs(x) > 1e5f) {
+        x = std::fmod(x, TAU_F);
+    }
+    constexpr float INV_TAU = 1.0f / TAU_F;
+    x -= std::floor((x + PI_F) * INV_TAU) * TAU_F;
+    float y = 1.27323954f * x - 0.405284735f * x * std::fabs(x);
+    float r = 0.225f * (y * std::fabs(y) - y) + y;
+    return r < -1.0f ? -1.0f : (r > 1.0f ? 1.0f : r);
+}
+
+static inline float fast_cosf(float x) {
+    return fast_sinf(x + HALF_PI_F);
+}
+
+static inline void fast_sincosf(float x, float &s, float &c) {
+    s = fast_sinf(x);
+    c = fast_sinf(x + HALF_PI_F);
+}
+
+static inline float fast_exp_neg(float x) {
+    if (!std::isfinite(x)) return (x > 0.0f) ? 0.0f : 1.0f;
+    if (x <= 0.0f) return 1.0f;
+    if (x >= 16.0f) return 0.0f;
+    float h = x * 0.0625f;
+    float d = 1.0f + h * (1.0f + h * (0.5f + h * (0.16666667f + h * 0.04166667f)));
+    float q = 1.0f / d;
+    float q2 = q * q;
+    float q4 = q2 * q2;
+    float q8 = q4 * q4;
+    return q8 * q8;
+}
+
+static inline void cpu_relax() {
+#if defined(__aarch64__) || defined(__arm64__)
+    __asm__ __volatile__("yield" ::: "memory");
+#elif defined(__x86_64__) || defined(_M_X64)
+    __asm__ __volatile__("pause" ::: "memory");
+#else
+    std::this_thread::yield();
+#endif
+}
+
+static inline uint32_t hash32(uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+static inline float hash01(uint32_t h) {
+    return (float)(h & 0x00FFFFFFu) * (1.0f / 16777216.0f);
+}
+
+static inline float apply_ease(float u, int ease) {
+    float t = clamp01(u);
+    switch (ease) {
+        case EASE_LINEAR:
+            return t;
+        case EASE_OUT_QUAD: {
+            float inv = 1.0f - t;
+            return 1.0f - inv * inv;
+        }
+        case EASE_OUT_CUBIC: {
+            float inv = 1.0f - t;
+            return 1.0f - inv * inv * inv;
+        }
+        case EASE_IN_QUAD:
+            return t * t;
+        case EASE_IN_OUT:
+            return t * t * (3.0f - 2.0f * t);
+        case EASE_PULSE:
+            return std::sin(t * PI_F);
+        case EASE_POP: {
+            float m = t - 1.0f;
+            float v = 1.0f + 2.70158f * m * m * m + 1.70158f * m * m;
+            return v < 0.0f ? 0.0f : v;
+        }
+        default:
+            return t;
+    }
+}
+
+static inline float alpha_env(float u, float a_in, float a_out) {
+    if (u <= 0.0f || u >= 1.0f) return 0.0f;
+    float fi = (a_in > 1e-4f) ? clamp01(u / a_in) : 1.0f;
+    float fo = (a_out > 1e-4f) ? clamp01((1.0f - u) / a_out) : 1.0f;
+    fi = fi * fi * (3.0f - 2.0f * fi);
+    fo = fo * fo * (3.0f - 2.0f * fo);
+    return fi * fo;
+}
+
+struct Vec3 {
+    float x, y, z;
+};
+
+static inline Vec3 v3_add(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+static inline Vec3 v3_sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+static inline Vec3 v3_mul(Vec3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+static inline float v3_dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline Vec3 v3_cross(Vec3 a, Vec3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+static inline float v3_len(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+static inline Vec3 v3_norm(Vec3 a, Vec3 fallback) {
+    float l2 = a.x * a.x + a.y * a.y + a.z * a.z;
+    if (l2 < 1e-10f) return fallback;
+    float inv = 1.0f / std::sqrt(l2);
+    return {a.x * inv, a.y * inv, a.z * inv};
+}
+static inline Vec3 v3_lerp(Vec3 a, Vec3 b, float t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+}
+
+// Build orthonormal tangent frame (tx, tz) perpendicular to unit axis uy
+static inline void build_perp_frame(Vec3 uy, Vec3 &tx, Vec3 &tz) {
+    Vec3 ref = (std::fabs(uy.y) < 0.92f) ? Vec3{0.0f, 1.0f, 0.0f} : Vec3{1.0f, 0.0f, 0.0f};
+    tx = v3_norm(v3_cross(ref, uy), Vec3{1.0f, 0.0f, 0.0f});
+    tz = v3_cross(tx, uy);
+}
+
+// =========================================================================
+// Compiled Recipe & Layer Data (zero-overhead POD layout)
+// =========================================================================
+
+struct CompiledLayer {
+    int kind;
+    int batch_mode;
+    int count;
+    int style;
+    int ease;
+    int emit_mode;
+    int c0;
+    int c1;
+    uint32_t seed_off;
+    float t0;
+    float t1;
+    float inv_dt;
+    Vec3 pos0;
+    Vec3 pos1;
+    Vec3 scale0;
+    Vec3 scale1;
+    Vec3 rot0;
+    Vec3 rot1;
+    float alpha_in;
+    float alpha_out;
+    float hdr;
+    float spread;
+    float speed;
+    float gravity;
+    float drag;
+    float swirl;
+    float turbulence;
+    float arc_span;
+    float stretch;
+    float dark_core;
+    float light_range;
+    float life_min;
+    float life_max;
+    float explicit_rgba[4];
+};
+
+struct CompiledRecipe {
+    bool valid = false;
+    float duration = 1.0f;
+    float inv_duration = 1.0f;
+    bool loop = false;
+    float base_scale = 1.0f;
+    float origin_y = 0.0f;
+    float hit_time = -1.0f;
+    float shake = 0.0f;
+    uint32_t flags = 0;
+    float pal[4][4] = {};
+    std::vector<CompiledLayer> layers;
+};
+
+struct LightEntry {
+    float wx, wy, wz;
+    float r, g, b;
+    float energy;
+    float range;
+};
+
+struct TopLights {
+    LightEntry items[MAX_LIGHTS];
+    int count = 0;
+
+    inline void clear() { count = 0; }
+
+    inline void push(const LightEntry &e) {
+        if (!(std::isfinite(e.energy) && e.energy > 1e-4f)) return;
+        if (!std::isfinite(e.wx) || !std::isfinite(e.wy) || !std::isfinite(e.wz) || !std::isfinite(e.range)) return;
+        if (count < MAX_LIGHTS) {
+            items[count++] = e;
+            return;
+        }
+        int min_i = 0;
+        float min_e = items[0].energy;
+        for (int i = 1; i < MAX_LIGHTS; ++i) {
+            if (items[i].energy < min_e) {
+                min_e = items[i].energy;
+                min_i = i;
+            }
+        }
+        if (e.energy > min_e) {
+            items[min_i] = e;
+        }
+    }
+
+    inline void merge_from(const TopLights &other) {
+        for (int i = 0; i < other.count; ++i) {
+            push(other.items[i]);
+        }
+    }
+};
+
+// Batch sink supporting both direct write into Godot buffers and thread-local staging
+struct BatchSink {
+    float *direct_ptr[BATCH_COUNT] = {};
+    uint32_t direct_cap[BATCH_COUNT] = {};
+    uint32_t counts[BATCH_COUNT] = {};
+    std::vector<float> *staging[BATCH_COUNT] = {};
+    bool use_staging = false;
+
+    inline void emit(
+        int batch,
+        float xx, float yx, float zx, float ox,
+        float xy, float yy, float zy, float oy,
+        float xz, float yz, float zz, float oz,
+        float r, float g, float b, float a,
+        float cx, float cy, float cz, float cw) {
+        if (!(std::isfinite(a) && a > 1e-4f)) return;
+        if (!std::isfinite(ox) || !std::isfinite(oy) || !std::isfinite(oz)) return;
+        if (use_staging) {
+            uint32_t idx = counts[batch];
+            if (idx >= direct_cap[batch]) return;
+            std::vector<float> &vec = *staging[batch];
+            size_t base = (size_t)idx * INSTANCE_STRIDE;
+            if (base + INSTANCE_STRIDE > vec.size()) {
+                size_t new_sz = std::max(base + INSTANCE_STRIDE * 64u, vec.size() * 2u);
+                vec.resize(new_sz);
+            }
+            float *o = vec.data() + base;
+            o[0] = xx;  o[1] = yx;  o[2] = zx;  o[3] = ox;
+            o[4] = xy;  o[5] = yy;  o[6] = zy;  o[7] = oy;
+            o[8] = xz;  o[9] = yz;  o[10] = zz; o[11] = oz;
+            o[12] = r;  o[13] = g;  o[14] = b;  o[15] = a;
+            o[16] = cx; o[17] = cy; o[18] = cz; o[19] = cw;
+            counts[batch] = idx + 1u;
+        } else {
+            uint32_t idx = counts[batch];
+            if (idx >= direct_cap[batch]) return;
+            float *o = direct_ptr[batch] + (size_t)idx * INSTANCE_STRIDE;
+            o[0] = xx;  o[1] = yx;  o[2] = zx;  o[3] = ox;
+            o[4] = xy;  o[5] = yy;  o[6] = zy;  o[7] = oy;
+            o[8] = xz;  o[9] = yz;  o[10] = zz; o[11] = oz;
+            o[12] = r;  o[13] = g;  o[14] = b;  o[15] = a;
+            o[16] = cx; o[17] = cy; o[18] = cz; o[19] = cw;
+            counts[batch] = idx + 1u;
+        }
+    }
+};
+
+// Helper: emit using Euler YXZ + scale at world position
+static inline void emit_euler(
+    BatchSink &sink, int batch,
+    Vec3 wp, Vec3 rot_yxz, Vec3 scale_xyz,
+    float r, float g, float b, float a,
+    float cx, float cy, float cz, float cw) {
+    float cyr = std::cos(rot_yxz.y), syr = std::sin(rot_yxz.y);
+    float cxr = std::cos(rot_yxz.x), sxr = std::sin(rot_yxz.x);
+    float czr = std::cos(rot_yxz.z), szr = std::sin(rot_yxz.z);
+
+    float xx = (cyr * czr + syr * sxr * szr) * scale_xyz.x;
+    float xy = (cxr * szr) * scale_xyz.x;
+    float xz = (-syr * czr + cyr * sxr * szr) * scale_xyz.x;
+
+    float yx = (-cyr * szr + syr * sxr * czr) * scale_xyz.y;
+    float yy = (cxr * czr) * scale_xyz.y;
+    float yz = (syr * szr + cyr * sxr * czr) * scale_xyz.y;
+
+    float zx = (syr * cxr) * scale_xyz.z;
+    float zy = (-sxr) * scale_xyz.z;
+    float zz = (cyr * cxr) * scale_xyz.z;
+
+    sink.emit(batch,
+              xx, yx, zx, wp.x,
+              xy, yy, zy, wp.y,
+              xz, yz, zz, wp.z,
+              r, g, b, a,
+              cx, cy, cz, cw);
+}
+
+// Helper: emit beam cylinder stretching from world A to world B
+static inline void emit_beam_segment(
+    BatchSink &sink, int batch,
+    Vec3 A, Vec3 B, float rad_x, float rad_z, float len_scale, float roll_y,
+    float r, float g, float b, float a,
+    float cx, float cy, float cz, float cw) {
+    Vec3 d = v3_sub(B, A);
+    float len = v3_len(d);
+    if (len < 1e-5f) return;
+    float inv_len = 1.0f / len;
+    Vec3 uy = {d.x * inv_len, d.y * inv_len, d.z * inv_len};
+    Vec3 ux, uz;
+    build_perp_frame(uy, ux, uz);
+
+    if (std::fabs(roll_y) > 1e-4f) {
+        float cr = std::cos(roll_y), sr = std::sin(roll_y);
+        Vec3 nux = {ux.x * cr + uz.x * sr, ux.y * cr + uz.y * sr, ux.z * cr + uz.z * sr};
+        Vec3 nuz = {-ux.x * sr + uz.x * cr, -ux.y * sr + uz.y * cr, -ux.z * sr + uz.z * cr};
+        ux = nux;
+        uz = nuz;
+    }
+
+    float slen = len * len_scale;
+    sink.emit(batch,
+              ux.x * rad_x, uy.x * slen, uz.x * rad_z, A.x,
+              ux.y * rad_x, uy.y * slen, uz.y * rad_z, A.y,
+              ux.z * rad_x, uy.z * slen, uz.z * rad_z, A.z,
+              r, g, b, a,
+              cx, cy, cz, cw);
+}
+
+// Helper: emit faceted solid aligned along unit dir_y with optional twist
+static inline void emit_aligned_solid(
+    BatchSink &sink,
+    Vec3 wp, Vec3 dir_y, float roll_y, Vec3 scale_xyz,
+    float r, float g, float b, float a,
+    float cx, float cy, float cz, float cw) {
+    Vec3 uy = v3_norm(dir_y, Vec3{0.0f, 1.0f, 0.0f});
+    Vec3 ux, uz;
+    build_perp_frame(uy, ux, uz);
+    if (std::fabs(roll_y) > 1e-4f) {
+        float cr = std::cos(roll_y), sr = std::sin(roll_y);
+        Vec3 nux = {ux.x * cr + uz.x * sr, ux.y * cr + uz.y * sr, ux.z * cr + uz.z * sr};
+        Vec3 nuz = {-ux.x * sr + uz.x * cr, -ux.y * sr + uz.y * cr, -ux.z * sr + uz.z * cr};
+        ux = nux;
+        uz = nuz;
+    }
+    sink.emit(BATCH_SHELL_SOLID,
+              ux.x * scale_xyz.x, uy.x * scale_xyz.y, uz.x * scale_xyz.z, wp.x,
+              ux.y * scale_xyz.x, uy.y * scale_xyz.y, uz.y * scale_xyz.z, wp.y,
+              ux.z * scale_xyz.x, uy.z * scale_xyz.y, uz.z * scale_xyz.z, wp.z,
+              r, g, b, a,
+              cx, cy, cz, cw);
+}
+
+static inline void get_layer_colors(
+    const CompiledLayer &L, const float pal[4][4],
+    float c0_out[4], float c1_out[4]) {
+    if (L.c0 < 0) {
+        for (int k = 0; k < 4; ++k) {
+            c0_out[k] = L.explicit_rgba[k];
+            c1_out[k] = L.explicit_rgba[k];
+        }
+    } else {
+        int i0 = L.c0 < 0 ? 0 : (L.c0 > 3 ? 3 : L.c0);
+        int i1 = L.c1 < 0 ? 0 : (L.c1 > 3 ? 3 : L.c1);
+        for (int k = 0; k < 4; ++k) {
+            c0_out[k] = pal[i0][k];
+            c1_out[k] = pal[i1][k];
+        }
+    }
+}
+
+// =========================================================================
+// Analytic 3D Emitter + Ballistic Integrator (shared by Burst, Stream, Solid)
+// =========================================================================
+
+static inline void eval_emitted_motion(
+    const CompiledLayer &L, int i, int count,
+    float pu, float age_s, float origin_y,
+    Vec3 base_p, Vec3 dir_axis, float span_len,
+    float r1, float r2, float r3, float r4,
+    Vec3 &out_lp, Vec3 &out_lv) {
+    float spd = L.speed * (0.65f + 0.70f * r4);
+
+    if (L.emit_mode == EMIT_ORBIT) {
+        float rad = std::max(0.25f, L.spread) * (0.70f + 0.55f * r2);
+        float omega = (std::fabs(L.swirl) > 1e-3f) ? L.swirl : std::max(1.5f, spd);
+        float ang = r1 * TAU_F + age_s * omega;
+        float incl = (r3 - 0.5f) * 0.75f;
+        float sa, ca, sy, cy;
+        fast_sincosf(ang, sa, ca);
+        fast_sincosf(ang + r4 * TAU_F, sy, cy);
+        float y_off = sy * rad * incl + (r3 - 0.5f) * std::max(0.2f, span_len) * 0.5f;
+        out_lp = {base_p.x + ca * rad, base_p.y + y_off, base_p.z + sa * rad};
+        out_lv = {-sa * rad * omega, cy * rad * incl * omega, ca * rad * omega};
+        return;
+    }
+
+    auto make_u_dir = [&]() -> Vec3 {
+        float z_sph = r1 * 2.0f - 1.0f;
+        float phi_sph = r2 * TAU_F;
+        float r_xy = std::sqrt(std::max(0.0f, 1.0f - z_sph * z_sph));
+        float sp, cp;
+        fast_sincosf(phi_sph, sp, cp);
+        return {r_xy * cp, z_sph, r_xy * sp};
+    };
+
+    if (L.emit_mode == EMIT_IMPLODE) {
+        Vec3 u_dir = make_u_dir();
+        float rad = std::max(0.4f, L.spread) * (0.65f + 0.65f * r3);
+        float rem = 1.0f - pu * pu;
+        float ang_swirl = L.swirl * pu * 2.0f;
+        float ss, cs;
+        fast_sincosf(ang_swirl, ss, cs);
+        Vec3 rd = {u_dir.x * cs - u_dir.z * ss, u_dir.y, u_dir.x * ss + u_dir.z * cs};
+        out_lp = v3_add(base_p, v3_mul(rd, rad * rem));
+        out_lv = v3_mul(rd, -rad * (0.6f + 2.0f * pu));
+        return;
+    }
+
+    Vec3 lp = base_p;
+    Vec3 lv = {0.0f, 0.0f, 0.0f};
+
+    switch (L.emit_mode) {
+        case EMIT_SPHERE: {
+            Vec3 u_dir = make_u_dir();
+            float r_rad = L.spread * std::sqrt(r3);
+            lp = v3_add(base_p, v3_mul(u_dir, r_rad));
+            lv = v3_mul(u_dir, spd);
+            break;
+        }
+        case EMIT_CONE: {
+            float cone_ang = std::max(0.12f, L.arc_span * 1.15f);
+            Vec3 tx, tz;
+            build_perp_frame(dir_axis, tx, tz);
+            float theta = cone_ang * std::sqrt(r1);
+            float phi = r2 * TAU_F;
+            float st, ct, sp, cp;
+            fast_sincosf(theta, st, ct);
+            fast_sincosf(phi, sp, cp);
+            Vec3 cdir = {
+                dir_axis.x * ct + (tx.x * cp + tz.x * sp) * st,
+                dir_axis.y * ct + (tx.y * cp + tz.y * sp) * st,
+                dir_axis.z * ct + (tx.z * cp + tz.z * sp) * st
+            };
+            lp = v3_add(base_p, v3_mul(cdir, L.spread * r3 * 0.35f));
+            lv = v3_mul(cdir, spd);
+            break;
+        }
+        case EMIT_RING: {
+            float span_ang = std::max(0.1f, L.arc_span) * TAU_F;
+            float phi = (((float)i + r1 * 0.45f) / (float)std::max(1, count)) * span_ang;
+            float rad = std::max(0.15f, L.spread) * (0.82f + 0.34f * r3);
+            float sp, cp;
+            fast_sincosf(phi, sp, cp);
+            lp = {base_p.x + cp * rad, base_p.y + (r2 - 0.5f) * L.spread * 0.14f, base_p.z + sp * rad};
+            lv = {cp * spd, (r3 - 0.25f) * spd * 0.35f, sp * spd};
+            break;
+        }
+        case EMIT_CYLINDER: {
+            float rad = std::max(0.1f, L.spread) * std::sqrt(r1);
+            float phi = r2 * TAU_F;
+            float sp, cp;
+            fast_sincosf(phi, sp, cp);
+            float h = r3 * std::max(0.2f, span_len);
+            lp = {base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad};
+            lv = {
+                dir_axis.x * spd + cp * spd * 0.22f,
+                dir_axis.y * spd,
+                dir_axis.z * spd + sp * spd * 0.22f
+            };
+            break;
+        }
+        case EMIT_HELIX: {
+            float phi = (float)i * 2.3999632f + r1 * 0.5f;
+            float rad = std::max(0.15f, L.spread) * (0.72f + 0.50f * r2);
+            float sp, cp;
+            fast_sincosf(phi, sp, cp);
+            lp = {base_p.x + cp * rad, base_p.y + r3 * std::max(0.2f, span_len) * 0.35f, base_p.z + sp * rad};
+            lv = {-sp * spd * 0.35f, spd, cp * spd * 0.35f};
+            break;
+        }
+        case EMIT_BOX_RAIN: {
+            float hx = std::max(0.5f, L.spread);
+            float y_lo = std::max(0.05f, std::min(L.pos0.y, L.pos1.y) + origin_y);
+            float y_hi = std::max(y_lo + 0.5f, std::max(L.pos0.y, L.pos1.y) + origin_y);
+            float y_span = y_hi - y_lo;
+            lp = {
+                base_p.x + (r1 - 0.5f) * 2.0f * hx,
+                y_lo + r2 * y_span,
+                base_p.z + (r3 - 0.5f) * 2.0f * hx
+            };
+            lv = v3_mul(dir_axis, spd);
+            break;
+        }
+        case EMIT_LINE: {
+            Vec3 u_dir = make_u_dir();
+            Vec3 tx, tz;
+            build_perp_frame(dir_axis, tx, tz);
+            Vec3 base_line = v3_lerp(L.pos0, L.pos1, r1);
+            base_line.y += origin_y;
+            float jx = (r2 - 0.5f) * L.spread * 0.5f;
+            float jz = (r3 - 0.5f) * L.spread * 0.5f;
+            lp = {
+                base_line.x + tx.x * jx + tz.x * jz,
+                base_line.y + tx.y * jx + tz.y * jz,
+                base_line.z + tx.z * jx + tz.z * jz
+            };
+            lv = v3_add(v3_mul(dir_axis, spd * 0.45f), v3_mul(u_dir, spd * 0.55f));
+            break;
+        }
+        default: {
+            Vec3 u_dir = make_u_dir();
+            lp = v3_add(base_p, v3_mul(u_dir, L.spread * r3));
+            lv = v3_mul(u_dir, spd);
+            break;
+        }
+    }
+
+    // Closed-form drag + gravity integration (with 3rd-order Taylor series for small d * age_s)
+    Vec3 cv = lv;
+    if (L.drag > 1e-6f) {
+        float d = L.drag;
+        float x = d * age_s;
+        float e, dint, grav_disp;
+        if (x < 0.15f) {
+            dint = age_s * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+            grav_disp = 0.5f * age_s * age_s * (1.0f - x * (1.0f / 3.0f - x * (1.0f / 12.0f - x * (1.0f / 60.0f - x * (1.0f / 360.0f)))));
+            e = 1.0f - x * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+        } else {
+            float inv_d = 1.0f / d;
+            e = fast_exp_neg(x);
+            dint = (1.0f - e) * inv_d;
+            grav_disp = (age_s - dint) * inv_d;
+        }
+        lp.x += lv.x * dint;
+        lp.y += lv.y * dint + L.gravity * grav_disp;
+        lp.z += lv.z * dint;
+        cv.x = lv.x * e;
+        cv.y = lv.y * e + L.gravity * dint;
+        cv.z = lv.z * e;
+    } else {
+        lp.x += lv.x * age_s;
+        lp.y += lv.y * age_s + 0.5f * L.gravity * age_s * age_s;
+        lp.z += lv.z * age_s;
+        cv.y += L.gravity * age_s;
+    }
+
+    // Orbital swirl around local Y axis through pos0
+    if (std::fabs(L.swirl) > 1e-4f) {
+        float ang = L.swirl * age_s;
+        float sa, ca;
+        fast_sincosf(ang, sa, ca);
+        float rx = lp.x - L.pos0.x;
+        float rz = lp.z - L.pos0.z;
+        float nrx = rx * ca - rz * sa;
+        float nrz = rx * sa + rz * ca;
+        lp.x = L.pos0.x + nrx;
+        lp.z = L.pos0.z + nrz;
+        float vx = cv.x * ca - cv.z * sa - nrz * L.swirl;
+        float vz = cv.x * sa + cv.z * ca + nrx * L.swirl;
+        cv.x = vx;
+        cv.z = vz;
+    }
+
+    // Smooth trig curl turbulence
+    if (std::fabs(L.turbulence) > 1e-4f) {
+        float ph = age_s * 3.2f + r1 * TAU_F;
+        float amp = L.turbulence * (0.25f + 0.75f * pu);
+        lp.x += fast_sinf(ph + lp.y * 1.7f) * amp;
+        lp.y += fast_cosf(ph * 0.85f + lp.x * 1.5f) * amp * 0.55f;
+        lp.z += fast_sinf(ph * 1.15f + lp.z * 1.6f + 1.3f) * amp;
+    }
+
+    // Keep falling weather wrapped cleanly above ground
+    if (L.emit_mode == EMIT_BOX_RAIN) {
+        float y_lo = std::max(0.05f, std::min(L.pos0.y, L.pos1.y) + origin_y);
+        float y_hi = std::max(y_lo + 0.5f, std::max(L.pos0.y, L.pos1.y) + origin_y);
+        float y_span = y_hi - y_lo;
+        float wrapped = std::fmod(std::fmod(lp.y - y_lo, y_span) + y_span, y_span);
+        if (!std::isfinite(wrapped)) wrapped = 0.0f;
+        lp.y = y_lo + wrapped;
+    }
+
+    out_lp = lp;
+    out_lv = cv;
+}
+
+// =========================================================================
+// Per-Instance Evaluation Kernel (runs in parallel with ZERO locks)
+// =========================================================================
+
+struct EvalContext {
+    const std::vector<CompiledRecipe> *recipes;
+    Vec3 cam_pos;
+};
+
+struct ActiveInstances {
+    std::vector<int32_t> recipe_id;
+    std::vector<float> px, py, pz;
+    std::vector<float> yaw;
+    std::vector<float> scale;
+    std::vector<float> speed;
+    std::vector<float> time;
+    std::vector<uint32_t> seed;
+    std::vector<uint8_t> playing;
+    std::vector<uint8_t> has_pal_override;
+    std::vector<float> pal_override; // 16 floats per instance
+    std::vector<uint32_t> slot_id;
+
+    inline size_t size() const { return recipe_id.size(); }
+
+    void clear() {
+        recipe_id.clear();
+        px.clear(); py.clear(); pz.clear();
+        yaw.clear(); scale.clear(); speed.clear(); time.clear();
+        seed.clear(); playing.clear(); has_pal_override.clear();
+        pal_override.clear(); slot_id.clear();
+    }
+
+    void swap_pop(size_t idx) {
+        size_t last = recipe_id.size() - 1u;
+        if (idx != last) {
+            recipe_id[idx] = recipe_id[last];
+            px[idx] = px[last]; py[idx] = py[last]; pz[idx] = pz[last];
+            yaw[idx] = yaw[last]; scale[idx] = scale[last];
+            speed[idx] = speed[last]; time[idx] = time[last];
+            seed[idx] = seed[last]; playing[idx] = playing[last];
+            has_pal_override[idx] = has_pal_override[last];
+            std::memcpy(&pal_override[idx * 16u], &pal_override[last * 16u], 16u * sizeof(float));
+            slot_id[idx] = slot_id[last];
+        }
+        recipe_id.pop_back();
+        px.pop_back(); py.pop_back(); pz.pop_back();
+        yaw.pop_back(); scale.pop_back(); speed.pop_back(); time.pop_back();
+        seed.pop_back(); playing.pop_back(); has_pal_override.pop_back();
+        pal_override.resize(recipe_id.size() * 16u);
+        slot_id.pop_back();
+    }
+};
+
+static void evaluate_range(
+    const EvalContext &ctx,
+    const ActiveInstances &insts,
+    size_t begin_idx,
+    size_t end_idx,
+    BatchSink &sink,
+    TopLights &lights,
+    float &out_max_shake) {
+    const auto &recipes = *ctx.recipes;
+    const Vec3 cam_pos = ctx.cam_pos;
+    float max_shake = 0.0f;
+
+    for (size_t idx = begin_idx; idx < end_idx; ++idx) {
+        int32_t rid = insts.recipe_id[idx];
+        if (rid < 0 || (size_t)rid >= recipes.size()) continue;
+        const CompiledRecipe &R = recipes[(size_t)rid];
+        if (!R.valid) continue;
+
+        float inst_t = insts.time[idx];
+        if (!std::isfinite(inst_t) || inst_t < 0.0f) continue;
+        float norm_t = clamp01(inst_t * R.inv_duration);
+
+        // Camera shake contribution
+        if (R.shake > 0.0f) {
+            float sh = 0.0f;
+            if (R.hit_time >= 0.0f) {
+                float dth = inst_t - R.hit_time;
+                if (dth >= 0.0f && dth < 0.45f) {
+                    sh = R.shake * std::exp(-dth * 8.0f);
+                }
+            } else {
+                sh = R.shake * alpha_env(norm_t, 0.08f, 0.65f);
+            }
+            if (std::isfinite(sh) && sh > max_shake) max_shake = sh;
+        }
+
+        const float ipx = insts.px[idx];
+        const float ipy = insts.py[idx];
+        const float ipz = insts.pz[idx];
+        const float iyaw = insts.yaw[idx];
+        const float sc = insts.scale[idx] * R.base_scale;
+        const uint32_t iseed = insts.seed[idx];
+        const float cyaw = std::cos(iyaw);
+        const float syaw = std::sin(iyaw);
+
+        const float (*pal_ptr)[4] = insts.has_pal_override[idx]
+            ? reinterpret_cast<const float (*)[4]>(&insts.pal_override[idx * 16u])
+            : R.pal;
+
+        auto to_world = [&](Vec3 lp) -> Vec3 {
+            return {
+                ipx + (lp.x * cyaw + lp.z * syaw) * sc,
+                ipy + lp.y * sc,
+                ipz + (-lp.x * syaw + lp.z * cyaw) * sc
+            };
+        };
+
+        auto dir_to_world = [&](Vec3 lv) -> Vec3 {
+            return {
+                lv.x * cyaw + lv.z * syaw,
+                lv.y,
+                -lv.x * syaw + lv.z * cyaw
+            };
+        };
+
+        const size_t layer_count = R.layers.size();
+        for (size_t li = 0; li < layer_count; ++li) {
+            const CompiledLayer &L = R.layers[li];
+            if (norm_t < L.t0 || norm_t > L.t1) continue;
+
+            float u = (norm_t - L.t0) * L.inv_dt;
+            float ue = apply_ease(u, L.ease);
+            float c0[4], c1[4];
+            get_layer_colors(L, pal_ptr, c0, c1);
+            float col_r = lerpf_fast(c0[0], c1[0], ue);
+            float col_g = lerpf_fast(c0[1], c1[1], ue);
+            float col_b = lerpf_fast(c0[2], c1[2], ue);
+            float col_a = lerpf_fast(c0[3], c1[3], ue);
+            uint32_t lseed = hash32(iseed ^ (L.seed_off * 2654435761u) ^ (uint32_t)(li * 97u));
+
+            switch (L.kind) {
+                case KIND_RIBBON: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    Vec3 lp_base = v3_lerp(L.pos0, L.pos1, ue);
+                    lp_base.y += R.origin_y;
+                    Vec3 ls_base = v3_lerp(L.scale0, L.scale1, ue);
+                    Vec3 lr_base = v3_lerp(L.rot0, L.rot1, ue);
+                    float cw = (L.dark_core > 0.5f) ? -1.0f : L.turbulence;
+
+                    if (L.count <= 1) {
+                        Vec3 wp = to_world(lp_base);
+                        Vec3 ws = {ls_base.x * sc, ls_base.y * sc, ls_base.z * sc};
+                        Vec3 wr = {lr_base.x, iyaw + lr_base.y, lr_base.z};
+                        emit_euler(sink, BATCH_SLASH_RIBBON, wp, wr, ws,
+                                   col_r, col_g, col_b, col_a * env,
+                                   ue, L.stretch, L.hdr, cw);
+                    } else {
+                        float inv_nm1 = 1.0f / (float)(L.count - 1);
+                        for (int i = 0; i < L.count; ++i) {
+                            uint32_t h1 = hash32(lseed + (uint32_t)i * 37u);
+                            uint32_t h2 = hash32(h1 + 17u);
+                            uint32_t h3 = hash32(h2 + 53u);
+                            float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                            float frac = (float)i * inv_nm1 - 0.5f;
+                            float sp = std::max(0.25f, L.spread);
+                            Vec3 lp = {
+                                lp_base.x + (r1 - 0.5f) * sp * 0.35f,
+                                lp_base.y + frac * sp * 0.45f + (r2 - 0.5f) * sp * 0.15f,
+                                lp_base.z + (r3 - 0.5f) * sp * 0.35f
+                            };
+                            float sc_mul = 0.84f + 0.32f * r3;
+                            Vec3 ws = {ls_base.x * sc * sc_mul, ls_base.y * sc, ls_base.z * sc * sc_mul};
+                            Vec3 wr = {
+                                lr_base.x + frac * sp * 0.55f,
+                                iyaw + lr_base.y + frac * sp * 1.4f + (r1 - 0.5f) * 0.3f,
+                                lr_base.z + (r2 - 0.5f) * sp * 0.65f
+                            };
+                            emit_euler(sink, BATCH_SLASH_RIBBON, to_world(lp), wr, ws,
+                                       col_r, col_g, col_b, col_a * env,
+                                       ue, L.stretch, L.hdr, cw);
+                        }
+                    }
+                    break;
+                }
+
+                case KIND_SHELL: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    Vec3 lp_base = v3_lerp(L.pos0, L.pos1, ue);
+                    lp_base.y += R.origin_y;
+                    Vec3 ls_base = v3_lerp(L.scale0, L.scale1, ue);
+                    Vec3 lr_base = v3_lerp(L.rot0, L.rot1, ue);
+
+                    if (L.count <= 1) {
+                        Vec3 wp = to_world(lp_base);
+                        Vec3 ws = {ls_base.x * sc, ls_base.y * sc, ls_base.z * sc};
+                        Vec3 wr = {lr_base.x, iyaw + lr_base.y, lr_base.z};
+                        emit_euler(sink, BATCH_SHELL_ADD, wp, wr, ws,
+                                   col_r, col_g, col_b, col_a * env,
+                                   u, (float)L.style, L.hdr, L.turbulence);
+                    } else {
+                        for (int i = 0; i < L.count; ++i) {
+                            uint32_t h1 = hash32(lseed + (uint32_t)i * 41u);
+                            uint32_t h2 = hash32(h1 + 29u);
+                            uint32_t h3 = hash32(h2 + 61u);
+                            float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                            float phi = r1 * TAU_F;
+                            float rad = L.spread * std::sqrt(r2);
+                            Vec3 lp = {
+                                lp_base.x + std::cos(phi) * rad,
+                                lp_base.y + (r3 - 0.5f) * L.spread * 0.6f,
+                                lp_base.z + std::sin(phi) * rad
+                            };
+                            float sc_mul = 0.65f + 0.55f * ((float)(i + 1) / (float)L.count);
+                            Vec3 ws = {ls_base.x * sc * sc_mul, ls_base.y * sc * sc_mul, ls_base.z * sc * sc_mul};
+                            Vec3 wr = {lr_base.x + r2 * 0.6f, iyaw + lr_base.y + phi, lr_base.z + r3 * 0.6f};
+                            emit_euler(sink, BATCH_SHELL_ADD, to_world(lp), wr, ws,
+                                       col_r, col_g, col_b, col_a * env,
+                                       u, (float)L.style, L.hdr, L.turbulence);
+                        }
+                    }
+                    break;
+                }
+
+                case KIND_SOLID: {
+                    if (L.count <= 1) {
+                        float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                        if (env <= 1e-4f) break;
+                        Vec3 lp = v3_lerp(L.pos0, L.pos1, ue);
+                        lp.y += R.origin_y;
+                        Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
+                        Vec3 lr = v3_lerp(L.rot0, L.rot1, ue);
+                        Vec3 ws = {ls.x * sc, ls.y * sc, ls.z * sc};
+                        Vec3 wr = {lr.x, iyaw + lr.y, lr.z};
+                        emit_euler(sink, BATCH_SHELL_SOLID, to_world(lp), wr, ws,
+                                   col_r, col_g, col_b, col_a * env,
+                                   u, (float)L.style, L.hdr, L.dark_core);
+                    } else {
+                        float layer_dur_s = (L.t1 - L.t0) * R.duration;
+                        Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                        Vec3 span = v3_sub(L.pos1, L.pos0);
+                        float span_len = v3_len(span);
+                        Vec3 dir_axis = (span_len > 1e-4f) ? v3_mul(span, 1.0f / span_len) : Vec3{0.0f, 1.0f, 0.0f};
+                        bool has_motion = (std::fabs(L.speed) > 1e-3f) ||
+                                          (std::fabs(L.gravity) > 1e-3f) ||
+                                          (std::fabs(L.swirl) > 1e-3f) ||
+                                          (L.emit_mode == EMIT_ORBIT) ||
+                                          (L.emit_mode == EMIT_IMPLODE);
+                        for (int i = 0; i < L.count; ++i) {
+                            uint32_t h1 = hash32(lseed + (uint32_t)i * 73u + 13u);
+                            uint32_t h2 = hash32(h1 + 31u);
+                            uint32_t h3 = hash32(h2 + 59u);
+                            uint32_t h4 = hash32(h3 + 83u);
+                            uint32_t h5 = hash32(h4 + 101u);
+                            uint32_t h6 = hash32(h5 + 127u);
+                            float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                            float r4 = hash01(h4), r5 = hash01(h5), r6 = hash01(h6);
+
+                            float sub_life = lerpf_fast(L.life_min, L.life_max, r6);
+                            float delay = (1.0f - sub_life) * r5 * 0.55f;
+                            float pu = (u - delay) / sub_life;
+                            if (pu <= 0.0f || pu >= 1.0f) continue;
+
+                            float env = alpha_env(pu, L.alpha_in, L.alpha_out);
+                            if (env <= 1e-4f) continue;
+
+                            float pue = apply_ease(pu, L.ease);
+                            float age_s = pu * sub_life * layer_dur_s;
+                            Vec3 lp, lv;
+                            eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv);
+
+                            Vec3 ls = v3_lerp(L.scale0, L.scale1, pue);
+                            float s_var = 0.70f + 0.60f * r4;
+                            Vec3 ws = {ls.x * sc * s_var, ls.y * sc * s_var, ls.z * sc * s_var};
+                            float pr = lerpf_fast(c0[0], c1[0], pue);
+                            float pg = lerpf_fast(c0[1], c1[1], pue);
+                            float pb = lerpf_fast(c0[2], c1[2], pue);
+                            float pa = lerpf_fast(c0[3], c1[3], pue) * env;
+
+                            Vec3 wp = to_world(lp);
+                            if (has_motion && v3_len(lv) > 0.05f) {
+                                Vec3 wv = dir_to_world(lv);
+                                float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F;
+                                emit_aligned_solid(sink, wp, wv, spin, ws,
+                                                   pr, pg, pb, pa,
+                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                            } else {
+                                Vec3 radial = {lp.x - L.pos0.x, 0.7f + 0.5f * r3, lp.z - L.pos0.z};
+                                Vec3 wdir = dir_to_world(radial);
+                                float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r1 * TAU_F;
+                                emit_aligned_solid(sink, wp, wdir, spin, ws,
+                                                   pr, pg, pb, pa,
+                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                            }
+                        }
+                    }
+                    break;
+                }
+
+                case KIND_BEAM: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
+                    Vec3 lr = v3_lerp(L.rot0, L.rot1, ue);
+
+                    Vec3 a_local = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                    Vec3 b_local = {L.pos1.x, L.pos1.y + R.origin_y, L.pos1.z};
+                    Vec3 diff = v3_sub(b_local, a_local);
+                    if (v3_len(diff) < 1e-4f) {
+                        diff = {0.0f, 3.0f, 0.0f};
+                    }
+                    // Apply optional X/Z tilt from rot0..rot1 (e.g. slanted god rays)
+                    if (std::fabs(lr.x) > 1e-4f || std::fabs(lr.z) > 1e-4f) {
+                        float cxr = std::cos(lr.x), sxr = std::sin(lr.x);
+                        float czr = std::cos(lr.z), szr = std::sin(lr.z);
+                        // R_x * R_z applied to diff
+                        float x1 = diff.x * czr - diff.y * szr;
+                        float y1 = diff.x * szr + diff.y * czr;
+                        float z1 = diff.z;
+                        diff.x = x1;
+                        diff.y = y1 * cxr - z1 * sxr;
+                        diff.z = y1 * sxr + z1 * cxr;
+                    }
+                    b_local = v3_add(a_local, diff);
+
+                    if (L.count <= 1) {
+                        Vec3 wa = to_world(a_local);
+                        Vec3 wb = to_world(b_local);
+                        emit_beam_segment(sink, BATCH_BEAM_CYL, wa, wb,
+                                          ls.x * sc, ls.z * sc, ls.y, lr.y,
+                                          col_r, col_g, col_b, col_a * env,
+                                          u, (float)L.style, L.hdr, L.swirl);
+                    } else {
+                        Vec3 axis = v3_norm(diff, Vec3{0.0f, 1.0f, 0.0f});
+                        Vec3 tx, tz;
+                        build_perp_frame(axis, tx, tz);
+                        for (int i = 0; i < L.count; ++i) {
+                            uint32_t h1 = hash32(lseed + (uint32_t)i * 47u);
+                            uint32_t h2 = hash32(h1 + 23u);
+                            uint32_t h3 = hash32(h2 + 67u);
+                            float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                            float phi = ((float)i / (float)L.count) * TAU_F + r1 * 0.4f;
+                            float rad = std::max(0.15f, L.spread) * (0.4f + 0.6f * r2);
+                            float ox = std::cos(phi) * rad;
+                            float oz = std::sin(phi) * rad;
+                            Vec3 off = {tx.x * ox + tz.x * oz, tx.y * ox + tz.y * oz, tx.z * ox + tz.z * oz};
+                            Vec3 wa = to_world(v3_add(a_local, off));
+                            Vec3 wb = to_world(v3_add(b_local, v3_mul(off, 1.15f)));
+                            float thick = 0.70f + 0.55f * r3;
+                            emit_beam_segment(sink, BATCH_BEAM_CYL, wa, wb,
+                                              ls.x * sc * thick, ls.z * sc * thick, ls.y, lr.y + phi,
+                                              col_r, col_g, col_b, col_a * env,
+                                              u, (float)L.style, L.hdr, L.swirl);
+                        }
+                    }
+                    break;
+                }
+
+                case KIND_DECAL: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    // Ground decals stay anchored to floor (y = pos.y * sc), not lifted by origin_y
+                    Vec3 lp_base = v3_lerp(L.pos0, L.pos1, ue);
+                    Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
+                    Vec3 lr = v3_lerp(L.rot0, L.rot1, ue);
+
+                    if (L.count <= 1) {
+                        Vec3 wp = to_world(lp_base);
+                        Vec3 ws = {ls.x * sc, ls.y * sc, ls.z * sc};
+                        Vec3 wr = {lr.x, iyaw + lr.y, lr.z};
+                        emit_euler(sink, BATCH_GROUND_DECAL, wp, wr, ws,
+                                   col_r, col_g, col_b, col_a * env,
+                                   u, (float)L.style, L.hdr, L.arc_span);
+                    } else {
+                        for (int i = 0; i < L.count; ++i) {
+                            uint32_t h1 = hash32(lseed + (uint32_t)i * 59u);
+                            uint32_t h2 = hash32(h1 + 19u);
+                            uint32_t h3 = hash32(h2 + 43u);
+                            float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                            float phi = r1 * TAU_F;
+                            float rad = L.spread * std::sqrt(r2);
+                            Vec3 lp = {
+                                lp_base.x + std::cos(phi) * rad,
+                                lp_base.y + (float)i * 0.002f,
+                                lp_base.z + std::sin(phi) * rad
+                            };
+                            float sc_mul = 0.72f + 0.56f * r3;
+                            Vec3 ws = {ls.x * sc * sc_mul, ls.y * sc, ls.z * sc * sc_mul};
+                            Vec3 wr = {lr.x, iyaw + lr.y + phi, lr.z};
+                            emit_euler(sink, BATCH_GROUND_DECAL, to_world(lp), wr, ws,
+                                       col_r, col_g, col_b, col_a * env,
+                                       u, (float)L.style, L.hdr, L.arc_span);
+                        }
+                    }
+                    break;
+                }
+
+                case KIND_BURST:
+                case KIND_STREAM: {
+                    int target_batch = (L.batch_mode == MODE_ALPHA) ? BATCH_PARTICLE_ALPHA : BATCH_PARTICLE_ADD;
+                    float layer_dur_s = (L.t1 - L.t0) * R.duration;
+                    bool is_stream = (L.kind == KIND_STREAM);
+                    bool seamless_loop = is_stream && R.loop && (L.t0 <= 0.001f) && (L.t1 >= 0.999f);
+                    bool is_streak = (L.style == PARTICLE_STREAK) || (L.stretch > 1.05f);
+                    float inv_count = 1.0f / (float)std::max(1, L.count);
+                    Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                    Vec3 span = v3_sub(L.pos1, L.pos0);
+                    float span_len = v3_len(span);
+                    Vec3 dir_axis = (span_len > 1e-4f) ? v3_mul(span, 1.0f / span_len) : Vec3{0.0f, 1.0f, 0.0f};
+
+                    // Precompute camera billboard basis once per effect layer for streaks
+                    Vec3 cr_vec = {1.0f, 0.0f, 0.0f};
+                    Vec3 cu_vec = {0.0f, 1.0f, 0.0f};
+                    if (is_streak) {
+                        Vec3 center_w = to_world(base_p);
+                        Vec3 to_cam = v3_sub(cam_pos, center_w);
+                        float clen = v3_len(to_cam);
+                        if (clen > 1e-4f) {
+                            Vec3 cf = v3_mul(to_cam, 1.0f / clen);
+                            Vec3 ref_up = (std::fabs(cf.y) < 0.96f) ? Vec3{0.0f, 1.0f, 0.0f} : Vec3{1.0f, 0.0f, 0.0f};
+                            cr_vec = v3_norm(v3_cross(ref_up, cf), Vec3{1.0f, 0.0f, 0.0f});
+                            cu_vec = v3_cross(cf, cr_vec);
+                        }
+                    }
+
+                    for (int i = 0; i < L.count; ++i) {
+                        uint32_t h1 = hash32(lseed + (uint32_t)i * 97u + 11u);
+                        uint32_t h2 = hash32(h1 + 37u);
+                        uint32_t h3 = hash32(h2 + 71u);
+                        uint32_t h4 = hash32(h3 + 109u);
+                        uint32_t h5 = hash32(h4 + 149u);
+                        uint32_t h6 = hash32(h5 + 193u);
+                        float r1 = hash01(h1), r2 = hash01(h2), r3 = hash01(h3);
+                        float r4 = hash01(h4), r5 = hash01(h5), r6 = hash01(h6);
+
+                        float sub_life = lerpf_fast(L.life_min, L.life_max, r6);
+                        float pu = 0.0f;
+                        float age_s = 0.0f;
+
+                        if (seamless_loop) {
+                            float phase0 = (float)i * inv_count + r5 * inv_count * 0.5f;
+                            float inv_sl = (std::isfinite(sub_life) && sub_life > 0.01f) ? (1.0f / sub_life) : 1.0f;
+                            int cycles = (int)clampf_fast(std::floor(inv_sl + 0.5f), 1.0f, 100.0f);
+                            float f = u * (float)cycles + phase0;
+                            pu = f - std::floor(f);
+                            age_s = pu * (layer_dur_s / (float)cycles);
+                        } else if (is_stream) {
+                            float phase0 = (float)i * inv_count + r5 * inv_count * 0.5f;
+                            float spawn_u = phase0 * std::max(0.05f, 1.0f - sub_life * 0.35f);
+                            pu = (u - spawn_u) / sub_life;
+                            if (pu <= 0.0f || pu >= 1.0f) continue;
+                            age_s = pu * sub_life * layer_dur_s;
+                        } else {
+                            float delay = r5 * 0.15f * (1.0f - sub_life * 0.5f);
+                            pu = (u - delay) / sub_life;
+                            if (pu <= 0.0f || pu >= 1.0f) continue;
+                            age_s = pu * sub_life * layer_dur_s;
+                        }
+
+                        float env = alpha_env(pu, L.alpha_in, L.alpha_out);
+                        if (env <= 1e-4f) continue;
+
+                        float pue = apply_ease(pu, L.ease);
+                        Vec3 lp, lv;
+                        eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv);
+
+                        Vec3 wp = to_world(lp);
+                        Vec3 ls = v3_lerp(L.scale0, L.scale1, pue);
+                        float size_jit = 0.72f + 0.56f * r4;
+                        float sx = ls.x * sc * size_jit;
+                        float sy = ls.y * sc * size_jit;
+                        float sz = ls.z * sc * size_jit;
+
+                        float cr = 1.0f, sr = 0.0f;
+                        if (is_streak) {
+                            Vec3 wv = dir_to_world(lv);
+                            float vmag2 = wv.x * wv.x + wv.y * wv.y + wv.z * wv.z;
+                            float vmag = std::sqrt(vmag2);
+                            float stretch_mul = std::max(1.0f, L.stretch * clampf_fast(vmag * 0.32f, 0.70f, 2.40f));
+                            sy *= stretch_mul;
+                            float vr = v3_dot(wv, cr_vec);
+                            float vu = v3_dot(wv, cu_vec);
+                            float v2 = vr * vr + vu * vu;
+                            if (v2 > 1e-8f) {
+                                float inv_v = 1.0f / std::sqrt(v2);
+                                cr = vu * inv_v;
+                                sr = -vr * inv_v;
+                            } else {
+                                fast_sincosf(r2 * TAU_F, sr, cr);
+                            }
+                        } else {
+                            float base_spin = lerpf_fast(L.rot0.z, L.rot1.z, pue);
+                            float roll = base_spin + r2 * TAU_F + (r3 - 0.5f) * 2.2f * age_s;
+                            fast_sincosf(roll, sr, cr);
+                        }
+
+                        float pr = lerpf_fast(c0[0], c1[0], pue);
+                        float pg = lerpf_fast(c0[1], c1[1], pue);
+                        float pb = lerpf_fast(c0[2], c1[2], pue);
+                        float pa = lerpf_fast(c0[3], c1[3], pue) * env;
+
+                        sink.emit(target_batch,
+                                  sx * cr, -sy * sr, 0.0f, wp.x,
+                                  sx * sr,  sy * cr, 0.0f, wp.y,
+                                  0.0f,     0.0f,    sz,   wp.z,
+                                  pr, pg, pb, pa,
+                                  pu, (float)L.style, L.hdr, L.stretch);
+                    }
+                    break;
+                }
+
+                case KIND_BOLTS: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    int segs = L.count < 2 ? 6 : (L.count > 64 ? 64 : L.count);
+                    double tick_d = std::floor((double)inst_t * (double)std::max(1.0f, L.speed));
+                    uint32_t tick = 0u;
+                    if (std::isfinite(tick_d)) {
+                        double wrapped = std::fmod(tick_d, 4294967296.0);
+                        if (wrapped < 0.0) wrapped += 4294967296.0;
+                        tick = (uint32_t)wrapped;
+                    }
+                    uint32_t bseed = hash32(lseed ^ (tick * 0x9e3779b9u));
+
+                    Vec3 a_local = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                    Vec3 b_local = {L.pos1.x, L.pos1.y + R.origin_y, L.pos1.z};
+                    Vec3 span = v3_sub(b_local, a_local);
+                    float span_len = v3_len(span);
+                    if (span_len < 1e-4f) {
+                        b_local.y += 3.0f;
+                        span = {0.0f, 3.0f, 0.0f};
+                        span_len = 3.0f;
+                    }
+                    Vec3 axis = v3_mul(span, 1.0f / span_len);
+                    Vec3 tx, tz;
+                    build_perp_frame(axis, tx, tz);
+
+                    float amp = std::max(0.08f, L.spread) * std::max(0.25f, L.turbulence);
+                    Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
+                    float base_rad_x = ls.x * sc;
+                    float base_rad_z = ls.z * sc;
+                    float inv_segs = 1.0f / (float)segs;
+
+                    Vec3 prev_w = to_world(a_local);
+                    Vec3 fork_pts[2];
+                    int fork_count = 0;
+                    int fork_k0 = segs / 3;
+                    int fork_k1 = (segs * 2) / 3;
+
+                    for (int k = 1; k <= segs; ++k) {
+                        float frac = (float)k * inv_segs;
+                        Vec3 p_local = v3_lerp(a_local, b_local, frac);
+                        if (k < segs) {
+                            uint32_t hk1 = hash32(bseed + (uint32_t)k * 61u);
+                            uint32_t hk2 = hash32(hk1 + 37u);
+                            float j1 = (hash01(hk1) - 0.5f) * 2.0f;
+                            float j2 = (hash01(hk2) - 0.5f) * 2.0f;
+                            float mid = std::sin(frac * PI_F);
+                            float d1 = j1 * amp * mid;
+                            float d2 = j2 * amp * mid;
+                            p_local.x += tx.x * d1 + tz.x * d2;
+                            p_local.y += tx.y * d1 + tz.y * d2;
+                            p_local.z += tx.z * d1 + tz.z * d2;
+                        }
+                        Vec3 curr_w = to_world(p_local);
+                        float mid_w = 0.85f + 0.30f * std::sin(frac * PI_F);
+                        emit_beam_segment(sink, BATCH_BEAM_CYL, prev_w, curr_w,
+                                          base_rad_x * mid_w, base_rad_z * mid_w, 1.04f, 0.0f,
+                                          col_r, col_g, col_b, col_a * env,
+                                          u, (float)BEAM_LIGHTNING, L.hdr, L.swirl);
+                        if (segs >= 4 && L.arc_span > 0.1f && fork_count < 2 && (k == fork_k0 || k == fork_k1)) {
+                            fork_pts[fork_count++] = p_local;
+                        }
+                        prev_w = curr_w;
+                    }
+
+                    // Secondary jagged forks for dramatic Elden Ring lightning silhouettes
+                    for (int fk = 0; fk < fork_count; ++fk) {
+                        uint32_t hf = hash32(bseed + (uint32_t)(fk + 1) * 211u);
+                        float ang = hash01(hf) * TAU_F;
+                        float flen = span_len * (0.20f + 0.14f * hash01(hash32(hf + 19u)));
+                        float ca = std::cos(ang), sa = std::sin(ang);
+                        Vec3 fdir = {
+                            axis.x * 0.65f + (tx.x * ca + tz.x * sa) * 0.76f,
+                            axis.y * 0.65f + (tx.y * ca + tz.y * sa) * 0.76f,
+                            axis.z * 0.65f + (tx.z * ca + tz.z * sa) * 0.76f
+                        };
+                        Vec3 fp0 = fork_pts[fk];
+                        Vec3 fp1 = v3_add(fp0, v3_mul(fdir, flen * 0.55f));
+                        float fj1 = (hash01(hash32(hf + 41u)) - 0.5f) * amp * 0.6f;
+                        float fj2 = (hash01(hash32(hf + 53u)) - 0.5f) * amp * 0.6f;
+                        fp1.x += tx.x * fj1 + tz.x * fj2;
+                        fp1.y += tx.y * fj1 + tz.y * fj2;
+                        fp1.z += tx.z * fj1 + tz.z * fj2;
+                        Vec3 fp2 = v3_add(fp0, v3_mul(fdir, flen));
+                        Vec3 w0 = to_world(fp0);
+                        Vec3 w1 = to_world(fp1);
+                        Vec3 w2 = to_world(fp2);
+                        emit_beam_segment(sink, BATCH_BEAM_CYL, w0, w1,
+                                          base_rad_x * 0.58f, base_rad_z * 0.58f, 1.03f, 0.0f,
+                                          col_r, col_g, col_b, col_a * env * 0.85f,
+                                          u, (float)BEAM_LIGHTNING, L.hdr * 0.85f, L.swirl);
+                        emit_beam_segment(sink, BATCH_BEAM_CYL, w1, w2,
+                                          base_rad_x * 0.38f, base_rad_z * 0.38f, 1.03f, 0.0f,
+                                          col_r, col_g, col_b, col_a * env * 0.65f,
+                                          u, (float)BEAM_LIGHTNING, L.hdr * 0.75f, L.swirl);
+                    }
+                    break;
+                }
+
+                case KIND_LIGHT: {
+                    float env = alpha_env(u, L.alpha_in, L.alpha_out);
+                    if (env <= 1e-4f) break;
+                    Vec3 lp = v3_lerp(L.pos0, L.pos1, ue);
+                    lp.y += R.origin_y;
+                    Vec3 wp = to_world(lp);
+                    float flicker = 1.0f + L.turbulence * 0.25f * std::sin(inst_t * 27.0f + (float)(iseed & 255u));
+                    if (flicker < 0.2f) flicker = 0.2f;
+                    float energy = L.hdr * env * flicker;
+                    if (!(std::isfinite(energy) && energy > 1e-4f)) break;
+                    float range = L.light_range * sc * (0.75f + 0.25f * ue);
+                    lights.push({wp.x, wp.y, wp.z, col_r, col_g, col_b, energy, range});
+
+                    // Emit soft ground glow pool so EVERY active effect visibly lights the stone floor
+                    float glow_rad = clampf_fast(L.light_range * 0.58f, 1.2f, 6.5f) * sc * (0.72f + 0.28f * ue);
+                    float glow_hdr = std::min(L.hdr * 0.62f, 3.0f);
+                    Vec3 gp = {wp.x, ipy + 0.025f, wp.z};
+                    sink.emit(BATCH_GROUND_DECAL,
+                              glow_rad, 0.0f, 0.0f, gp.x,
+                              0.0f,     1.0f, 0.0f, gp.y,
+                              0.0f,     0.0f, glow_rad, gp.z,
+                              col_r, col_g, col_b, clamp01(col_a * env * 0.55f),
+                              u, (float)DECAL_GLOW, glow_hdr, 1.0f);
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+    }
+
+    out_max_shake = max_shake;
+}
+
+// =========================================================================
+// Persistent Worker Thread Pool (zero per-frame spawn overhead, clean exit)
+// =========================================================================
+
+struct ThreadScratch {
+    std::vector<float> buf[BATCH_COUNT];
+    uint32_t counts[BATCH_COUNT] = {};
+    TopLights lights;
+    float max_shake = 0.0f;
+};
+
+class WorkerPool {
+public:
+    ~WorkerPool() { shutdown(); }
+
+    void ensure_started() {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (started_) return;
+        unsigned hw = std::thread::hardware_concurrency();
+#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+        // Stay strictly on Performance cores (avoid waking Efficiency cores on Apple Silicon)
+        unsigned want = hw >= 8u ? 6u : (hw >= 4u ? hw - 1u : 2u);
+#else
+        unsigned want = hw > 8u ? 8u : (hw < 2u ? 2u : hw);
+#endif
+        num_threads_ = (int)want;
+        scratches_.resize((size_t)num_threads_);
+        for (auto &sc : scratches_) {
+            sc.buf[0].reserve(4096u * INSTANCE_STRIDE);
+            sc.buf[1].reserve(2048u * INSTANCE_STRIDE);
+            sc.buf[4].reserve(1024u * INSTANCE_STRIDE);
+            sc.buf[5].reserve(1024u * INSTANCE_STRIDE);
+        }
+        stop_.store(false, std::memory_order_release);
+        job_gen_.store(0, std::memory_order_release);
+        workers_.reserve((size_t)(num_threads_ - 1));
+        for (int tid = 1; tid < num_threads_; ++tid) {
+            workers_.emplace_back([this, tid]() { worker_loop(tid); });
+        }
+        started_ = true;
+    }
+
+    void shutdown() {
+        std::lock_guard<std::mutex> dispatch_lk(dispatch_mu_);
+        std::vector<std::thread> to_join;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            if (!started_) return;
+            stop_.store(true, std::memory_order_seq_cst);
+            job_gen_.fetch_add(1, std::memory_order_seq_cst);
+            cv_work_.notify_all();
+            to_join.swap(workers_);
+            started_ = false;
+        }
+        for (auto &t : to_join) {
+            if (t.joinable()) t.join();
+        }
+        scratches_.clear();
+    }
+
+    int thread_count() const { return num_threads_; }
+
+    void run_parallel(
+        const EvalContext &ctx,
+        const ActiveInstances &insts,
+        const uint32_t caps[BATCH_COUNT],
+        float *const dst_ptrs[BATCH_COUNT],
+        uint32_t out_counts[BATCH_COUNT],
+        TopLights &out_lights,
+        float &out_max_shake) {
+        std::lock_guard<std::mutex> dispatch_lk(dispatch_mu_);
+        ensure_started();
+
+        const size_t total = insts.size();
+        int active_t = num_threads_;
+        int max_useful = (int)(total / 24u);
+        if (max_useful < 1) max_useful = 1;
+        if (active_t > max_useful) active_t = max_useful;
+
+        // Publish job parameters; ALL (num_threads_ - 1) workers participate in the generation barrier
+        // so zero idle workers can ever race with the next frame's parameters.
+        cur_ctx_ = &ctx;
+        cur_insts_ = &insts;
+        for (int b = 0; b < BATCH_COUNT; ++b) cur_caps_[b] = caps[b];
+        active_threads_ = active_t;
+        if (num_threads_ > 1) {
+            remaining_.store(num_threads_ - 1, std::memory_order_seq_cst);
+            job_gen_.fetch_add(1, std::memory_order_seq_cst);
+            if (sleeping_.load(std::memory_order_seq_cst) > 0) {
+                std::lock_guard<std::mutex> lk(mu_);
+                cv_work_.notify_all();
+            }
+        }
+
+        run_slice(0);
+
+        if (num_threads_ > 1) {
+            for (int spin = 0; spin < 16384 && remaining_.load(std::memory_order_seq_cst) > 0; ++spin) {
+                cpu_relax();
+            }
+            if (remaining_.load(std::memory_order_seq_cst) > 0) {
+                std::unique_lock<std::mutex> lk(done_mu_);
+                cv_done_.wait(lk, [&]() { return remaining_.load(std::memory_order_seq_cst) == 0; });
+            }
+        }
+
+        // Merge staging buffers into Godot PackedFloat32Array buffers
+        for (int b = 0; b < BATCH_COUNT; ++b) {
+            uint32_t cursor = 0;
+            uint32_t cap = caps[b];
+            float *dst = dst_ptrs[b];
+            for (int tid = 0; tid < active_t; ++tid) {
+                uint32_t c = scratches_[(size_t)tid].counts[b];
+                if (c == 0 || cursor >= cap) continue;
+                uint32_t take = std::min(c, cap - cursor);
+                std::memcpy(dst + (size_t)cursor * INSTANCE_STRIDE,
+                            scratches_[(size_t)tid].buf[b].data(),
+                            (size_t)take * INSTANCE_STRIDE * sizeof(float));
+                cursor += take;
+            }
+            out_counts[b] = cursor;
+        }
+
+        out_lights.clear();
+        float max_sh = 0.0f;
+        for (int tid = 0; tid < active_t; ++tid) {
+            out_lights.merge_from(scratches_[(size_t)tid].lights);
+            if (scratches_[(size_t)tid].max_shake > max_sh) {
+                max_sh = scratches_[(size_t)tid].max_shake;
+            }
+        }
+        out_max_shake = max_sh;
+    }
+
+private:
+    void run_slice(int tid) {
+        const size_t total = cur_insts_->size();
+        const int nt = active_threads_;
+        size_t begin_i = (total * (size_t)tid) / (size_t)nt;
+        size_t end_i = (total * (size_t)(tid + 1)) / (size_t)nt;
+
+        ThreadScratch &sc = scratches_[(size_t)tid];
+        sc.lights.clear();
+        sc.max_shake = 0.0f;
+
+        BatchSink sink;
+        sink.use_staging = true;
+        for (int b = 0; b < BATCH_COUNT; ++b) {
+            sink.direct_cap[b] = cur_caps_[b];
+            sink.counts[b] = 0;
+            sink.staging[b] = &sc.buf[b];
+        }
+
+        evaluate_range(*cur_ctx_, *cur_insts_, begin_i, end_i, sink, sc.lights, sc.max_shake);
+        for (int b = 0; b < BATCH_COUNT; ++b) {
+            sc.counts[b] = sink.counts[b];
+        }
+    }
+
+    void worker_loop(int tid) {
+        uint64_t seen_gen = 0;
+        for (;;) {
+            uint64_t g = job_gen_.load(std::memory_order_seq_cst);
+            if (g == seen_gen) {
+                // Brief spin for back-to-back frame wakeups (~200ns wake vs ~200us condvar!)
+                for (int s = 0; s < 8192; ++s) {
+                    cpu_relax();
+                    g = job_gen_.load(std::memory_order_seq_cst);
+                    if (g != seen_gen) break;
+                }
+            }
+            if (g == seen_gen) {
+                sleeping_.fetch_add(1, std::memory_order_seq_cst);
+                g = job_gen_.load(std::memory_order_seq_cst);
+                if (g == seen_gen) {
+                    std::unique_lock<std::mutex> lk(mu_);
+                    cv_work_.wait(lk, [&]() { return job_gen_.load(std::memory_order_seq_cst) != seen_gen; });
+                    g = job_gen_.load(std::memory_order_seq_cst);
+                }
+                sleeping_.fetch_sub(1, std::memory_order_seq_cst);
+            }
+            seen_gen = g;
+            if (stop_.load(std::memory_order_seq_cst)) return;
+            int my_active = active_threads_;
+            if (tid < my_active) {
+                run_slice(tid);
+            }
+            if (remaining_.fetch_sub(1, std::memory_order_seq_cst) == 1) {
+                std::lock_guard<std::mutex> lk(done_mu_);
+                cv_done_.notify_one();
+            }
+        }
+    }
+
+    std::mutex dispatch_mu_;
+    std::mutex mu_;
+    std::condition_variable cv_work_;
+    std::mutex done_mu_;
+    std::condition_variable cv_done_;
+    std::vector<std::thread> workers_;
+    std::vector<ThreadScratch> scratches_;
+    bool started_ = false;
+    std::atomic<bool> stop_{false};
+    int num_threads_ = 1;
+    int active_threads_ = 1;
+    std::atomic<uint64_t> job_gen_{0};
+    std::atomic<int> sleeping_{0};
+    std::atomic<int> remaining_{0};
+
+    const EvalContext *cur_ctx_ = nullptr;
+    const ActiveInstances *cur_insts_ = nullptr;
+    uint32_t cur_caps_[BATCH_COUNT] = {};
+};
+
+WorkerPool g_pool;
+
+// =========================================================================
+// GDExtension C API Bindings
+// =========================================================================
+
+struct StringNameBuf {
+    uint64_t data[2] = {0, 0};
+};
+
+struct StringBuf {
+    uint64_t data[2] = {0, 0};
+};
+
+struct VariantBuf {
+    alignas(16) uint8_t data[64];
+};
+
+struct GodotApi {
+    GDExtensionClassLibraryPtr library = nullptr;
+    GDExtensionInterfaceClassdbRegisterExtensionClass4 register_class4 = nullptr;
+    GDExtensionInterfaceClassdbRegisterExtensionClassMethod register_method = nullptr;
+    GDExtensionInterfaceClassdbConstructObject2 construct_object2 = nullptr;
+    GDExtensionInterfaceObjectSetInstance object_set_instance = nullptr;
+    GDExtensionInterfaceStringNameNewWithLatin1Chars string_name_new = nullptr;
+    GDExtensionInterfaceStringNewWithLatin1Chars string_new = nullptr;
+    GDExtensionInterfaceVariantGetType variant_get_type = nullptr;
+    GDExtensionInterfaceVariantCall variant_call = nullptr;
+    GDExtensionInterfaceVariantDestroy variant_destroy = nullptr;
+    GDExtensionInterfaceGetVariantFromTypeConstructor variant_from_type = nullptr;
+    GDExtensionInterfaceGetVariantToTypeConstructor variant_to_type = nullptr;
+    GDExtensionInterfaceGetVariantGetInternalPtrFunc variant_internal_ptr = nullptr;
+    GDExtensionInterfaceVariantGetPtrDestructor variant_destructor = nullptr;
+    GDExtensionInterfacePackedFloat32ArrayOperatorIndex pf32_idx = nullptr;
+    GDExtensionInterfacePackedFloat32ArrayOperatorIndexConst pf32_cidx = nullptr;
+    GDExtensionInterfacePackedInt32ArrayOperatorIndex pi32_idx = nullptr;
+    GDExtensionInterfacePackedInt32ArrayOperatorIndexConst pi32_cidx = nullptr;
+
+    GDExtensionVariantFromTypeConstructorFunc from_int = nullptr;
+    GDExtensionVariantFromTypeConstructorFunc from_bool = nullptr;
+    GDExtensionTypeFromVariantConstructorFunc to_int = nullptr;
+    GDExtensionTypeFromVariantConstructorFunc to_float = nullptr;
+    GDExtensionTypeFromVariantConstructorFunc to_bool = nullptr;
+    GDExtensionVariantGetInternalPtrFunc ptr_pf32 = nullptr;
+    GDExtensionVariantGetInternalPtrFunc ptr_pi32 = nullptr;
+    GDExtensionPtrDestructor destroy_string_name = nullptr;
+    GDExtensionPtrDestructor destroy_string = nullptr;
+
+    StringNameBuf sn_size;
+    StringNameBuf sn_class;
+    StringNameBuf sn_parent;
+    bool sn_ready = false;
+};
+
+GodotApi G;
+
+static StringNameBuf make_sn(const char *s) {
+    StringNameBuf b;
+    G.string_name_new(&b, s, 0);
+    return b;
+}
+
+static StringBuf make_str(const char *s) {
+    StringBuf b;
+    G.string_new(&b, s);
+    return b;
+}
+
+static inline int64_t arg_int(GDExtensionConstVariantPtr v) {
+    GDExtensionVariantType t = G.variant_get_type(v);
+    if (t == GDEXTENSION_VARIANT_TYPE_INT) {
+        int64_t r = 0;
+        G.to_int(&r, (GDExtensionVariantPtr)v);
+        return r;
+    }
+    if (t == GDEXTENSION_VARIANT_TYPE_FLOAT) {
+        double d = 0.0;
+        G.to_float(&d, (GDExtensionVariantPtr)v);
+        if (!std::isfinite(d)) return 0;
+        if (d >= 9223372036854774784.0) return INT64_MAX;
+        if (d <= -9223372036854775808.0) return INT64_MIN;
+        return (int64_t)d;
+    }
+    if (t == GDEXTENSION_VARIANT_TYPE_BOOL) {
+        GDExtensionBool b = 0;
+        G.to_bool(&b, (GDExtensionVariantPtr)v);
+        return b ? 1 : 0;
+    }
+    return 0;
+}
+
+static inline float arg_float(GDExtensionConstVariantPtr v) {
+    GDExtensionVariantType t = G.variant_get_type(v);
+    if (t == GDEXTENSION_VARIANT_TYPE_FLOAT) {
+        double d = 0.0;
+        G.to_float(&d, (GDExtensionVariantPtr)v);
+        return (float)d;
+    }
+    if (t == GDEXTENSION_VARIANT_TYPE_INT) {
+        int64_t r = 0;
+        G.to_int(&r, (GDExtensionVariantPtr)v);
+        return (float)r;
+    }
+    return 0.0f;
+}
+
+static inline bool arg_bool(GDExtensionConstVariantPtr v) {
+    GDExtensionVariantType t = G.variant_get_type(v);
+    if (t == GDEXTENSION_VARIANT_TYPE_BOOL) {
+        GDExtensionBool b = 0;
+        G.to_bool(&b, (GDExtensionVariantPtr)v);
+        return b != 0;
+    }
+    return arg_int(v) != 0;
+}
+
+static inline int64_t packed_size_of(GDExtensionConstVariantPtr v, GDExtensionVariantType expected) {
+    if (G.variant_get_type(v) != expected) {
+        return 0;
+    }
+    VariantBuf ret = {};
+    GDExtensionCallError err = {};
+    G.variant_call((GDExtensionVariantPtr)v, &G.sn_size, nullptr, 0, &ret, &err);
+    int64_t n = 0;
+    if (err.error == GDEXTENSION_CALL_OK) {
+        n = arg_int(&ret);
+    }
+    G.variant_destroy(&ret);
+    return n > 0 ? n : 0;
+}
+
+static inline float *arg_pf32_mut(GDExtensionConstVariantPtr v, int64_t &out_len) {
+    out_len = packed_size_of(v, GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY);
+    if (out_len <= 0) return nullptr;
+    void *p = G.ptr_pf32((GDExtensionVariantPtr)v);
+    return p ? G.pf32_idx(p, 0) : nullptr;
+}
+
+static inline const float *arg_pf32_const(GDExtensionConstVariantPtr v, int64_t &out_len) {
+    out_len = packed_size_of(v, GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY);
+    if (out_len <= 0) return nullptr;
+    void *p = G.ptr_pf32((GDExtensionVariantPtr)v);
+    return p ? G.pf32_cidx(p, 0) : nullptr;
+}
+
+static inline int32_t *arg_pi32_mut(GDExtensionConstVariantPtr v, int64_t &out_len) {
+    out_len = packed_size_of(v, GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY);
+    if (out_len <= 0) return nullptr;
+    void *p = G.ptr_pi32((GDExtensionVariantPtr)v);
+    return p ? G.pi32_idx(p, 0) : nullptr;
+}
+
+static inline void ret_int(GDExtensionVariantPtr r_return, int64_t v) {
+    if (r_return) G.from_int(r_return, &v);
+}
+
+static inline void ret_bool(GDExtensionVariantPtr r_return, bool v) {
+    if (r_return) {
+        GDExtensionBool b = v ? 1 : 0;
+        G.from_bool(r_return, &b);
+    }
+}
+
+// =========================================================================
+// Per-Object State (Pixelfx3DNative)
+// =========================================================================
+
+struct HandleSlot {
+    int32_t active_idx = -1;
+    uint32_t gen = 1;
+};
+
+struct Pixelfx3DState {
+    std::vector<CompiledRecipe> recipes;
+    ActiveInstances insts;
+    std::vector<HandleSlot> slots;
+    std::vector<uint32_t> free_slots;
+
+    static inline int64_t encode_handle(uint32_t slot_id, uint32_t gen) {
+        return (int64_t)(((uint64_t)gen << 20u) | (uint64_t)(slot_id & 0xFFFFFu));
+    }
+
+    inline int32_t resolve_handle(int64_t handle) const {
+        if (handle <= 0) return -1;
+        uint64_t h = (uint64_t)handle;
+        if ((h >> 51u) != 0u) return -1;
+        uint32_t sid = (uint32_t)(h & 0xFFFFFu);
+        uint32_t gen = (uint32_t)(h >> 20u);
+        if (sid >= slots.size()) return -1;
+        const HandleSlot &s = slots[sid];
+        if (s.gen != gen || s.active_idx < 0) return -1;
+        return s.active_idx;
+    }
+
+    inline void remove_active_idx(int32_t idx) {
+        if (idx < 0 || (size_t)idx >= insts.size()) return;
+        uint32_t dying_sid = insts.slot_id[(size_t)idx];
+        size_t last = insts.size() - 1u;
+        if ((size_t)idx != last) {
+            uint32_t moved_sid = insts.slot_id[last];
+            slots[moved_sid].active_idx = idx;
+        }
+        insts.swap_pop((size_t)idx);
+        slots[dying_sid].active_idx = -1;
+        slots[dying_sid].gen = (slots[dying_sid].gen + 1u) & 0x7FFFFFFFu;
+        if (slots[dying_sid].gen == 0u) slots[dying_sid].gen = 1u;
+        free_slots.push_back(dying_sid);
+    }
+
+    void clear_instances() {
+        for (size_t i = 0; i < insts.size(); ++i) {
+            uint32_t sid = insts.slot_id[i];
+            slots[sid].active_idx = -1;
+            slots[sid].gen = (slots[sid].gen + 1u) & 0x7FFFFFFFu;
+            if (slots[sid].gen == 0u) slots[sid].gen = 1u;
+            free_slots.push_back(sid);
+        }
+        insts.clear();
+    }
+};
+
+// =========================================================================
+// Registered GDExtension Methods
+// =========================================================================
+
+static void fn_clear_recipes(void *, GDExtensionClassInstancePtr p_inst,
+                             const GDExtensionConstVariantPtr *, GDExtensionInt,
+                             GDExtensionVariantPtr, GDExtensionCallError *) {
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    st->recipes.clear();
+}
+
+static void fn_register_recipe(void *, GDExtensionClassInstancePtr p_inst,
+                               const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                               GDExtensionVariantPtr r_return, GDExtensionCallError *err) {
+    if (argc < 2) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int64_t rid = arg_int(args[0]);
+    if (rid < 0 || rid >= 65536) { ret_bool(r_return, false); return; }
+
+    int64_t len = 0;
+    const float *buf = arg_pf32_const(args[1], len);
+    if (!buf || len < HEADER_FLOATS + PALETTE_FLOATS) {
+        ret_bool(r_return, false);
+        return;
+    }
+
+    if (!std::isfinite(buf[0]) || !std::isfinite(buf[6])) {
+        ret_bool(r_return, false);
+        return;
+    }
+    double lc_d = std::round((double)buf[6]);
+    if (lc_d < 0.0 || lc_d > 4096.0) {
+        ret_bool(r_return, false);
+        return;
+    }
+    int layer_count = (int)lc_d;
+    if (len < HEADER_FLOATS + PALETTE_FLOATS + (int64_t)layer_count * LAYER_STRIDE) {
+        ret_bool(r_return, false);
+        return;
+    }
+
+    CompiledRecipe R;
+    R.valid = true;
+    R.duration = std::max(0.05f, buf[0]);
+    R.inv_duration = 1.0f / R.duration;
+    R.loop = std::isfinite(buf[1]) && buf[1] > 0.5f;
+    R.base_scale = std::max(0.05f, finite_or(buf[2], 1.0f));
+    R.origin_y = finite_or(buf[3], 0.0f);
+    R.hit_time = finite_or(buf[4], -1.0f);
+    R.shake = std::max(0.0f, finite_or(buf[5], 0.0f));
+    R.flags = safe_lround_u32(buf[7], 0u);
+
+    for (int i = 0; i < 4; ++i) {
+        int po = HEADER_FLOATS + i * 4;
+        R.pal[i][0] = finite_or(buf[po + 0], 1.0f);
+        R.pal[i][1] = finite_or(buf[po + 1], 1.0f);
+        R.pal[i][2] = finite_or(buf[po + 2], 1.0f);
+        R.pal[i][3] = finite_or(buf[po + 3], 1.0f);
+    }
+
+    R.layers.resize((size_t)layer_count);
+    for (int li = 0; li < layer_count; ++li) {
+        const float *b = buf + HEADER_FLOATS + PALETTE_FLOATS + li * LAYER_STRIDE;
+        CompiledLayer &L = R.layers[(size_t)li];
+        L.kind = safe_lround_int(b[0], -1, 1000, -1);
+        L.batch_mode = safe_lround_int(b[1], 0, 16, 0);
+        L.t0 = clampf_fast(b[2], 0.0f, 0.999f);
+        L.t1 = clampf_fast(finite_or(b[3], 1.0f), L.t0 + 0.001f, 1.0f);
+        L.inv_dt = 1.0f / std::max(0.001f, L.t1 - L.t0);
+        L.count = safe_lround_int(b[4], 1, 128, 1);
+        L.seed_off = safe_lround_u32(b[5], 0u);
+
+        L.pos0 = {finite_or(b[6]), finite_or(b[7]), finite_or(b[8])};
+        L.pos1 = {finite_or(b[9]), finite_or(b[10]), finite_or(b[11])};
+        L.scale0 = {finite_or(b[12], 1.0f), finite_or(b[13], 1.0f), finite_or(b[14], 1.0f)};
+        L.scale1 = {finite_or(b[15], 1.0f), finite_or(b[16], 1.0f), finite_or(b[17], 1.0f)};
+        L.rot0 = {finite_or(b[18]), finite_or(b[19]), finite_or(b[20])};
+        L.rot1 = {finite_or(b[21]), finite_or(b[22]), finite_or(b[23])};
+
+        L.c0 = safe_lround_int(b[24], -1, 3, 2);
+        L.c1 = safe_lround_int(b[25], -1, 3, 1);
+        L.alpha_in = clampf_fast(finite_or(b[26], 0.1f), 0.001f, 0.99f);
+        L.alpha_out = clampf_fast(finite_or(b[27], 0.45f), 0.001f, 0.99f);
+        L.hdr = std::max(0.0f, finite_or(b[28], 0.0f));
+        L.style = safe_lround_int(b[29], 0, 64, 0);
+        L.spread = finite_or(b[30]);
+        L.speed = finite_or(b[31]);
+        L.gravity = finite_or(b[32]);
+        L.drag = std::max(0.0f, finite_or(b[33], 0.0f));
+        L.swirl = finite_or(b[34]);
+        L.turbulence = finite_or(b[35]);
+        L.arc_span = finite_or(b[36], 1.0f);
+        L.ease = safe_lround_int(b[37], 0, 16, 0);
+        L.stretch = finite_or(b[38]);
+        L.dark_core = finite_or(b[39]);
+        L.light_range = std::max(0.5f, finite_or(b[40], 6.0f));
+        L.emit_mode = safe_lround_int(b[41], 0, 16, 0);
+        L.life_min = clampf_fast(finite_or(b[42], 0.4f), 0.05f, 1.0f);
+        L.life_max = clampf_fast(finite_or(b[43], 1.0f), L.life_min, 1.0f);
+        L.explicit_rgba[0] = finite_or(b[44], 0.0f);
+        L.explicit_rgba[1] = finite_or(b[45], 0.0f);
+        L.explicit_rgba[2] = finite_or(b[46], 0.0f);
+        L.explicit_rgba[3] = finite_or(b[47], 1.0f);
+    }
+
+    if ((size_t)rid >= st->recipes.size()) {
+        st->recipes.resize((size_t)rid + 1u);
+    }
+    st->recipes[(size_t)rid] = std::move(R);
+    ret_bool(r_return, true);
+}
+
+static void fn_spawn_instance(void *, GDExtensionClassInstancePtr p_inst,
+                              const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                              GDExtensionVariantPtr r_return, GDExtensionCallError *err) {
+    if (argc < 9) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int64_t rid = arg_int(args[0]);
+    if (rid < 0 || (size_t)rid >= st->recipes.size() || !st->recipes[(size_t)rid].valid) {
+        ret_int(r_return, -1);
+        return;
+    }
+
+    float px = finite_or(arg_float(args[1]), 0.0f);
+    float py = finite_or(arg_float(args[2]), 0.0f);
+    float pz = finite_or(arg_float(args[3]), 0.0f);
+    float yaw = finite_or(arg_float(args[4]), 0.0f);
+    float sc = std::max(0.01f, finite_or(arg_float(args[5]), 1.0f));
+    float spd = finite_or(arg_float(args[6]), 1.0f);
+    if (spd < 0.0f) spd = 0.0f;
+    uint32_t seed = (uint32_t)arg_int(args[7]);
+
+    int64_t pal_len = 0;
+    const float *pal_ptr = arg_pf32_const(args[8], pal_len);
+
+    uint32_t sid = 0;
+    if (!st->free_slots.empty()) {
+        sid = st->free_slots.back();
+        st->free_slots.pop_back();
+    } else {
+        if (st->slots.size() >= 0xFFFFEu) {
+            ret_int(r_return, -1);
+            return;
+        }
+        sid = (uint32_t)st->slots.size();
+        st->slots.push_back(HandleSlot{});
+    }
+
+    int32_t active_idx = (int32_t)st->insts.size();
+    st->slots[sid].active_idx = active_idx;
+
+    st->insts.recipe_id.push_back((int32_t)rid);
+    st->insts.px.push_back(px);
+    st->insts.py.push_back(py);
+    st->insts.pz.push_back(pz);
+    st->insts.yaw.push_back(yaw);
+    st->insts.scale.push_back(sc);
+    st->insts.speed.push_back(spd);
+    st->insts.time.push_back(0.0f);
+    st->insts.seed.push_back(seed);
+    st->insts.playing.push_back(1u);
+    st->insts.slot_id.push_back(sid);
+
+    size_t po_base = st->insts.pal_override.size();
+    st->insts.pal_override.resize(po_base + 16u, 1.0f);
+    if (pal_ptr && pal_len >= 16) {
+        st->insts.has_pal_override.push_back(1u);
+        for (size_t k = 0; k < 16u; ++k) {
+            st->insts.pal_override[po_base + k] = finite_or(pal_ptr[k], 1.0f);
+        }
+    } else if (pal_ptr && pal_len >= 12) {
+        st->insts.has_pal_override.push_back(1u);
+        for (int c = 0; c < 4; ++c) {
+            st->insts.pal_override[po_base + c * 4 + 0] = finite_or(pal_ptr[c * 3 + 0], 1.0f);
+            st->insts.pal_override[po_base + c * 4 + 1] = finite_or(pal_ptr[c * 3 + 1], 1.0f);
+            st->insts.pal_override[po_base + c * 4 + 2] = finite_or(pal_ptr[c * 3 + 2], 1.0f);
+            st->insts.pal_override[po_base + c * 4 + 3] = 1.0f;
+        }
+    } else {
+        st->insts.has_pal_override.push_back(0u);
+    }
+
+    ret_int(r_return, Pixelfx3DState::encode_handle(sid, st->slots[sid].gen));
+}
+
+static void fn_set_instance_transform(void *, GDExtensionClassInstancePtr p_inst,
+                                      const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                                      GDExtensionVariantPtr, GDExtensionCallError *err) {
+    if (argc < 6) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int32_t idx = st->resolve_handle(arg_int(args[0]));
+    if (idx < 0) return;
+    st->insts.px[(size_t)idx] = finite_or(arg_float(args[1]), 0.0f);
+    st->insts.py[(size_t)idx] = finite_or(arg_float(args[2]), 0.0f);
+    st->insts.pz[(size_t)idx] = finite_or(arg_float(args[3]), 0.0f);
+    st->insts.yaw[(size_t)idx] = finite_or(arg_float(args[4]), 0.0f);
+    float sc = std::max(0.01f, finite_or(arg_float(args[5]), 1.0f));
+    st->insts.scale[(size_t)idx] = sc;
+}
+
+static void fn_set_instance_time(void *, GDExtensionClassInstancePtr p_inst,
+                                 const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                                 GDExtensionVariantPtr, GDExtensionCallError *err) {
+    if (argc < 3) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int32_t idx = st->resolve_handle(arg_int(args[0]));
+    if (idx < 0) return;
+    float t = finite_or(arg_float(args[1]), 0.0f);
+    int32_t rid = st->insts.recipe_id[(size_t)idx];
+    if (rid >= 0 && (size_t)rid < st->recipes.size() && st->recipes[(size_t)rid].valid) {
+        const CompiledRecipe &R = st->recipes[(size_t)rid];
+        if (R.loop && R.duration > 0.0f && t >= 0.0f) {
+            t = std::fmod(t, R.duration);
+            if (!std::isfinite(t) || t < 0.0f) t = 0.0f;
+        }
+    }
+    st->insts.time[(size_t)idx] = t;
+    st->insts.playing[(size_t)idx] = arg_bool(args[2]) ? 1u : 0u;
+}
+
+static void fn_despawn_instance(void *, GDExtensionClassInstancePtr p_inst,
+                                const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                                GDExtensionVariantPtr, GDExtensionCallError *err) {
+    if (argc < 1) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int32_t idx = st->resolve_handle(arg_int(args[0]));
+    if (idx >= 0) st->remove_active_idx(idx);
+}
+
+static void fn_clear_instances(void *, GDExtensionClassInstancePtr p_inst,
+                               const GDExtensionConstVariantPtr *, GDExtensionInt,
+                               GDExtensionVariantPtr, GDExtensionCallError *) {
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    st->clear_instances();
+}
+
+static void fn_active_count(void *, GDExtensionClassInstancePtr p_inst,
+                            const GDExtensionConstVariantPtr *, GDExtensionInt,
+                            GDExtensionVariantPtr r_return, GDExtensionCallError *) {
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    ret_int(r_return, (int64_t)st->insts.size());
+}
+
+static void fn_is_instance_done(void *, GDExtensionClassInstancePtr p_inst,
+                                const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                                GDExtensionVariantPtr r_return, GDExtensionCallError *err) {
+    if (argc < 1) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int32_t idx = st->resolve_handle(arg_int(args[0]));
+    if (idx < 0) {
+        ret_bool(r_return, true);
+        return;
+    }
+    int32_t rid = st->insts.recipe_id[(size_t)idx];
+    if (rid < 0 || (size_t)rid >= st->recipes.size() || !st->recipes[(size_t)rid].valid) {
+        ret_bool(r_return, true);
+        return;
+    }
+    const CompiledRecipe &R = st->recipes[(size_t)rid];
+    bool done = (!R.loop) && (st->insts.time[(size_t)idx] >= R.duration);
+    ret_bool(r_return, done);
+}
+
+static void fn_step_and_pack(void *, GDExtensionClassInstancePtr p_inst,
+                             const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                             GDExtensionVariantPtr r_return, GDExtensionCallError *err) {
+    if (argc < 13) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+
+    float dt = finite_or(arg_float(args[0]), 0.0f);
+    if (dt < 0.0f) dt = 0.0f;
+    Vec3 cam_pos = {
+        finite_or(arg_float(args[1]), 0.0f),
+        finite_or(arg_float(args[2]), 0.0f),
+        finite_or(arg_float(args[3]), 0.0f)
+    };
+
+    float *bptrs[BATCH_COUNT];
+    uint32_t bcaps[BATCH_COUNT];
+    for (int b = 0; b < BATCH_COUNT; ++b) {
+        int64_t len = 0;
+        bptrs[b] = arg_pf32_mut(args[4 + b], len);
+        bcaps[b] = (bptrs[b] && len >= INSTANCE_STRIDE) ? (uint32_t)(len / INSTANCE_STRIDE) : 0u;
+    }
+
+    int64_t lights_len = 0;
+    float *lights_ptr = arg_pf32_mut(args[11], lights_len);
+    int64_t counts_len = 0;
+    int32_t *counts_ptr = arg_pi32_mut(args[12], counts_len);
+
+    // Step 1: advance active instances and prune finished / invalid ones (even when dt == 0)
+    {
+        size_t i = 0;
+        while (i < st->insts.size()) {
+            int32_t rid = st->insts.recipe_id[i];
+            if (rid < 0 || (size_t)rid >= st->recipes.size() || !st->recipes[(size_t)rid].valid) {
+                st->remove_active_idx((int32_t)i);
+                continue;
+            }
+            const CompiledRecipe &R = st->recipes[(size_t)rid];
+            float t = st->insts.time[i];
+            if (dt > 0.0f && st->insts.playing[i]) {
+                t += dt * st->insts.speed[i];
+            }
+            if (!std::isfinite(t)) {
+                if (R.loop) {
+                    st->insts.time[i] = 0.0f;
+                    ++i;
+                } else {
+                    st->remove_active_idx((int32_t)i);
+                }
+                continue;
+            }
+            if (R.loop) {
+                if (t >= R.duration) {
+                    t = std::fmod(t, R.duration);
+                    if (!std::isfinite(t) || t < 0.0f) t = 0.0f;
+                }
+                st->insts.time[i] = t;
+                ++i;
+            } else if (t >= R.duration) {
+                st->remove_active_idx((int32_t)i);
+            } else {
+                st->insts.time[i] = t;
+                ++i;
+            }
+        }
+    }
+
+    uint32_t out_counts[BATCH_COUNT] = {};
+    TopLights top_lights;
+    float max_shake = 0.0f;
+
+    const size_t n_active = st->insts.size();
+    if (n_active > 0) {
+        EvalContext ctx = {&st->recipes, cam_pos};
+        if (n_active >= 48u) {
+            g_pool.run_parallel(ctx, st->insts, bcaps, bptrs, out_counts, top_lights, max_shake);
+        } else {
+            BatchSink sink;
+            sink.use_staging = false;
+            for (int b = 0; b < BATCH_COUNT; ++b) {
+                sink.direct_ptr[b] = bptrs[b];
+                sink.direct_cap[b] = bcaps[b];
+                sink.counts[b] = 0;
+            }
+            evaluate_range(ctx, st->insts, 0, n_active, sink, top_lights, max_shake);
+            for (int b = 0; b < BATCH_COUNT; ++b) {
+                out_counts[b] = sink.counts[b];
+            }
+        }
+    }
+
+    // Sort Top-8 lights descending by energy so OmniLight3D slots stay stable
+    if (top_lights.count > 1) {
+        std::sort(top_lights.items, top_lights.items + top_lights.count,
+                  [](const LightEntry &a, const LightEntry &b) { return a.energy > b.energy; });
+    }
+
+    int lights_written = 0;
+    if (lights_ptr && lights_len >= LIGHT_STRIDE) {
+        int lights_cap = (int)std::min<int64_t>((int64_t)MAX_LIGHTS, lights_len / LIGHT_STRIDE);
+        lights_written = std::min(top_lights.count, lights_cap);
+        for (int i = 0; i < lights_written; ++i) {
+            const LightEntry &e = top_lights.items[i];
+            float *lo = lights_ptr + i * LIGHT_STRIDE;
+            lo[0] = e.wx; lo[1] = e.wy; lo[2] = e.wz;
+            lo[3] = e.r;  lo[4] = e.g;  lo[5] = e.b;
+            lo[6] = e.energy; lo[7] = e.range;
+        }
+        if (lights_written < lights_cap) {
+            std::memset(lights_ptr + lights_written * LIGHT_STRIDE, 0,
+                        (size_t)(lights_cap - lights_written) * LIGHT_STRIDE * sizeof(float));
+        }
+        if (lights_len >= MAX_LIGHTS * LIGHT_STRIDE + 1) {
+            lights_ptr[MAX_LIGHTS * LIGHT_STRIDE] = max_shake;
+        }
+    }
+
+    int64_t total_emitted = 0;
+    for (int b = 0; b < BATCH_COUNT; ++b) {
+        total_emitted += (int64_t)out_counts[b];
+        if (counts_ptr && b < counts_len) {
+            counts_ptr[b] = (int32_t)out_counts[b];
+        }
+    }
+    if (counts_ptr && counts_len > BATCH_COUNT) {
+        counts_ptr[BATCH_COUNT] = (int32_t)lights_written;
+    }
+
+    ret_int(r_return, total_emitted);
+}
+
+// =========================================================================
+// Class Registration Boilerplate
+// =========================================================================
+
+static GDExtensionObjectPtr create_instance(void *, GDExtensionBool) {
+    GDExtensionObjectPtr obj = G.construct_object2(&G.sn_parent);
+    auto *inst = new Pixelfx3DState();
+    G.object_set_instance(obj, &G.sn_class, inst);
+    return obj;
+}
+
+static void free_instance(void *, GDExtensionClassInstancePtr p_inst) {
+    delete static_cast<Pixelfx3DState *>(p_inst);
+}
+
+static const char *const ARG_NAMES[16] = {
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
+    "a8", "a9", "a10", "a11", "a12", "a13", "a14", "a15"
+};
+
+static void reg_method(
+    const StringNameBuf &cls,
+    const char *name,
+    GDExtensionClassMethodCall fn,
+    uint32_t argc,
+    const GDExtensionVariantType *arg_types,
+    bool has_ret,
+    GDExtensionVariantType ret_type) {
+    StringNameBuf mname = make_sn(name);
+    StringNameBuf empty_sn = make_sn("");
+    StringBuf empty_str = make_str("");
+    std::vector<GDExtensionPropertyInfo> arg_info(argc);
+    std::vector<GDExtensionClassMethodArgumentMetadata> arg_meta(argc, GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE);
+    std::vector<StringNameBuf> arg_names(argc);
+    for (uint32_t i = 0; i < argc; ++i) {
+        arg_names[i] = make_sn(i < 16u ? ARG_NAMES[i] : "arg");
+        arg_info[i] = {arg_types[i], &arg_names[i], &empty_sn, 0, &empty_str, 0};
+    }
+    GDExtensionPropertyInfo ret_info = {ret_type, &empty_sn, &empty_sn, 0, &empty_str, 0};
+    GDExtensionClassMethodInfo mi = {};
+    mi.name = &mname;
+    mi.call_func = fn;
+    mi.method_flags = GDEXTENSION_METHOD_FLAG_NORMAL;
+    mi.has_return_value = has_ret ? 1 : 0;
+    mi.return_value_info = has_ret ? &ret_info : nullptr;
+    mi.return_value_metadata = GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE;
+    mi.argument_count = argc;
+    mi.arguments_info = argc ? arg_info.data() : nullptr;
+    mi.arguments_metadata = argc ? arg_meta.data() : nullptr;
+    G.register_method(G.library, &cls, &mi);
+
+    for (uint32_t i = 0; i < argc; ++i) {
+        G.destroy_string_name(&arg_names[i]);
+    }
+    G.destroy_string(&empty_str);
+    G.destroy_string_name(&empty_sn);
+    G.destroy_string_name(&mname);
+}
+
+using VT = GDExtensionVariantType;
+constexpr VT T_NIL = GDEXTENSION_VARIANT_TYPE_NIL;
+constexpr VT T_B = GDEXTENSION_VARIANT_TYPE_BOOL;
+constexpr VT T_I = GDEXTENSION_VARIANT_TYPE_INT;
+constexpr VT T_F = GDEXTENSION_VARIANT_TYPE_FLOAT;
+constexpr VT T_PI32 = GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY;
+constexpr VT T_PF32 = GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY;
+
+static void initialize(void *, GDExtensionInitializationLevel level) {
+    if (level != GDEXTENSION_INITIALIZATION_SCENE) return;
+
+    G.string_name_new(&G.sn_size, "size", 0);
+    G.string_name_new(&G.sn_class, "Pixelfx3DNative", 0);
+    G.string_name_new(&G.sn_parent, "RefCounted", 0);
+    G.sn_ready = true;
+
+    GDExtensionClassCreationInfo4 info = {};
+    info.is_exposed = 1;
+    info.create_instance_func = create_instance;
+    info.free_instance_func = free_instance;
+    G.register_class4(G.library, &G.sn_class, &G.sn_parent, &info);
+
+    reg_method(G.sn_class, "clear_recipes", fn_clear_recipes, 0, nullptr, false, T_NIL);
+
+    {
+        const VT a[] = {T_I, T_PF32};
+        reg_method(G.sn_class, "register_recipe", fn_register_recipe, 2, a, true, T_B);
+    }
+    {
+        const VT a[] = {T_I, T_F, T_F, T_F, T_F, T_F, T_F, T_I, T_PF32};
+        reg_method(G.sn_class, "spawn_instance", fn_spawn_instance, 9, a, true, T_I);
+    }
+    {
+        const VT a[] = {T_I, T_F, T_F, T_F, T_F, T_F};
+        reg_method(G.sn_class, "set_instance_transform", fn_set_instance_transform, 6, a, false, T_NIL);
+    }
+    {
+        const VT a[] = {T_I, T_F, T_B};
+        reg_method(G.sn_class, "set_instance_time", fn_set_instance_time, 3, a, false, T_NIL);
+    }
+    {
+        const VT a[] = {T_I};
+        reg_method(G.sn_class, "despawn_instance", fn_despawn_instance, 1, a, false, T_NIL);
+    }
+    reg_method(G.sn_class, "clear_instances", fn_clear_instances, 0, nullptr, false, T_NIL);
+    reg_method(G.sn_class, "active_count", fn_active_count, 0, nullptr, true, T_I);
+    {
+        const VT a[] = {T_I};
+        reg_method(G.sn_class, "is_instance_done", fn_is_instance_done, 1, a, true, T_B);
+    }
+    {
+        const VT a[] = {T_F, T_F, T_F, T_F, T_PF32, T_PF32, T_PF32, T_PF32, T_PF32, T_PF32, T_PF32, T_PF32, T_PI32};
+        reg_method(G.sn_class, "step_and_pack", fn_step_and_pack, 13, a, true, T_I);
+    }
+}
+
+static void deinitialize(void *, GDExtensionInitializationLevel level) {
+    if (level != GDEXTENSION_INITIALIZATION_SCENE) return;
+    g_pool.shutdown();
+    if (G.sn_ready && G.destroy_string_name) {
+        G.destroy_string_name(&G.sn_size);
+        G.destroy_string_name(&G.sn_class);
+        G.destroy_string_name(&G.sn_parent);
+        G.sn_ready = false;
+    }
+}
+
+} // namespace
+
+extern "C" GDExtensionBool pixelfx3d_native_init(
+    GDExtensionInterfaceGetProcAddress p_get_proc_address,
+    GDExtensionClassLibraryPtr p_library,
+    GDExtensionInitialization *r_initialization) {
+    if (!p_get_proc_address || !p_library || !r_initialization) return 0;
+
+    G.library = p_library;
+    auto load = [&](const char *name) { return p_get_proc_address(name); };
+
+    G.register_class4 = reinterpret_cast<GDExtensionInterfaceClassdbRegisterExtensionClass4>(load("classdb_register_extension_class4"));
+    G.register_method = reinterpret_cast<GDExtensionInterfaceClassdbRegisterExtensionClassMethod>(load("classdb_register_extension_class_method"));
+    G.construct_object2 = reinterpret_cast<GDExtensionInterfaceClassdbConstructObject2>(load("classdb_construct_object2"));
+    G.object_set_instance = reinterpret_cast<GDExtensionInterfaceObjectSetInstance>(load("object_set_instance"));
+    G.string_name_new = reinterpret_cast<GDExtensionInterfaceStringNameNewWithLatin1Chars>(load("string_name_new_with_latin1_chars"));
+    G.string_new = reinterpret_cast<GDExtensionInterfaceStringNewWithLatin1Chars>(load("string_new_with_latin1_chars"));
+    G.variant_get_type = reinterpret_cast<GDExtensionInterfaceVariantGetType>(load("variant_get_type"));
+    G.variant_call = reinterpret_cast<GDExtensionInterfaceVariantCall>(load("variant_call"));
+    G.variant_destroy = reinterpret_cast<GDExtensionInterfaceVariantDestroy>(load("variant_destroy"));
+    G.variant_from_type = reinterpret_cast<GDExtensionInterfaceGetVariantFromTypeConstructor>(load("get_variant_from_type_constructor"));
+    G.variant_to_type = reinterpret_cast<GDExtensionInterfaceGetVariantToTypeConstructor>(load("get_variant_to_type_constructor"));
+    G.variant_internal_ptr = reinterpret_cast<GDExtensionInterfaceGetVariantGetInternalPtrFunc>(load("variant_get_ptr_internal_getter"));
+    G.variant_destructor = reinterpret_cast<GDExtensionInterfaceVariantGetPtrDestructor>(load("variant_get_ptr_destructor"));
+    G.pf32_idx = reinterpret_cast<GDExtensionInterfacePackedFloat32ArrayOperatorIndex>(load("packed_float32_array_operator_index"));
+    G.pf32_cidx = reinterpret_cast<GDExtensionInterfacePackedFloat32ArrayOperatorIndexConst>(load("packed_float32_array_operator_index_const"));
+    G.pi32_idx = reinterpret_cast<GDExtensionInterfacePackedInt32ArrayOperatorIndex>(load("packed_int32_array_operator_index"));
+    G.pi32_cidx = reinterpret_cast<GDExtensionInterfacePackedInt32ArrayOperatorIndexConst>(load("packed_int32_array_operator_index_const"));
+
+    if (!G.register_class4 || !G.register_method || !G.construct_object2 ||
+        !G.object_set_instance || !G.string_name_new || !G.string_new ||
+        !G.variant_get_type || !G.variant_call || !G.variant_destroy ||
+        !G.variant_from_type || !G.variant_to_type || !G.variant_internal_ptr ||
+        !G.variant_destructor || !G.pf32_idx || !G.pf32_cidx ||
+        !G.pi32_idx || !G.pi32_cidx) {
+        return 0;
+    }
+
+    G.from_int = G.variant_from_type(GDEXTENSION_VARIANT_TYPE_INT);
+    G.from_bool = G.variant_from_type(GDEXTENSION_VARIANT_TYPE_BOOL);
+    G.to_int = G.variant_to_type(GDEXTENSION_VARIANT_TYPE_INT);
+    G.to_float = G.variant_to_type(GDEXTENSION_VARIANT_TYPE_FLOAT);
+    G.to_bool = G.variant_to_type(GDEXTENSION_VARIANT_TYPE_BOOL);
+    G.ptr_pf32 = G.variant_internal_ptr(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY);
+    G.ptr_pi32 = G.variant_internal_ptr(GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY);
+    G.destroy_string_name = G.variant_destructor(GDEXTENSION_VARIANT_TYPE_STRING_NAME);
+    G.destroy_string = G.variant_destructor(GDEXTENSION_VARIANT_TYPE_STRING);
+
+    if (!G.from_int || !G.from_bool || !G.to_int || !G.to_float || !G.to_bool ||
+        !G.ptr_pf32 || !G.ptr_pi32 || !G.destroy_string_name || !G.destroy_string) {
+        return 0;
+    }
+
+    r_initialization->minimum_initialization_level = GDEXTENSION_INITIALIZATION_SCENE;
+    r_initialization->initialize = initialize;
+    r_initialization->deinitialize = deinitialize;
+    return 1;
+}
