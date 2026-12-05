@@ -20,20 +20,27 @@ export function box(meta) {
  * dropped. Exact under the painter's flip and rotation.
  */
 export function clip(p, meta) {
-  const B = box(meta), q = Object.create(p);
-  let ok;
-  if (p.sn === 0) {
+  const B = box(meta);
+  if (p.sn === 0 && p.cs === 1) {
     const a = p.toX(B.x0, 0), b = p.toX(B.x1, 0), sx0 = Math.round(Math.min(a, b)), sx1 = Math.round(Math.max(a, b));
     const sy0 = Math.round(p.toY(0, B.y0)), sy1 = Math.round(p.toY(0, B.y1));
-    ok = (sx, sy) => sx >= sx0 && sx < sx1 && sy >= sy0 && sy < sy1;
-  } else
-    ok = (sx, sy) => {
-      const lx = p.fromX(sx + 0.5, sy + 0.5), ly = p.fromY(sx + 0.5, sy + 0.5);
-      return lx >= B.x0 && lx < B.x1 && ly >= B.y0 && ly < B.y1;
-    };
-  q.put = (sx, sy, c, a) => ok(sx, sy) && p.put(sx, sy, c, a);
+    if (sx0 <= p.ox && sx1 >= p.ox + p.w && sy0 <= p.oy && sy1 >= p.oy + p.h) return p;
+    const q = Object.create(p);
+    const ok = (sx, sy) => sx >= sx0 && sx < sx1 && sy >= sy0 && sy < sy1;
+    q.put = (sx, sy, c, a0) => ok(sx, sy) && p.put(sx, sy, c, a0);
+    q.add = (sx, sy, c, k) => ok(sx, sy) && p.add(sx, sy, c, k);
+    q.blendPx = (sx, sy, c, a0) => ok(sx, sy) && p.blendPx(sx, sy, c, a0);
+    q.glow = (x, y, r, c, k) => glow(q, B, x, y, r, c, k);
+    return q;
+  }
+  const q = Object.create(p);
+  const ok = (sx, sy) => {
+    const lx = p.fromX(sx + 0.5, sy + 0.5), ly = p.fromY(sx + 0.5, sy + 0.5);
+    return lx >= B.x0 && lx < B.x1 && ly >= B.y0 && ly < B.y1;
+  };
+  q.put = (sx, sy, c, a0) => ok(sx, sy) && p.put(sx, sy, c, a0);
   q.add = (sx, sy, c, k) => ok(sx, sy) && p.add(sx, sy, c, k);
-  q.blendPx = (sx, sy, c, a) => ok(sx, sy) && p.blendPx(sx, sy, c, a);
+  q.blendPx = (sx, sy, c, a0) => ok(sx, sy) && p.blendPx(sx, sy, c, a0);
   q.glow = (x, y, r, c, k) => glow(q, B, x, y, r, c, k);
   return q;
 }
@@ -76,12 +83,12 @@ export function pass(p, meta, y0, y1, fn) {
       }
     return;
   }
-  const C = p.C, L = p.L, W = p.w, fade = p.fade, lk = p.lightK * fade, fx = p.fx, tx = p.tx;
+  const C = p.C, L = p.L, lrows = p.frame.lightRows, W = p.w, fade = p.fade, lk = p.lightK * fade, fx = p.fx, tx = p.tx;
   for (let y = y0; y <= y1; y++) {
     const sy = Math.floor(p.ty + y + 0.5), ry = sy - p.oy;
     if (ry < 0 || ry >= p.h) continue;
     const row = ry * W, by = (sy & 3) << 2;
-    let sxf = tx + (B.x0 + 0.5) * fx;
+    let sxf = tx + (B.x0 + 0.5) * fx, rowLit = false;
     for (let x = B.x0; x < B.x1; x++, sxf += fx) {
       const sx = Math.floor(sxf), rx = sx - p.ox;
       if (rx < 0 || rx >= W) continue;
@@ -92,10 +99,15 @@ export function pass(p, meta, y0, y1, fn) {
         const a = o.a * fade;
         if (o.b) {
           if (a > 0.004) {
-            const d = C[i], da = (d >>> 24) / 255, oa = a + da * (1 - a), k = a / oa, j = 1 - k, c = o.c;
-            const r = ((c & 255) * k + (d & 255) * j) & 255, g = (((c >>> 8) & 255) * k + ((d >>> 8) & 255) * j) & 255;
-            const b = (((c >>> 16) & 255) * k + ((d >>> 16) & 255) * j) & 255;
-            C[i] = (((oa * 255) & 255) << 24) | (b << 16) | (g << 8) | r;
+            const d = C[i], c = o.c;
+            if (d === 0) {
+              C[i] = (((a * 255) & 255) << 24) | (c & 0xffffff);
+            } else {
+              const da = (d >>> 24) / 255, oa = a + da * (1 - a), k = a / oa, j = 1 - k;
+              const r = ((c & 255) * k + (d & 255) * j) & 255, g = (((c >>> 8) & 255) * k + ((d >>> 8) & 255) * j) & 255;
+              const b = (((c >>> 16) & 255) * k + ((d >>> 16) & 255) * j) & 255;
+              C[i] = (((oa * 255) & 255) << 24) | (b << 16) | (g << 8) | r;
+            }
           }
         } else if (a >= 1 || a > BAYER[by | (sx & 3)]) C[i] = o.c;
       }
@@ -106,8 +118,13 @@ export function pass(p, meta, y0, y1, fn) {
           const r = Math.min(255, (d & 255) + (c & 255) * k) | 0, g = Math.min(255, ((d >>> 8) & 255) + ((c >>> 8) & 255) * k) | 0;
           const b = Math.min(255, ((d >>> 16) & 255) + ((c >>> 16) & 255) * k) | 0;
           L[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+          rowLit = true;
         }
       }
+    }
+    if (rowLit) {
+      if (lrows) lrows[ry] = 1;
+      p.frame.hasLight = true;
     }
   }
 }
@@ -124,7 +141,7 @@ export function rows(p, meta, y0, y1, fn) {
   y0 = Math.max(B.y0, Math.floor(y0));
   y1 = Math.min(B.y1 - 1, Math.ceil(y1));
   const rot = p.sn !== 0, q = rot ? clip(p, meta) : null;
-  const C = p.C, L = p.L, W = p.w, fade = p.fade, lk = p.lightK * fade, fx = p.fx;
+  const C = p.C, L = p.L, lrows = p.frame.lightRows, W = p.w, fade = p.fade, lk = p.lightK * fade, fx = p.fx;
   for (let y = y0; y <= y1; y++) {
     R.c.fill(0);
     R.k.fill(0);
@@ -141,7 +158,7 @@ export function rows(p, meta, y0, y1, fn) {
     const sy = Math.floor(p.ty + y + 0.5), ry = sy - p.oy;
     if (ry < 0 || ry >= p.h) continue;
     const row = ry * W, by = (sy & 3) << 2;
-    let sxf = p.tx + (B.x0 + 0.5) * fx;
+    let sxf = p.tx + (B.x0 + 0.5) * fx, rowLit = false;
     for (let i = 0; i < w; i++, sxf += fx) {
       const c = R.c[i], kk = R.k[i];
       if (!c && !(kk > 0)) continue;
@@ -152,10 +169,15 @@ export function rows(p, meta, y0, y1, fn) {
         const a = R.a[i] * fade;
         if (R.b[i]) {
           if (a > 0.004) {
-            const d = C[j], da = (d >>> 24) / 255, oa = a + da * (1 - a), k = a / oa, m = 1 - k;
-            const r = ((c & 255) * k + (d & 255) * m) & 255, g = (((c >>> 8) & 255) * k + ((d >>> 8) & 255) * m) & 255;
-            const b = (((c >>> 16) & 255) * k + ((d >>> 16) & 255) * m) & 255;
-            C[j] = (((oa * 255) & 255) << 24) | (b << 16) | (g << 8) | r;
+            const d = C[j];
+            if (d === 0) {
+              C[j] = (((a * 255) & 255) << 24) | (c & 0xffffff);
+            } else {
+              const da = (d >>> 24) / 255, oa = a + da * (1 - a), k = a / oa, m = 1 - k;
+              const r = ((c & 255) * k + (d & 255) * m) & 255, g = (((c >>> 8) & 255) * k + ((d >>> 8) & 255) * m) & 255;
+              const b = (((c >>> 16) & 255) * k + ((d >>> 16) & 255) * m) & 255;
+              C[j] = (((oa * 255) & 255) << 24) | (b << 16) | (g << 8) | r;
+            }
           }
         } else if (a >= 1 || a > BAYER[by | (sx & 3)]) C[j] = c;
       }
@@ -166,8 +188,13 @@ export function rows(p, meta, y0, y1, fn) {
           const r = Math.min(255, (d & 255) + (lc & 255) * k) | 0, g = Math.min(255, ((d >>> 8) & 255) + ((lc >>> 8) & 255) * k) | 0;
           const b = Math.min(255, ((d >>> 16) & 255) + ((lc >>> 16) & 255) * k) | 0;
           L[j] = (255 << 24) | (b << 16) | (g << 8) | r;
+          rowLit = true;
         }
       }
+    }
+    if (rowLit) {
+      if (lrows) lrows[ry] = 1;
+      p.frame.hasLight = true;
     }
   }
 }
@@ -188,12 +215,15 @@ export function field(seed, w = 256, h = 128, cells = [4, 8, 16, 32]) {
   let amp = 0.5, total = 0;
   for (const n of cells) {
     const cs = w / n, rows = Math.max(1, Math.round(h / cs));
-    const at = (a, b) => rand(wrap(a, n), wrap(b, rows), seed, n);
+    const lat = new Float64Array(rows * n);
+    for (let ly = 0; ly < rows; ly++) for (let lx = 0; lx < n; lx++) lat[ly * n + lx] = rand(lx, ly, seed, n);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const gx = x / cs, gy = (y / h) * rows, ix = Math.floor(gx), iy = Math.floor(gy), u = gx - ix, v = gy - iy;
         const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
-        const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * su, bot = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * su;
+        const ix1 = (ix + 1) % n, iy1 = (iy + 1) % rows;
+        const a0 = lat[iy * n + ix], a1 = lat[iy * n + ix1], b0 = lat[iy1 * n + ix], b1 = lat[iy1 * n + ix1];
+        const top = a0 + (a1 - a0) * su, bot = b0 + (b1 - b0) * su;
         d[y * w + x] += (top + (bot - top) * sv) * amp;
       }
     total += amp;

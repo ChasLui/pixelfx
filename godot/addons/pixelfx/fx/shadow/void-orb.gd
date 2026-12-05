@@ -55,59 +55,151 @@ static func tables() -> Dictionary:
 	if TAB != null:
 		return TAB
 	var n: int = int(VR) * 2
-	var rr := PackedFloat64Array()
-	var th := PackedFloat64Array()
-	var ln := PackedFloat64Array()
-	var nz := PackedFloat64Array()
-	rr.resize(n * n)
-	th.resize(n * n)
-	ln.resize(n * n)
-	nz.resize(n * n)
+	var valid_x := PackedFloat64Array()
+	var valid_y := PackedFloat64Array()
+	var valid_env := PackedFloat64Array()
+	var valid_hot := PackedFloat64Array()
+	var valid_ph0 := PackedFloat64Array()
+	var valid_fil0 := PackedFloat64Array()
+	var valid_dash0 := PackedFloat64Array()
 	for j in n:
 		for i in n:
 			var x: float = i - VR + 0.5
 			var y: float = j - VR + 0.5
-			var k: int = j * n + i
-			var a: float = M.atan2(y, x)
 			var d: float = sqrt(x * x + y * y)
+			if d < GAP or d > VR:
+				continue
+			var a: float = M.atan2(y, x)
 			var l: float = M.log(maxf(1.0, d))
-			rr[k] = d
-			th[k] = a
-			ln[k] = l
-			nz[k] = M.fbm(M.cos(a) * 2.5 + l * 2.4, M.sin(a) * 2.5 + l * 2.4, 17, 3)
-	TAB = { n = n, r = rr, th = th, ln = ln, nz = nz }
+			var nz: float = M.fbm(M.cos(a) * 2.5 + l * 2.4, M.sin(a) * 2.5 + l * 2.4, 17, 3)
+			valid_x.append(x)
+			valid_y.append(Y + y)
+			valid_env.append(M.smooth(VR, VR * 0.42, d) * M.smooth(GAP, GAP + 4.0, d))
+			valid_hot.append(1.0 - M.smooth(GAP, GAP + 16.0, d))
+			valid_ph0.append(ARMS * a + K * l + nz * 2.6)
+			valid_fil0.append(12.0 * a + 28.0 * l + nz * 1.6)
+			valid_dash0.append(9.0 * l * 2.2 + 2.2 * a)
+	TAB = { cnt = valid_x.size(), x = valid_x, y = valid_y, env = valid_env, hot = valid_hot, ph0 = valid_ph0, fil0 = valid_fil0, dash0 = valid_dash0 }
 	return TAB
 
 static func vortex(p, pal: Array, t: float, g: float) -> void:
 	var T: Dictionary = tables()
-	var n: int = T.n
-	var wf: float = (M.TAU * 12.0) / D
-	for j in n:
-		for i in n:
-			var k: int = j * n + i
-			var r: float = T.r[k]
-			if r < GAP or r > VR:
-				continue
-			var env: float = M.smooth(VR, VR * 0.42, r) * M.smooth(GAP, GAP + 4.0, r)
-			var ph: float = ARMS * T.th[k] + K * T.ln[k] + WIND * t + T.nz[k] * 2.6
-			var cs: float = M.cos(ph)
-			var A: float = (0.5 + 0.5 * cs) * env * (1.0 + 0.4 * g)
+	var cnt: int = T.cnt
+	var xs: PackedFloat64Array = T.x
+	var ys: PackedFloat64Array = T.y
+	var envs: PackedFloat64Array = T.env
+	var hots: PackedFloat64Array = T.hot
+	var ph0s: PackedFloat64Array = T.ph0
+	var fil0s: PackedFloat64Array = T.fil0
+	var dash0s: PackedFloat64Array = T.dash0
+	var wt: float = WIND * t
+	var wft: float = ((M.TAU * 12.0) / D) * t
+	var wft75: float = wft * 0.75
+	var gscale: float = 1.0 + 0.4 * g
+	var p2: int = pal[2]
+	var p3: int = pal[3]
+	var p4: int = pal[4]
+	var p5: int = pal[5]
+	var p6: int = pal[6]
+	var p7: int = pal[7]
+	var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+	if not direct:
+		for k in cnt:
+			var ph: float = ph0s[k] + wt
+			var A: float = (0.5 + 0.5 * cos(ph)) * envs[k] * gscale
 			if A < 0.16:
 				continue
-			var x: float = i - VR + 0.5
-			var y: float = Y + j - VR + 0.5
-			var hot: float = 1.0 - M.smooth(GAP, GAP + 16.0, r)
-			var fil: float = M.cos(12.0 * T.th[k] + 28.0 * T.ln[k] + wf * t + T.nz[k] * 1.6)
-			var dash: float = M.cos(9.0 * T.ln[k] * 2.2 + 2.2 * T.th[k] + wf * 0.75 * t)
+			var x: float = xs[k]
+			var y: float = ys[k]
+			var hot: float = hots[k]
+			var fil: float = cos(fil0s[k] + wft)
+			var dash: float = cos(dash0s[k] + wft75)
 			if fil > 0.86 and A > 0.3 and dash > -0.55:
-				var c: int = pal[7] if hot > 0.6 else (pal[6] if ((hot > 0.25 or fil > 0.97) and dash > 0.0) else pal[5])
+				var c: int = p7 if hot > 0.6 else (p6 if ((hot > 0.25 or fil > 0.97) and dash > 0.0) else p5)
 				p.px(x, y, c)
 				p.light(x, y, c, 0.1 + 0.2 * hot)
 				continue
-			if A > 0.36 and A < 0.46 and M.sin(ph) > 0.0:
-				p.px(x, y, pal[6] if hot > 0.4 else pal[4])
+			if A > 0.36 and A < 0.46 and sin(ph) > 0.0:
+				p.px(x, y, p6 if hot > 0.4 else p4)
 				continue
-			p.blend(x, y, pal[3] if A > 0.6 else pal[2], minf(0.75, (A - 0.16) * 1.4))
+			p.blend(x, y, p3 if A > 0.6 else p2, minf(0.75, (A - 0.16) * 1.4))
+		return
+	var cbuf: PackedInt32Array = p.C
+	var lbuf: PackedInt32Array = p.L
+	var lx0: PackedInt32Array = p.frame.light_x0
+	var lx1: PackedInt32Array = p.frame.light_x1
+	var pw: int = p.w
+	var ph_h: int = p.h
+	var pox: int = p.ox
+	var poy: int = p.oy
+	var ptx: float = p.tx
+	var pty: float = p.ty
+	var pfx: float = p.fx
+	var fd: float = p.fade
+	var lk: float = fd * p.lightK
+	var bayer: PackedFloat64Array = p.BAYER
+	var ly_min: int = ph_h
+	var ly_max: int = -1
+	for k in cnt:
+		var ph: float = ph0s[k] + wt
+		var A: float = (0.5 + 0.5 * cos(ph)) * envs[k] * gscale
+		if A < 0.16:
+			continue
+		var sx: int = int(floor(ptx + (floor(xs[k]) + 0.5) * pfx))
+		var sy: int = int(floor(pty + floor(ys[k]) + 0.5))
+		var rx: int = sx - pox
+		var ry: int = sy - poy
+		if rx < 0 or ry < 0 or rx >= pw or ry >= ph_h:
+			continue
+		var idx: int = ry * pw + rx
+		var hot: float = hots[k]
+		var fil: float = cos(fil0s[k] + wft)
+		var dash: float = cos(dash0s[k] + wft75)
+		if fil > 0.86 and A > 0.3 and dash > -0.55:
+			var c: int = p7 if hot > 0.6 else (p6 if ((hot > 0.25 or fil > 0.97) and dash > 0.0) else p5)
+			if fd >= 1.0 or fd > bayer[((sy & 3) << 2) | (sx & 3)]:
+				cbuf[idx] = c
+			var kv: float = (0.1 + 0.2 * hot) * lk
+			if kv > 0.004:
+				var dl: int = lbuf[idx]
+				var lr: int = int(minf(255.0, float(dl & 255) + float(c & 255) * kv))
+				var lg: int = int(minf(255.0, float((dl >> 8) & 255) + float((c >> 8) & 255) * kv))
+				var lb: int = int(minf(255.0, float((dl >> 16) & 255) + float((c >> 16) & 255) * kv))
+				lbuf[idx] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+				if rx < lx0[ry]:
+					lx0[ry] = rx
+				if rx > lx1[ry]:
+					lx1[ry] = rx
+				if ry < ly_min:
+					ly_min = ry
+				if ry > ly_max:
+					ly_max = ry
+			continue
+		if A > 0.36 and A < 0.46 and sin(ph) > 0.0:
+			if fd >= 1.0 or fd > bayer[((sy & 3) << 2) | (sx & 3)]:
+				cbuf[idx] = p6 if hot > 0.4 else p4
+			continue
+		var bc: int = p3 if A > 0.6 else p2
+		var ba: float = minf(0.75, (A - 0.16) * 1.4) * fd
+		if ba > 0.004:
+			var dd: int = cbuf[idx]
+			if dd == 0:
+				cbuf[idx] = ((int(ba * 255.0) & 255) << 24) | (bc & 0xFFFFFF)
+			else:
+				var da: float = float((dd >> 24) & 255) / 255.0
+				var oa: float = ba + da * (1.0 - ba)
+				var kb: float = ba / oa
+				var ik: float = 1.0 - kb
+				var cr: int = int(float((bc >> 16) & 255) * kb + float((dd >> 16) & 255) * ik) & 255
+				var cg: int = int(float((bc >> 8) & 255) * kb + float((dd >> 8) & 255) * ik) & 255
+				var cb: int = int(float(bc & 255) * kb + float(dd & 255) * ik) & 255
+				cbuf[idx] = ((int(oa * 255.0) & 255) << 24) | (cr << 16) | (cg << 8) | cb
+	if ly_min <= ly_max:
+		if ly_min < p.frame.light_y0:
+			p.frame.light_y0 = ly_min
+		if ly_max > p.frame.light_y1:
+			p.frame.light_y1 = ly_max
+		p.frame.has_light = true
 
 static func lensing(p, pal: Array, t: float, g: float) -> void:
 	var a := 0.0

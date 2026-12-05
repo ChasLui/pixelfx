@@ -4,13 +4,17 @@ const RNG = preload("res://addons/pixelfx/core/rng.gd")
 const M = preload("res://addons/pixelfx/core/math.gd")
 const BITS = preload("res://addons/pixelfx/core/bits.gd")
 const PAINTER = preload("res://addons/pixelfx/core/painter.gd")
+const FX = preload("res://addons/pixelfx/core/fx.gd")
 
-const BAYER := [
+static func threads() -> int:
+	return FX.thread_count()
+
+static var BAYER := PackedFloat64Array([
 	(0 + 0.5) / 16.0, (8 + 0.5) / 16.0, (2 + 0.5) / 16.0, (10 + 0.5) / 16.0,
 	(12 + 0.5) / 16.0, (4 + 0.5) / 16.0, (14 + 0.5) / 16.0, (6 + 0.5) / 16.0,
 	(3 + 0.5) / 16.0, (11 + 0.5) / 16.0, (1 + 0.5) / 16.0, (9 + 0.5) / 16.0,
 	(15 + 0.5) / 16.0, (7 + 0.5) / 16.0, (13 + 0.5) / 16.0, (5 + 0.5) / 16.0,
-]
+])
 
 static var FIELDS := {}
 static var ROW := {}
@@ -41,6 +45,7 @@ class ClipPainter extends "res://addons/pixelfx/core/painter.gd":
 	func _init(src) -> void:
 		super(src.frame)
 		reset()
+		_clipped = true
 		tx = src.tx
 		ty = src.ty
 		fx = src.fx
@@ -154,13 +159,17 @@ static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) 
 				if o.k > 0.0:
 					q.light(x, y, o.l if o.l != 0 else o.c, o.k)
 		return
-	var Cbuf: PackedInt64Array = p.C
-	var Lbuf: PackedInt64Array = p.L
+	var Cbuf: PackedInt32Array = p.C
+	var Lbuf: PackedInt32Array = p.L
+	var lx0: PackedInt32Array = p.frame.light_x0
+	var lx1: PackedInt32Array = p.frame.light_x1
 	var W: int = p.w
 	var fade: float = p.fade
 	var lk: float = p.lightK * fade
 	var fx: float = p.fx
 	var sxf0: float = p.tx + (int(B.x0) + 0.5) * fx
+	var ly_min: int = p.h
+	var ly_max: int = -1
 	for yy in range(int(ya), int(yb) + 1):
 		var sy := int(floor(p.ty + yy + 0.5))
 		var ry: int = sy - p.oy
@@ -169,6 +178,8 @@ static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) 
 		var row: int = ry * W
 		var by := (sy & 3) << 2
 		var sxf := sxf0
+		var rmin: int = W
+		var rmax: int = -1
 		for xx in range(int(B.x0), int(B.x1)):
 			var sx := int(floor(sxf))
 			sxf += fx
@@ -187,15 +198,18 @@ static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) 
 				if o.b != 0:
 					if a > 0.004:
 						var d: int = Cbuf[j]
-						var da := ((d >> 24) & 255) / 255.0
-						var oa := a + da * (1.0 - a)
-						var k := a / oa
-						var ik := 1.0 - k
 						var cc: int = o.c
-						var cb := int(((cc >> 16) & 255) * k + ((d >> 16) & 255) * ik) & 255
-						var cg := int(((cc >> 8) & 255) * k + ((d >> 8) & 255) * ik) & 255
-						var cr := int((cc & 255) * k + (d & 255) * ik) & 255
-						Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+						if d == 0:
+							Cbuf[j] = ((int(a * 255.0) & 255) << 24) | (cc & 0xffffff)
+						else:
+							var da := ((d >> 24) & 255) / 255.0
+							var oa := a + da * (1.0 - a)
+							var k := a / oa
+							var ik := 1.0 - k
+							var cb := int(((cc >> 16) & 255) * k + ((d >> 16) & 255) * ik) & 255
+							var cg := int(((cc >> 8) & 255) * k + ((d >> 8) & 255) * ik) & 255
+							var cr := int((cc & 255) * k + (d & 255) * ik) & 255
+							Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
 				elif a >= 1.0 or a > BAYER[by | (sx & 3)]:
 					Cbuf[j] = o.c
 			if o.k > 0.0:
@@ -207,6 +221,25 @@ static func pixel_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) 
 					var g := int(minf(255.0, ((dl >> 8) & 255) + ((lc >> 8) & 255) * k2))
 					var b := int(minf(255.0, ((dl >> 16) & 255) + ((lc >> 16) & 255) * k2))
 					Lbuf[j] = (255 << 24) | (b << 16) | (g << 8) | r
+					if rx < rmin:
+						rmin = rx
+					if rx > rmax:
+						rmax = rx
+		if rmin <= rmax:
+			if rmin < lx0[ry]:
+				lx0[ry] = rmin
+			if rmax > lx1[ry]:
+				lx1[ry] = rmax
+			if ry < ly_min:
+				ly_min = ry
+			if ry > ly_max:
+				ly_max = ry
+	if ly_min <= ly_max:
+		if ly_min < p.frame.light_y0:
+			p.frame.light_y0 = ly_min
+		if ly_max > p.frame.light_y1:
+			p.frame.light_y1 = ly_max
+		p.frame.has_light = true
 
 static func _row_buffers(w: int) -> Dictionary:
 	if ROW.is_empty() or ROW.w != w:
@@ -252,8 +285,10 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 				if rk[i] > 0.0:
 					q.light(bx0 + i, y, rl[i] if rl[i] != 0 else rc[i], rk[i])
 		return
-	var Cbuf: PackedInt64Array = p.C
-	var Lbuf: PackedInt64Array = p.L
+	var Cbuf: PackedInt32Array = p.C
+	var Lbuf: PackedInt32Array = p.L
+	var lx0: PackedInt32Array = p.frame.light_x0
+	var lx1: PackedInt32Array = p.frame.light_x1
 	var W: int = p.w
 	var Hh: int = p.h
 	var ox: int = p.ox
@@ -263,6 +298,10 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 	var lk: float = p.lightK * fade
 	var fx: float = p.fx
 	var sxf0: float = p.tx + (bx0 + 0.5) * fx
+	var sx0_i: int = int(floor(sxf0))
+	var step_x: int = 1 if fx > 0.0 else -1
+	var ly_min: int = Hh
+	var ly_max: int = -1
 	for y in range(int(ya), int(yb) + 1):
 		rc.fill(0)
 		rk.fill(0.0)
@@ -275,15 +314,17 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 			continue
 		var row: int = ry * W
 		var by := (sy & 3) << 2
-		var sxf := sxf0
+		var sx: int = sx0_i
+		var rmin: int = W
+		var rmax: int = -1
 		for i in w:
 			var c: int = rc[i]
 			var kk: float = rk[i]
-			var sx := int(floor(sxf))
-			sxf += fx
+			var cur_sx: int = sx
+			sx += step_x
 			if c == 0 and kk <= 0.0:
 				continue
-			var rx: int = sx - ox
+			var rx: int = cur_sx - ox
 			if rx < 0 or rx >= W:
 				continue
 			var j: int = row + rx
@@ -292,15 +333,18 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 				if rb[i] != 0:
 					if a > 0.004:
 						var d: int = Cbuf[j]
-						var da := ((d >> 24) & 255) / 255.0
-						var oa := a + da * (1.0 - a)
-						var k := a / oa
-						var ik := 1.0 - k
-						var cb := int(((c >> 16) & 255) * k + ((d >> 16) & 255) * ik) & 255
-						var cg := int(((c >> 8) & 255) * k + ((d >> 8) & 255) * ik) & 255
-						var cr := int((c & 255) * k + (d & 255) * ik) & 255
-						Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
-				elif a >= 1.0 or a > BAYER[by | (sx & 3)]:
+						if d == 0:
+							Cbuf[j] = ((int(a * 255.0) & 255) << 24) | (c & 0xffffff)
+						else:
+							var da := ((d >> 24) & 255) / 255.0
+							var oa := a + da * (1.0 - a)
+							var k := a / oa
+							var ik := 1.0 - k
+							var cb := int(((c >> 16) & 255) * k + ((d >> 16) & 255) * ik) & 255
+							var cg := int(((c >> 8) & 255) * k + ((d >> 8) & 255) * ik) & 255
+							var cr := int((c & 255) * k + (d & 255) * ik) & 255
+							Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+				elif a >= 1.0 or a > BAYER[by | (cur_sx & 3)]:
 					Cbuf[j] = c
 			if kk > 0.0:
 				var k2: float = kk * lk
@@ -311,6 +355,25 @@ static func row_pass(p, meta: Dictionary, y0: float, y1: float, fn: Callable) ->
 					var g := int(minf(255.0, ((dl >> 8) & 255) + ((lc >> 8) & 255) * k2))
 					var b := int(minf(255.0, ((dl >> 16) & 255) + ((lc >> 16) & 255) * k2))
 					Lbuf[j] = (255 << 24) | (b << 16) | (g << 8) | r
+					if rx < rmin:
+						rmin = rx
+					if rx > rmax:
+						rmax = rx
+		if rmin <= rmax:
+			if rmin < lx0[ry]:
+				lx0[ry] = rmin
+			if rmax > lx1[ry]:
+				lx1[ry] = rmax
+			if ry < ly_min:
+				ly_min = ry
+			if ry > ly_max:
+				ly_max = ry
+	if ly_min <= ly_max:
+		if ly_min < p.frame.light_y0:
+			p.frame.light_y0 = ly_min
+		if ly_max > p.frame.light_y1:
+			p.frame.light_y1 = ly_max
+		p.frame.has_light = true
 
 static func field(seed, w := 256, h := 128, cells := [4, 8, 16, 32]) -> Dictionary:
 	var key := str(seed) + "|" + str(w) + "|" + str(h) + "|" + str(cells)
@@ -320,38 +383,72 @@ static func field(seed, w := 256, h := 128, cells := [4, 8, 16, 32]) -> Dictiona
 	d.resize(w * h)
 	var amp := 0.5
 	var total := 0.0
+	var octs := []
 	for n in cells:
-		var cs := float(w) / float(n)
+		var nv: int = n
+		var cs := float(w) / float(nv)
 		var rows := maxi(1, int(M.jround(h / cs)))
 		var lat := PackedFloat64Array()
-		lat.resize(rows * n)
+		lat.resize(rows * nv)
 		for ly in rows:
-			for lx in n:
-				lat[ly * n + lx] = RNG.rand(lx, ly, seed, n)
-		for y in h:
-			for x in w:
-				var gx := x / cs
-				var gy := (float(y) / h) * rows
-				var ix := int(floor(gx))
-				var iy := int(floor(gy))
-				var u := gx - ix
-				var v := gy - iy
-				var su := u * u * (3.0 - 2.0 * u)
-				var sv := v * v * (3.0 - 2.0 * v)
-				var nv: int = n
-				var ix1 := (ix + 1) % nv
-				var iy1 := (iy + 1) % rows
-				var a0 := lat[iy * n + ix]
-				var a1 := lat[iy * n + ix1]
-				var b0 := lat[iy1 * n + ix]
-				var b1 := lat[iy1 * n + ix1]
-				var top := a0 + (a1 - a0) * su
-				var bot := b0 + (b1 - b0) * su
-				d[y * w + x] += (top + (bot - top) * sv) * amp
+			var rbase := ly * nv
+			for lx in nv:
+				lat[rbase + lx] = RNG.rand(lx, ly, seed, nv)
+		var ix0_a := PackedInt32Array()
+		var ix1_a := PackedInt32Array()
+		var su_a := PackedFloat64Array()
+		ix0_a.resize(w)
+		ix1_a.resize(w)
+		su_a.resize(w)
+		for x in w:
+			var gx := x / cs
+			var ix := int(floor(gx))
+			var u := gx - ix
+			ix0_a[x] = ix
+			ix1_a[x] = (ix + 1) % nv
+			su_a[x] = u * u * (3.0 - 2.0 * u)
+		octs.append([nv, rows, lat, ix0_a, ix1_a, su_a, amp])
 		total += amp
 		amp *= 0.5
-	for i in d.size():
-		d[i] /= total
+	var inv_total := 1.0 / total
+	var run_rows := func(y0: int, y1: int) -> void:
+		for oc in octs:
+			var nv: int = oc[0]
+			var rows: int = oc[1]
+			var lat: PackedFloat64Array = oc[2]
+			var ix0_a: PackedInt32Array = oc[3]
+			var ix1_a: PackedInt32Array = oc[4]
+			var su_a: PackedFloat64Array = oc[5]
+			var wamp: float = oc[6]
+			var row_scale := float(rows) / float(h)
+			for y in range(y0, y1):
+				var gy := float(y) * row_scale
+				var iy := int(floor(gy))
+				var v := gy - iy
+				var sv := v * v * (3.0 - 2.0 * v)
+				var iy0_base := iy * nv
+				var iy1_base := ((iy + 1) % rows) * nv
+				var dbase := y * w
+				for x in w:
+					var ix0 := ix0_a[x]
+					var ix1 := ix1_a[x]
+					var su := su_a[x]
+					var a0 := lat[iy0_base + ix0]
+					var a1 := lat[iy0_base + ix1]
+					var b0 := lat[iy1_base + ix0]
+					var b1 := lat[iy1_base + ix1]
+					var top := a0 + (a1 - a0) * su
+					var bot := b0 + (b1 - b0) * su
+					d[dbase + x] += (top + (bot - top) * sv) * wamp
+		for i in range(y0 * w, y1 * w):
+			d[i] *= inv_total
+	var nt := threads()
+	if nt > 1 and h >= 32:
+		var gid := WorkerThreadPool.add_group_task(func(ti: int) -> void:
+			run_rows.call((ti * h) / nt, ((ti + 1) * h) / nt), nt, -1, true)
+		WorkerThreadPool.wait_for_group_task_completion(gid)
+	else:
+		run_rows.call(0, h)
 	var F := { w = w, h = h, d = d }
 	FIELDS[key] = F
 	return F

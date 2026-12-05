@@ -8,42 +8,66 @@ const BLACK := 0xFF000000
 const INK := 0xFF100A0B
 const PATCH := 0xFFd13cf5
 
+static var _hex_cache := {}
+static var _fit_cache := {}
+
 static func rgb(r, g, b) -> int:
-	return (255 << 24) | ((BITS.i32(b) & 255) << 16) | ((BITS.i32(g) & 255) << 8) | (BITS.i32(r) & 255)
+	return (255 << 24) | ((int(b) & 255) << 16) | ((int(g) & 255) << 8) | (int(r) & 255)
 
 static func red(c) -> int:
-	return BITS.i32(c) & 255
+	return int(c) & 255
 
 static func green(c) -> int:
-	return (BITS.i32(c) >> 8) & 255
+	return (int(c) >> 8) & 255
 
 static func blue(c) -> int:
-	return (BITS.i32(c) >> 16) & 255
+	return (int(c) >> 16) & 255
 
 static func alpha(c) -> int:
-	return (BITS.i32(c) >> 24) & 255
+	return (int(c) >> 24) & 255
 
 static func hex(h):
-	if h is float or h is int:
+	if h is int:
 		return h
+	if h is float:
+		return h
+	if _hex_cache.has(h):
+		return _hex_cache[h]
 	var s: String = h.replace("#", "")
 	if s.length() == 3:
 		s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]
 	var v := ("0x" + s.substr(0, 6)).hex_to_int()
-	return rgb((v >> 16) & 255, (v >> 8) & 255, v & 255)
+	var res := (255 << 24) | ((v & 255) << 16) | (((v >> 8) & 255) << 8) | ((v >> 16) & 255)
+	if _hex_cache.size() > 1024:
+		_hex_cache.clear()
+	_hex_cache[h] = res
+	return res
 
 static func to_hex(c: int) -> String:
-	return "#%02x%02x%02x" % [red(c), green(c), blue(c)]
+	return "#%02x%02x%02x" % [c & 255, (c >> 8) & 255, (c >> 16) & 255]
 
 static func mix(a, b, t) -> int:
-	var k: float = MATH.clamp(t)
-	return rgb(red(a) + (red(b) - red(a)) * k, green(a) + (green(b) - green(a)) * k, blue(a) + (blue(b) - blue(a)) * k)
+	var k: float = 0.0 if t < 0.0 else (1.0 if t > 1.0 else float(t))
+	var ai := int(a)
+	var bi := int(b)
+	var ar := ai & 255
+	var ag := (ai >> 8) & 255
+	var ab := (ai >> 16) & 255
+	var rr := int(ar + ((bi & 255) - ar) * k) & 255
+	var gg := int(ag + (((bi >> 8) & 255) - ag) * k) & 255
+	var bb := int(ab + (((bi >> 16) & 255) - ab) * k) & 255
+	return (255 << 24) | (bb << 16) | (gg << 8) | rr
 
 static func scale(c, k: float) -> int:
-	return rgb(minf(255.0, red(c) * k), minf(255.0, green(c) * k), minf(255.0, blue(c) * k))
+	var ci := int(c)
+	var rr := int(minf(255.0, float(ci & 255) * k)) & 255
+	var gg := int(minf(255.0, float((ci >> 8) & 255) * k)) & 255
+	var bb := int(minf(255.0, float((ci >> 16) & 255) * k)) & 255
+	return (255 << 24) | (bb << 16) | (gg << 8) | rr
 
 static func luma(c) -> float:
-	return (0.299 * red(c) + 0.587 * green(c) + 0.114 * blue(c)) / 255.0
+	var ci := int(c)
+	return (0.299 * (ci & 255) + 0.587 * ((ci >> 8) & 255) + 0.114 * ((ci >> 16) & 255)) / 255.0
 
 static func ramp(list: Array) -> Array:
 	var out := []
@@ -51,29 +75,35 @@ static func ramp(list: Array) -> Array:
 		out.append(hex(v))
 	return out
 
-static var _fit_cache := {}
-
 static func fit(r, n: int) -> Array:
-	var list := ramp(r)
-	if list.size() == n:
-		return list
 	var key := str(r) + "|" + str(n)
 	if _fit_cache.has(key):
-		return _fit_cache[key]
-	var out := []
-	for i in n:
-		out.append(list[int(MATH.jround((i * (list.size() - 1)) / maxf(1.0, n - 1.0)))])
+		return (_fit_cache[key] as Array).duplicate()
+	var list := ramp(r)
+	var out: Array
+	if list.size() == n:
+		out = list
+	else:
+		out = []
+		var m := maxf(1.0, float(n - 1))
+		var last := list.size() - 1
+		for i in n:
+			out.append(list[int(floor((i * last) / m + 0.5))])
 	if _fit_cache.size() > 512:
 		_fit_cache.clear()
 	_fit_cache[key] = out
-	return out
+	return out.duplicate()
 
 static func at(r: Array, t: float) -> int:
-	return r[int(MATH.clamp(floor(t * r.size()), 0, r.size() - 1))]
+	var sz := r.size()
+	var idx := int(floor(t * sz))
+	return r[0 if idx < 0 else (sz - 1 if idx >= sz else idx)]
 
 static func blend(r: Array, t: float) -> int:
-	var x: float = MATH.clamp(t) * (r.size() - 1)
-	var i := mini(r.size() - 2, int(floor(x)))
+	var k := 0.0 if t < 0.0 else (1.0 if t > 1.0 else t)
+	var sz := r.size()
+	var x := k * (sz - 1)
+	var i := mini(sz - 2, int(floor(x)))
 	return mix(r[i], r[i + 1], x - i)
 
 const PAL := {

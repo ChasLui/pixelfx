@@ -449,15 +449,184 @@ class Inst extends RefCounted:
 				c1 = total
 				a0 = lo
 				a1 = hi
-			for j in range(c0, c1):
-				var i: int = ord[j]
-				if fleck[i] != 0.0:
-					_shade_at(i, px)
-				else:
-					px.at(i)
-					px.put(ink)
-			for j in range(a0, a1):
-				_shade_at(ord[j], px)
+			var exact_fs: bool = p.exact and p0.fade >= 1.0
+			if exact_fs:
+				var Cbuf: PackedInt32Array = p0.C
+				var Lbuf: PackedInt32Array = p0.L
+				var lx0: PackedInt32Array = p0.frame.light_x0
+				var lx1: PackedInt32Array = p0.frame.light_x1
+				var lk: float = p0.lightK
+				var wr: float = float(warm & 255)
+				var wg: float = float((warm >> 8) & 255)
+				var wb: float = float((warm >> 16) & 255)
+				var sc_rgb: int = scorch & 0xFFFFFF
+				var scr: float = float((scorch >> 16) & 255)
+				var scg: float = float((scorch >> 8) & 255)
+				var scb: float = float(scorch & 255)
+				var pal0: int = PAL[0]
+				var pal1: int = PAL[1]
+				var pal2: int = PAL[2]
+				var pal3: int = PAL[3]
+				var pal4: int = PAL[4]
+				var pal5: int = PAL[5]
+				var pal6: int = PAL[6]
+				var pal7: int = PAL[7]
+				var pal8: int = PAL[8]
+				var ff: PackedFloat32Array = _f
+				var gg: PackedFloat32Array = _g
+				var kv: float = _k
+				var inph: bool = _inphase
+				var skv: float = _sk
+				var srv: float = _sr
+				var blo: float = b.lo
+				var fadev: float = _fade
+				var any_lit := false
+				for j in range(c0, c1):
+					var i: int = ord[j]
+					if fleck[i] != 0.0:
+						_shade_at(i, px)
+					else:
+						Cbuf[i] = ink
+				for j in range(a0, a1):
+					var i: int = ord[j]
+					var e: float = (kv - ff[i]) if inph else (ff[i] - kv)
+					var s: float = e * gg[i]
+					if e < 0.0:
+						if inph and s > -2.5:
+							var aa: float = 0.5 * (1.0 + s / 2.5)
+							if aa > 0.004:
+								var dd: int = Cbuf[i]
+								if dd == 0:
+									Cbuf[i] = ((int(aa * 255.0) & 255) << 24) | sc_rgb
+								else:
+									var da: float = float((dd >> 24) & 255) / 255.0
+									var oa: float = aa + da * (1.0 - aa)
+									var kb: float = aa / oa
+									var ik: float = 1.0 - kb
+									var cb: int = int(scr * kb + float((dd >> 16) & 255) * ik) & 255
+									var cg: int = int(scg * kb + float((dd >> 8) & 255) * ik) & 255
+									var cr: int = int(scb * kb + float(dd & 255) * ik) & 255
+									Cbuf[i] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+						var u: float = maxf(0.0, 1.0 + e / SELF.HALO)
+						var v: float = 1.0 + e / SELF.POOL
+						var k2: float = (0.3 * u * u + 0.12 * v * v) * fl[ph[i]] * lk
+						if k2 > 0.004:
+							var dl: int = Lbuf[i]
+							var lr: int = int(minf(255.0, float(dl & 255) + wr * k2))
+							var lg: int = int(minf(255.0, float((dl >> 8) & 255) + wg * k2))
+							var lb: int = int(minf(255.0, float((dl >> 16) & 255) + wb * k2))
+							Lbuf[i] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+							var ry_i: int = i / 320
+							lx0[ry_i] = 0
+							lx1[ry_i] = 319
+							any_lit = true
+						continue
+					var hv: float = clampf(heat[i] + hvarr[ph[i]], 0.0, 1.0)
+					var th: float = 0.6 + 0.6 * hv
+					var uu: float = s / th
+					if uu < 6.4:
+						if uu < 0.9:
+							line.append(i)
+							Cbuf[i] = pal8 if hv > 0.6 else pal7
+						elif uu < 1.7:
+							Cbuf[i] = pal6
+						elif uu < 2.4:
+							Cbuf[i] = pal5
+						elif uu < 3.1:
+							Cbuf[i] = pal4
+						elif uu < 3.8:
+							Cbuf[i] = pal3
+						elif uu < 4.6:
+							Cbuf[i] = pal2
+						elif uu < 5.5:
+							Cbuf[i] = pal1
+						else:
+							Cbuf[i] = pal0
+						if uu < 4.6:
+							var k3: float = 0.45 * (1.0 - uu / 4.6) * (0.7 + 0.3 * hv) * lk
+							if k3 > 0.004:
+								var dl3: int = Lbuf[i]
+								var lr3: int = int(minf(255.0, float(dl3 & 255) + wr * k3))
+								var lg3: int = int(minf(255.0, float((dl3 >> 8) & 255) + wg * k3))
+								var lb3: int = int(minf(255.0, float((dl3 >> 16) & 255) + wb * k3))
+								Lbuf[i] = (255 << 24) | (lb3 << 16) | (lg3 << 8) | lr3
+								var ry_i3: int = i / 320
+								lx0[ry_i3] = 0
+								lx1[ry_i3] = 319
+								any_lit = true
+						continue
+					if skv > 0.0 and ff[i] < blo + srv:
+						var hm: float = (1.0 - (ff[i] - blo) / srv) * skv * (0.7 + 0.6 * hv)
+						if vein[i] < 0.04 + 0.08 * hm:
+							Cbuf[i] = pal6 if hm > 0.95 else (pal5 if hm > 0.75 else (pal4 if hm > 0.55 else (pal3 if hm > 0.38 else (pal2 if hm > 0.22 else pal1))))
+							var k4: float = 0.4 * hm * lk
+							if k4 > 0.004:
+								var dl4: int = Lbuf[i]
+								var lr4: int = int(minf(255.0, float(dl4 & 255) + wr * k4))
+								var lg4: int = int(minf(255.0, float((dl4 >> 8) & 255) + wg * k4))
+								var lb4: int = int(minf(255.0, float((dl4 >> 16) & 255) + wb * k4))
+								Lbuf[i] = (255 << 24) | (lb4 << 16) | (lg4 << 8) | lr4
+								var ry_i4: int = i / 320
+								lx0[ry_i4] = 0
+								lx1[ry_i4] = 319
+								any_lit = true
+							continue
+						var k5: float = 0.2 * hm * hm * lk
+						if k5 > 0.004:
+							var dl5: int = Lbuf[i]
+							var lr5: int = int(minf(255.0, float(dl5 & 255) + wr * k5))
+							var lg5: int = int(minf(255.0, float((dl5 >> 8) & 255) + wg * k5))
+							var lb5: int = int(minf(255.0, float((dl5 >> 16) & 255) + wb * k5))
+							Lbuf[i] = (255 << 24) | (lb5 << 16) | (lg5 << 8) | lr5
+							var ry_i5: int = i / 320
+							lx0[ry_i5] = 0
+							lx1[ry_i5] = 319
+							any_lit = true
+					var l: float = fleck[i] * (0.8 + 0.4 * hv)
+					if l > 0.0 and s < l:
+						var vv: float = (s - 6.4 * th) / maxf(1.0, l - 6.4 * th)
+						if vv < 1.0 and tw[(ph[i] * 5) & 63] != 0 and not (fadev < 1.0 and fadev <= jit[i] / 1.5 + 0.5):
+							Cbuf[i] = pal4 if vv < 0.3 else (pal3 if vv < 0.55 else (pal2 if vv < 0.8 else pal1))
+							var k6: float = 0.3 * (1.0 - vv) * lk
+							if k6 > 0.004:
+								var dl6: int = Lbuf[i]
+								var lr6: int = int(minf(255.0, float(dl6 & 255) + wr * k6))
+								var lg6: int = int(minf(255.0, float((dl6 >> 8) & 255) + wg * k6))
+								var lb6: int = int(minf(255.0, float((dl6 >> 16) & 255) + wb * k6))
+								Lbuf[i] = (255 << 24) | (lb6 << 16) | (lg6 << 8) | lr6
+								var ry_i6: int = i / 320
+								lx0[ry_i6] = 0
+								lx1[ry_i6] = 319
+								any_lit = true
+							continue
+					if e < 22.0:
+						var e22: float = 1.0 - e / 22.0
+						var k7: float = 0.2 * e22 * e22 * lk
+						if k7 > 0.004:
+							var dl7: int = Lbuf[i]
+							var lr7: int = int(minf(255.0, float(dl7 & 255) + wr * k7))
+							var lg7: int = int(minf(255.0, float((dl7 >> 8) & 255) + wg * k7))
+							var lb7: int = int(minf(255.0, float((dl7 >> 16) & 255) + wb * k7))
+							Lbuf[i] = (255 << 24) | (lb7 << 16) | (lg7 << 8) | lr7
+							var ry_i7: int = i / 320
+							lx0[ry_i7] = 0
+							lx1[ry_i7] = 319
+							any_lit = true
+					Cbuf[i] = char_col if uu - 6.4 < 1.6 * th + jit[i] else ink
+				if any_lit:
+					p0.frame.light_y0 = 0
+					p0.frame.light_y1 = 179
+					p0.frame.has_light = true
+			else:
+				for j in range(c0, c1):
+					var i: int = ord[j]
+					if fleck[i] != 0.0:
+						_shade_at(i, px)
+					else:
+						px.at(i)
+						px.put(ink)
+				for j in range(a0, a1):
+					_shade_at(ord[j], px)
 			for i in line:
 				var x: int = i % LIB.W
 				var y: int = int(floor(float(i) / float(LIB.W)))

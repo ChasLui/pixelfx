@@ -90,28 +90,84 @@ static func mark(x: float, y: float, lvl: int) -> void:
 		GRID[i] = lvl
 
 static func stamp(x: float, y: float, r: float, lvl: int) -> void:
+	if GRID.is_empty():
+		GRID.resize(N * N)
+	var grid := GRID
+	var hit := HIT
 	if r <= 0.5:
-		mark(M.jround(x), M.jround(y), lvl)
+		var X := int(floor(floor(x + 0.5))) + HALF
+		var Y := int(floor(floor(y + 0.5))) + HALF
+		if X >= 0 and Y >= 0 and X < N and Y < N:
+			var idx := Y * N + X
+			var v: int = grid[idx]
+			if v == 0:
+				hit.append(idx)
+			if lvl > v:
+				grid[idx] = lvl
 		return
 	var r2 := r * r
-	var py := int(floor(y - r))
-	var py_end := int(ceil(y + r))
-	var px_start := int(floor(x - r))
-	var px_end := int(ceil(x + r))
-	while py <= py_end:
+	var py_start := maxi(-HALF, int(floor(y - r)))
+	var py_end := mini(HALF - 1, int(ceil(y + r)))
+	var px_min := maxi(-HALF, int(floor(x - r)))
+	var px_max := mini(HALF - 1, int(ceil(x + r)))
+	for py in range(py_start, py_end + 1):
 		var dy := py + 0.5 - y
-		var px := px_start
-		while px <= px_end:
+		var dy2 := dy * dy
+		if dy2 > r2:
+			continue
+		var hw := sqrt(r2 - dy2)
+		var ex0 := maxi(px_min, int(floor(x - hw - 1.0)))
+		var ex1 := mini(px_max, int(ceil(x + hw + 1.0)))
+		var row := (py + HALF) * N + HALF
+		for px in range(ex0, ex1 + 1):
 			var dx := px + 0.5 - x
-			if dx * dx + dy * dy <= r2:
-				mark(px, py, lvl)
-			px += 1
-		py += 1
+			if dx * dx + dy2 <= r2:
+				var idx := row + px
+				var v: int = grid[idx]
+				if v == 0:
+					hit.append(idx)
+				if lvl > v:
+					grid[idx] = lvl
 
 static func flush(p, cols: Array, alphas = null) -> void:
-	for i in HIT:
-		var v: int = GRID[i]
-		GRID[i] = 0
+	var grid := GRID
+	var hit := HIT
+	if not p._clipped and p.sn == 0.0 and p.cs == 1.0:
+		var cbuf: PackedInt32Array = p.C
+		var pw: int = p.w
+		var ph: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var bayer: PackedFloat64Array = p.BAYER
+		var has_a: bool = alphas != null
+		for i in hit:
+			var v: int = grid[i]
+			grid[i] = 0
+			var c: int = cols[v - 1]
+			if c == 0:
+				continue
+			var a: float = (float(alphas[v - 1]) if has_a else 1.0) * fd
+			if a <= 0.0:
+				continue
+			var x: int = (i & 1023) - HALF
+			var y: int = (i >> 10) - HALF
+			var sx := int(floor(ptx + (float(x) + 0.5) * pfx))
+			var sy := int(floor(pty + float(y) + 0.5))
+			if a < 1.0 and a <= bayer[((sy & 3) << 2) | (sx & 3)]:
+				continue
+			var rx := sx - pox
+			var ry := sy - poy
+			if rx >= 0 and ry >= 0 and rx < pw and ry < ph:
+				cbuf[ry * pw + rx] = c
+		hit.clear()
+		return
+	for i in hit:
+		var v: int = grid[i]
+		grid[i] = 0
 		var x: int = (i % N) - HALF
 		var y := int(i / N) - HALF
 		var a: float = alphas[v - 1] if alphas != null else 1.0
@@ -119,7 +175,7 @@ static func flush(p, cols: Array, alphas = null) -> void:
 			p.px(x, y, cols[v - 1])
 		elif a > 0.0:
 			p.dot(x, y, cols[v - 1], a)
-	HIT.clear()
+	hit.clear()
 
 static func stroke(p, b: Dictionary, k: float, cols: Array, s := 1.0, o := {}) -> void:
 	if k <= 0.02:

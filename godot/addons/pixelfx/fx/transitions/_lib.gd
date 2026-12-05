@@ -63,6 +63,26 @@ static func rect(p, x: float, y: float, w: float, h: float, c) -> void:
 	var Y1 := int(M.jround(y + h))
 	var fx := int(p.fx)
 	var b := col0(p)
+	if p.fade >= 1.0 and c != 0 and c != null:
+		var Cbuf: PackedInt32Array = p.C
+		var PW: int = p.w
+		var PH: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ci: int = int(c)
+		if fx == 1 and b == 0 and pox == 0 and poy == 0 and X0 == 0 and X1 == PW and Y0 == 0 and Y1 == PH:
+			Cbuf.fill(ci)
+			return
+		for yy in range(Y0, Y1):
+			var sy := int(floor(p.ty + yy + 0.5)) - poy
+			if sy < 0 or sy >= PH:
+				continue
+			var row := sy * PW
+			for xx in range(X0, X1):
+				var sx := b + fx * xx - pox
+				if sx >= 0 and sx < PW:
+					Cbuf[row + sx] = ci
+		return
 	for yy in range(Y0, Y1):
 		var sy := int(floor(p.ty + yy + 0.5))
 		for xx in range(X0, X1):

@@ -125,44 +125,112 @@ class Inst extends RefCounted:
 		var hero: bool = t - SELF.SLAM < 0.07
 		var hollow: float = 0.78 * M.smooth(SELF.OPEN - 0.16, SELF.OPEN, t)
 		var thin: float = 1.0 - M.clamp((w - 1.5) / (W - 1.5))
+		var x_min := int(floor(-w * 1.35))
+		var x_max := int(ceil(w * 1.35))
+		var inv_w := 1.0 / w
+		var st0: float = (RNG.rand(SEED, 0) - 0.5) * 1.3 + 0.06 * sin(t * 1.5)
+		var st1: float = (RNG.rand(SEED, 1) - 0.5) * 1.3 + 0.06 * sin(t * 2.5 + 2.0)
+		var st2: float = (RNG.rand(SEED, 2) - 0.5) * 1.3 + 0.06 * sin(t * 3.5 + 4.0)
+		var st3: float = (RNG.rand(SEED, 3) - 0.5) * 1.3 + 0.06 * sin(t * 4.5 + 6.0)
+		var st4: float = (RNG.rand(SEED, 4) - 0.5) * 1.3 + 0.06 * sin(t * 5.5 + 8.0)
+		var p4: int = PAL[4]
+		var p5: int = PAL[5]
+		var p6: int = PAL[6]
+		var p7: int = PAL[7]
+		var white: int = C.WHITE
+		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		var cbuf: PackedInt32Array = p.C
+		var pw: int = p.w
+		var ph_h: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var bayer: PackedFloat64Array = p.BAYER
 		var y := int(floor(SELF.TOP))
 		while y < bottom:
-			var pulse: bool = LIB.jmod((y - SELF.TOP) * 0.028 - t * 2.6, 1.0) < 0.09
-			var x := int(floor(-w * 1.35))
-			while x <= int(ceil(w * 1.35)):
-				var q: float = absf(x + 0.5) / w
-				if q > 1.35:
+			var pulse: bool = fmod(fmod((y - SELF.TOP) * 0.028 - t * 2.6, 1.0) + 1.0, 1.0) < 0.09
+			var x := x_min
+			if direct and not hero and w >= 2.4:
+				var sy: int = int(floor(pty + float(y) + 0.5))
+				var ry: int = sy - poy
+				if ry >= 0 and ry < ph_h:
+					var row: int = ry * pw
+					var by_m: int = (sy & 3) << 2
+					var pulse_i := 1 if pulse else 0
+					var pulse_a := 0.25 if pulse else 0.0
+					while x <= x_max:
+						var u_x: float = (x + 0.5) * inv_w
+						var q: float = absf(u_x)
+						if q <= 1.35:
+							var sx: int = int(floor(ptx + (float(x) + 0.5) * pfx))
+							var rx: int = sx - pox
+							if rx >= 0 and rx < pw:
+								var strand: bool = absf(u_x - st0) < 0.05 or absf(u_x - st1) < 0.05 or absf(u_x - st2) < 0.05 or absf(u_x - st3) < 0.05 or absf(u_x - st4) < 0.05
+								if q < hollow:
+									var bc: int = p6 if (strand or pulse) else p5
+									var ba: float = clampf(0.12 + 0.3 * q * q + (0.3 if strand else 0.0) + pulse_a + 0.7 * thin, 0.0, 1.0) * fd
+									if ba > 0.004:
+										var idx: int = row + rx
+										var dd: int = cbuf[idx]
+										if dd == 0:
+											cbuf[idx] = ((int(ba * 255.0) & 255) << 24) | (bc & 0xFFFFFF)
+										else:
+											var da: float = float((dd >> 24) & 255) / 255.0
+											var oa: float = ba + da * (1.0 - ba)
+											var kb: float = ba / oa
+											var ik: float = 1.0 - kb
+											var cr: int = int(float((bc >> 16) & 255) * kb + float((dd >> 16) & 255) * ik) & 255
+											var cg: int = int(float((bc >> 8) & 255) * kb + float((dd >> 8) & 255) * ik) & 255
+											var cb: int = int(float(bc & 255) * kb + float(dd & 255) * ik) & 255
+											cbuf[idx] = ((int(oa * 255.0) & 255) << 24) | (cr << 16) | (cg << 8) | cb
+								elif q < 0.78:
+									if fd >= 1.0 or fd > bayer[by_m | (sx & 3)]:
+										var lvl: int = maxi(0, (0 if q < 0.22 else (1 if q < 0.45 else 2)) - pulse_i - (1 if strand else 0))
+										cbuf[row + rx] = white if lvl == 0 else PAL[7 - lvl]
+								elif q < 0.96:
+									if fd >= 1.0 or fd > bayer[by_m | (sx & 3)]:
+										cbuf[row + rx] = white if (q > 0.86 and q < 0.93) else p6
+								else:
+									var al: float = ((1.35 - q) / 0.39) * fd
+									if al >= 1.0 or al > bayer[by_m | (sx & 3)]:
+										cbuf[row + rx] = p5 if q < 1.1 else p4
+						x += 1
+			else:
+				while x <= x_max:
+					var u_x: float = (x + 0.5) * inv_w
+					var q: float = absf(u_x)
+					if q > 1.35:
+						x += 1
+						continue
+					if hero:
+						p.dot(x, y, white if q < 0.55 else (p6 if q < 0.8 else (p5 if q < 1.0 else p4)), 1.0 if q < 1.0 else (1.35 - q) / 0.35)
+						x += 1
+						continue
+					if w < 2.4:
+						p.dot(x, y, white if q < 0.7 else p6, 1.0 if q < 1.0 else (1.35 - q) / 0.35)
+						x += 1
+						continue
+					var strand: bool = absf(u_x - st0) < 0.05 or absf(u_x - st1) < 0.05 or absf(u_x - st2) < 0.05 or absf(u_x - st3) < 0.05 or absf(u_x - st4) < 0.05
+					if q < hollow:
+						p.blend(x + 0.5, y + 0.5, p6 if strand or pulse else p5, clampf(0.12 + 0.3 * q * q + (0.3 if strand else 0.0) + (0.25 if pulse else 0.0) + 0.7 * thin, 0.0, 1.0))
+					elif q < 0.78:
+						var lvl: int = maxi(0, (0 if q < 0.22 else (1 if q < 0.45 else 2)) - (1 if pulse else 0) - (1 if strand else 0))
+						p.px(x, y, white if lvl == 0 else PAL[7 - lvl])
+					elif q < 0.96:
+						p.px(x, y, white if q > 0.86 and q < 0.93 else p6)
+					else:
+						p.dot(x, y, p5 if q < 1.1 else p4, (1.35 - q) / 0.39)
 					x += 1
-					continue
-				if hero:
-					p.dot(x, y, C.WHITE if q < 0.55 else (PAL[6] if q < 0.8 else (PAL[5] if q < 1.0 else PAL[4])), 1.0 if q < 1.0 else (1.35 - q) / 0.35)
-					x += 1
-					continue
-				if w < 2.4:
-					p.dot(x, y, C.WHITE if q < 0.7 else PAL[6], 1.0 if q < 1.0 else (1.35 - q) / 0.35)
-					x += 1
-					continue
-				var strand := false
-				for s in 5:
-					if absf((x + 0.5) / w - (RNG.rand(SEED, s) - 0.5) * 1.3 - 0.06 * M.sin(t * (1.5 + s) + s * 2)) < 0.05:
-						strand = true
-				if q < hollow:
-					p.blend(x + 0.5, y + 0.5, PAL[6] if strand or pulse else PAL[5], M.clamp(0.12 + 0.3 * q * q + 0.3 * (1.0 if strand else 0.0) + 0.25 * (1.0 if pulse else 0.0) + 0.7 * thin))
-				elif q < 0.78:
-					var lvl: int = maxi(0, (0 if q < 0.22 else (1 if q < 0.45 else 2)) - (1 if pulse else 0) - (1 if strand else 0))
-					p.px(x, y, C.WHITE if lvl == 0 else PAL[7 - lvl])
-				elif q < 0.96:
-					p.px(x, y, C.WHITE if q > 0.86 and q < 0.93 else PAL[6])
-				else:
-					p.dot(x, y, PAL[5] if q < 1.1 else PAL[4], (1.35 - q) / 0.39)
-				x += 1
 			if (y & 7) == 0:
 				var r: float = minf(w + 8.0, y - SELF.TOP + 2.0)
 				if hollow < 0.4:
-					p.glow(0, y, minf(w * 2.6 + 6.0, y - SELF.TOP + 2.0), PAL[4], 0.55 if hero else 0.32)
+					p.glow(0, y, minf(w * 2.6 + 6.0, y - SELF.TOP + 2.0), p4, 0.55 if hero else 0.32)
 				else:
 					for s in [-1, 1]:
-						p.glow(s * (w + 3.0), y, r, PAL[4], 0.24)
+						p.glow(s * (w + 3.0), y, r, p4, 0.24)
 			y += 1
 
 	func _ring(p, near: bool) -> void:

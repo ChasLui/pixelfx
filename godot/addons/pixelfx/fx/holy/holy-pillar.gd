@@ -149,49 +149,186 @@ class Inst extends RefCounted:
 		if k <= 0.0:
 			return
 		var lift := _lift_d(t)
+		var sn := shafts.size()
+		var s_ca := PackedFloat64Array()
+		var s_ta := PackedFloat64Array()
+		var s_fr := PackedFloat64Array()
+		var s_sp := PackedFloat64Array()
+		var s_b := PackedFloat64Array()
+		var s_pd := PackedFloat64Array()
+		s_ca.resize(sn)
+		s_ta.resize(sn)
+		s_fr.resize(sn)
+		s_sp.resize(sn)
+		s_b.resize(sn)
+		s_pd.resize(sn)
+		var w_scale: float = M.lerp(1.0, 0.25, M.smooth(SHUT, LIFT, t))
+		var pulse_on: bool = t >= HIT and t <= SHUT
+		for si in sn:
+			var s: Dictionary = shafts[si]
+			var a := _angle(s, t)
+			s_ca[si] = cos(a)
+			s_ta[si] = tan(a)
+			s_fr[si] = _front_d(s, t)
+			s_sp[si] = s.spread
+			s_b[si] = float(s.b) * k
+			var pf: float = (t - HIT) / 0.6 + float(s.ph)
+			s_pd[si] = DMAX * (1.0 - (pf - floor(pf)))
+		var p4: int = PAL[4]
+		var p6: int = PAL[6]
+		var white: int = C.WHITE
+		var p6_rgb: int = p6 & 0xFFFFFF
+		var p6_16: float = float((p6 >> 16) & 255)
+		var p6_8: float = float((p6 >> 8) & 255)
+		var p6_0: float = float(p6 & 255)
+		var p4r: float = float(p4 & 255)
+		var p4g: float = float((p4 >> 8) & 255)
+		var p4b: float = float((p4 >> 16) & 255)
+		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		var cbuf: PackedInt32Array = p.C
+		var lbuf: PackedInt32Array = p.L
+		var lx0: PackedInt32Array = p.frame.light_x0
+		var lx1: PackedInt32Array = p.frame.light_x1
+		var pw: int = p.w
+		var ph_h: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var lk: float = fd * p.lightK
+		var bayer: PackedFloat64Array = p.BAYER
+		var row_b: PackedFloat32Array = row
+		var core_b: PackedByteArray = core
+		var ly_min: int = ph_h
+		var ly_max: int = -1
+		var sx0_i: int = int(floor(ptx + (-96.0 + 0.5) * pfx))
+		var step_x: int = 1 if pfx > 0.0 else -1
 		var y := int(ceil(TOP))
 		while y < int(PY):
 			var dy := PY - (y + 0.5)
-			row.fill(0.0)
-			core.fill(0)
+			row_b.fill(0.0)
+			core_b.fill(0)
 			var any := false
-			for s in shafts:
-				var a := _angle(s, t)
-				var ca := M.cos(a)
-				var d := dy / ca
-				var front := _front_d(s, t)
+			var i_lo := 192
+			var i_hi := -1
+			for si in sn:
+				var ca: float = s_ca[si]
+				var d: float = dy / ca
+				var front: float = s_fr[si]
 				if d < lift or d < front - 6.0:
 					continue
-				var xc := M.tan(a) * dy
-				var hw: float = _width(s, d, t) / 2.0 / ca
-				var soft := M.smooth(front - 6.0, front + 4.0, d) * M.smooth(lift, lift + 6.0, d)
-				var I0: float = s.b * _pulse(s, d, t) * soft * k
-				var x := int(floor(xc - hw))
-				while x <= int(ceil(xc + hw)):
-					var v := (x + 0.5 - xc) / hw
-					var i := x + 96
-					if i < 0 or i >= 192 or absf(v) >= 1.0:
-						x += 1
+				var xc: float = s_ta[si] * dy
+				var hw: float = ((1.4 + d * s_sp[si]) * w_scale) * 0.5 / ca
+				var sf1: float = clampf((d - (front - 6.0)) * 0.1, 0.0, 1.0)
+				var sf2: float = clampf((d - lift) / 6.0, 0.0, 1.0)
+				var soft: float = (sf1 * sf1 * (3.0 - 2.0 * sf1)) * (sf2 * sf2 * (3.0 - 2.0 * sf2))
+				var pl := 1.0
+				if pulse_on:
+					var du: float = (d - s_pd[si]) / 12.0
+					pl = 1.0 + 0.9 * exp(-(du * du))
+				var I0: float = s_b[si] * pl * soft
+				var x0_i: int = maxi(-96, int(floor(xc - hw)))
+				var x1_i: int = mini(95, int(ceil(xc + hw)))
+				var inv_hw: float = 1.0 / hw
+				for x in range(x0_i, x1_i + 1):
+					var v: float = (x + 0.5 - xc) * inv_hw
+					var v2: float = v * v
+					if v2 >= 1.0:
 						continue
-					row[i] += I0 * M.pow(1.0 - v * v, 1.3)
+					var i := x + 96
+					row_b[i] += I0 * pow(1.0 - v2, 1.3)
+					if i < i_lo:
+						i_lo = i
+					if i > i_hi:
+						i_hi = i
 					any = true
-					x += 1
-				var ci := int(M.jround(xc - 0.5)) + 96
+				var ci := int(floor(xc - 0.5 + 0.5)) + 96
 				if ci >= 0 and ci < 192:
-					core[ci] = maxi(core[ci], int(minf(255.0, I0 * 200.0)))
+					var cv := int(minf(255.0, I0 * 200.0))
+					if cv > core_b[ci]:
+						core_b[ci] = cv
+					if ci < i_lo:
+						i_lo = ci
+					if ci > i_hi:
+						i_hi = ci
 			if not any:
 				y += 1
 				continue
-			for i in 192:
-				var I: float = row[i]
-				if I < 0.02:
-					continue
-				var x := i - 96
-				p.blend(x, y, PAL[6], minf(0.6, I * 0.38))
-				p.light(x, y, PAL[4], minf(0.9, I * 0.32))
-				if core[i] != 0:
-					p.dot(x, y, C.WHITE if core[i] > 150 else PAL[6], minf(1.0, core[i] / 180.0))
+			if direct:
+				var sy: int = int(floor(pty + float(y) + 0.5))
+				var ry: int = sy - poy
+				if ry >= 0 and ry < ph_h:
+					var rbase: int = ry * pw
+					var by_m: int = (sy & 3) << 2
+					var rmin: int = pw
+					var rmax: int = -1
+					for i in range(i_lo, i_hi + 1):
+						var Iv: float = row_b[i]
+						if Iv < 0.02:
+							continue
+						var sx: int = sx0_i + i * step_x
+						var rx: int = sx - pox
+						if rx < 0 or rx >= pw:
+							continue
+						var idx: int = rbase + rx
+						var ba: float = minf(0.6, Iv * 0.38) * fd
+						if ba > 0.004:
+							var dd: int = cbuf[idx]
+							if dd == 0:
+								cbuf[idx] = ((int(ba * 255.0) & 255) << 24) | p6_rgb
+							else:
+								var da: float = float((dd >> 24) & 255) / 255.0
+								var oa: float = ba + da * (1.0 - ba)
+								var kb: float = ba / oa
+								var ik: float = 1.0 - kb
+								var cr: int = int(p6_16 * kb + float((dd >> 16) & 255) * ik) & 255
+								var cg: int = int(p6_8 * kb + float((dd >> 8) & 255) * ik) & 255
+								var cb: int = int(p6_0 * kb + float(dd & 255) * ik) & 255
+								cbuf[idx] = ((int(oa * 255.0) & 255) << 24) | (cr << 16) | (cg << 8) | cb
+						var kv: float = minf(0.9, Iv * 0.32) * lk
+						if kv > 0.004:
+							var dl: int = lbuf[idx]
+							var lr: int = int(minf(255.0, float(dl & 255) + p4r * kv))
+							var lg: int = int(minf(255.0, float((dl >> 8) & 255) + p4g * kv))
+							var lb: int = int(minf(255.0, float((dl >> 16) & 255) + p4b * kv))
+							lbuf[idx] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+							if rx < rmin:
+								rmin = rx
+							if rx > rmax:
+								rmax = rx
+						var cv2: int = core_b[i]
+						if cv2 != 0:
+							var al: float = minf(1.0, float(cv2) / 180.0) * fd
+							if al >= 1.0 or al > bayer[by_m | (sx & 3)]:
+								cbuf[idx] = white if cv2 > 150 else p6
+					if rmin <= rmax:
+						if rmin < lx0[ry]:
+							lx0[ry] = rmin
+						if rmax > lx1[ry]:
+							lx1[ry] = rmax
+						if ry < ly_min:
+							ly_min = ry
+						if ry > ly_max:
+							ly_max = ry
+			else:
+				for i in range(i_lo, i_hi + 1):
+					var Iv: float = row_b[i]
+					if Iv < 0.02:
+						continue
+					var x := i - 96
+					p.blend(x, y, p6, minf(0.6, Iv * 0.38))
+					p.light(x, y, p4, minf(0.9, Iv * 0.32))
+					if core_b[i] != 0:
+						p.dot(x, y, white if core_b[i] > 150 else p6, minf(1.0, core_b[i] / 180.0))
 			y += 1
+		if ly_min <= ly_max:
+			if ly_min < p.frame.light_y0:
+				p.frame.light_y0 = ly_min
+			if ly_max > p.frame.light_y1:
+				p.frame.light_y1 = ly_max
+			p.frame.has_light = true
 		if t > HIT - 0.05:
 			p.glow(0.0, PY - 3.0, 20.0, PAL[5], 0.5 * k)
 

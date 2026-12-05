@@ -341,6 +341,8 @@ export function createAct(mod, o = {}) {
             if (px < 0 || py < 0 || px >= W || py >= H) continue;
             const j = py * W + px, d = frame.light[j];
             frame.light[j] = (255 << 24) | (Math.min(255, ((d >>> 16) & 255) + b0) << 16) | (Math.min(255, ((d >>> 8) & 255) + g0) << 8) | Math.min(255, (d & 255) + r0);
+            if (frame.lightRows) frame.lightRows[py] = 1;
+            frame.hasLight = true;
           }
         }
       };
@@ -373,6 +375,8 @@ export function createAct(mod, o = {}) {
       if (active) fx.draw(A, "back");
       B.color.set(A.color);
       B.light.set(A.light);
+      if (B.lightRows && A.lightRows) B.lightRows.set(A.lightRows);
+      B.hasLight = A.hasLight;
       const tt = meta.loop ? (t < 0 ? 0 : t % D) : clamp(t, 0, D), alpha = active ? actorAlphaOf(mod, tt, fx.options) : 1;
       drawActor(painterFor(B).place(FX, FY, flip), fx.options.actor ?? stockActor(2), alpha);
       if (active) fx.draw(B, "front");
@@ -394,6 +398,8 @@ export function createAct(mod, o = {}) {
         if (buf === Ls) {
           const d = Ls[i];
           Ls[i] = (255 << 24) | (Math.min(255, ((d >>> 16) & 255) + ((s >>> 16) & 255)) << 16) | (Math.min(255, ((d >>> 8) & 255) + ((s >>> 8) & 255)) << 8) | Math.min(255, (d & 255) + (s & 255));
+          if (frame.lightRows) frame.lightRows[py] = 1;
+          frame.hasLight = true;
         } else if (s >>> 24 === 255 || !C[i]) C[i] = s;
         else {
           const k = (s >>> 24) / 255, d = C[i];

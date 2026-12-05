@@ -71,6 +71,34 @@ function project(R, lon, lat) {
 // every pixel of the near and far shell, worked out once: where it sits on the sphere and on the plates, and
 // whether it's a seam (the last pixel of a plate before the next) or a plate's lit top-left edge
 const shells = new Map();
+const glintCache = new Map();
+function packShell(list) {
+  const n = list.length;
+  const x = new Int32Array(n), y = new Int32Array(n), q = new Int32Array(n), r = new Int32Array(n);
+  const X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n);
+  const lon = new Float64Array(n), lat = new Float64Array(n), e4 = new Float64Array(n);
+  const rim = new Float64Array(n), ff = new Float64Array(n), sil = new Float64Array(n);
+  const fl = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = list[i];
+    x[i] = p.x; y[i] = p.y; q[i] = p.q; r[i] = p.r;
+    X[i] = p.X; Y[i] = p.Y; Z[i] = p.Z;
+    lon[i] = p.lon; lat[i] = p.lat; e4[i] = p.e ** 4;
+    rim[i] = p.rim; ff[i] = p.rim * p.rim; sil[i] = p.sil;
+    fl[i] = (p.seam ? 1 : 0) | (p.bevel ? 2 : 0) | (p.corner < 0.32 ? 4 : 0);
+  }
+  return { n, x, y, X, Y, Z, lon, lat, q, r, e4, rim, ff, sil, fl };
+}
+function glintTimes(R, S, near, pk) {
+  const key = `${R}:${S}:${near ? 1 : 0}`;
+  let gt = glintCache.get(key);
+  if (gt) return gt;
+  const n = pk.n, qs = pk.q, rs = pk.r;
+  gt = new Float64Array(n);
+  for (let i = 0; i < n; i++) gt[i] = glints(S, qs[i], rs[i]) ? glintAt(S, qs[i], rs[i]) : -1;
+  glintCache.set(key, gt);
+  return gt;
+}
 function shell(R) {
   let g = shells.get(R);
   if (g) return g;
@@ -96,7 +124,7 @@ function shell(R) {
       q.bevel = !q.seam && ((l !== undefined && l !== q.id) || (u !== undefined && u !== q.id));
     }
   });
-  shells.set(R, (g = { near, far }));
+  shells.set(R, (g = { near: packShell(near), far: packShell(far) }));
   return g;
 }
 
@@ -169,59 +197,95 @@ const glintAt = (S, q, r) => {
 };
 
 function drawShell(p, t, o, C, near) {
-  const R = o.radius, D = meta.duration, S = o.seed, ph = t / D, { near: N, far: F } = shell(R);
-  const ages = SHOTS.map((s) => since(t, s.t, D));
-  // the scan: a band of light climbing the dome once a loop
-  const sk = clamp((ph - 0.72) / 0.26), scanLat = -0.2 + sk * 2, scanK = Math.sin(Math.PI * sk);
-  for (const q of near ? N : F) {
-    const ff = q.rim * q.rim;
-    // the ripples: a front racing out over the sphere from each hit, the plates behind it still humming
-    let rp = 0, hot = 0;
-    for (let i = 0; i < SHOTS.length; i++) {
-      const s = SHOTS[i], age = ages[i];
-      if (age >= 1) continue;
-      const d = Math.acos(clamp(q.X * s.N[0] + q.Y * s.N[1] + q.Z * s.N[2], -1, 1)), f = 0.06 + 3.1 * age, k = (1 - age) * (s.big ? 1 : 0.7);
-      rp = Math.max(rp, Math.exp(-(((d - f) / 0.15) ** 2)) * k, d < f ? 0.22 * k * k * (1 - d / f) : 0);
-      const hr = s.big ? 0.3 : 0.17;
-      if (age < 0.55 && d < hr) hot = Math.max(hot, age < 0.07 && d < hr * 0.75 ? 2 : (1 - age / 0.55) ** 1.5 * (1.1 - (0.6 * d) / hr));
+  const R = o.radius, D = meta.duration, S = o.seed, ph = t / D, sh = shell(R);
+  const pk = near ? sh.near : sh.far, gt = glintTimes(R, S, near, pk);
+  let activeN = 0;
+  let s0nx = 0, s0ny = 0, s0nz = 0, s0age = 2, s0f = 0, s0k = 0, s0hr = 0, s0hp = 0;
+  let s1nx = 0, s1ny = 0, s1nz = 0, s1age = 2, s1f = 0, s1k = 0, s1hr = 0, s1hp = 0;
+  for (let i = 0; i < SHOTS.length; i++) {
+    const s = SHOTS[i], age = since(t, s.t, D);
+    if (age >= 1) continue;
+    const f = 0.06 + 3.1 * age, k = (1 - age) * (s.big ? 1 : 0.7), hr = s.big ? 0.3 : 0.17;
+    const hp = age < 0.55 ? (1 - age / 0.55) ** 1.5 : 0;
+    if (activeN === 0) {
+      s0nx = s.N[0]; s0ny = s.N[1]; s0nz = s.N[2]; s0age = age; s0f = f; s0k = k; s0hr = hr; s0hp = hp;
+    } else {
+      s1nx = s.N[0]; s1ny = s.N[1]; s1nz = s.N[2]; s1age = age; s1f = f; s1k = k; s1hr = hr; s1hp = hp;
     }
-    // plates glint now and then
+    activeN++;
+  }
+  const sk = clamp((ph - 0.72) / 0.26), scanLat = -0.2 + sk * 2, scanK = Math.sin(Math.PI * sk), hasScan = scanK > 0;
+  const { n, x: xs, y: ys, X: Xs, Y: Ys, Z: Zs, lon: lons, lat: lats, e4: e4s, rim: rims, ff: ffs, sil: sils, fl: flags } = pk;
+  const phTau = ph * TAU, c2 = C[2], c3 = C[3], c4 = C[4], c5 = C[5], c6 = C[6];
+  for (let i = 0; i < n; i++) {
+    const ff = ffs[i];
+    let rp = 0, hot = 0;
+    if (activeN > 0) {
+      const vx = Xs[i], vy = Ys[i], vz = Zs[i];
+      let dp = vx * s0nx + vy * s0ny + vz * s0nz;
+      if (dp < -1) dp = -1; else if (dp > 1) dp = 1;
+      const d = Math.acos(dp), u = (d - s0f) / 0.15;
+      rp = Math.exp(-(u * u)) * s0k;
+      if (d < s0f) {
+        const rp2 = 0.22 * s0k * s0k * (1 - d / s0f);
+        if (rp2 > rp) rp = rp2;
+      }
+      if (s0age < 0.55 && d < s0hr) hot = s0age < 0.07 && d < s0hr * 0.75 ? 2 : s0hp * (1.1 - (0.6 * d) / s0hr);
+      if (activeN > 1) {
+        let dp1 = vx * s1nx + vy * s1ny + vz * s1nz;
+        if (dp1 < -1) dp1 = -1; else if (dp1 > 1) dp1 = 1;
+        const d1 = Math.acos(dp1), u1 = (d1 - s1f) / 0.15;
+        const rp3 = Math.exp(-(u1 * u1)) * s1k;
+        if (rp3 > rp) rp = rp3;
+        if (d1 < s1f) {
+          const rp4 = 0.22 * s1k * s1k * (1 - d1 / s1f);
+          if (rp4 > rp) rp = rp4;
+        }
+        if (s1age < 0.55 && d1 < s1hr) {
+          const h1 = s1age < 0.07 && d1 < s1hr * 0.75 ? 2 : s1hp * (1.1 - (0.6 * d1) / s1hr);
+          if (h1 > hot) hot = h1;
+        }
+      }
+    }
     let gl = 0;
-    if (glints(S, q.q, q.r)) {
-      const a = since(t, glintAt(S, q.q, q.r), D);
+    const gtv = gt[i];
+    if (gtv >= 0) {
+      const a = (((t - gtv) % D) + D) % D;
       if (a < 0.45) gl = 1 - a / 0.45;
     }
-    const sc = scanK * Math.exp(-(((q.lat - scanLat) / 0.09) ** 2));
+    let sc = 0;
+    if (hasScan) {
+      const su = (lats[i] - scanLat) / 0.09;
+      sc = scanK * Math.exp(-(su * su));
+    }
+    const qx = xs[i], qy = ys[i], fl = flags[i], seam = (fl & 1) !== 0;
     if (!near) {
-      // the far side, seen through the glass: dim seams, a breath of tint
-      if (q.seam) p.blend(q.x + 0.5, q.y + 0.5, rp > 0.3 ? C[5] : C[3], clamp(0.18 + 0.25 * ff + 0.6 * rp + 0.3 * sc));
-      else p.blend(q.x + 0.5, q.y + 0.5, C[2], 0.04 + 0.06 * ff + 0.15 * rp);
+      if (seam) p.blend(qx + 0.5, qy + 0.5, rp > 0.3 ? c5 : c3, clamp(0.18 + 0.25 * ff + 0.6 * rp + 0.3 * sc));
+      else p.blend(qx + 0.5, qy + 0.5, c2, 0.04 + 0.06 * ff + 0.15 * rp);
       continue;
     }
-    if (q.sil < 1.15) {
-      // the rim: a hard bright edge, whiter where the light catches it
-      const lit = -q.X * 0.55 + q.Y * 0.85;
-      p.px(q.x, q.y, rp > 0.4 || lit > 0.8 ? WHITE : lit > 0.3 ? C[6] : C[5]);
-      p.light(q.x, q.y, C[4], 0.3);
+    if (sils[i] < 1.15) {
+      const lit = -Xs[i] * 0.55 + Ys[i] * 0.85;
+      p.px(qx, qy, rp > 0.4 || lit > 0.8 ? WHITE : lit > 0.3 ? c6 : c5);
+      p.light(qx, qy, c4, 0.3);
       continue;
     }
     if (hot >= 2) {
-      // the hero frame: the struck plates go white
-      p.px(q.x, q.y, q.seam ? C[6] : WHITE);
+      p.px(qx, qy, seam ? c6 : WHITE);
       continue;
     }
-    if (q.seam) {
-      const I = 0.12 + 0.5 * ff + 0.08 * Math.sin(q.lon * 2.3 + q.lat * 3 - ph * TAU) + (q.corner < 0.32 ? 0.18 : 0) + 0.9 * gl + 0.7 * sc + 1.3 * rp + hot;
-      const c = gl > 0.6 || rp > 0.55 || hot > 0.5 ? WHITE : I > 0.8 ? C[6] : I > 0.55 ? C[5] : C[4];
-      if (I > 0.36) p.px(q.x, q.y, c);
-      else p.blend(q.x + 0.5, q.y + 0.5, c, 0.3 + I);
-      p.light(q.x, q.y, C[4], 0.04 + 0.08 * I);
+    if (seam) {
+      const I = 0.12 + 0.5 * ff + 0.08 * Math.sin(lons[i] * 2.3 + lats[i] * 3 - phTau) + ((fl & 4) !== 0 ? 0.18 : 0) + 0.9 * gl + 0.7 * sc + 1.3 * rp + hot;
+      const c = gl > 0.6 || rp > 0.55 || hot > 0.5 ? WHITE : I > 0.8 ? c6 : I > 0.55 ? c5 : c4;
+      if (I > 0.36) p.px(qx, qy, c);
+      else p.blend(qx + 0.5, qy + 0.5, c, 0.3 + I);
+      p.light(qx, qy, c4, 0.04 + 0.08 * I);
     } else {
-      // the glass: thin face-on, thicker toward the rim, a lit top-left edge on every plate
-      const a = 0.05 + 0.34 * ff * q.rim + 0.1 * q.e ** 4 + (q.bevel ? 0.12 + 0.2 * ff : 0) + 0.35 * gl + 0.1 * sc + 0.3 * rp + 0.6 * hot;
-      const c = hot > 0.6 ? WHITE : hot > 0.3 || gl > 0.5 ? C[6] : rp > 0.4 || q.bevel ? C[5] : ff > 0.5 ? C[4] : C[3];
-      p.blend(q.x + 0.5, q.y + 0.5, c, clamp(a));
-      if (rp > 0.1 || hot > 0 || gl > 0) p.light(q.x, q.y, C[4], 0.06 * (rp + hot + gl));
+      const bevel = (fl & 2) !== 0;
+      const a = 0.05 + 0.34 * ff * rims[i] + 0.1 * e4s[i] + (bevel ? 0.12 + 0.2 * ff : 0) + 0.35 * gl + 0.1 * sc + 0.3 * rp + 0.6 * hot;
+      const c = hot > 0.6 ? WHITE : hot > 0.3 || gl > 0.5 ? c6 : rp > 0.4 || bevel ? c5 : ff > 0.5 ? c4 : c3;
+      p.blend(qx + 0.5, qy + 0.5, c, clamp(a));
+      if (rp > 0.1 || hot > 0 || gl > 0) p.light(qx, qy, c4, 0.06 * (rp + hot + gl));
     }
   }
 }

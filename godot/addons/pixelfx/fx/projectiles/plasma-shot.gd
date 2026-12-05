@@ -63,27 +63,105 @@ static func draw(p, t: float, o: Dictionary) -> void:
 		drops.append({ x = dx, y = dy, r = rad, h = 0.97 * (1.0 - k * 0.75), core = sqrt(maxf(0.0, 1.0 - k * 1.3) * 7.0 * 0.3) / rad, k = k })
 	)
 	var all := balls + drops
-	p.shade(-R * 2.6 - 60, -R * 2 - 8, R * 1.6, R * 2 + 8, func(px: float, py: float, _o) -> Variant:
-		var f := 0.0
-		var heat := 0.0
-		var hh := 0.0
-		for b in all:
-			var ddx: float = px - b.x
-			var ddy: float = py - b.y
-			var d2: float = ddx * ddx + ddy * ddy
-			var q: float = d2 / (4.0 * b.r * b.r)
-			if q < 1.0:
-				var cc: float = ((1.0 - q) * (1.0 - q)) / 0.5625
-				f += cc
-				heat += cc * b.h
-			if b.core != 0.0:
-				hh += (b.core * b.core * b.r * b.r) / (d2 + 0.3)
-		if f < 1.0:
-			return null
-		var lvl: int = 7 if hh > 10.0 else (6 if hh > 4.6 else (5 if hh > 2.2 else (4 if f > 1.4 else 3)))
-		var cap := int(M.jround(2.0 + (heat / f) * 5.4))
-		var hot_lvl: int = lvl + 1 if (px > R * 0.3 and lvl < 5) else lvl
-		return Cc[maxi(2, mini(hot_lvl, cap))])
+	var bn := all.size()
+	var bx_a := PackedFloat64Array()
+	var by_a := PackedFloat64Array()
+	var b4r2 := PackedFloat64Array()
+	var bh_a := PackedFloat64Array()
+	var bc2r2 := PackedFloat64Array()
+	bx_a.resize(bn)
+	by_a.resize(bn)
+	b4r2.resize(bn)
+	bh_a.resize(bn)
+	bc2r2.resize(bn)
+	for bi in bn:
+		var b: Dictionary = all[bi]
+		var br: float = b.r
+		var bcore: float = b.core
+		bx_a[bi] = b.x
+		by_a[bi] = b.y
+		b4r2[bi] = 4.0 * br * br
+		bh_a[bi] = b.h
+		bc2r2[bi] = bcore * bcore * br * br
+	if p.sn == 0.0 and p.cs == 1.0:
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pw: int = p.w
+		var ph: int = p.h
+		var x0_l: float = -R * 2.6 - 60.0
+		var x1_l: float = R * 1.6
+		var y0_l: float = -R * 2.0 - 8.0
+		var y1_l: float = R * 2.0 + 8.0
+		var ax: float = ptx + x0_l * pfx
+		var bx: float = ptx + x1_l * pfx
+		var sx0: int = maxi(int(floor(minf(ax, bx))), pox)
+		var sx1: int = mini(int(ceil(maxf(ax, bx))), pox + pw - 1)
+		var sy0: int = maxi(int(floor(pty + y0_l)), poy)
+		var sy1: int = mini(int(ceil(pty + y1_l)), poy + ph - 1)
+		var cbuf: PackedInt32Array = p.C
+		var fd: float = p.fade
+		var bayer: PackedFloat64Array = p.BAYER
+		var r03: float = R * 0.3
+		var dy2_a := PackedFloat64Array()
+		dy2_a.resize(bn)
+		for sy in range(sy0, sy1 + 1):
+			var py: float = sy + 0.5 - pty
+			for bi in bn:
+				var ddy: float = py - by_a[bi]
+				dy2_a[bi] = ddy * ddy
+			var row: int = (sy - poy) * pw - pox
+			var by_m: int = (sy & 3) << 2
+			for sx in range(sx0, sx1 + 1):
+				var px: float = (sx + 0.5 - ptx) * pfx
+				var f := 0.0
+				var heat := 0.0
+				var hh := 0.0
+				for bi in bn:
+					var ddx: float = px - bx_a[bi]
+					var d2: float = ddx * ddx + dy2_a[bi]
+					var r4: float = b4r2[bi]
+					if d2 < r4:
+						var oq: float = 1.0 - d2 / r4
+						var cc: float = (oq * oq) / 0.5625
+						f += cc
+						heat += cc * bh_a[bi]
+					var c2: float = bc2r2[bi]
+					if c2 != 0.0:
+						hh += c2 / (d2 + 0.3)
+				if f < 1.0:
+					continue
+				if fd < 1.0 and fd <= bayer[by_m | (sx & 3)]:
+					continue
+				var lvl: int = 7 if hh > 10.0 else (6 if hh > 4.6 else (5 if hh > 2.2 else (4 if f > 1.4 else 3)))
+				var cap := int(floor(2.0 + (heat / f) * 5.4 + 0.5))
+				var hot_lvl: int = lvl + 1 if (px > r03 and lvl < 5) else lvl
+				var ci: int = hot_lvl if hot_lvl < cap else cap
+				cbuf[row + sx] = Cc[2 if ci < 2 else ci]
+	else:
+		p.shade(-R * 2.6 - 60, -R * 2 - 8, R * 1.6, R * 2 + 8, func(px: float, py: float, _o) -> Variant:
+			var f := 0.0
+			var heat := 0.0
+			var hh := 0.0
+			for b in all:
+				var ddx: float = px - b.x
+				var ddy: float = py - b.y
+				var d2: float = ddx * ddx + ddy * ddy
+				var q: float = d2 / (4.0 * b.r * b.r)
+				if q < 1.0:
+					var cc: float = ((1.0 - q) * (1.0 - q)) / 0.5625
+					f += cc
+					heat += cc * b.h
+				if b.core != 0.0:
+					hh += (b.core * b.core * b.r * b.r) / (d2 + 0.3)
+			if f < 1.0:
+				return null
+			var lvl: int = 7 if hh > 10.0 else (6 if hh > 4.6 else (5 if hh > 2.2 else (4 if f > 1.4 else 3)))
+			var cap := int(M.jround(2.0 + (heat / f) * 5.4))
+			var hot_lvl: int = lvl + 1 if (px > R * 0.3 and lvl < 5) else lvl
+			return Cc[maxi(2, mini(hot_lvl, cap))])
 	for j in 3:
 		var g = RNG.rng(fr, j, S)
 		var a0: float = g.range(-2.3, 2.3)

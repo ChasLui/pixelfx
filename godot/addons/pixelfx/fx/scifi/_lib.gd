@@ -113,31 +113,130 @@ class Ghosts extends RefCounted:
 		q.y += q.vy * dt
 
 	func state(s: Dictionary, age: float) -> Variant:
-		var q := { k = s.k, x = s.x, y = s.y, vx = s.vx, vy = s.vy, life = s.life, max = s.life, col = s.col, size = s.size, seed = s.seed, delay = 0.0, flag = s.flag, hops = 0 }
+		var k: int = s.k
+		var x: float = s.x
+		var y: float = s.y
+		var vx: float = s.vx
+		var vy: float = s.vy
+		var life: float = s.life
+		var max_life: float = life
+		var col: int = s.col
+		var sz: float = s.size
+		var sd: float = s.seed
+		var flag: int = s.flag
+		var hops: int = 0
 		var a := 0.0
+		var grav := SIM.GRAVITY
+		var k_fire: int = SIM.P.FIRE
+		var k_grit: int = SIM.P.GRIT
+		var k_spark: int = SIM.P.SPARK
+		var k_streak: int = SIM.P.STREAK
+		var k_flake: int = SIM.P.FLAKE
+		var k_ember: int = SIM.P.EMBER
+		var k_smoke: int = SIM.P.SMOKE
+		var k_mote: int = SIM.P.MOTE
+		var pf_smokes: int = SIM.PF.SMOKES
+		var pf_big: int = SIM.PF.BIG
 		while a < age - 1e-9:
-			var dt: float = minf(STEP, age - a)
-			_move(q, dt, a)
+			var dt: float = age - a
+			if dt > STEP:
+				dt = STEP
+			if k == k_fire:
+				vy -= 95.0 * dt
+				vx += sin(a * 17.0 + sd) * 30.0 * dt
+				vx -= vx * 5.0 * dt
+				vy -= vy * 3.2 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_smoke:
+				var big_s: bool = (flag & pf_big) != 0
+				vy -= (23.0 if big_s else 16.0) * dt
+				vx += sin(a * 1.3 + sd) * 8.0 * dt
+				vx -= vx * 1.6 * dt
+				vy -= vy * 1.2 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_spark:
+				vy += grav * 0.45 * dt
+				vx -= vx * 2.2 * dt
+				vy -= vy * 2.2 * dt
+				var gs: float = ground.call(x)
+				var ns: float = y + vy * dt
+				x += vx * dt
+				if vy > 0.0 and y <= gs and ns >= gs:
+					vy = -vy * 0.45
+					vx *= 0.7
+					y = gs - 0.25
+				else:
+					y = ns
+			elif k == k_ember:
+				vy += (-30.0 + sin(a * 3.0 + sd) * 20.0) * dt
+				vx += cos(a * 2.3 + sd) * 45.0 * dt
+				vx -= vx * 1.6 * dt
+				vy -= vy * 1.6 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_mote:
+				vx -= vx * 0.6 * dt
+				vy -= vy * 0.6 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_streak:
+				vx += vx * 3.0 * dt
+				vy += vy * 3.0 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_flake:
+				vx -= vx * 2.2 * dt
+				vy -= vy * 2.2 * dt - 35.0 * dt
+				x += sin(a * 2.5 + sd) * 7.0 * dt
+				x += vx * dt
+				y += vy * dt
+			elif k == k_grit:
+				vy += grav * dt
+				vx -= vx * 0.8 * dt
+				var g: float = ground.call(x)
+				var ny: float = y + vy * dt
+				x += vx * dt
+				if vy > 0.0 and y <= g and ny >= g:
+					y = g - 0.25
+					var h0: int = hops
+					hops = h0 + 1
+					if vy > 130.0 and RNG.rand(sd * 1000.0, h0) < 0.4:
+						vy = -vy * 0.25
+						vx = vx * 0.5
+					else:
+						vx = 0.0
+						vy = 0.0
+						life = minf(life, 0.5)
+				else:
+					y = ny
+			else:
+				var drag := 4.0 if SIM.soft_kind(k) else 1.6
+				vx -= vx * drag * dt
+				vy -= vy * drag * dt + 5.0 * dt
+				x += vx * dt
+				y += vy * dt
 			a += dt
-			q.life -= dt
-			if q.life <= 0.0:
-				if q.k != SIM.P.FIRE or (q.flag & SIM.PF.SMOKES) == 0:
+			life -= dt
+			if life <= 0.0:
+				if k != k_fire or (flag & pf_smokes) == 0:
 					return null
-				var big: bool = (q.flag & SIM.PF.BIG) != 0
-				var L: float = (1.3 + RNG.rand(s.seed * 7.0, 1)) if big else (0.8 + RNG.rand(s.seed * 7.0, 1) * 0.6)
-				q.k = SIM.P.SMOKE
-				q.vx = q.vx * 0.6
-				q.vy = q.vy * 0.6 - 6.0
-				q.life = L
-				q.max = L
-				q.col = 0
-				q.size = q.size * (0.85 if big else 0.7)
-				q.flag = SIM.PF.BIG if big else 0
+				var big: bool = (flag & pf_big) != 0
+				var L: float = (1.3 + RNG.rand(sd * 7.0, 1)) if big else (0.8 + RNG.rand(sd * 7.0, 1) * 0.6)
+				k = k_smoke
+				vx = vx * 0.6
+				vy = vy * 0.6 - 6.0
+				life = L
+				max_life = L
+				col = 0
+				sz = sz * (0.85 if big else 0.7)
+				flag = pf_big if big else 0
 		if box != null:
 			var b: Array = box
-			if q.x < b[0] or q.x > b[2] or q.y < b[1] or q.y > b[3]:
+			if x < b[0] or x > b[2] or y < b[1] or y > b[3]:
 				return null
-		return q
+		return { k = k, x = x, y = y, vx = vx, vy = vy, life = life, max = max_life, col = col, size = sz, seed = sd, delay = 0.0, flag = flag, hops = hops }
 
 	func at(t: float) -> Variant:
 		var list := []

@@ -8,13 +8,20 @@ export const red = (c) => c & 255;
 export const green = (c) => (c >>> 8) & 255;
 export const blue = (c) => (c >>> 16) & 255;
 
+const hexCache = new Map();
+
 /** "#rgb" or "#rrggbb" (or a color number, passed through) to a color number. */
 export function hex(h) {
   if (typeof h === "number") return h;
+  let cached = hexCache.get(h);
+  if (cached !== undefined) return cached;
   let s = h.replace("#", "");
   if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
   const v = parseInt(s.slice(0, 6), 16);
-  return rgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+  cached = rgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+  if (hexCache.size > 1024) hexCache.clear();
+  hexCache.set(h, cached);
+  return cached;
 }
 export const toHex = (c) => "#" + [red(c), green(c), blue(c)].map((v) => v.toString(16).padStart(2, "0")).join("");
 

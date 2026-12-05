@@ -86,39 +86,207 @@ static func draw_back(p, t: float, o: Dictionary) -> void:
 	var c3: int = Cc[3]
 	var c4: int = Cc[4]
 	var c5: int = Cc[5]
-	L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
-		var on_floor: bool = y > 0.0
-		var dy: float = y - SY
-		var air := 0.8 if on_floor else 0.66
-		var boost := 1.6 if on_floor else 1.0
-		var r: float = (-160.0 + 0.5 - SX) * AX + dy * AY
-		var nn: float = (-160.0 + 0.5 - SX) * NX + dy * NY
-		R.a.fill(air)
-		R.b.fill(1)
-		R.c.fill(c0)
-		var i := 0
-		while i < W:
-			var ang := nn / r
-			var e := 0.0
-			for j in n:
-				var q2: float = (ang - SC[j]) * SI[j]
-				if q2 > -1.0 and q2 < 1.0:
-					var w := 1.0 - q2 * q2
-					e += SK[j] * w * sqrt(w)
-			if e > 0.0:
-				var fall: float = 1.35 - (r - 200.0) / 330.0
-				var si := int((ang + 0.36) * 700.0)
-				var fi: float = (1.0 if fall > 1.0 else (0.0 if fall < 0.0 else fall)) * (0.7 + 0.45 * STR[clampi(si, 0, 511)]) * boost
-				e *= fi
-				if e >= 0.06:
-					var lv := 6 if e > 1.05 else (5 if e > 0.78 else (4 if e > 0.52 else (3 if e > 0.3 else 2)))
-					R.c[i] = Cc[lv] if on_floor else Lp[lv]
-					R.a[i] = 0.85 if on_floor else minf(0.78, 0.12 + e * 0.5)
-					R.l[i] = c4
-					R.k[i] = e * (0.32 if on_floor else 0.26)
-			i += 1
-			r += AX
-			nn += NX)
+	if p.sn == 0.0 and p.cs == 1.0:
+		var Cbuf: PackedInt32Array = p.C
+		var Lbuf: PackedInt32Array = p.L
+		var lx0: PackedInt32Array = p.frame.light_x0
+		var lx1: PackedInt32Array = p.frame.light_x1
+		var PW: int = p.w
+		var PH: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pty: float = p.ty
+		var ptx: float = p.tx
+		var pfx: float = p.fx
+		var pfade: float = p.fade
+		var lk: float = p.lightK * pfade
+		var c0rgb: int = c0 & 0xFFFFFF
+		var c0r: float = float((c0 >> 16) & 255)
+		var c0g: float = float((c0 >> 8) & 255)
+		var c0b: float = float(c0 & 255)
+		var c4r: float = float(c4 & 255)
+		var c4g: float = float((c4 >> 8) & 255)
+		var c4b: float = float((c4 >> 16) & 255)
+		var sx0_i: int = int(floor(ptx + (-160.0 + 0.5) * pfx))
+		var step_x: int = 1 if pfx > 0.0 else -1
+		var full_x: bool = step_x == 1 and sx0_i == pox and PW >= W
+		var str_b: PackedFloat64Array = STR
+		var sc0: float = SC[0]
+		var sc1: float = SC[1]
+		var sc2: float = SC[2]
+		var sc3: float = SC[3]
+		var sc4: float = SC[4]
+		var sc5: float = SC[5]
+		var si0: float = SI[0]
+		var si1: float = SI[1]
+		var si2: float = SI[2]
+		var si3: float = SI[3]
+		var si4: float = SI[4]
+		var si5: float = SI[5]
+		var sk0: float = SK[0]
+		var sk1: float = SK[1]
+		var sk2: float = SK[2]
+		var sk3: float = SK[3]
+		var sk4: float = SK[4]
+		var sk5: float = SK[5]
+		var nt: int = L.threads()
+		var lit_flags := PackedByteArray()
+		lit_flags.resize(nt)
+		var run_band := func(ti: int, ys: int, ye: int) -> void:
+			var local_lit := false
+			for yi in range(ys, ye):
+				var y: float = yi + 0.5
+				var sy: int = int(floor(pty + y))
+				var ry: int = sy - poy
+				if ry < 0 or ry >= PH:
+					continue
+				var row: int = ry * PW
+				var on_floor: bool = y > 0.0
+				var dy: float = y - SY
+				var air_a: float = (0.8 if on_floor else 0.66) * pfade
+				var air_empty: int = ((int(air_a * 255.0) & 255) << 24) | c0rgb
+				var boost: float = 1.6 if on_floor else 1.0
+				var lk_m: float = (0.32 if on_floor else 0.26) * lk
+				var pal_arr: Array = Cc if on_floor else Lp
+				var r: float = (-159.5 - SX) * AX + dy * AY
+				var nn: float = (-159.5 - SX) * NX + dy * NY
+				var rx: int = sx0_i - pox
+				var row_lit := false
+				for i in W:
+					var cur_rx: int = i if full_x else rx
+					rx += step_x
+					if full_x or (cur_rx >= 0 and cur_rx < PW):
+						var ang: float = nn / r
+						var e := 0.0
+						var q0: float = (ang - sc0) * si0
+						if q0 > -1.0 and q0 < 1.0:
+							var w0 := 1.0 - q0 * q0
+							e += sk0 * w0 * sqrt(w0)
+						var q1: float = (ang - sc1) * si1
+						if q1 > -1.0 and q1 < 1.0:
+							var w1 := 1.0 - q1 * q1
+							e += sk1 * w1 * sqrt(w1)
+						var q2: float = (ang - sc2) * si2
+						if q2 > -1.0 and q2 < 1.0:
+							var w2 := 1.0 - q2 * q2
+							e += sk2 * w2 * sqrt(w2)
+						var q3: float = (ang - sc3) * si3
+						if q3 > -1.0 and q3 < 1.0:
+							var w3 := 1.0 - q3 * q3
+							e += sk3 * w3 * sqrt(w3)
+						var q4: float = (ang - sc4) * si4
+						if q4 > -1.0 and q4 < 1.0:
+							var w4 := 1.0 - q4 * q4
+							e += sk4 * w4 * sqrt(w4)
+						var q5: float = (ang - sc5) * si5
+						if q5 > -1.0 and q5 < 1.0:
+							var w5 := 1.0 - q5 * q5
+							e += sk5 * w5 * sqrt(w5)
+						var j: int = row + cur_rx
+						var hit := false
+						if e > 0.0:
+							var fall: float = 1.35 - (r - 200.0) / 330.0
+							var si := int((ang + 0.36) * 700.0)
+							var fi: float = (1.0 if fall > 1.0 else (0.0 if fall < 0.0 else fall)) * (0.7 + 0.45 * str_b[0 if si < 0 else (511 if si > 511 else si)]) * boost
+							e *= fi
+							if e >= 0.06:
+								hit = true
+								var lv := 6 if e > 1.05 else (5 if e > 0.78 else (4 if e > 0.52 else (3 if e > 0.3 else 2)))
+								var cc: int = pal_arr[lv]
+								var aa: float = (0.85 if on_floor else minf(0.78, 0.12 + e * 0.5)) * pfade
+								if aa > 0.004:
+									var dd: int = Cbuf[j]
+									if dd == 0:
+										Cbuf[j] = ((int(aa * 255.0) & 255) << 24) | (cc & 0xFFFFFF)
+									else:
+										var da: float = float((dd >> 24) & 255) / 255.0
+										var oa: float = aa + da * (1.0 - aa)
+										var kb: float = aa / oa
+										var ik: float = 1.0 - kb
+										var cb: int = int(float((cc >> 16) & 255) * kb + float((dd >> 16) & 255) * ik) & 255
+										var cg: int = int(float((cc >> 8) & 255) * kb + float((dd >> 8) & 255) * ik) & 255
+										var cr: int = int(float(cc & 255) * kb + float(dd & 255) * ik) & 255
+										Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+								var k2: float = e * lk_m
+								if k2 > 0.004:
+									var dl: int = Lbuf[j]
+									var lr: int = int(minf(255.0, float(dl & 255) + c4r * k2))
+									var lg: int = int(minf(255.0, float((dl >> 8) & 255) + c4g * k2))
+									var lb: int = int(minf(255.0, float((dl >> 16) & 255) + c4b * k2))
+									Lbuf[j] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+									row_lit = true
+						if not hit and air_a > 0.004:
+							var dd0: int = Cbuf[j]
+							if dd0 == 0:
+								Cbuf[j] = air_empty
+							else:
+								var da0: float = float((dd0 >> 24) & 255) / 255.0
+								var oa0: float = air_a + da0 * (1.0 - air_a)
+								var kb0: float = air_a / oa0
+								var ik0: float = 1.0 - kb0
+								var cb0: int = int(c0r * kb0 + float((dd0 >> 16) & 255) * ik0) & 255
+								var cg0: int = int(c0g * kb0 + float((dd0 >> 8) & 255) * ik0) & 255
+								var cr0: int = int(c0b * kb0 + float(dd0 & 255) * ik0) & 255
+								Cbuf[j] = ((int(oa0 * 255.0) & 255) << 24) | (cb0 << 16) | (cg0 << 8) | cr0
+					r += AX
+					nn += NX
+				if row_lit:
+					lx0[ry] = 0
+					lx1[ry] = PW - 1
+					local_lit = true
+			if local_lit:
+				lit_flags[ti] = 1
+		if nt > 1:
+			var gid := WorkerThreadPool.add_group_task(func(ti: int) -> void:
+				var ys: int = -170 + (ti * 180) / nt
+				var ye: int = -170 + ((ti + 1) * 180) / nt
+				run_band.call(ti, ys, ye), nt, -1, true)
+			WorkerThreadPool.wait_for_group_task_completion(gid)
+		else:
+			run_band.call(0, -170, 10)
+		var any_lit := false
+		for ti in nt:
+			if lit_flags[ti] != 0:
+				any_lit = true
+				break
+		if any_lit:
+			p.frame.light_y0 = 0
+			p.frame.light_y1 = PH - 1
+			p.frame.has_light = true
+	else:
+		L.row_pass(p, META, -170.0, 9.0, func(y: float, R) -> void:
+			var on_floor: bool = y > 0.0
+			var dy: float = y - SY
+			var air := 0.8 if on_floor else 0.66
+			var boost := 1.6 if on_floor else 1.0
+			var r: float = (-160.0 + 0.5 - SX) * AX + dy * AY
+			var nn: float = (-160.0 + 0.5 - SX) * NX + dy * NY
+			R.a.fill(air)
+			R.b.fill(1)
+			R.c.fill(c0)
+			var i := 0
+			while i < W:
+				var ang := nn / r
+				var e := 0.0
+				for j in n:
+					var q2: float = (ang - SC[j]) * SI[j]
+					if q2 > -1.0 and q2 < 1.0:
+						var w := 1.0 - q2 * q2
+						e += SK[j] * w * sqrt(w)
+				if e > 0.0:
+					var fall: float = 1.35 - (r - 200.0) / 330.0
+					var si := int((ang + 0.36) * 700.0)
+					var fi: float = (1.0 if fall > 1.0 else (0.0 if fall < 0.0 else fall)) * (0.7 + 0.45 * STR[clampi(si, 0, 511)]) * boost
+					e *= fi
+					if e >= 0.06:
+						var lv := 6 if e > 1.05 else (5 if e > 0.78 else (4 if e > 0.52 else (3 if e > 0.3 else 2)))
+						R.c[i] = Cc[lv] if on_floor else Lp[lv]
+						R.a[i] = 0.85 if on_floor else minf(0.78, 0.12 + e * 0.5)
+						R.l[i] = c4
+						R.k[i] = e * (0.32 if on_floor else 0.26)
+				i += 1
+				r += AX
+				nn += NX)
 	q.glow(-168.0, -178.0, 130.0, c3, 0.3)
 	q.glow(-168.0, -178.0, 50.0, c5, 0.35)
 	motes(q, t, S, Cc, sh, false)

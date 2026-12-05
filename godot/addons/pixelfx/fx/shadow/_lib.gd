@@ -12,7 +12,7 @@ static func unlight(p, x0: float, y0: float, x1: float, y1: float, dark: Callabl
 	var w: int = p.w
 	var ox: int = p.ox
 	var oy: int = p.oy
-	var L: PackedInt64Array = p.L
+	var L: PackedInt32Array = p.L
 	p.each(x0, y0, x1, y1, func(x: float, y: float, sx: int, sy: int) -> void:
 		if not bool(dark.call(x, y)):
 			return
@@ -123,7 +123,7 @@ class BlackStar extends RefCounted:
 		return i >= 0 and j >= 0 and i < n and j < n and data[j * n + i] == 1
 
 	func unlight(p) -> void:
-		var Lb: PackedInt64Array = p.L
+		var Lb: PackedInt32Array = p.L
 		var w: int = p.w
 		var h: int = p.h
 		var ox: int = p.ox

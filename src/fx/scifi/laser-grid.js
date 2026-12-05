@@ -116,17 +116,37 @@ export function draw(p, t, o) {
   // a low red pool on the floor under it all
   for (let x = -40; x <= 40; x += 20) p.glow(x, -2, 20, C[3], 0.12);
   // haze hanging in the air, thickest low down, seen only where a beam passes through it and lights it red
-  const ph = t / D;
-  for (let y = -60; y < 0; y++)
+  const ph = t / D, ph3 = ph * 3, sinPh = 0.4 * Math.sin(TAU * ph);
+  const by0 = B[0][1], by1 = B[1][1], by2 = B[2][1];
+  const b3x0 = B[3][0], b3y0 = B[3][1], b3dx = B[3][2] - b3x0, b3dy = B[3][3] - b3y0, b3inv = 1 / (b3dx * b3dx + b3dy * b3dy);
+  const b4x0 = B[4][0], b4y0 = B[4][1], b4dx = B[4][2] - b4x0, b4dy = B[4][3] - b4y0, b4inv = 1 / (b4dx * b4dx + b4dy * b4dy);
+  const c1 = C[1], c3 = C[3], c4 = C[4];
+  for (let y = -60; y < 0; y++) {
+    const py = y + 0.5;
+    let dh = Math.abs(py - by0);
+    const dh1 = Math.abs(py - by1); if (dh1 < dh) dh = dh1;
+    const dh2 = Math.abs(py - by2); if (dh2 < dh) dh = dh2;
+    const low = 0.35 + 0.65 * clamp((y + 60) / 50);
+    const ny = py / 7 + sinPh;
+    const b3py = (py - b3y0) * b3dy, b4py = (py - b4y0) * b4dy;
     for (let x = -IN + 1; x < IN; x++) {
-      let d = 99;
-      for (const b of B) d = Math.min(d, near(b, x + 0.5, y + 0.5));
+      const px = x + 0.5;
+      let d = dh;
+      let u3 = ((px - b3x0) * b3dx + b3py) * b3inv;
+      if (u3 < 0) u3 = 0; else if (u3 > 1) u3 = 1;
+      const e3x = b3x0 + b3dx * u3 - px, e3y = b3y0 + b3dy * u3 - py, d3 = Math.sqrt(e3x * e3x + e3y * e3y);
+      if (d3 < d) d = d3;
+      let u4 = ((px - b4x0) * b4dx + b4py) * b4inv;
+      if (u4 < 0) u4 = 0; else if (u4 > 1) u4 = 1;
+      const e4x = b4x0 + b4dx * u4 - px, e4y = b4y0 + b4dy * u4 - py, d4 = Math.sqrt(e4x * e4x + e4y * e4y);
+      if (d4 < d) d = d4;
       if (d > 11) continue;
-      const low = 0.35 + 0.65 * clamp((y + 60) / 50), n = 0.5 + 0.5 * tileFbm((x + 0.5) / 18 + ph * 3, (y + 0.5) / 7 + 0.4 * Math.sin(TAU * ph), 3, 0, S + 7, 2), dens = clamp((n - 0.42) * 2.2) * low;
+      const n = 0.5 + 0.5 * tileFbm(px / 18 + ph3, ny, 3, 0, S + 7, 2), dens = clamp((n - 0.42) * 2.2) * low;
       if (dens <= 0.02) continue;
       const lit = Math.exp(-d / 4.5);
-      p.blend(x + 0.5, y + 0.5, lit > 0.5 ? C[4] : lit > 0.15 ? C[3] : C[1], dens * 0.8 * lit);
+      p.blend(px, py, lit > 0.5 ? c4 : lit > 0.15 ? c3 : c1, dens * 0.8 * lit);
     }
+  }
   for (const s of [-1, 1]) post(p, s, H, C, t);
   for (const b of B) laser(p, b, C, t, S);
   // dust and haze motes, invisible until a beam catches them

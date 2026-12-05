@@ -13,17 +13,27 @@ static func is_screen(meta: Dictionary) -> bool:
 	return w >= 320 and abs(float(w) / h - 16.0 / 9.0) < 0.05
 
 static func edge_fade(f, E := 8) -> void:
+	if not f.has_light:
+		return
 	var w: int = f.w
 	var h: int = f.h
-	var L: PackedInt64Array = f.light
-	for y in h:
+	var L: PackedInt32Array = f.light
+	var lx0: PackedInt32Array = f.light_x0
+	var lx1: PackedInt32Array = f.light_x1
+	var ly0: int = maxi(0, f.light_y0)
+	var ly1: int = mini(h - 1, f.light_y1)
+	for y in range(ly0, ly1 + 1):
+		var rx0 := lx0[y]
+		var rx1 := lx1[y]
+		if rx0 > rx1:
+			continue
 		var ey: int = mini(y, h - 1 - y)
-		var x := 0
-		while x < w:
+		var x: int = maxi(0, rx0)
+		var x_end: int = mini(w - 1, rx1)
+		while x <= x_end:
 			var e: int = mini(mini(ey, x), w - 1 - x)
 			if e >= E:
-				x = w - 1 - E
-				x += 1
+				x = w - E
 				continue
 			var i := y * w + x
 			var l := L[i]

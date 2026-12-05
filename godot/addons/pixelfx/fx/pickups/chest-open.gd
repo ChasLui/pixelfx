@@ -440,7 +440,7 @@ class Inst extends RefCounted:
 			SELF.L.begin(-20.0, -32.0)
 			SELF.paint_chest(C8, W, lid_angle(0.0), 0.3)
 			SELF.L.outline(W[0])
-			var col: PackedInt64Array = SELF.L.f.color
+			var col: PackedInt32Array = SELF.L.f.color
 			var fw: int = SELF.L.f.w
 			var fox: int = SELF.L.f.ox
 			var foy: int = SELF.L.f.oy

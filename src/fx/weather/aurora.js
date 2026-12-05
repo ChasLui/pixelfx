@@ -37,19 +37,17 @@ function blur(src, dst, r) {
   for (let y = 0; y < H; y++) {
     let acc = 0;
     const o = y * W;
-    for (let x = -r; x < W + r; x++) {
-      if (x + r < W) acc += src[o + Math.min(W - 1, x + r)];
-      if (x - r - 1 >= 0) acc -= src[o + x - r - 1];
-      if (x >= 0 && x < W) TMP[o + x] = acc / n;
-    }
+    for (let x = -r; x < 0; x++) acc += src[o + x + r];
+    for (let x = 0; x <= r; x++) { acc += src[o + x + r]; TMP[o + x] = acc / n; }
+    for (let x = r + 1; x < W - r; x++) { acc += src[o + x + r] - src[o + x - r - 1]; TMP[o + x] = acc / n; }
+    for (let x = W - r; x < W; x++) { acc -= src[o + x - r - 1]; TMP[o + x] = acc / n; }
   }
   for (let x = 0; x < W; x++) {
     let acc = 0;
-    for (let y = -r; y < H + r; y++) {
-      if (y + r < H) acc += TMP[Math.min(H - 1, y + r) * W + x];
-      if (y - r - 1 >= 0) acc -= TMP[(y - r - 1) * W + x];
-      if (y >= 0 && y < H) dst[y * W + x] = acc / n;
-    }
+    for (let y = -r; y < 0; y++) acc += TMP[(y + r) * W + x];
+    for (let y = 0; y <= r; y++) { acc += TMP[(y + r) * W + x]; dst[y * W + x] = acc / n; }
+    for (let y = r + 1; y < H - r; y++) { acc += TMP[(y + r) * W + x] - TMP[(y - r - 1) * W + x]; dst[y * W + x] = acc / n; }
+    for (let y = H - r; y < H; y++) { acc -= TMP[(y - r - 1) * W + x]; dst[y * W + x] = acc / n; }
   }
 }
 const cyc = (t, c, ph = 0) => (TAU * c * t) / D + ph;
@@ -126,14 +124,26 @@ function curtain(q, c, n, t, F, breath, rays, G) {
     p2 = p1;
     p1 = r1;
     if (xi < -1 || xi >= W) continue;
-    const top = Math.max(0, Math.floor(hem - h - Y0)), bot = Math.min(H - 1, Math.floor(hem - Y0) + 3), inv = 1 / h, k0 = k * 0.5 * (1 - fr), k1 = k * 0.5 * fr;
-    let v = (hem - Y0 - 0.5 - top) * inv;
-    for (let yi = top; yi <= bot; yi++, v -= inv) {
-      // above the hem: the ray; below it: a skirt of glow gone within three pixels
-      const pr = v >= 0 ? PROF[Math.min(200, (v * 200) | 0)] : Math.max(0, 0.45 + v * h * 0.16), o = yi * W + xi, hv = v + c.hue < 0 ? 0 : v + c.hue > 1 ? 1 : v + c.hue;
-      if (pr <= 0) continue;
-      if (xi >= 0) (I[o] += k0 * pr), (HV[o] += k0 * pr * hv);
-      if (xi + 1 < W) (I[o + 1] += k1 * pr), (HV[o + 1] += k1 * pr * hv);
+    const top = Math.max(0, Math.floor(hem - h - Y0)), bot = Math.min(H - 1, Math.floor(hem - Y0) + 3), inv = 1 / h, k0 = k * 0.5 * (1 - fr), k1 = k * 0.5 * fr, hue = c.hue, h16 = h * 0.16;
+    let v = (hem - Y0 - 0.5 - top) * inv, o = top * W + xi;
+    if (xi >= 0 && xi + 1 < W) {
+      for (let yi = top; yi <= bot; yi++, v -= inv, o += W) {
+        const pr = v >= 0 ? PROF[Math.min(200, (v * 200) | 0)] : 0.45 + v * h16;
+        if (pr <= 0) continue;
+        let hv = v + hue; if (hv < 0) hv = 0; else if (hv > 1) hv = 1;
+        const w0 = k0 * pr, w1 = k1 * pr;
+        I[o] += w0; HV[o] += w0 * hv;
+        I[o + 1] += w1; HV[o + 1] += w1 * hv;
+      }
+    } else {
+      const hasL = xi >= 0, hasR = xi + 1 < W;
+      for (let yi = top; yi <= bot; yi++, v -= inv, o += W) {
+        const pr = v >= 0 ? PROF[Math.min(200, (v * 200) | 0)] : 0.45 + v * h16;
+        if (pr <= 0) continue;
+        let hv = v + hue; if (hv < 0) hv = 0; else if (hv > 1) hv = 1;
+        if (hasL) { const w0 = k0 * pr; I[o] += w0; HV[o] += w0 * hv; }
+        if (hasR) { const w1 = k1 * pr; I[o + 1] += w1; HV[o + 1] += w1 * hv; }
+      }
     }
   }
 }

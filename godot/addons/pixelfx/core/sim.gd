@@ -76,7 +76,7 @@ class Particles extends RefCounted:
 			match p.k:
 				SIM.P.FIRE:
 					p.vy -= 95.0 * dt
-					p.vx += MATH.sin(t * 17.0 + p.seed) * 30.0 * dt
+					p.vx += sin(t * 17.0 + p.seed) * 30.0 * dt
 					p.vx -= p.vx * 5.0 * dt
 					p.vy -= p.vy * 3.2 * dt
 				SIM.P.GRIT:
@@ -132,16 +132,16 @@ class Particles extends RefCounted:
 				SIM.P.FLAKE:
 					p.vx -= p.vx * 2.2 * dt
 					p.vy -= p.vy * 2.2 * dt - 35.0 * dt
-					p.x += MATH.sin(t * 2.5 + p.seed) * 7.0 * dt
+					p.x += sin(t * 2.5 + p.seed) * 7.0 * dt
 				SIM.P.EMBER:
-					p.vy += (-30.0 + MATH.sin(t * 3.0 + p.seed) * 20.0) * dt
-					p.vx += MATH.cos(t * 2.3 + p.seed) * 45.0 * dt
+					p.vy += (-30.0 + sin(t * 3.0 + p.seed) * 20.0) * dt
+					p.vx += cos(t * 2.3 + p.seed) * 45.0 * dt
 					p.vx -= p.vx * 1.6 * dt
 					p.vy -= p.vy * 1.6 * dt
 				SIM.P.SMOKE:
 					var big_smoke: bool = (p.flag & SIM.PF.BIG) != 0
 					p.vy -= (23.0 if big_smoke else 16.0) * dt
-					p.vx += MATH.sin(t * 1.3 + p.seed) * 8.0 * dt
+					p.vx += sin(t * 1.3 + p.seed) * 8.0 * dt
 					p.vx -= p.vx * 1.6 * dt
 					p.vy -= p.vy * 1.2 * dt
 				SIM.P.MOTE:
@@ -165,25 +165,35 @@ class Particles extends RefCounted:
 			var k: float = q.life / q.max
 			var x: float = q.x
 			var y: float = q.y
-			var sp: float = sqrt(q.vx * q.vx + q.vy * q.vy)
-			if sp == 0.0:
-				sp = 1.0
-			var ux: float = q.vx / sp
-			var uy: float = q.vy / sp
 			match q.k:
 				SIM.P.SPARK:
+					var sp: float = sqrt(q.vx * q.vx + q.vy * q.vy)
+					if sp == 0.0:
+						sp = 1.0
+					var ux: float = q.vx / sp
+					var uy: float = q.vy / sp
 					var head: int = sparks[0] if k > 0.6 else (sparks[1] if k > 0.3 else sparks[2])
 					var length := minf(9.0, 1.0 + sp * 0.022)
 					p.line(x - ux * length, y - uy * length, x - ux * length * 0.4, y - uy * length * 0.4, head if k > 0.5 else sparks[sparks.size() - 1])
 					p.line(x - ux * length * 0.45, y - uy * length * 0.45, x, y, head)
 					p.glow(x, y, 3.0, head, 0.45 * k)
 				SIM.P.MOTE:
+					var sp: float = sqrt(q.vx * q.vx + q.vy * q.vy)
+					if sp == 0.0:
+						sp = 1.0
+					var ux: float = q.vx / sp
+					var uy: float = q.vy / sp
 					var length: float = minf(16.0, 0.5 + sp * 0.026) * q.size
 					var a: float = (k / 0.35) if k < 0.35 else 1.0
 					p.line(x - ux * length, y - uy * length, x - ux * length * 0.35, y - uy * length * 0.35, COLOR.scale(q.col, 0.55), a)
 					p.line(x - ux * length * 0.4, y - uy * length * 0.4, x, y, q.col, a)
 					p.glow(x, y, 2.5 + q.size, q.col, 0.4 * k)
 				SIM.P.STREAK:
+					var sp: float = sqrt(q.vx * q.vx + q.vy * q.vy)
+					if sp == 0.0:
+						sp = 1.0
+					var ux: float = q.vx / sp
+					var uy: float = q.vy / sp
 					var L := MATH.clamp(sp / 30.0, 1.0, 7.0)
 					var d := L
 					while d >= 0.0:

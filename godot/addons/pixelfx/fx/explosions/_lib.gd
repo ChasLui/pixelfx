@@ -122,6 +122,82 @@ static func fade_edges(ps, x0: float, x1: float, w := 30.0, y1 := INF) -> void:
 static func pool(p, x: float, y: float, rx: float, ry: float, c, k: float) -> void:
 	if k <= 0.004 or rx < 1.0 or ry < 0.5:
 		return
+	var fk: float = p.fade * p.lightK
+	if k * fk <= 0.004:
+		return
+	if p.sn == 0.0 and p.cs == 1.0:
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pw: int = p.w
+		var scx: float = ptx + x * pfx
+		var ax: float = ptx + (x - rx) * pfx
+		var bx: float = ptx + (x + rx) * pfx
+		var sx0: int = maxi(int(floor(minf(ax, bx))), pox)
+		var sx1: int = mini(int(ceil(maxf(ax, bx))), pox + pw - 1)
+		var sy0: int = maxi(int(floor(pty + y - ry)), poy)
+		var sy1: int = mini(int(ceil(pty + y + ry)), poy + p.h - 1)
+		if sx0 > sx1 or sy0 > sy1:
+			return
+		var ci: int = int(c)
+		var cr: float = float(ci & 255)
+		var cg: float = float((ci >> 8) & 255)
+		var cb: float = float((ci >> 16) & 255)
+		var lbuf: PackedInt32Array = p.L
+		var lx0: PackedInt32Array = p.frame.light_x0
+		var lx1: PackedInt32Array = p.frame.light_x1
+		var ly_min: int = p.h
+		var ly_max: int = -1
+		for sy in range(sy0, sy1 + 1):
+			var dy: float = ((sy + 0.5 - pty) - y) / ry
+			var dy2: float = dy * dy
+			if dy2 >= 1.0:
+				continue
+			var hw: float = rx * sqrt(1.0 - dy2)
+			var ex0: int = maxi(sx0, int(floor(scx - hw - 1.0)))
+			var ex1: int = mini(sx1, int(ceil(scx + hw + 1.0)))
+			var ry0: int = sy - poy
+			var row: int = ry0 * pw - pox
+			var rmin: int = pw
+			var rmax: int = -1
+			for sx in range(ex0, ex1 + 1):
+				var dx: float = ((sx + 0.5 - ptx) * pfx - x) / rx
+				var d: float = dx * dx + dy2
+				if d >= 1.0:
+					continue
+				var f: float = 1.0 - sqrt(d)
+				var kk: float = (f * f * k) * fk
+				if kk <= 0.004:
+					continue
+				var i: int = row + sx
+				var dd: int = lbuf[i]
+				var rr: int = int(minf(255.0, float(dd & 255) + cr * kk))
+				var gg: int = int(minf(255.0, float((dd >> 8) & 255) + cg * kk))
+				var bb: int = int(minf(255.0, float((dd >> 16) & 255) + cb * kk))
+				lbuf[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
+				var rxv: int = sx - pox
+				if rxv < rmin:
+					rmin = rxv
+				if rxv > rmax:
+					rmax = rxv
+			if rmin <= rmax:
+				if rmin < lx0[ry0]:
+					lx0[ry0] = rmin
+				if rmax > lx1[ry0]:
+					lx1[ry0] = rmax
+				if ry0 < ly_min:
+					ly_min = ry0
+				if ry0 > ly_max:
+					ly_max = ry0
+		if ly_min <= ly_max:
+			if ly_min < p.frame.light_y0:
+				p.frame.light_y0 = ly_min
+			if ly_max > p.frame.light_y1:
+				p.frame.light_y1 = ly_max
+			p.frame.has_light = true
+		return
 	p.shade(x - rx, y - ry, x + rx, y + ry, func(px: float, py: float, out) -> void:
 		var dx: float = (px - x) / rx
 		var dy: float = (py - y) / ry
@@ -202,6 +278,92 @@ static func rock(p, b: Dictionary, st: Dictionary, FR: Array) -> void:
 
 static func glow_dome(p, x: float, y: float, R: float, w: float, c, k: float, box := [-INF, -INF, INF, INF]) -> void:
 	if k <= 0.004 or w < 1.0:
+		return
+	var fk: float = p.fade * p.lightK
+	if k * fk <= 0.004:
+		return
+	if p.sn == 0.0 and p.cs == 1.0:
+		var bx0: float = maxf(box[0], x - R - w)
+		var by0: float = maxf(box[1], y - R - w)
+		var bx1: float = minf(box[2], x + R + w)
+		var by1: float = minf(box[3], y + 0.5)
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pw: int = p.w
+		var ax: float = ptx + bx0 * pfx
+		var bx: float = ptx + bx1 * pfx
+		var sx0: int = maxi(int(floor(minf(ax, bx))), pox)
+		var sx1: int = mini(int(ceil(maxf(ax, bx))), pox + pw - 1)
+		var sy0: int = maxi(int(floor(pty + by0)), poy)
+		var sy1: int = mini(int(ceil(pty + by1)), poy + p.h - 1)
+		if sx0 > sx1 or sy0 > sy1:
+			return
+		var E: float = R + w
+		var E2: float = E * E
+		var r_in: float = maxf(0.0, R - w)
+		var r_in2: float = r_in * r_in
+		var scx: float = ptx + x * pfx
+		var ci: int = int(c)
+		var cr: float = float(ci & 255)
+		var cg: float = float((ci >> 8) & 255)
+		var cb: float = float((ci >> 16) & 255)
+		var lbuf: PackedInt32Array = p.L
+		var lx0: PackedInt32Array = p.frame.light_x0
+		var lx1: PackedInt32Array = p.frame.light_x1
+		var ly_min: int = p.h
+		var ly_max: int = -1
+		for sy in range(sy0, sy1 + 1):
+			var dy: float = (sy + 0.5 - pty) - y
+			var dy2: float = dy * dy
+			if dy2 >= E2:
+				continue
+			var hw: float = sqrt(E2 - dy2)
+			var ex0: int = maxi(sx0, int(floor(scx - hw - 1.0)))
+			var ex1: int = mini(sx1, int(ceil(scx + hw + 1.0)))
+			var ry0: int = sy - poy
+			var row: int = ry0 * pw - pox
+			var rmin: int = pw
+			var rmax: int = -1
+			for sx in range(ex0, ex1 + 1):
+				var dx: float = (sx + 0.5 - ptx) * pfx - x
+				var d2: float = dx * dx + dy2
+				if d2 >= E2 or (r_in > 0.0 and d2 <= r_in2):
+					continue
+				var d: float = absf(sqrt(d2) - R) / w
+				if d >= 1.0:
+					continue
+				var kk: float = ((1.0 - d) * (1.0 - d) * k) * fk
+				if kk <= 0.004:
+					continue
+				var i: int = row + sx
+				var dd: int = lbuf[i]
+				var rr: int = int(minf(255.0, float(dd & 255) + cr * kk))
+				var gg: int = int(minf(255.0, float((dd >> 8) & 255) + cg * kk))
+				var bb: int = int(minf(255.0, float((dd >> 16) & 255) + cb * kk))
+				lbuf[i] = (255 << 24) | (bb << 16) | (gg << 8) | rr
+				var rxv: int = sx - pox
+				if rxv < rmin:
+					rmin = rxv
+				if rxv > rmax:
+					rmax = rxv
+			if rmin <= rmax:
+				if rmin < lx0[ry0]:
+					lx0[ry0] = rmin
+				if rmax > lx1[ry0]:
+					lx1[ry0] = rmax
+				if ry0 < ly_min:
+					ly_min = ry0
+				if ry0 > ly_max:
+					ly_max = ry0
+		if ly_min <= ly_max:
+			if ly_min < p.frame.light_y0:
+				p.frame.light_y0 = ly_min
+			if ly_max > p.frame.light_y1:
+				p.frame.light_y1 = ly_max
+			p.frame.has_light = true
 		return
 	p.shade(maxf(box[0], x - R - w), maxf(box[1], y - R - w), minf(box[2], x + R + w), minf(box[3], y + 0.5), func(px: float, py: float, out) -> void:
 		var d: float = absf(sqrt((px - x) * (px - x) + (py - y) * (py - y)) - R) / w
@@ -319,9 +481,170 @@ static func lobe(p, x: float, y: float, r: float, FR: Array, SM: Array, fire: fl
 	var n := FR.size()
 	var m := SM.size()
 	var back := 1 if z < -0.35 else 0
+	var bd := back + dark
 	var rim: float = 1.0 - minf(0.35, 1.6 / r)
 	var seam: float = 1.0 - minf(0.3, 1.3 / r)
 	var soft: float = 0.55 + 0.4 * (1.0 - minf(1.0, a))
+	if p.sn == 0.0 and p.cs == 1.0:
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pw: int = p.w
+		var ax: float = ptx + (x - r) * pfx
+		var bx: float = ptx + (x + r) * pfx
+		var sx0: int = maxi(pox, int(floor(minf(ax, bx))))
+		var sx1: int = mini(pox + pw - 1, int(ceil(maxf(ax, bx))))
+		var sy0: int = maxi(poy, int(floor(pty + y - r)))
+		var sy1: int = mini(poy + p.h - 1, int(ceil(pty + y + r)))
+		if sx0 > sx1 or sy0 > sy1:
+			return
+		var cbuf: PackedInt32Array = p.C
+		var lbuf: PackedInt32Array = p.L
+		var lx0: PackedInt32Array = p.frame.light_x0
+		var lx1: PackedInt32Array = p.frame.light_x1
+		var fd: float = p.fade
+		var lk: float = fd * p.lightK
+		var cx: float = ptx + x * pfx
+		var sm0: int = SM[mini(m - 1, 0 + bd)]
+		var sm1: int = SM[mini(m - 1, 1 + bd)]
+		var sm2: int = SM[mini(m - 1, 2 + bd)]
+		var sm3: int = SM[mini(m - 1, 3 + bd)]
+		var sm4: int = SM[mini(m - 1, 4 + bd)]
+		var has_fire: bool = fire > 0.0
+		var has_glow: bool = glow > 0.0
+		var fr4: int = 0
+		var fr5: int = 0
+		var fr6: int = 0
+		var fr7: int = 0
+		var sm3_g6: int = 0
+		var sm4_g6: int = 0
+		var sm3_g7: int = 0
+		var sm4_g7: int = 0
+		if has_glow and n >= 8:
+			fr4 = FR[4]
+			fr5 = FR[5]
+			fr6 = FR[6]
+			fr7 = FR[7]
+			sm3_g6 = COLOR.mix(sm3, fr6, 0.6)
+			sm4_g6 = COLOR.mix(sm4, fr6, 0.6)
+			sm3_g7 = COLOR.mix(sm3, fr7, 0.45)
+			sm4_g7 = COLOR.mix(sm4, fr7, 0.45)
+		var a_solid: float = a * fd
+		var a_rim: float = a * soft * fd
+		var ly_min: int = p.h
+		var ly_max: int = -1
+		for sy in range(sy0, sy1 + 1):
+			var ly: float = sy + 0.5 - pty
+			var dy: float = (ly - y) / r
+			var dy2: float = dy * dy
+			if dy2 >= 1.0:
+				continue
+			var hw: float = r * sqrt(1.0 - dy2)
+			var ex0: int = maxi(sx0, int(floor(cx - hw - 0.5)))
+			var ex1: int = mini(sx1, int(ceil(cx + hw)))
+			var ry0: int = sy - poy
+			var row: int = ry0 * pw - pox
+			var rmin: int = pw
+			var rmax: int = -1
+			for sx in range(ex0, ex1 + 1):
+				var dx: float = ((sx + 0.5 - ptx) * pfx - x) / r
+				var d2: float = dx * dx + dy2
+				if d2 > 1.0:
+					continue
+				var d: float = sqrt(d2)
+				var nz: float = sqrt(1.0 - d2)
+				var sky: float = -0.5 * dx - 0.66 * dy + 0.56 * nz
+				var v: float = fire * (1.32 - 0.78 * d) + 0.14 * sky * fire if has_fire else 0.0
+				var c: int = 0
+				var kk := 0.0
+				var solid := false
+				if v > 0.44:
+					var i: int = mini(n - 3, maxi(0, int(floor((1.3 - v) * (n - 1) * 0.78))))
+					if d > seam:
+						i = mini(6, maxi(4, i + 2))
+					elif d > seam - 0.22:
+						i = mini(n - 3, i + 1)
+					c = FR[i]
+					kk = 0.05 * fire
+					solid = true
+				elif style != 0:
+					var lam: float = -0.42 * dx - 0.78 * dy + 0.46 * nz
+					if lam > 0.66 and d > 0.4:
+						c = sm0
+					elif lam > 0.16:
+						c = sm1
+					elif lam > -0.3:
+						c = sm2
+					else:
+						var deep := lam < -0.64
+						c = sm4 if deep else sm3
+						if has_glow:
+							var g: float = glow * (0.6 + 0.4 * dy)
+							if g > 0.55:
+								c = fr5 if g > 0.8 else fr6
+								kk = 0.08 * g
+							elif g > 0.34:
+								c = sm4_g6 if deep else sm3_g6
+							elif g > 0.16:
+								c = sm4_g7 if deep else sm3_g7
+				else:
+					var g: float = glow * (0.82 * dy + 0.3 * nz) if has_glow else 0.0
+					if g > 0.45:
+						c = fr4 if g > 0.66 else fr5
+						kk = 0.1 * glow
+					elif g > 0.3:
+						c = fr6
+					elif g > 0.2:
+						c = fr7
+					else:
+						var s: float = sky * 0.5 + 0.5
+						c = sm0 if s > 0.8 else (sm1 if s > 0.62 else (sm2 if s > 0.42 else (sm3 if s > 0.22 else sm4)))
+				var aa: float = a_solid if (solid or d <= rim) else a_rim
+				var idx: int = row + sx
+				if c != 0 and aa > 0.004:
+					var dd: int = cbuf[idx]
+					if dd == 0:
+						cbuf[idx] = ((int(aa * 255.0) & 255) << 24) | (c & 0xFFFFFF)
+					else:
+						var da: float = float((dd >> 24) & 255) / 255.0
+						var oa: float = aa + da * (1.0 - aa)
+						var kb: float = aa / oa
+						var ik: float = 1.0 - kb
+						var cr: int = int(float((c >> 16) & 255) * kb + float((dd >> 16) & 255) * ik) & 255
+						var cg: int = int(float((c >> 8) & 255) * kb + float((dd >> 8) & 255) * ik) & 255
+						var cb: int = int(float(c & 255) * kb + float(dd & 255) * ik) & 255
+						cbuf[idx] = ((int(oa * 255.0) & 255) << 24) | (cr << 16) | (cg << 8) | cb
+				if kk > 0.0:
+					var k2: float = kk * lk
+					if k2 > 0.004:
+						var dl: int = lbuf[idx]
+						var lr: int = int(minf(255.0, float(dl & 255) + float(c & 255) * k2))
+						var lg: int = int(minf(255.0, float((dl >> 8) & 255) + float((c >> 8) & 255) * k2))
+						var lb: int = int(minf(255.0, float((dl >> 16) & 255) + float((c >> 16) & 255) * k2))
+						lbuf[idx] = (255 << 24) | (lb << 16) | (lg << 8) | lr
+						var rxv: int = sx - pox
+						if rxv < rmin:
+							rmin = rxv
+						if rxv > rmax:
+							rmax = rxv
+			if rmin <= rmax:
+				if rmin < lx0[ry0]:
+					lx0[ry0] = rmin
+				if rmax > lx1[ry0]:
+					lx1[ry0] = rmax
+				if ry0 < ly_min:
+					ly_min = ry0
+				if ry0 > ly_max:
+					ly_max = ry0
+		if ly_min <= ly_max:
+			if ly_min < p.frame.light_y0:
+				p.frame.light_y0 = ly_min
+			if ly_max > p.frame.light_y1:
+				p.frame.light_y1 = ly_max
+			p.frame.has_light = true
+		return
 	var pixel := func(lx: float, ly: float, sx: int, sy: int) -> void:
 		var dx: float = (lx - x) / r
 		var dy: float = (ly - y) / r
@@ -377,26 +700,7 @@ static func lobe(p, x: float, y: float, r: float, FR: Array, SM: Array, fire: fl
 		p.blend_px(sx, sy, c, a if (solid or d <= rim) else a * soft)
 		if kk > 0.0:
 			p.add(sx, sy, c, kk)
-	if p.sn != 0.0 or p.cs != 1.0:
-		p.each(x - r, y - r, x + r, y + r, pixel)
-		return
-	var ax: float = p.tx + (x - r) * p.fx
-	var bx: float = p.tx + (x + r) * p.fx
-	var sx0: int = maxi(p.ox, int(floor(minf(ax, bx))))
-	var sx1: int = mini(p.ox + p.w - 1, int(ceil(maxf(ax, bx))))
-	var sy0: int = maxi(p.oy, int(floor(p.ty + y - r)))
-	var sy1: int = mini(p.oy + p.h - 1, int(ceil(p.ty + y + r)))
-	for sy in range(sy0, sy1 + 1):
-		var ly: float = sy + 0.5 - p.ty
-		var q: float = (ly - y) / r
-		if q * q >= 1.0:
-			continue
-		var hw: float = r * sqrt(1.0 - q * q)
-		var cx: float = p.tx + x * p.fx
-		var ex0: int = maxi(sx0, int(floor(cx - hw - 0.5)))
-		var ex1: int = mini(sx1, int(ceil(cx + hw)))
-		for sx in range(ex0, ex1 + 1):
-			pixel.call((sx + 0.5 - p.tx) * p.fx, ly, sx, sy)
+	p.each(x - r, y - r, x + r, y + r, pixel)
 
 class Plume extends RefCounted:
 	const SELF = preload("res://addons/pixelfx/fx/explosions/_lib.gd")

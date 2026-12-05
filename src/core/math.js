@@ -50,19 +50,35 @@ export const ease = {
   },
 };
 
+function hashStep(h, n) {
+  h = Math.imul(h ^ (n | 0), 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  return h ^ (h >>> 16);
+}
+
 /** 32-bit integer hash of any number of integers. */
-export function hash(...ns) {
+export function hash(a, b, c, d) {
+  const len = arguments.length;
   let h = 0x9e3779b9;
-  for (const n of ns) {
-    h = Math.imul(h ^ (n | 0), 0x85ebca6b);
-    h ^= h >>> 13;
-    h = Math.imul(h, 0xc2b2ae35);
-    h ^= h >>> 16;
-  }
+  if (len >= 1) h = hashStep(h, a);
+  if (len >= 2) h = hashStep(h, b);
+  if (len >= 3) h = hashStep(h, c);
+  if (len >= 4) h = hashStep(h, d);
+  for (let i = 4; i < len; i++) h = hashStep(h, arguments[i]);
   return h >>> 0;
 }
 /** Deterministic random number in [0, 1) from integers (seed, particle index, which value...). */
-export const rand = (...ns) => hash(...ns) / 4294967296;
+export function rand(a, b, c, d) {
+  const len = arguments.length;
+  let h = 0x9e3779b9;
+  if (len >= 1) h = hashStep(h, a);
+  if (len >= 2) h = hashStep(h, b);
+  if (len >= 3) h = hashStep(h, c);
+  if (len >= 4) h = hashStep(h, d);
+  for (let i = 4; i < len; i++) h = hashStep(h, arguments[i]);
+  return (h >>> 0) / 4294967296;
+}
 
 /** Seeded random generator (mulberry32). */
 export class Rng {
@@ -98,17 +114,33 @@ export class Rng {
 /** A generator for one particle: rng(seed, i) gives the same numbers every frame. */
 export const rng = (...ns) => new Rng(hash(...ns));
 
+function rand2(x, seed) {
+  let h = hashStep(0x9e3779b9, x);
+  h = hashStep(h, seed);
+  return (h >>> 0) / 4294967296;
+}
+function rand3(x, y, seed) {
+  let h = hashStep(0x9e3779b9, x);
+  h = hashStep(h, y);
+  h = hashStep(h, seed);
+  return (h >>> 0) / 4294967296;
+}
+
+const tileCache = new Map();
+
 /** Smooth 1D value noise in [-1, 1]. */
 export function noise(x, seed = 0) {
   const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
-  return lerp(rand(i, seed), rand(i + 1, seed), u) * 2 - 1;
+  const a = rand2(i, seed), b = rand2(i + 1, seed);
+  return (a + (b - a) * u) * 2 - 1;
 }
 /** Smooth 2D value noise in [-1, 1]. */
 export function noise2(x, y, seed = 0) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-  const a = rand(ix, iy, seed), b = rand(ix + 1, iy, seed), c = rand(ix, iy + 1, seed), d = rand(ix + 1, iy + 1, seed);
-  return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2 - 1;
+  const a = rand3(ix, iy, seed), b = rand3(ix + 1, iy, seed), c = rand3(ix, iy + 1, seed), d = rand3(ix + 1, iy + 1, seed);
+  const ab = a + (b - a) * ux, cd = c + (d - c) * ux;
+  return (ab + (cd - ab) * uy) * 2 - 1;
 }
 /** Fractal 2D noise in about [-1, 1]. */
 export function fbm(x, y, seed = 0, octaves = 3) {
@@ -129,10 +161,29 @@ export function fbm(x, y, seed = 0, octaves = 3) {
 export function tileNoise(x, y, px = 0, py = 0, seed = 0) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-  const x0 = px ? wrap(ix, px) : ix, x1 = px ? wrap(ix + 1, px) : ix + 1;
-  const y0 = py ? wrap(iy, py) : iy, y1 = py ? wrap(iy + 1, py) : iy + 1;
-  const a = rand(x0, y0, seed), b = rand(x1, y0, seed), c = rand(x0, y1, seed), d = rand(x1, y1, seed);
-  return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2 - 1;
+  const x0 = px ? ((ix % px) + px) % px : ix, x1 = px ? (((ix + 1) % px) + px) % px : ix + 1;
+  const y0 = py ? ((iy % py) + py) % py : iy, y1 = py ? (((iy + 1) % py) + py) % py : iy + 1;
+  if (px > 0 && py > 0 && (px | 0) === px && (py | 0) === py && px * py <= 4096) {
+    const iseed = seed | 0;
+    const key = px * 4294967296 + py * 65536 + (iseed & 0xffff) + ((iseed >>> 16) * 0.0000152587890625);
+    let g = tileCache.get(key);
+    if (!g) {
+      if (tileCache.size > 256) tileCache.clear();
+      g = new Float64Array(px * py);
+      for (let gy = 0; gy < py; gy++) {
+        const row = gy * px;
+        for (let gx = 0; gx < px; gx++) g[row + gx] = rand3(gx, gy, iseed);
+      }
+      tileCache.set(key, g);
+    }
+    const r0 = y0 * px, r1 = y1 * px;
+    const a = g[r0 + x0], b = g[r0 + x1], c = g[r1 + x0], d = g[r1 + x1];
+    const ab = a + (b - a) * ux, cd = c + (d - c) * ux;
+    return (ab + (cd - ab) * uy) * 2 - 1;
+  }
+  const a = rand3(x0, y0, seed), b = rand3(x1, y0, seed), c = rand3(x0, y1, seed), d = rand3(x1, y1, seed);
+  const ab = a + (b - a) * ux, cd = c + (d - c) * ux;
+  return (ab + (cd - ab) * uy) * 2 - 1;
 }
 /** Fractal tileNoise: every octave keeps the repeat, so scrolled fields still loop. */
 export function tileFbm(x, y, px = 0, py = 0, seed = 0, octaves = 3) {

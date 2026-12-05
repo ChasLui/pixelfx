@@ -38,19 +38,74 @@ static func bank(x: float) -> float:
 static func gust(t: float) -> float:
 	return 10.0 * M.sin((M.TAU * t) / D + 0.6) + 4.0 * M.sin((M.TAU * 2.0 * t) / D + 2.1)
 
+static var _haze_a := PackedFloat64Array()
+static var _bank_t := PackedFloat64Array()
+
+static func _init_tables() -> void:
+	if _haze_a.size() == 182:
+		return
+	_haze_a.resize(182)
+	for yy in range(-171, 11):
+		_haze_a[yy + 171] = 0.26 + 0.22 * M.smooth(-170.0, 0.0, yy + 0.5)
+	_bank_t.resize(320)
+	for i in 320:
+		_bank_t[i] = bank(-160 + i + 0.5)
+
 static func draw_back(p, t: float, o: Dictionary) -> void:
+	_init_tables()
 	var q = L.clip(p, META)
 	var S = o.seed
 	var Cc := C.fit(o.palette, 8)
 	var haze: int = C.mix(Cc[1], Cc[2], 0.4)
-	var haze_a := PackedFloat64Array()
-	haze_a.resize(182)
-	for yy in range(-171, 11):
-		haze_a[yy + 171] = 0.26 + 0.22 * M.smooth(-170.0, 0.0, yy + 0.5)
-	L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
-		out.c = haze
-		out.a = haze_a[clampi(int(floor(y)) + 171, 0, 181)]
-		out.b = 1)
+	if p.sn == 0.0 and p.cs == 1.0:
+		var Cbuf: PackedInt32Array = p.C
+		var PW: int = p.w
+		var PH: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var pty: float = p.ty
+		var ptx: float = p.tx
+		var pfx: float = p.fx
+		var fade: float = p.fade
+		var hr: float = float((haze >> 16) & 255)
+		var hg: float = float((haze >> 8) & 255)
+		var hb: float = float(haze & 255)
+		var hrgb: int = haze & 0xFFFFFF
+		var ax: float = ptx + (-160.0 + 0.5) * pfx
+		var bx: float = ptx + (159.0 + 0.5) * pfx
+		var rx0: int = maxi(0, int(floor(minf(ax, bx))) - pox)
+		var rx1: int = mini(PW - 1, int(floor(maxf(ax, bx))) - pox)
+		if rx0 <= rx1:
+			for yy in range(-170, 10):
+				var sy: int = int(floor(pty + yy + 0.5))
+				var ry: int = sy - poy
+				if ry < 0 or ry >= PH:
+					continue
+				var aa: float = _haze_a[clampi(yy + 171, 0, 181)] * fade
+				if aa <= 0.004:
+					continue
+				var row: int = ry * PW
+				var empty_px: int = ((int(aa * 255.0) & 255) << 24) | hrgb
+				var oma: float = 1.0 - aa
+				for rx in range(rx0, rx1 + 1):
+					var j: int = row + rx
+					var d: int = Cbuf[j]
+					if d == 0:
+						Cbuf[j] = empty_px
+					else:
+						var da: float = float((d >> 24) & 255) / 255.0
+						var oa: float = aa + da * oma
+						var k: float = aa / oa
+						var ik: float = 1.0 - k
+						var cb: int = int(hr * k + float((d >> 16) & 255) * ik) & 255
+						var cg: int = int(hg * k + float((d >> 8) & 255) * ik) & 255
+						var cr: int = int(hb * k + float(d & 255) * ik) & 255
+						Cbuf[j] = ((int(oa * 255.0) & 255) << 24) | (cb << 16) | (cg << 8) | cr
+	else:
+		L.pixel_pass(p, META, -170.0, 9.0, func(x: float, y: float, out) -> void:
+			out.c = haze
+			out.a = _haze_a[clampi(int(floor(y)) + 171, 0, 181)]
+			out.b = 1)
 	layer(q, t, S, Cc, 0)
 	drift(q, t, S, Cc)
 	layer(q, t, S, Cc, 1)

@@ -379,19 +379,18 @@ class Layer extends RefCounted:
 
 	var f
 	var q
-	var tmp: PackedInt64Array
+	var tmp: PackedInt32Array
 
 	func _init(w := 64, h := 64) -> void:
 		f = PX.create_frame(w, h)
 		q = PX.painter_for(f)
-		tmp = PackedInt64Array()
+		tmp = PackedInt32Array()
 		tmp.resize(w * h)
 
 	func begin(x0: float, y0: float):
 		f.ox = int(floor(x0))
 		f.oy = int(floor(y0))
-		f.color.fill(0)
-		f.light.fill(0)
+		PX.clear_frame(f)
 		q.reset()
 		return q.place(0.0, 0.0)
 
@@ -404,7 +403,7 @@ class Layer extends RefCounted:
 
 	func get_px(x: float, y: float) -> int:
 		var i := idx(x, y)
-		return 0 if i < 0 else int(f.color[i])
+		return 0 if i < 0 else (int(f.color[i]) & 0xFFFFFFFF)
 
 	func set_px(x: float, y: float, c: int) -> void:
 		var i := idx(x, y)
@@ -423,7 +422,7 @@ class Layer extends RefCounted:
 			y += 1
 
 	func outline(c, corners := false) -> Layer:
-		var col: PackedInt64Array = f.color
+		var col: PackedInt32Array = f.color
 		var T := tmp
 		T.fill(0)
 		var w := int(f.w)
@@ -444,7 +443,7 @@ class Layer extends RefCounted:
 		return self
 
 	func draw(p, dx := 0.0, dy := 0.0, a := 1.0, clip = null) -> Layer:
-		var col: PackedInt64Array = f.color
+		var col: PackedInt32Array = f.color
 		var w := int(f.w)
 		for k in col.size():
 			if col[k] == 0:

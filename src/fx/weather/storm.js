@@ -125,7 +125,51 @@ function rolls(S, t) {
 // sheets of rain sweeping across on the gusts: a translucent haze, streaked along the rain, that hides the stars
 // and catches the flash where it's thickest
 function veil(p, t, S, C, V, f) {
-  const F = field(S + 11, 256, 128, [4, 8, 16]), shift = (256 * 2 * t) / D, glow = mix(C[3], V[3], 0.5);
+  const F = field(S + 11, 256, 128, [4, 8, 16]), shift = (256 * 2 * t) / D, glow = mix(C[3], V[3], 0.5), c1 = C[1];
+  if (p.sn === 0 && p.cs === 1) {
+    const Cbuf = p.C, fd = F.d, PW = p.w, PH = p.h, pox = p.ox, poy = p.oy, pty = p.ty, ptx = p.tx, pfx = p.fx, pfade = p.fade;
+    const sx0i = Math.floor(ptx + (-160 + 0.5) * pfx), stepX = pfx > 0 ? 1 : -1;
+    const fullX = stepX === 1 && sx0i === pox && PW >= 320;
+    const flashOn = f > 0.05, c1rgb = c1 & 0xffffff, c1r = c1 & 255, c1g = (c1 >>> 8) & 255, c1b = (c1 >>> 16) & 255;
+    const dgr = (glow & 255) - c1r, dgg = ((glow >>> 8) & 255) - c1g, dgb = ((glow >>> 16) & 255) - c1b;
+    for (let yy = -170; yy <= 0; yy++) {
+      const y = yy + 0.5, ry = Math.floor(pty + y) - poy;
+      if (ry < 0 || ry >= PH) continue;
+      const row = ry * PW, fv = y * 0.16 + 7, fy0 = Math.floor(fv), ffy = fv - fy0;
+      const uy0 = (fy0 & 127) << 8, uy1 = ((fy0 + 1) & 127) << 8, ySl = y * SLANT;
+      let rx = sx0i - pox;
+      for (let i = 0; i < 320; i++) {
+        const curRx = fullX ? i : rx;
+        rx += stepX;
+        if (!fullX && (curRx < 0 || curRx >= PW)) continue;
+        const x = i - 159.5, fu = (x - ySl) * 1.9 - shift, fx0 = Math.floor(fu), ffx = fu - fx0;
+        const ux0 = fx0 & 255, ux1 = (fx0 + 1) & 255;
+        const fa = fd[uy0 + ux0], fb = fd[uy0 + ux1], fc = fd[uy1 + ux0], fe = fd[uy1 + ux1];
+        const n = fa + (fb - fa) * ffx + (fc - fa + (fa - fb - fc + fe) * ffx) * ffy;
+        let dens = 0.45 + (n - 0.5) * 2.6;
+        if (dens < 0) dens = 0; else if (dens > 1) dens = 1;
+        let cc = c1;
+        if (flashOn) {
+          let mk = f * dens * 0.7 * Math.max(0.25, 1 - Math.abs(x - BX1) / 220);
+          if (mk > 1) mk = 1;
+          cc = ((255 << 24) | (((c1b + dgb * mk) & 255) << 16) | (((c1g + dgg * mk) & 255) << 8) | ((c1r + dgr * mk) & 255)) >>> 0;
+        }
+        const aa = (0.4 + 0.38 * dens) * pfade;
+        if (aa <= 0.004) continue;
+        const j = row + curRx, dd = Cbuf[j];
+        if (dd === 0) {
+          Cbuf[j] = ((((aa * 255) & 255) << 24) | (flashOn ? cc & 0xffffff : c1rgb)) >>> 0;
+        } else {
+          const da = (dd >>> 24) / 255, oa = aa + da * (1 - aa), kb = aa / oa, ik = 1 - kb;
+          const cb = (((cc >>> 16) & 255) * kb + ((dd >>> 16) & 255) * ik) & 255;
+          const cg = (((cc >>> 8) & 255) * kb + ((dd >>> 8) & 255) * ik) & 255;
+          const cr = ((cc & 255) * kb + (dd & 255) * ik) & 255;
+          Cbuf[j] = ((((oa * 255) & 255) << 24) | (cb << 16) | (cg << 8) | cr) >>> 0;
+        }
+      }
+    }
+    return;
+  }
   pass(p, meta, -170, -0.5, (x, y, out) => {
     const n = sample(F, (x - y * SLANT) * 1.9 - shift, y * 0.16 + 7), dens = clamp(0.45 + (n - 0.5) * 2.6);
     out.c = f > 0.05 ? mix(C[1], glow, Math.min(1, f * dens * 0.7 * Math.max(0.25, 1 - Math.abs(x - BX1) / 220))) : C[1];

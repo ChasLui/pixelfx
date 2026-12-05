@@ -147,34 +147,85 @@ class Inst extends RefCounted:
 				var dx: float = (i - 2) * w0 * 0.4
 				var th: float = (12.0 + 12.0 * (0.5 + 0.5 * M.noise(t * 3.3 + i, n))) * k * (1.2 if i == 2 else (0.6 if i % 4 == 0 else 0.9))
 				LIB.flame_tongue(p, dx + M.noise(t * 2.0, n + 2) * 1.5, -h + 12.0, th, 3.4 * k * (0.7 if i % 4 == 0 else 1.0), -dx * 0.3 + M.noise(t * 2.2, n + 1) * 3.0, NZ, n, H, LIB.LAYERS)
-		var lvlC := [H[0], H[1], H[2], H[3], H[4], H[5], H[6], H[7]]
+		var lvlC := PackedInt32Array([H[0], H[1], H[2], H[3], H[4], H[5], H[6], H[7]])
+		var sn_cnt := strands.size()
+		var s_off := PackedFloat64Array()
+		var s_wid := PackedFloat64Array()
+		s_off.resize(sn_cnt)
+		s_wid.resize(sn_cnt)
+		for si in sn_cnt:
+			var sd: Dictionary = strands[si]
+			var so: float = sd.o
+			s_off[si] = so + 0.06 * sin(t * float(sd.f) * 3.0 + so * 9.0)
+			s_wid[si] = sd.w
+		var t_fr := int(floor(t * 20.0))
+		var inv_w0: float = 1.0 / w0
+		var direct: bool = not p._clipped and p.sn == 0.0 and p.cs == 1.0
+		var cbuf: PackedInt32Array = p.C
+		var pw: int = p.w
+		var ph_h: int = p.h
+		var pox: int = p.ox
+		var poy: int = p.oy
+		var ptx: float = p.tx
+		var pty: float = p.ty
+		var pfx: float = p.fx
+		var fd: float = p.fade
+		var bayer: PackedFloat64Array = p.BAYER
 		var y := 0
 		while y >= -h:
 			var v: float = float(-y) / h
 			var cx: float = M.noise(-y * 0.04 + t * 1.6, S + 2) * 1.6 * v
-			var foot: float = 1.0 + 0.7 * M.pow(maxf(0.0, 1.0 - float(-y) / 12.0), 2.0)
+			var f0: float = maxf(0.0, 1.0 - float(-y) / 12.0)
+			var foot: float = 1.0 + 0.7 * f0 * f0
 			var top: float = 1.0 - M.smooth(0.82, 1.0, v) * 0.7
-			var wl: float = w0 * foot * top * (1.0 + 0.65 * M.pow(maxf(0.0, M.noise(y * 0.2 + t * 8.0, S + 3)), 1.5))
-			var wr: float = w0 * foot * top * (1.0 + 0.65 * M.pow(maxf(0.0, M.noise(y * 0.2 + t * 8.0, S + 4)), 1.5))
+			var wl: float = w0 * foot * top * (1.0 + 0.65 * pow(maxf(0.0, M.noise(y * 0.2 + t * 8.0, S + 3)), 1.5))
+			var wr: float = w0 * foot * top * (1.0 + 0.65 * pow(maxf(0.0, M.noise(y * 0.2 + t * 8.0, S + 4)), 1.5))
 			var pulse := 1 if fmod(-y * 0.032 + t * 3.6, 1.0) < 0.09 else 0
 			var x := int(floor(cx - wl * 1.15))
 			var x1 := int(ceil(cx + wr * 1.15))
-			while x <= x1:
-				var dx: float = x + 0.5 - cx
-				var q: float = absf(dx) / (wl if dx < 0 else wr)
-				if q <= 1.15:
-					var lvl := 0 if q < 0.12 else (1 if q < 0.26 else (2 if q < 0.42 else (3 if q < 0.56 else (4 if q < 0.7 else (5 if q < 0.84 else (6 if q < 0.96 else 7))))))
-					for s in strands:
-						if absf(dx / w0 - s.o - 0.06 * M.sin(t * s.f * 3.0 + s.o * 9.0)) < s.w:
-							lvl = maxi(0, lvl - 1)
-					lvl = maxi(0, lvl - pulse)
-					if not (lvl == 7 and RNG.rand(x, y, int(floor(t * 20.0))) < 0.5):
-						p.px(x, y, lvlC[lvl])
-				x += 1
+			if direct:
+				var sy: int = int(floor(pty + float(y) + 0.5))
+				var ry: int = sy - poy
+				if ry >= 0 and ry < ph_h:
+					var row: int = ry * pw
+					var by_m: int = (sy & 3) << 2
+					var inv_wl: float = 1.0 / wl
+					var inv_wr: float = 1.0 / wr
+					while x <= x1:
+						var dx: float = x + 0.5 - cx
+						var q: float = (-dx * inv_wl) if dx < 0.0 else (dx * inv_wr)
+						if q <= 1.15:
+							var lvl := 0 if q < 0.12 else (1 if q < 0.26 else (2 if q < 0.42 else (3 if q < 0.56 else (4 if q < 0.7 else (5 if q < 0.84 else (6 if q < 0.96 else 7))))))
+							var dxw: float = dx * inv_w0
+							for si in sn_cnt:
+								if absf(dxw - s_off[si]) < s_wid[si]:
+									lvl = maxi(0, lvl - 1)
+							lvl = maxi(0, lvl - pulse)
+							if not (lvl == 7 and RNG.rand(x, y, t_fr) < 0.5):
+								var sx: int = int(floor(ptx + (float(x) + 0.5) * pfx))
+								var rx: int = sx - pox
+								if rx >= 0 and rx < pw:
+									if fd >= 1.0 or fd > bayer[by_m | (sx & 3)]:
+										cbuf[row + rx] = lvlC[lvl]
+						x += 1
+			else:
+				while x <= x1:
+					var dx: float = x + 0.5 - cx
+					var q: float = absf(dx) / (wl if dx < 0 else wr)
+					if q <= 1.15:
+						var lvl := 0 if q < 0.12 else (1 if q < 0.26 else (2 if q < 0.42 else (3 if q < 0.56 else (4 if q < 0.7 else (5 if q < 0.84 else (6 if q < 0.96 else 7))))))
+						var dxw: float = dx * inv_w0
+						for si in sn_cnt:
+							if absf(dxw - s_off[si]) < s_wid[si]:
+								lvl = maxi(0, lvl - 1)
+						lvl = maxi(0, lvl - pulse)
+						if not (lvl == 7 and RNG.rand(x, y, t_fr) < 0.5):
+							p.px(x, y, lvlC[lvl])
+					x += 1
 			if y % 12 == 0:
-				p.glow(cx, y, w0 * 2.4 + 8.0, GLOW, 0.28 * M.clamp(w0 / 12.0))
+				p.glow(cx, y, w0 * 2.4 + 8.0, GLOW, 0.28 * clampf(w0 / 12.0, 0.0, 1.0))
 			y -= 1
-		p.glow(0, -h * 0.45, 92, GLOW, 0.3 * M.clamp(w0 / 12.0))
+		p.glow(0, -h * 0.45, 92, GLOW, 0.3 * clampf(w0 / 12.0, 0.0, 1.0))
 
 	func cracks_draw(p) -> void:
 		var k := heat(t)

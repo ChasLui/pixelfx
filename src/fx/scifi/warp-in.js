@@ -72,6 +72,11 @@ export function create(o) {
     const bottom = t - SLAM < 0.06 ? lerp(TOP, 0, ease.inCubic(clamp((t - SLAM) / 0.06) * 0.5 + 0.5)) : t > SNAP ? lerp(0, TOP, ease.outExpo((t - SNAP) / 0.14)) : 0;
     // the core hollows out from the middle into a tube of light, and the tube's walls close into a thread
     const hero = t - SLAM < 0.07, hollow = 0.78 * smooth(OPEN - 0.16, OPEN, t), thin = 1 - clamp((w - 1.5) / (W - 1.5));
+    const st0 = (rand(o.seed, 0) - 0.5) * 1.3 + 0.06 * Math.sin(t * 1.5);
+    const st1 = (rand(o.seed, 1) - 0.5) * 1.3 + 0.06 * Math.sin(t * 2.5 + 2);
+    const st2 = (rand(o.seed, 2) - 0.5) * 1.3 + 0.06 * Math.sin(t * 3.5 + 4);
+    const st3 = (rand(o.seed, 3) - 0.5) * 1.3 + 0.06 * Math.sin(t * 4.5 + 6);
+    const st4 = (rand(o.seed, 4) - 0.5) * 1.3 + 0.06 * Math.sin(t * 5.5 + 8);
     for (let y = Math.floor(TOP); y < bottom; y++) {
       const pulse = ((((y - TOP) * 0.028 - t * 2.6) % 1) + 1) % 1 < 0.09 ? 1 : 0;
       for (let x = Math.floor(-w * 1.35); x <= Math.ceil(w * 1.35); x++) {
@@ -86,8 +91,8 @@ export function create(o) {
           continue;
         }
         // strands: thin bright threads drifting inside the beam
-        let strand = 0;
-        for (let s = 0; s < 5; s++) if (Math.abs((x + 0.5) / w - (rand(o.seed, s) - 0.5) * 1.3 - 0.06 * Math.sin(t * (1.5 + s) + s * 2)) < 0.05) strand = 1;
+        const u = (x + 0.5) / w;
+        const strand = Math.abs(u - st0) < 0.05 || Math.abs(u - st1) < 0.05 || Math.abs(u - st2) < 0.05 || Math.abs(u - st3) < 0.05 || Math.abs(u - st4) < 0.05 ? 1 : 0;
         if (q < hollow) p.blend(x + 0.5, y + 0.5, strand || pulse ? C[6] : C[5], clamp(0.12 + 0.3 * q * q + 0.3 * strand + 0.25 * pulse + 0.7 * thin));
         else if (q < 0.78) {
           const lvl = Math.max(0, (q < 0.22 ? 0 : q < 0.45 ? 1 : 2) - pulse - strand);
