@@ -2863,7 +2863,6 @@ static func apply_pose_to_rig(
 	var c_whip := clampf(_sanf(float(pose.get("cloak_whip", 0.0)), 0.0), 0.0, 1.8)
 	var w_ember := clampf(_sanf(float(pose.get("weapon_ember", 0.0)), 0.0), 0.0, 2.5)
 	var e_col := _sanc(pose.get("ember_color", Color(1.0, 0.72, 0.28, 1.0)), Color(1.0, 0.72, 0.28, 1.0))
-	var e_vec := Vector3(e_col.r, e_col.g, e_col.b)
 	var show_shield := bool(pose.get("show_shield", is_enemy))
 
 	if knight.has_meta("rig"):
@@ -2890,7 +2889,7 @@ static func apply_pose_to_rig(
 				"c_gust": -1.0,
 				"c_whip": -99.0,
 				"w_ember": -1.0,
-				"e_vec": Vector3(-1.0, -1.0, -1.0),
+				"e_col": Color(-1.0, -1.0, -1.0, -1.0),
 			}
 
 		var p_rot := _sanv(pose.get("pelvis_rot", Vector3.ZERO), 20.0)
@@ -2971,16 +2970,22 @@ static func apply_pose_to_rig(
 		var wmat = rig.get("weapon_mat", null)
 		if wmat is ShaderMaterial:
 			var d_we := absf(float(lu["w_ember"]) - w_ember) > 1e-4
-			var d_ec := (lu["e_vec"] as Vector3).distance_squared_to(e_vec) > 1e-8
+			var prev_ec: Color = lu["e_col"]
+			var d_ec := (
+				absf(prev_ec.r - e_col.r) > 1e-4
+				or absf(prev_ec.g - e_col.g) > 1e-4
+				or absf(prev_ec.b - e_col.b) > 1e-4
+				or absf(prev_ec.a - e_col.a) > 1e-4
+			)
 			var d_whf := absf(float(lu.get("w_hf", -1.0)) - h_flash) > 1e-4
 			if d_we or d_ec or d_whf:
 				lu["w_ember"] = w_ember
-				lu["e_vec"] = e_vec
+				lu["e_col"] = e_col
 				lu["w_hf"] = h_flash
 				if d_we:
 					wmat.set_shader_parameter("ember_glow", w_ember)
 				if d_ec:
-					wmat.set_shader_parameter("ember_color", e_vec)
+					wmat.set_shader_parameter("ember_color", e_col)
 				if d_whf:
 					wmat.set_shader_parameter("hit_flash", h_flash)
 		return
@@ -3002,7 +3007,7 @@ static func apply_pose_to_rig(
 		var wm = knight.get_meta("weapon_mat")
 		if wm is ShaderMaterial:
 			wm.set_shader_parameter("ember_glow", w_ember)
-			wm.set_shader_parameter("ember_color", e_vec)
+			wm.set_shader_parameter("ember_color", e_col)
 
 
 # ==============================================================================
