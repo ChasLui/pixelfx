@@ -386,12 +386,15 @@ func step_and_pack(
 						var pue := _ease(ease_id, pu)
 						var age_s := pu * sub_life * layer_dur
 						var ev := _eval_emitted_motion(
+							kind, style, batch_mode, s0,
 							emit_mode, p0, p1, spread, spd, grav, drag, swirl, turb, arc_span,
 							i, count, pu, age_s, origin_y, base_p, dir_axis, span_len,
 							r1_v, r2_v, r3_v, r4_v
 						)
 						var lp: Vector3 = ev[0]
 						var lv: Vector3 = ev[1]
+						var bounce_count: int = ev[2]
+						var grounded: bool = ev[3]
 
 						var ls := s0.lerp(s1, pue)
 						var s_var := 0.70 + 0.60 * r4_v
@@ -400,7 +403,38 @@ func step_and_pack(
 						pcol.a *= penv
 
 						var wp := _to_world(ipos, cy, sy, total_scale, lp)
-						if has_motion and lv.length() > 0.05:
+						if grounded:
+							var vh2 := lv.x * lv.x + lv.z * lv.z
+							var ax := 1.0
+							var az := 0.0
+							if vh2 > 0.0064:
+								var inv_vh := 1.0 / sqrt(vh2)
+								ax = lv.x * inv_vh
+								az = lv.z * inv_vh
+							else:
+								var rest_ang := r1_v * _TWO_PI + float(bounce_count) * 1.15
+								ax = cos(rest_ang)
+								az = sin(rest_ang)
+							var rest_dir := Vector3(ax, 0.16 + 0.18 * r3_v, az)
+							var wdir := _rot_y(rest_dir, cy, sy)
+							var spin := lerpf(r0.y, r1.y, pue) * 0.25 + r2_v * _TWO_PI + float(bounce_count) * 1.37
+							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
+						elif (grav < -0.05 and (style == SCHEMA.SOLID_ROCK or style == SCHEMA.SOLID_SHARD)) or bounce_count > 0:
+							var omega_t := (3.2 + 4.8 * r3_v) * (1.0 if r1_v > 0.5 else -1.0)
+							var kick_rate := omega_t * (1.0 + 0.35 * float(bounce_count))
+							var tumble_ang := r1_v * _TWO_PI + age_s * kick_rate + float(bounce_count) * (1.2 + 1.4 * r2_v)
+							var st := sin(tumble_ang)
+							var ct := cos(tumble_ang)
+							var az_ang := r2_v * _TWO_PI + float(bounce_count) * 1.7
+							var sp2 := sin(az_ang)
+							var cp2 := cos(az_ang)
+							var tumble_dir := Vector3(ct * cp2, st, ct * sp2)
+							var wdir := _rot_y(tumble_dir, cy, sy)
+							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI + age_s * (2.6 + 3.4 * r4_v) * (1.0 + 0.25 * float(bounce_count))
+							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
+						elif has_motion and lv.length() > 0.05:
 							var wv := _rot_y(lv, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
@@ -571,6 +605,7 @@ func step_and_pack(
 
 					var pue := _ease(ease_id, pu)
 					var ev := _eval_emitted_motion(
+						kind, style, batch_mode, s0,
 						emit_mode, p0, p1, spread, spd, grav, drag, swirl, turb, arc_span,
 						i, count, pu, age_s, origin_y, base_p, dir_axis, span_len,
 						r1_v, r2_v, r3_v, r4_v
@@ -976,7 +1011,119 @@ static func _hash32(x: int) -> int:
 static func _hash01(h: int) -> float:
 	return float(h & 0x00FFFFFF) / 16777216.0
 
+static func _is_fin(v: float) -> bool:
+	return not is_nan(v) and not is_inf(v)
+
+static func _ballistic_coeff(dt: float, d: float) -> Vector3:
+	if dt <= 0.0:
+		return Vector3(0.0, 0.0, 1.0)
+	if d > 1e-4:
+		var x := d * dt
+		if x < 0.15:
+			var dint := dt * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0 - x * (1.0 / 120.0)))))
+			var grav_disp := 0.5 * dt * dt * (1.0 - x * (1.0 / 3.0 - x * (1.0 / 12.0 - x * (1.0 / 60.0 - x * (1.0 / 360.0)))))
+			var e := 1.0 - x * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0 - x * (1.0 / 120.0)))))
+			return Vector3(dint, grav_disp, e)
+		var inv_d := 1.0 / d
+		var e := 0.0 if x >= 16.0 else exp(-x)
+		var dint := (1.0 - e) * inv_d
+		return Vector3(dint, (dt - dint) * inv_d, e)
+	return Vector3(dt, 0.5 * dt * dt, 1.0)
+
+static func _eval_y_drag(h: float, vy: float, g: float, d: float, t: float) -> Vector2:
+	var c := _ballistic_coeff(t, d)
+	return Vector2(h + vy * c.x + g * c.y, vy * c.z + g * c.x)
+
+static func _solve_floor_hit_time(h: float, vy: float, g: float, d: float, t_hi: float, y_hi_hint: float) -> float:
+	if t_hi <= 0.0:
+		return 0.0
+	if h <= 1e-5 and (vy <= -1e-4 or (vy <= 1e-4 and g < -1e-5)):
+		return 0.0
+	if h < 0.0:
+		h = 0.0
+
+	if d <= 1e-4:
+		if absf(g) < 1e-5:
+			return clampf(-h / vy, 0.0, t_hi) if vy < -1e-5 else 0.0
+		var disc := vy * vy - 2.0 * g * h
+		if disc < 0.0:
+			return t_hi
+		var sq := sqrt(disc)
+		var t_hit := 0.0
+		if vy >= 0.0 and g < 0.0:
+			t_hit = (vy + sq) / (-g)
+		else:
+			var denom := -vy + sq
+			t_hit = (2.0 * h) / denom if denom > 1e-6 else 0.0
+		return clampf(_sanf(t_hit, 0.0), 0.0, t_hi)
+
+	var lo := 0.0
+	var hi := t_hi
+	var y_lo := h
+	var y_hi := y_hi_hint
+	if vy > 0.0 and g < -1e-5:
+		var arg := 1.0 + (d * vy) / (-g)
+		if _is_fin(arg) and arg > 1.0:
+			var t_peak := log(arg) / d
+			if _is_fin(t_peak) and t_peak > 0.0 and t_peak < hi:
+				lo = t_peak
+				y_lo = _eval_y_drag(h, vy, g, d, lo).x
+
+	if y_lo <= 0.0:
+		return lo
+	if y_hi >= 0.0:
+		return hi
+
+	var span_y := y_lo - y_hi
+	var t := lo + (hi - lo) * (y_lo / span_y) if span_y > 1e-6 else 0.5 * (lo + hi)
+	t = clampf(_sanf(t, 0.5 * (lo + hi)), lo, hi)
+
+	for _iter in 2:
+		var yvt := _eval_y_drag(h, vy, g, d, t)
+		var yt := yvt.x
+		var vyt := yvt.y
+		if absf(yt) < 1e-4:
+			break
+		if yt > 0.0:
+			lo = t
+		else:
+			hi = t
+		var t_next := (t - yt / vyt) if (_is_fin(vyt) and vyt < -1e-5) else (0.5 * (lo + hi))
+		if not (_is_fin(t_next) and t_next > lo and t_next < hi):
+			t_next = 0.5 * (lo + hi)
+		t = t_next
+
+	return clampf(_sanf(t, 0.0), 0.0, t_hi)
+
+static func _eval_curl_noise_3d(p: Vector3, t: float) -> Vector3:
+	var a1 :=  1.35 * p.x + 0.85 * p.y - 0.65 * p.z + t * 2.1
+	var b1 := -0.75 * p.x + 1.40 * p.y + 0.90 * p.z + t * 1.7 + 2.0943951
+	var c1 :=  0.95 * p.x - 0.70 * p.y + 1.30 * p.z + t * 2.5 + 4.1887902
+
+	var sa1 := sin(a1)
+	var ca1 := cos(a1)
+	var sb1 := sin(b1)
+	var cb1 := cos(b1)
+	var sc1 := sin(c1)
+	var cc1 := cos(c1)
+
+	var da_s := 0.70 * ca1 + 0.36 * (2.0 * ca1 * ca1 - 1.0)
+	var da_c := (-0.50 + 0.56 * ca1) * sa1
+	var db_s := 0.70 * cb1 + 0.36 * (2.0 * cb1 * cb1 - 1.0)
+	var db_c := (-0.50 + 0.56 * cb1) * sb1
+	var dc_s := 0.70 * cc1 + 0.36 * (2.0 * cc1 * cc1 - 1.0)
+	var dc_c := (-0.50 + 0.56 * cc1) * sc1
+
+	var vx := (0.85 * da_s + 1.40 * db_c) - (1.30 * dc_s - 0.65 * da_c)
+	var vy := (0.90 * db_s + 1.30 * dc_c) - (1.35 * da_s - 0.75 * db_c)
+	var vz := (0.95 * dc_s + 1.35 * da_c) - (1.40 * db_s - 0.70 * dc_c)
+	return Vector3(vx, vy, vz)
+
 static func _eval_emitted_motion(
+	kind: int,
+	style: int,
+	batch_mode: int,
+	s0: Vector3,
 	emit_mode: int,
 	p0: Vector3,
 	p1: Vector3,
@@ -1000,6 +1147,9 @@ static func _eval_emitted_motion(
 	r3: float,
 	r4: float
 ) -> Array:
+	if not _is_fin(age_s) or age_s < 0.0:
+		age_s = 0.0
+
 	var spd := speed * (0.65 + 0.70 * r4)
 
 	if emit_mode == SCHEMA.EMIT_ORBIT:
@@ -1016,6 +1166,8 @@ static func _eval_emitted_motion(
 		return [
 			Vector3(base_p.x + ca * rad, base_p.y + y_off, base_p.z + sa * rad),
 			Vector3(-sa * rad * omega, cy_v * rad * incl * omega, ca * rad * omega),
+			0,
+			false,
 		]
 
 	if emit_mode == SCHEMA.EMIT_IMPLODE:
@@ -1032,10 +1184,12 @@ static func _eval_emitted_motion(
 		return [
 			base_p + rd * (rad * rem),
 			rd * (-rad * (0.6 + 2.0 * pu)),
+			0,
+			false,
 		]
 
-	var lp := base_p
-	var lv := Vector3.ZERO
+	var p_init := base_p
+	var v_init := Vector3.ZERO
 	var rain_y_lo := 0.05
 	var rain_y_span := 0.5
 
@@ -1051,42 +1205,42 @@ static func _eval_emitted_motion(
 		var sp := sin(phi)
 		var cp := cos(phi)
 		var cdir := dir_axis * ct + (tx * cp + tz * sp) * st
-		lp = base_p + cdir * (spread * r3 * 0.35)
-		lv = cdir * spd
+		p_init = base_p + cdir * (spread * r3 * 0.35)
+		v_init = cdir * spd
 	elif emit_mode == SCHEMA.EMIT_RING:
 		var span_ang := maxf(0.1, arc_span) * _TWO_PI
 		var phi := ((float(i) + r1 * 0.45) / float(maxi(1, count))) * span_ang
 		var rad := maxf(0.15, spread) * (0.82 + 0.34 * r3)
 		var sp := sin(phi)
 		var cp := cos(phi)
-		lp = Vector3(base_p.x + cp * rad, base_p.y + (r2 - 0.5) * spread * 0.14, base_p.z + sp * rad)
-		lv = Vector3(cp * spd, (r3 - 0.25) * spd * 0.35, sp * spd)
+		p_init = Vector3(base_p.x + cp * rad, base_p.y + (r2 - 0.5) * spread * 0.14, base_p.z + sp * rad)
+		v_init = Vector3(cp * spd, (r3 - 0.25) * spd * 0.35, sp * spd)
 	elif emit_mode == SCHEMA.EMIT_CYLINDER:
 		var rad := maxf(0.1, spread) * sqrt(r1)
 		var phi := r2 * _TWO_PI
 		var sp := sin(phi)
 		var cp := cos(phi)
 		var h := r3 * maxf(0.2, span_len)
-		lp = Vector3(base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad)
-		lv = dir_axis * spd + Vector3(cp * spd * 0.22, 0.0, sp * spd * 0.22)
+		p_init = Vector3(base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad)
+		v_init = dir_axis * spd + Vector3(cp * spd * 0.22, 0.0, sp * spd * 0.22)
 	elif emit_mode == SCHEMA.EMIT_HELIX:
 		var phi := float(i) * 2.3999632 + r1 * 0.5
 		var rad := maxf(0.15, spread) * (0.72 + 0.50 * r2)
 		var sp := sin(phi)
 		var cp := cos(phi)
-		lp = Vector3(base_p.x + cp * rad, base_p.y + r3 * maxf(0.2, span_len) * 0.35, base_p.z + sp * rad)
-		lv = Vector3(-sp * spd * 0.35, spd, cp * spd * 0.35)
+		p_init = Vector3(base_p.x + cp * rad, base_p.y + r3 * maxf(0.2, span_len) * 0.35, base_p.z + sp * rad)
+		v_init = Vector3(-sp * spd * 0.35, spd, cp * spd * 0.35)
 	elif emit_mode == SCHEMA.EMIT_BOX_RAIN:
 		var hx := maxf(0.5, spread)
 		rain_y_lo = maxf(0.05, minf(p0.y, p1.y) + origin_y)
 		var rain_y_hi := maxf(rain_y_lo + 0.5, maxf(p0.y, p1.y) + origin_y)
 		rain_y_span = rain_y_hi - rain_y_lo
-		lp = Vector3(
+		p_init = Vector3(
 			base_p.x + (r1 - 0.5) * 2.0 * hx,
 			rain_y_lo + r2 * rain_y_span,
 			base_p.z + (r3 - 0.5) * 2.0 * hx
 		)
-		lv = dir_axis * spd
+		v_init = dir_axis * spd
 	elif emit_mode == SCHEMA.EMIT_LINE:
 		var z_sph := r1 * 2.0 - 1.0
 		var phi_sph := r2 * _TWO_PI
@@ -1099,8 +1253,8 @@ static func _eval_emitted_motion(
 		base_line.y += origin_y
 		var jx := (r2 - 0.5) * spread * 0.5
 		var jz := (r3 - 0.5) * spread * 0.5
-		lp = base_line + tx * jx + tz * jz
-		lv = dir_axis * (spd * 0.45) + u_dir * (spd * 0.55)
+		p_init = base_line + tx * jx + tz * jz
+		v_init = dir_axis * (spd * 0.45) + u_dir * (spd * 0.55)
 	else:
 		# EMIT_SPHERE (0)
 		var z_sph := r1 * 2.0 - 1.0
@@ -1108,38 +1262,219 @@ static func _eval_emitted_motion(
 		var r_xy := sqrt(maxf(0.0, 1.0 - z_sph * z_sph))
 		var u_dir := Vector3(r_xy * cos(phi_sph), z_sph, r_xy * sin(phi_sph))
 		var r_rad := spread * sqrt(r3)
-		lp = base_p + u_dir * r_rad
-		lv = u_dir * spd
+		p_init = base_p + u_dir * r_rad
+		v_init = u_dir * spd
 
-	# Closed-form drag + gravity integration (with exact 3rd-order Taylor series for small d*age_s < 0.05)
-	var cv := lv
-	if drag > 1e-4:
-		var x := drag * age_s
-		if x < 0.05:
-			var dint := age_s * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x / 24.0)))
-			var grav_disp := 0.5 * age_s * age_s * (1.0 - x * (1.0 / 3.0 - x * (1.0 / 12.0 - x / 60.0)))
-			var e := 1.0 - x * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x / 24.0)))
-			lp.x += lv.x * dint
-			lp.y += lv.y * dint + grav * grav_disp
-			lp.z += lv.z * dint
-			cv.x = lv.x * e
-			cv.y = lv.y * e + grav * dint
-			cv.z = lv.z * e
-		else:
-			var inv_d := 1.0 / drag
-			var e := exp(-x)
-			var dint := (1.0 - e) * inv_d
-			lp.x += lv.x * dint
-			lp.y += lv.y * dint + grav * (age_s - dint) * inv_d
-			lp.z += lv.z * dint
-			cv.x = lv.x * e
-			cv.y = lv.y * e + grav * dint
-			cv.z = lv.z * e
-	else:
-		lp.x += lv.x * age_s
-		lp.y += lv.y * age_s + 0.5 * grav * age_s * age_s
-		lp.z += lv.z * age_s
-		cv.y += grav * age_s
+	# Physical material properties for ground plane collision
+	var floor_y := 0.03
+	var restitution := 0.58
+	var friction := 0.24
+	var yaw_scatter := 0.18
+	var is_fluid := false
+
+	if kind == SCHEMA.KIND_SOLID:
+		var s_var := 0.70 + 0.60 * r4
+		var min_xz := minf(absf(s0.x), absf(s0.z))
+		floor_y = clampf(maxf(0.08, 0.22 * min_xz * s_var), 0.08, 0.24)
+		restitution = 0.42
+		friction = 0.50
+		yaw_scatter = 0.14
+	elif style == SCHEMA.PARTICLE_BLOOD or style == SCHEMA.PARTICLE_FROST:
+		floor_y = 0.03
+		restitution = 0.22
+		friction = 0.62
+		yaw_scatter = 0.08
+	elif style == SCHEMA.PARTICLE_SMOKE or style == SCHEMA.PARTICLE_ASH or batch_mode == SCHEMA.MODE_ALPHA:
+		floor_y = 0.06
+		is_fluid = true
+
+	var bc_init := _ballistic_coeff(age_s, drag)
+	var lp := Vector3(p_init.x + v_init.x * bc_init.x, p_init.y + v_init.y * bc_init.x + grav * bc_init.y, p_init.z + v_init.z * bc_init.x)
+	var cv := Vector3(v_init.x * bc_init.z, v_init.y * bc_init.z + grav * bc_init.x, v_init.z * bc_init.z)
+	var out_bounce_count := 0
+	var out_grounded := false
+
+	var floor_active := false
+	if emit_mode != SCHEMA.EMIT_BOX_RAIN and (grav < -0.05 or lp.y < floor_y):
+		floor_active = true
+		var dip_check := (grav > 1e-5 and v_init.y < -1e-4)
+		var needs_floor_solve := (p_init.y < floor_y) or (lp.y < floor_y) or dip_check
+
+		if needs_floor_solve:
+			var p_cur := p_init
+			var v_cur := v_init
+			var lifted_init := false
+			if p_cur.y < floor_y:
+				p_cur.y = floor_y
+				lifted_init = true
+
+			if is_fluid:
+				var p_end := lp
+				var v_end := cv
+				if lifted_init:
+					p_end = Vector3(p_cur.x + v_cur.x * bc_init.x, p_cur.y + v_cur.y * bc_init.x + grav * bc_init.y, p_cur.z + v_cur.z * bc_init.x)
+					v_end = Vector3(v_cur.x * bc_init.z, v_cur.y * bc_init.z + grav * bc_init.x, v_cur.z * bc_init.z)
+				var will_hit := (p_end.y < floor_y) or (p_cur.y <= floor_y + 1e-5 and v_cur.y < -0.02)
+				var search_hi := age_s
+				var y_hi_hint := p_end.y - floor_y
+				if not will_hit and dip_check:
+					var t_min := (log(1.0 + (drag * (-v_cur.y)) / grav) / drag) if drag > 1e-4 else (-v_cur.y / grav)
+					if _is_fin(t_min) and t_min > 0.0 and t_min < age_s:
+						var bcm := _ballistic_coeff(t_min, drag)
+						var pm_y := p_cur.y + v_cur.y * bcm.x + grav * bcm.y
+						if pm_y < floor_y:
+							will_hit = true
+							search_hi = t_min
+							y_hi_hint = pm_y - floor_y
+
+				if will_hit:
+					var t_hit := _solve_floor_hit_time(p_cur.y - floor_y, v_cur.y, grav, drag, search_hi, y_hi_hint)
+					if t_hit > 0.0:
+						var bch := _ballistic_coeff(t_hit, drag)
+						p_cur = Vector3(p_cur.x + v_cur.x * bch.x, p_cur.y + v_cur.y * bch.x + grav * bch.y, p_cur.z + v_cur.z * bch.x)
+						v_cur = Vector3(v_cur.x * bch.z, v_cur.y * bch.z + grav * bch.x, v_cur.z * bch.z)
+					p_cur.y = floor_y
+					var t_jet := maxf(0.0, age_s - t_hit)
+					var v_down := maxf(0.0, -v_cur.y)
+
+					var dx := p_cur.x - base_p.x
+					var dz := p_cur.z - base_p.z
+					var r2_xz := dx * dx + dz * dz
+					var rx := 1.0
+					var rz := 0.0
+					if r2_xz > 1e-6:
+						var inv_r := 1.0 / sqrt(r2_xz)
+						rx = dx * inv_r
+						rz = dz * inv_r
+					else:
+						rx = cos(r2 * _TWO_PI)
+						rz = sin(r2 * _TWO_PI)
+
+					var jet_boost := v_down * (0.68 + 0.24 * r3)
+					var vx0 := v_cur.x * 0.78 + rx * jet_boost
+					var vz0 := v_cur.z * 0.78 + rz * jet_boost
+
+					var d_jet := maxf(drag, 1.35) + 0.65
+					var ej := 0.0 if (d_jet * t_jet) >= 16.0 else exp(-d_jet * t_jet)
+					var dint_j := (1.0 - ej) / d_jet
+
+					p_cur.x += vx0 * dint_j
+					p_cur.z += vz0 * dint_j
+					v_cur.x = vx0 * ej
+					v_cur.z = vz0 * ej
+
+					var rollup_amp := minf(0.85, 0.14 + v_down * 0.12) * (0.65 + 0.70 * r4)
+					var eroll := 0.0 if (t_jet * 2.2) >= 16.0 else exp(-t_jet * 2.2)
+					var u_roll := 1.0 - eroll
+					var kh_mod := 0.80 + 0.20 * sin(t_jet * 3.8 + r1 * _TWO_PI)
+					p_cur.y = floor_y + rollup_amp * u_roll * kh_mod
+					v_cur.y = rollup_amp * 2.2 * eroll * 0.80
+
+					out_bounce_count = 1
+					out_grounded = true
+					lp = p_cur
+					cv = v_cur
+				else:
+					lp = p_end
+					cv = v_end
+			else:
+				var rem := age_s
+				var bcount := 0
+				var is_grounded := false
+
+				for b in 4:
+					if rem <= 1e-5:
+						break
+					var p_end: Vector3
+					var v_end: Vector3
+					if b == 0 and not lifted_init:
+						p_end = lp
+						v_end = cv
+					else:
+						var bce := _ballistic_coeff(rem, drag)
+						p_end = Vector3(p_cur.x + v_cur.x * bce.x, p_cur.y + v_cur.y * bce.x + grav * bce.y, p_cur.z + v_cur.z * bce.x)
+						v_end = Vector3(v_cur.x * bce.z, v_cur.y * bce.z + grav * bce.x, v_cur.z * bce.z)
+
+					var will_hit := (p_end.y < floor_y) or (p_cur.y <= floor_y + 1e-5 and v_cur.y < -0.02)
+					var search_hi := rem
+					var y_hi_hint := p_end.y - floor_y
+					if not will_hit and grav > 1e-5 and v_cur.y < -1e-4:
+						var t_min := (log(1.0 + (drag * (-v_cur.y)) / grav) / drag) if drag > 1e-4 else (-v_cur.y / grav)
+						if _is_fin(t_min) and t_min > 0.0 and t_min < rem:
+							var bcm := _ballistic_coeff(t_min, drag)
+							var pm_y := p_cur.y + v_cur.y * bcm.x + grav * bcm.y
+							if pm_y < floor_y:
+								will_hit = true
+								search_hi = t_min
+								y_hi_hint = pm_y - floor_y
+
+					if not will_hit:
+						p_cur = p_end
+						v_cur = v_end
+						rem = 0.0
+						break
+
+					var t_hit := _solve_floor_hit_time(p_cur.y - floor_y, v_cur.y, grav, drag, search_hi, y_hi_hint)
+					if t_hit > 0.0:
+						var bch := _ballistic_coeff(t_hit, drag)
+						p_cur = Vector3(p_cur.x + v_cur.x * bch.x, p_cur.y + v_cur.y * bch.x + grav * bch.y, p_cur.z + v_cur.z * bch.x)
+						v_cur = Vector3(v_cur.x * bch.z, v_cur.y * bch.z + grav * bch.x, v_cur.z * bch.z)
+					p_cur.y = floor_y
+					rem = maxf(0.0, rem - t_hit)
+					bcount += 1
+
+					var impact_vy := maxf(0.0, -v_cur.y)
+					var new_vy := impact_vy * restitution
+					var tang_keep := 1.0 - friction
+					v_cur.x *= tang_keep
+					v_cur.z *= tang_keep
+
+					if yaw_scatter > 1e-4:
+						var jb := ((r2 - 0.5) if (b & 1) == 0 else (r3 - 0.5)) * 2.0
+						var ang_def := jb * yaw_scatter
+						var sd := sin(ang_def)
+						var cd := cos(ang_def)
+						var nvx := v_cur.x * cd - v_cur.z * sd
+						var nvz := v_cur.x * sd + v_cur.z * cd
+						v_cur.x = nvx
+						v_cur.z = nvz
+
+					if b == 3 or new_vy < 0.35:
+						is_grounded = true
+						v_cur.y = 0.0
+						break
+					v_cur.y = new_vy
+
+				if is_grounded and rem > 1e-5:
+					var vh2 := v_cur.x * v_cur.x + v_cur.z * v_cur.z
+					if vh2 > 1e-8:
+						var vh := sqrt(vh2)
+						var g_mag := maxf(4.0, -grav)
+						var a_fric := (0.35 + friction * 1.40) * g_mag
+						var t_stop := vh / a_fric
+						var ts := minf(rem, t_stop)
+						var dist := vh * ts - 0.5 * a_fric * ts * ts
+						var vh_end := maxf(0.0, vh - a_fric * rem)
+						var inv_vh := 1.0 / vh
+						p_cur.x += v_cur.x * inv_vh * dist
+						p_cur.z += v_cur.z * inv_vh * dist
+						v_cur.x *= (vh_end * inv_vh)
+						v_cur.z *= (vh_end * inv_vh)
+					else:
+						v_cur.x = 0.0
+						v_cur.z = 0.0
+					p_cur.y = floor_y
+					v_cur.y = 0.0
+
+				if p_cur.y < floor_y:
+					p_cur.y = floor_y
+					if v_cur.y < 0.0:
+						v_cur.y = 0.0
+
+				out_bounce_count = bcount
+				out_grounded = is_grounded
+				lp = p_cur
+				cv = v_cur
 
 	# Orbital swirl around local Y axis through pos0
 	if absf(swirl) > 1e-4:
@@ -1157,16 +1492,36 @@ static func _eval_emitted_motion(
 		cv.x = vx
 		cv.z = vz
 
-	# Smooth trig curl turbulence
+	# True Divergence-Free 3D Solenoidal Curl-Noise Turbulence (v_curl = curl(psi(lp, t)))
 	if absf(turb) > 1e-4:
-		var ph := age_s * 3.2 + r1 * _TWO_PI
+		var vc := _eval_curl_noise_3d(lp, age_s)
 		var amp := turb * (0.25 + 0.75 * pu)
-		lp.x += sin(ph + lp.y * 1.7) * amp
-		lp.y += cos(ph * 0.85 + lp.x * 1.5) * amp * 0.55
-		lp.z += sin(ph * 1.15 + lp.z * 1.6 + 1.3) * amp
+		var ground_atten := (0.08 if kind == SCHEMA.KIND_SOLID else 0.45) if out_grounded else 1.0
+		var disp_s := amp * 0.72 * ground_atten
+		var vel_s := turb * (0.85 + 0.65 * pu) * ground_atten
+
+		lp.x += vc.x * disp_s
+		lp.y += vc.y * disp_s * (0.20 if out_grounded else 0.78)
+		lp.z += vc.z * disp_s
+
+		cv.x += vc.x * vel_s
+		cv.y += vc.y * vel_s * (0.15 if out_grounded else 0.78)
+		cv.z += vc.z * vel_s
+
+		if emit_mode != SCHEMA.EMIT_BOX_RAIN and lp.y < floor_y:
+			lp.y = floor_y
+			if cv.y < 0.0:
+				cv.y = 0.0
 
 	# Keep falling weather strictly above floor inside its vertical box span
 	if emit_mode == SCHEMA.EMIT_BOX_RAIN:
 		lp.y = rain_y_lo + fposmod(lp.y - rain_y_lo, rain_y_span)
 
-	return [lp, cv]
+	if not (_is_fin(lp.x) and _is_fin(lp.y) and _is_fin(lp.z)):
+		lp = base_p
+		if floor_active and lp.y < floor_y:
+			lp.y = floor_y
+	if not (_is_fin(cv.x) and _is_fin(cv.y) and _is_fin(cv.z)):
+		cv = Vector3.ZERO
+
+	return [lp, cv, out_bounce_count, out_grounded]

@@ -5,12 +5,71 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 const MANAGER_PATH := "res://addons/pixelfx3d/manager_3d.gd"
 const LIB_PATH := "res://addons/pixelfx3d/core/library_3d.gd"
 const MESHES_PATH := "res://addons/pixelfx3d/core/meshes_3d.gd"
+const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
+const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
 
 const ERDTREE_ANG := -1.46
 const ERDTREE_DIST := 114.0
+const TRAIL_CAP := 28
+const TRAIL_MAX_AGE := 0.22
+const GHOST_POOL_SIZE := 4
+const BASE_CAM_FOV := 40.0
+const STRESS_CAM_FOV := 52.0
+const HIT_STOP_WALL_CAP := 0.18
+
+
+class WeaponTrail:
+	var mi: MeshInstance3D = null
+	var mesh: ImmediateMesh = null
+	var mat: Material = null
+	var base_pts: PackedVector3Array = PackedVector3Array()
+	var tip_pts: PackedVector3Array = PackedVector3Array()
+	var ages: PackedFloat32Array = PackedFloat32Array()
+	var head: int = -1
+	var count: int = 0
+	var fade: float = 0.0
+	var col: Color = Color(1.0, 0.72, 0.28, 1.0)
+	var core: Color = Color(1.0, 0.96, 0.85, 1.0)
+	var strength: float = 1.0
+
+	func init_buffers(cap: int) -> void:
+		base_pts.resize(cap)
+		tip_pts.resize(cap)
+		ages.resize(cap)
+		head = -1
+		count = 0
+		fade = 0.0
+
+	func clear() -> void:
+		head = -1
+		count = 0
+		fade = 0.0
+		if mesh != null:
+			mesh.clear_surfaces()
+		if is_instance_valid(mi):
+			mi.visible = false
 
 var _manager = null
 var _lib = null
+var _meshes_lib = null
+var _act3d = null
+var _phys3d = null
+var _phys_enabled: bool = true
+var _arena_root: Node3D = null
+var _arena_colliders: Dictionary = {
+	"floor_y": 0.0,
+	"arena_radius": 30.0,
+	"pillars": [],
+	"braziers": [],
+}
+var _phys_cam_pos_offset: Vector3 = Vector3.ZERO
+var _phys_cam_look_offset: Vector3 = Vector3.ZERO
+var _phys_cam_roll: float = 0.0
+var _phys_cam_fov_kick: float = 0.0
+var _phys_last_stats: Dictionary = {}
+var _prev_caster_pos: Vector3 = Vector3.ZERO
+var _prev_enemy_pos: Vector3 = Vector3(3.2, 0.0, 0.0)
+var _has_prev_knight_pos: bool = false
 var _ids: Array[String] = []
 var _categories: Array[String] = []
 var _cur_idx: int = 0
@@ -27,8 +86,20 @@ var _caster_base_pos: Vector3 = Vector3(0.0, 0.0, 0.0)
 var _enemy_base_pos: Vector3 = Vector3(3.2, 0.0, 0.0)
 var _cur_fx_id: String = ""
 var _cur_fx_cat: String = ""
+var _cur_meta: Dictionary = {}
+var _cur_act_name: String = ""
 var _cur_hit_time: float = -1.0
 var _cur_fx_elapsed: float = 0.0
+
+var _caster_trail: WeaponTrail = null
+var _enemy_trail: WeaponTrail = null
+var _tmp_blade_base: Vector3 = Vector3.ZERO
+var _tmp_blade_tip: Vector3 = Vector3.ZERO
+
+var _ghost_nodes: Array[MeshInstance3D] = []
+var _ghost_mats: Array[Material] = []
+var _ghost_mesh_caster: Mesh = null
+var _ghost_mesh_enemy: Mesh = null
 
 var _cam: Camera3D
 var _cam_yaw: float = 0.42
@@ -37,6 +108,19 @@ var _cam_dist: float = 7.4
 var _cam_target: Vector3 = Vector3(1.1, 1.15, 0.0)
 var _dragging: bool = false
 var _panning: bool = false
+
+var _act_cam_enabled: bool = true
+var _act_cam_dolly: float = 0.0
+var _act_cam_fov_delta: float = 0.0
+var _act_cam_kick: Vector3 = Vector3.ZERO
+var _act_cam_target_off: Vector3 = Vector3.ZERO
+
+var _hit_stop_id: int = -1
+var _hit_stop_wall_timer: float = 0.0
+var _in_hit_stop: bool = false
+var _prev_hs_active: bool = false
+var _prev_hs_scale: float = 1.0
+var _prev_hs_id: int = -1
 
 var _hud_layer: CanvasLayer
 var _hud_panel: PanelContainer
@@ -58,6 +142,7 @@ var _env_time: float = 0.0
 var _capture_mode: bool = false
 var _capture_dir: String = ""
 var _capture_fx: Array[String] = []
+var _capture_phases: Array[String] = []
 var _capture_stress: bool = false
 var _capture_no_hud: bool = false
 
@@ -75,9 +160,13 @@ var _web_cmd_seq: int = 0
 func _ready() -> void:
 	_parse_cli_args()
 	_parse_web_query()
+	_load_act3d()
 	_build_environment()
 	_build_arena()
+	_load_phys3d()
 	_build_dummies()
+	_build_weapon_trails()
+	_build_ghost_pool()
 	_apply_knights_visibility()
 	_build_camera()
 	_build_manager()
@@ -98,24 +187,88 @@ func _ready() -> void:
 			_play_index(start_idx)
 
 
+func _load_act3d() -> void:
+	if ResourceLoader.exists(ACT3D_PATH):
+		_act3d = load(ACT3D_PATH)
+	else:
+		_act3d = null
+
+
+func _load_phys3d() -> void:
+	if ResourceLoader.exists(PHYSICS3D_PATH):
+		var script = load(PHYSICS3D_PATH)
+		if script != null:
+			_phys3d = script.new()
+			if _phys3d != null and is_instance_valid(_arena_root):
+				_phys3d.attach_to_arena(_arena_root, _arena_colliders)
+				_phys3d.set_enabled(_phys_enabled)
+	else:
+		_phys3d = null
+
+
+func _exit_tree() -> void:
+	if _phys3d != null:
+		if _phys3d.has_method("detach_and_free"):
+			_phys3d.detach_and_free()
+		_phys3d = null
+
+
+func _append_csv_items(raw: String, dst: Array[String]) -> void:
+	for part in raw.split(",", false):
+		var trimmed := part.strip_edges()
+		if not trimmed.is_empty():
+			dst.append(trimmed)
+
+
 func _parse_cli_args() -> void:
 	var args := OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():
 		var a := args[i]
-		if a == "--capture" and i + 1 < args.size():
+		if a == "--capture":
+			_capture_mode = true
+			if i + 1 < args.size() and not args[i + 1].begins_with("--"):
+				_capture_dir = args[i + 1]
+				i += 2
+			else:
+				i += 1
+			continue
+		elif a.begins_with("--capture="):
+			_capture_mode = true
+			_capture_dir = a.substr("--capture=".length()).strip_edges()
+			i += 1
+			continue
+		elif a == "--capture-dir" and i + 1 < args.size():
 			_capture_mode = true
 			_capture_dir = args[i + 1]
 			i += 2
 			continue
-		elif a == "--fx" and i + 1 < args.size():
-			for part in args[i + 1].split(",", false):
-				var trimmed := part.strip_edges()
-				if not trimmed.is_empty():
-					_capture_fx.append(trimmed)
+		elif a.begins_with("--capture-dir="):
+			_capture_mode = true
+			_capture_dir = a.substr("--capture-dir=".length()).strip_edges()
+			i += 1
+			continue
+		elif (a == "--fx" or a == "--capture-fx") and i + 1 < args.size():
+			_append_csv_items(args[i + 1], _capture_fx)
 			i += 2
 			continue
-		elif a == "--stress":
+		elif a.begins_with("--fx="):
+			_append_csv_items(a.substr("--fx=".length()), _capture_fx)
+			i += 1
+			continue
+		elif a.begins_with("--capture-fx="):
+			_append_csv_items(a.substr("--capture-fx=".length()), _capture_fx)
+			i += 1
+			continue
+		elif a == "--capture-phases" and i + 1 < args.size():
+			_append_csv_items(args[i + 1], _capture_phases)
+			i += 2
+			continue
+		elif a.begins_with("--capture-phases="):
+			_append_csv_items(a.substr("--capture-phases=".length()), _capture_phases)
+			i += 1
+			continue
+		elif a == "--stress" or a == "--capture-stress":
 			_capture_stress = true
 			i += 1
 			continue
@@ -203,6 +356,8 @@ func _parse_web_query() -> void:
 	if q.has("seed"):
 		_web_seed = int(str(q["seed"]))
 	_web_knights = _parse_bool_param(str(q.get("knights", "1")), true)
+	_act_cam_enabled = _parse_bool_param(str(q.get("actcam", "1")), true)
+	_phys_enabled = _parse_bool_param(str(q.get("physics", "1")), true)
 	if q.has("palette"):
 		_web_palette = _normalize_palette_override(str(q["palette"]))
 	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
@@ -213,6 +368,12 @@ func _apply_knights_visibility() -> void:
 		_caster_root.visible = _web_knights
 	if is_instance_valid(_enemy_root):
 		_enemy_root.visible = _web_knights
+	if not _web_knights:
+		if _caster_trail != null and is_instance_valid(_caster_trail.mi):
+			_caster_trail.mi.visible = false
+		if _enemy_trail != null and is_instance_valid(_enemy_trail.mi):
+			_enemy_trail.mi.visible = false
+		_hide_all_ghosts()
 
 
 func _poll_web_cmd() -> void:
@@ -240,6 +401,16 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 	if cmd.has("knights"):
 		_web_knights = bool(cmd["knights"])
 		_apply_knights_visibility()
+	if cmd.has("actcam"):
+		_act_cam_enabled = bool(cmd["actcam"])
+		_update_controls_hud()
+	if cmd.has("physics"):
+		_phys_enabled = bool(cmd["physics"])
+		if _phys3d != null:
+			_phys3d.set_enabled(_phys_enabled)
+		if not _phys_enabled:
+			_reset_phys_cam_offsets()
+		_update_controls_hud()
 	if cmd.has("seed"):
 		var new_seed := int(cmd["seed"])
 		if new_seed != _web_seed:
@@ -2558,6 +2729,10 @@ func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 
 func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 	_brazier_lights.clear()
+	if not _arena_colliders.has("braziers") or not (_arena_colliders["braziers"] is Array):
+		_arena_colliders["braziers"] = []
+	else:
+		(_arena_colliders["braziers"] as Array).clear()
 
 	var iron_mat := StandardMaterial3D.new()
 	iron_mat.albedo_color = Color(0.085, 0.082, 0.088)
@@ -2731,12 +2906,24 @@ func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 			"base_pos": base_lpos,
 			"phase": float(i) * 1.93 + 0.4,
 		})
+		(_arena_colliders["braziers"] as Array).append({
+			"pos": b_root.position,
+			"radius": 0.65,
+			"height": 1.6,
+		})
 
 
 func _build_arena() -> void:
 	var arena := Node3D.new()
 	arena.name = "BossArena"
 	add_child(arena)
+	_arena_root = arena
+	_arena_colliders = {
+		"floor_y": 0.0,
+		"arena_radius": 30.0,
+		"pillars": [],
+		"braziers": [],
+	}
 
 	# Bake 512x512 seamless weathered ashlar basalt PBR ImageTexture pair ONCE
 	var stone_tex := _bake_stone_pbr_textures()
@@ -2904,6 +3091,11 @@ func _build_arena() -> void:
 			"tall": is_tall,
 			"broken": broken,
 		})
+		(_arena_colliders["pillars"] as Array).append({
+			"pos": Vector3(px, 0.0, pz),
+			"radius": r * 1.15,
+			"height": 0.88 + h + (0.0 if broken else 0.56),
+		})
 
 	# 4. Broken & intact pointed Gothic arch ribs curving overhead across select colonnade bays
 	for i in pillar_count:
@@ -3051,14 +3243,14 @@ func _spawn_tarnished_dummy(mlib, parent: Node3D, is_enemy: bool) -> Node3D:
 
 
 func _build_dummies() -> void:
-	var mlib = load(MESHES_PATH) if ResourceLoader.exists(MESHES_PATH) else null
+	_meshes_lib = load(MESHES_PATH) if ResourceLoader.exists(MESHES_PATH) else null
 
 	_caster_base_pos = Vector3(0.0, 0.0, 0.0)
 	_caster_root = Node3D.new()
 	_caster_root.name = "TarnishedCaster"
 	_caster_root.position = _caster_base_pos
 	add_child(_caster_root)
-	_caster_knight = _spawn_tarnished_dummy(mlib, _caster_root, false)
+	_caster_knight = _spawn_tarnished_dummy(_meshes_lib, _caster_root, false)
 
 	_enemy_base_pos = Vector3(3.2, 0.0, 0.0)
 	_enemy_root = Node3D.new()
@@ -3066,13 +3258,550 @@ func _build_dummies() -> void:
 	_enemy_root.position = _enemy_base_pos
 	_enemy_root.rotation.y = PI
 	add_child(_enemy_root)
-	_enemy_knight = _spawn_tarnished_dummy(mlib, _enemy_root, true)
+	_enemy_knight = _spawn_tarnished_dummy(_meshes_lib, _enemy_root, true)
+
+
+func _make_weapon_trail_material() -> Material:
+	if _meshes_lib != null and _meshes_lib.has_method("build_weapon_trail_material"):
+		var sm = _meshes_lib.build_weapon_trail_material()
+		if sm is Material:
+			return (sm as Material).duplicate()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.0, 0.78, 0.35, 0.9)
+	return mat
+
+
+func _create_weapon_trail(node_name: String) -> WeaponTrail:
+	var tr := WeaponTrail.new()
+	tr.init_buffers(TRAIL_CAP)
+	tr.mesh = ImmediateMesh.new()
+	tr.mat = _make_weapon_trail_material()
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = tr.mesh
+	mi.material_override = tr.mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16.0
+	mi.visible = false
+	add_child(mi)
+	tr.mi = mi
+	return tr
+
+
+func _build_weapon_trails() -> void:
+	_caster_trail = _create_weapon_trail("CasterWeaponTrail")
+	_enemy_trail = _create_weapon_trail("EnemyWeaponTrail")
+
+
+func _clear_weapon_trails() -> void:
+	if _caster_trail != null:
+		_caster_trail.clear()
+	if _enemy_trail != null:
+		_enemy_trail.clear()
+
+
+func _make_ghost_echo_material() -> Material:
+	if _meshes_lib != null and _meshes_lib.has_method("build_ghost_echo_material"):
+		var gm = _meshes_lib.build_ghost_echo_material()
+		if gm is Material:
+			return (gm as Material).duplicate()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.55, 0.82, 1.0, 0.0)
+	return mat
+
+
+func _build_ghost_pool() -> void:
+	_ghost_nodes.clear()
+	_ghost_mats.clear()
+
+	if _meshes_lib != null and _meshes_lib.has_method("build_ghost_silhouette_mesh"):
+		_ghost_mesh_caster = _meshes_lib.build_ghost_silhouette_mesh(false)
+		_ghost_mesh_enemy = _meshes_lib.build_ghost_silhouette_mesh(true)
+	elif _meshes_lib != null and _meshes_lib.has_method("knight_dummy_mesh"):
+		_ghost_mesh_caster = _meshes_lib.knight_dummy_mesh()
+		_ghost_mesh_enemy = _ghost_mesh_caster
+	else:
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.24
+		cap.height = 1.65
+		_ghost_mesh_caster = cap
+		_ghost_mesh_enemy = cap
+
+	for i in GHOST_POOL_SIZE:
+		var mat := _make_ghost_echo_material()
+		var mi := MeshInstance3D.new()
+		mi.name = "GhostEcho_%d" % i
+		mi.mesh = _ghost_mesh_caster
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_ghost_nodes.append(mi)
+		_ghost_mats.append(mat)
+
+
+func _hide_all_ghosts() -> void:
+	for mi in _ghost_nodes:
+		if is_instance_valid(mi):
+			mi.visible = false
+
+
+func _update_ghosts(ghosts_raw) -> void:
+	if not _web_knights or _stress_mode or not (ghosts_raw is Array):
+		_hide_all_ghosts()
+		return
+	var arr: Array = ghosts_raw
+	if arr.is_empty():
+		_hide_all_ghosts()
+		return
+	var pool_n := _ghost_nodes.size()
+	for i in pool_n:
+		var mi: MeshInstance3D = _ghost_nodes[i]
+		var mat: Material = _ghost_mats[i]
+		if not is_instance_valid(mi):
+			continue
+		if i >= arr.size() or not (arr[i] is Dictionary):
+			mi.visible = false
+			continue
+		var g: Dictionary = arr[i]
+		var alpha := float(g.get("alpha", 0.0))
+		if is_nan(alpha) or is_inf(alpha):
+			mi.visible = false
+			continue
+		alpha = clampf(alpha, 0.0, 1.0)
+		if alpha <= 0.01:
+			mi.visible = false
+			continue
+		var who := str(g.get("who", "caster"))
+		var is_en := (who == "enemy")
+		var want_mesh: Mesh = _ghost_mesh_enemy if is_en else _ghost_mesh_caster
+		if mi.mesh != want_mesh:
+			mi.mesh = want_mesh
+		var rel_pos = g.get("pos", Vector3.ZERO)
+		if not (rel_pos is Vector3) or not (rel_pos as Vector3).is_finite():
+			mi.visible = false
+			continue
+		var base_pos := _enemy_base_pos if is_en else _caster_base_pos
+		var base_yaw := PI if is_en else 0.0
+		var yaw := float(g.get("yaw", 0.0))
+		var t_pitch := float(g.get("torso_pitch", 0.0))
+		if is_nan(yaw) or is_inf(yaw):
+			yaw = 0.0
+		if is_nan(t_pitch) or is_inf(t_pitch):
+			t_pitch = 0.0
+		mi.position = base_pos + (rel_pos as Vector3)
+		mi.rotation = Vector3(0.0, base_yaw + yaw, t_pitch)
+		var col_raw = g.get("color", Color(0.55, 0.82, 1.0, 1.0))
+		var col: Color = col_raw if col_raw is Color else Color(0.55, 0.82, 1.0, 1.0)
+		if mat is ShaderMaterial:
+			var sm: ShaderMaterial = mat
+			sm.set_shader_parameter("ghost_color", Vector3(col.r, col.g, col.b))
+			sm.set_shader_parameter("ghost_alpha", alpha)
+		elif mat is StandardMaterial3D:
+			(mat as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, alpha)
+		mi.visible = true
+
+
+func _get_blade_world_endpoints(wrapper: Node3D, knight: Node3D) -> bool:
+	if is_instance_valid(knight) and knight.has_meta("rig"):
+		var rig = knight.get_meta("rig")
+		if rig is Dictionary:
+			var m_base = rig.get("blade_base")
+			var m_tip = rig.get("blade_tip")
+			if is_instance_valid(m_base) and is_instance_valid(m_tip) and m_base is Node3D and m_tip is Node3D:
+				_tmp_blade_base = (m_base as Node3D).global_position
+				_tmp_blade_tip = (m_tip as Node3D).global_position
+				return _tmp_blade_base.is_finite() and _tmp_blade_tip.is_finite()
+	if is_instance_valid(knight) and knight.has_meta("weapon_pivot"):
+		var wp = knight.get_meta("weapon_pivot")
+		if is_instance_valid(wp) and wp is Node3D:
+			var xf: Transform3D = (wp as Node3D).global_transform
+			_tmp_blade_base = xf * Vector3(0.0, 0.08, 0.0)
+			_tmp_blade_tip = xf * Vector3(0.0, 1.32, 0.0)
+			return _tmp_blade_base.is_finite() and _tmp_blade_tip.is_finite()
+	if is_instance_valid(wrapper):
+		var xf2: Transform3D = wrapper.global_transform
+		_tmp_blade_base = xf2 * Vector3(0.28, 0.85, 0.34)
+		_tmp_blade_tip = xf2 * Vector3(1.18, 1.55, 0.34)
+		return _tmp_blade_base.is_finite() and _tmp_blade_tip.is_finite()
+	return false
+
+
+func _emit_trail_quad(
+	mesh: ImmediateMesh,
+	b0: Vector3,
+	t0: Vector3,
+	u0: float,
+	a0: float,
+	b1: Vector3,
+	t1: Vector3,
+	u1: float,
+	a1: float
+) -> void:
+	var c0 := Color(1.0, 1.0, 1.0, a0)
+	var c1 := Color(1.0, 1.0, 1.0, a1)
+	mesh.surface_set_uv(Vector2(u0, 0.0))
+	mesh.surface_set_color(c0)
+	mesh.surface_add_vertex(b0)
+	mesh.surface_set_uv(Vector2(u0, 1.0))
+	mesh.surface_set_color(c0)
+	mesh.surface_add_vertex(t0)
+	mesh.surface_set_uv(Vector2(u1, 1.0))
+	mesh.surface_set_color(c1)
+	mesh.surface_add_vertex(t1)
+
+	mesh.surface_set_uv(Vector2(u0, 0.0))
+	mesh.surface_set_color(c0)
+	mesh.surface_add_vertex(b0)
+	mesh.surface_set_uv(Vector2(u1, 1.0))
+	mesh.surface_set_color(c1)
+	mesh.surface_add_vertex(t1)
+	mesh.surface_set_uv(Vector2(u1, 0.0))
+	mesh.surface_set_color(c1)
+	mesh.surface_add_vertex(b1)
+
+
+func _update_single_weapon_trail(
+	tr: WeaponTrail,
+	wrapper: Node3D,
+	knight: Node3D,
+	is_on: bool,
+	strength_in: float,
+	col_in: Color,
+	core_in: Color,
+	dt_step: float
+) -> void:
+	if tr == null or tr.mesh == null or not is_instance_valid(tr.mi):
+		return
+	if not _web_knights or _stress_mode:
+		tr.mi.visible = false
+		return
+
+	if dt_step > 0.0 and tr.count > 0:
+		for i in tr.count:
+			var idx := posmod(tr.head - i, TRAIL_CAP)
+			tr.ages[idx] += dt_step
+		while tr.count > 0:
+			var tail_idx := posmod(tr.head - (tr.count - 1), TRAIL_CAP)
+			if tr.ages[tail_idx] >= TRAIL_MAX_AGE:
+				tr.count -= 1
+			else:
+				break
+
+	var has_blade := is_on and _get_blade_world_endpoints(wrapper, knight)
+	if has_blade:
+		tr.fade = 1.0
+		tr.col = col_in
+		tr.core = core_in
+		tr.strength = clampf(strength_in, 0.05, 3.0)
+		var should_push := (tr.count == 0)
+		if not should_push:
+			var d_tip := _tmp_blade_tip.distance_squared_to(tr.tip_pts[tr.head])
+			var d_base := _tmp_blade_base.distance_squared_to(tr.base_pts[tr.head])
+			if d_tip > 16.0:
+				tr.count = 0
+				should_push = true
+			elif d_tip > 0.00015 or d_base > 0.00015:
+				should_push = true
+		if should_push:
+			tr.head = (tr.head + 1) % TRAIL_CAP
+			tr.base_pts[tr.head] = _tmp_blade_base
+			tr.tip_pts[tr.head] = _tmp_blade_tip
+			tr.ages[tr.head] = 0.0
+			tr.count = mini(tr.count + 1, TRAIL_CAP)
+	else:
+		if dt_step > 0.0:
+			tr.fade = maxf(0.0, tr.fade - dt_step * 7.5)
+		if tr.fade <= 0.005:
+			tr.count = 0
+
+	tr.mesh.clear_surfaces()
+	if tr.count < 2 or tr.fade <= 0.005:
+		tr.mi.visible = false
+		return
+
+	var eff_intensity := clampf(tr.strength * tr.fade, 0.0, 3.0)
+	if tr.mat is ShaderMaterial:
+		var sm: ShaderMaterial = tr.mat
+		sm.set_shader_parameter("trail_color", tr.col)
+		sm.set_shader_parameter("core_color", tr.core)
+		sm.set_shader_parameter("intensity", eff_intensity)
+	elif tr.mat is StandardMaterial3D:
+		(tr.mat as StandardMaterial3D).albedo_color = Color(tr.col.r, tr.col.g, tr.col.b, clampf(eff_intensity, 0.0, 1.0))
+
+	var denom := float(maxi(1, tr.count - 1))
+	var started := false
+	for i in (tr.count - 1):
+		var i0 := posmod(tr.head - maxi(0, i - 1), TRAIL_CAP)
+		var i1 := posmod(tr.head - i, TRAIL_CAP)
+		var i2 := posmod(tr.head - (i + 1), TRAIL_CAP)
+		var i3 := posmod(tr.head - mini(tr.count - 1, i + 2), TRAIL_CAP)
+
+		var b1 := tr.base_pts[i1]
+		var t1 := tr.tip_pts[i1]
+		var b2 := tr.base_pts[i2]
+		var t2 := tr.tip_pts[i2]
+		if not b1.is_finite() or not t1.is_finite() or not b2.is_finite() or not t2.is_finite():
+			continue
+		if t1.distance_squared_to(t2) > 16.0:
+			continue
+
+		if not started:
+			tr.mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			started = true
+
+		var u1 := float(i) / denom
+		var u2 := float(i + 1) / denom
+		var age_f1 := clampf(1.0 - (tr.ages[i1] / TRAIL_MAX_AGE) * 0.65, 0.0, 1.0)
+		var age_f2 := clampf(1.0 - (tr.ages[i2] / TRAIL_MAX_AGE) * 0.65, 0.0, 1.0)
+		var a1 := clampf((1.0 - u1) * age_f1 * tr.fade, 0.0, 1.0)
+		var a2 := clampf((1.0 - u2) * age_f2 * tr.fade, 0.0, 1.0)
+
+		if tr.count >= 3:
+			var bm := (b1 * 9.0 + b2 * 9.0 - tr.base_pts[i0] - tr.base_pts[i3]) * 0.0625
+			var tm := (t1 * 9.0 + t2 * 9.0 - tr.tip_pts[i0] - tr.tip_pts[i3]) * 0.0625
+			var um := (u1 + u2) * 0.5
+			var am := (a1 + a2) * 0.5
+			_emit_trail_quad(tr.mesh, b1, t1, u1, a1, bm, tm, um, am)
+			_emit_trail_quad(tr.mesh, bm, tm, um, am, b2, t2, u2, a2)
+		else:
+			_emit_trail_quad(tr.mesh, b1, t1, u1, a1, b2, t2, u2, a2)
+
+	if started:
+		tr.mesh.surface_end()
+		tr.mi.visible = true
+	else:
+		tr.mi.visible = false
+
+
+func _update_weapon_trails_from_ev(ev: Dictionary, dt_step: float) -> void:
+	var tr_ev = ev.get("trail")
+	if not (tr_ev is Dictionary):
+		_update_single_weapon_trail(_caster_trail, _caster_root, _caster_knight, false, 0.0, Color.WHITE, Color.WHITE, dt_step)
+		_update_single_weapon_trail(_enemy_trail, _enemy_root, _enemy_knight, false, 0.0, Color.WHITE, Color.WHITE, dt_step)
+		return
+	var td: Dictionary = tr_ev
+	var col_raw = td.get("color")
+	var core_raw = td.get("core_color")
+	var col: Color = col_raw if col_raw is Color else Color(1.0, 0.72, 0.28, 1.0)
+	var core: Color = core_raw if core_raw is Color else Color(1.0, 0.96, 0.85, 1.0)
+	var c_on := bool(td.get("caster_on", false))
+	var c_str := float(td.get("caster_strength", 1.0))
+	var e_on := bool(td.get("enemy_on", false))
+	var e_str := float(td.get("enemy_strength", 1.0))
+	_update_single_weapon_trail(_caster_trail, _caster_root, _caster_knight, c_on, c_str, col, core, dt_step)
+	_update_single_weapon_trail(_enemy_trail, _enemy_root, _enemy_knight, e_on, e_str, col, core, dt_step)
+
+
+func _apply_act3d_poses(ev: Dictionary) -> void:
+	if _act3d == null or ev.is_empty():
+		return
+	var caster_pose = ev.get("caster")
+	if caster_pose is Dictionary:
+		_act3d.apply_pose_to_rig(_caster_root, _caster_knight, _caster_base_pos, 0.0, caster_pose, false)
+	var enemy_pose = ev.get("enemy")
+	if enemy_pose is Dictionary:
+		_act3d.apply_pose_to_rig(_enemy_root, _enemy_knight, _enemy_base_pos, PI, enemy_pose, true)
+
+
+func _reset_phys_cam_offsets() -> void:
+	_phys_cam_pos_offset = Vector3.ZERO
+	_phys_cam_look_offset = Vector3.ZERO
+	_phys_cam_roll = 0.0
+	_phys_cam_fov_kick = 0.0
+
+
+func _build_knight_phys_info(
+	wrapper: Node3D,
+	knight: Node3D,
+	prev_pos: Vector3,
+	dt: float,
+	is_active: bool,
+	has_prev: bool
+) -> Dictionary:
+	var pos := wrapper.global_position if is_instance_valid(wrapper) else prev_pos
+	if not pos.is_finite():
+		pos = Vector3.ZERO
+	var vel := Vector3.ZERO
+	if has_prev and dt > 0.0001:
+		vel = (pos - prev_pos) / dt
+		if not vel.is_finite():
+			vel = Vector3.ZERO
+		elif vel.length() > 25.0:
+			vel = vel.normalized() * 25.0
+	var yaw := wrapper.rotation.y if is_instance_valid(wrapper) else 0.0
+	if is_nan(yaw) or is_inf(yaw):
+		yaw = 0.0
+	var b_base := pos + Vector3(0.28, 0.85, 0.34)
+	var b_tip := pos + Vector3(1.18, 1.55, 0.34)
+	if _get_blade_world_endpoints(wrapper, knight):
+		b_base = _tmp_blade_base
+		b_tip = _tmp_blade_tip
+	return {
+		"pos": pos,
+		"vel": vel,
+		"yaw": yaw,
+		"radius": 0.45,
+		"height": 1.85,
+		"blade_base": b_base,
+		"blade_tip": b_tip,
+		"active": is_active,
+	}
+
+
+func _add_knight_cloak_impulse(wrapper: Node3D, knight: Node3D, gust_add: float, whip_add: float) -> void:
+	var ga := 0.0 if (is_nan(gust_add) or is_inf(gust_add)) else gust_add
+	var wa := 0.0 if (is_nan(whip_add) or is_inf(whip_add)) else whip_add
+	if absf(ga) < 0.0001 and absf(wa) < 0.0001:
+		return
+	var cm: ShaderMaterial = null
+	if is_instance_valid(knight):
+		if knight.has_meta("rig"):
+			var rig = knight.get_meta("rig")
+			if rig is Dictionary and rig.get("cloak_mat") is ShaderMaterial:
+				cm = rig["cloak_mat"]
+		if cm == null and knight.has_meta("cloak_mat"):
+			var raw_cm = knight.get_meta("cloak_mat")
+			if raw_cm is ShaderMaterial:
+				cm = raw_cm
+	if cm == null and is_instance_valid(wrapper) and wrapper.has_meta("cloak_mat"):
+		var raw_wcm = wrapper.get_meta("cloak_mat")
+		if raw_wcm is ShaderMaterial:
+			cm = raw_wcm
+	if cm != null:
+		var cur_g_raw = cm.get_shader_parameter("wind_gust")
+		var cur_w_raw = cm.get_shader_parameter("cloak_whip")
+		var cur_g := float(cur_g_raw) if cur_g_raw != null else 0.0
+		var cur_w := float(cur_w_raw) if cur_w_raw != null else 0.0
+		if is_nan(cur_g) or is_inf(cur_g):
+			cur_g = 0.0
+		if is_nan(cur_w) or is_inf(cur_w):
+			cur_w = 0.0
+		cm.set_shader_parameter("wind_gust", clampf(cur_g + ga, 0.0, 2.2))
+		cm.set_shader_parameter("cloak_whip", clampf(cur_w + wa, -2.0, 2.0))
+
+
+func _apply_phys_outputs(phys_res: Dictionary) -> void:
+	if not phys_res.is_empty():
+		_phys_last_stats = phys_res
+	if not _phys_enabled or phys_res.is_empty():
+		_reset_phys_cam_offsets()
+		return
+
+	if _web_knights:
+		_add_knight_cloak_impulse(
+			_caster_root,
+			_caster_knight,
+			float(phys_res.get("caster_wind_gust", 0.0)),
+			float(phys_res.get("caster_cloak_whip", 0.0))
+		)
+		_add_knight_cloak_impulse(
+			_enemy_root,
+			_enemy_knight,
+			float(phys_res.get("enemy_wind_gust", 0.0)),
+			float(phys_res.get("enemy_cloak_whip", 0.0))
+		)
+
+	if _act_cam_enabled and not _stress_mode:
+		var pos_raw = phys_res.get("cam_pos_offset", Vector3.ZERO)
+		var pos_off: Vector3 = pos_raw if (pos_raw is Vector3 and (pos_raw as Vector3).is_finite()) else Vector3.ZERO
+		if pos_off.length() > 1.2:
+			pos_off = pos_off.normalized() * 1.2
+
+		var look_raw = phys_res.get("cam_look_offset", Vector3.ZERO)
+		var look_off: Vector3 = look_raw if (look_raw is Vector3 and (look_raw as Vector3).is_finite()) else Vector3.ZERO
+		if look_off.length() > 1.2:
+			look_off = look_off.normalized() * 1.2
+
+		var roll_v := float(phys_res.get("cam_roll", 0.0))
+		if is_nan(roll_v) or is_inf(roll_v):
+			roll_v = 0.0
+		roll_v = clampf(roll_v, -0.045, 0.045)
+
+		var fov_v := float(phys_res.get("cam_fov_kick", 0.0))
+		if is_nan(fov_v) or is_inf(fov_v):
+			fov_v = 0.0
+		fov_v = clampf(fov_v, -4.0, 6.0)
+
+		_phys_cam_pos_offset = pos_off
+		_phys_cam_look_offset = look_off
+		_phys_cam_roll = roll_v
+		_phys_cam_fov_kick = fov_v
+	else:
+		_reset_phys_cam_offsets()
+
+
+func _reset_action_state(reset_cam_offsets: bool) -> void:
+	_hit_stop_id = -1
+	_hit_stop_wall_timer = 0.0
+	_in_hit_stop = false
+	_prev_hs_active = false
+	_prev_hs_scale = 1.0
+	_prev_hs_id = -1
+	_has_prev_knight_pos = false
+	_clear_weapon_trails()
+	_hide_all_ghosts()
+	if reset_cam_offsets:
+		_act_cam_dolly = 0.0
+		_act_cam_fov_delta = 0.0
+		_act_cam_kick = Vector3.ZERO
+		_act_cam_target_off = Vector3.ZERO
+		_reset_phys_cam_offsets()
+
+
+func _update_action_camera_offsets(ev, dt_wall: float, snap: bool = false) -> void:
+	var damp := 1.0 if snap else (1.0 - exp(-dt_wall * 12.0))
+	if _act_cam_enabled and not _stress_mode and ev is Dictionary and not (ev as Dictionary).is_empty():
+		var cam_raw = (ev as Dictionary).get("camera")
+		if cam_raw is Dictionary:
+			var cam_ev: Dictionary = cam_raw
+			var tgt_dolly := float(cam_ev.get("dolly", 0.0))
+			if is_nan(tgt_dolly) or is_inf(tgt_dolly):
+				tgt_dolly = 0.0
+			tgt_dolly = clampf(tgt_dolly, -2.5, 3.0)
+
+			var tgt_fov := float(cam_ev.get("fov_delta", 0.0))
+			if is_nan(tgt_fov) or is_inf(tgt_fov):
+				tgt_fov = 0.0
+			tgt_fov = clampf(tgt_fov, -6.0, 8.0)
+
+			var kick_raw = cam_ev.get("kick_dir", Vector3.ZERO)
+			var tgt_kick: Vector3 = kick_raw if (kick_raw is Vector3 and (kick_raw as Vector3).is_finite()) else Vector3.ZERO
+			if tgt_kick.length() > 1.2:
+				tgt_kick = tgt_kick.normalized() * 1.2
+
+			var off_raw = cam_ev.get("target_offset", Vector3.ZERO)
+			var tgt_off: Vector3 = off_raw if (off_raw is Vector3 and (off_raw as Vector3).is_finite()) else Vector3.ZERO
+			if tgt_off.length() > 2.0:
+				tgt_off = tgt_off.normalized() * 2.0
+
+			_act_cam_dolly = lerpf(_act_cam_dolly, tgt_dolly, damp)
+			_act_cam_fov_delta = lerpf(_act_cam_fov_delta, tgt_fov, damp)
+			_act_cam_kick = _act_cam_kick.lerp(tgt_kick, damp)
+			_act_cam_target_off = _act_cam_target_off.lerp(tgt_off, damp)
+			return
+
+	_act_cam_dolly = lerpf(_act_cam_dolly, 0.0, damp)
+	_act_cam_fov_delta = lerpf(_act_cam_fov_delta, 0.0, damp)
+	_act_cam_kick = _act_cam_kick.lerp(Vector3.ZERO, damp)
+	_act_cam_target_off = _act_cam_target_off.lerp(Vector3.ZERO, damp)
 
 
 func _build_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.name = "ArenaCamera"
-	_cam.fov = 52.0
+	_cam.fov = BASE_CAM_FOV
 	_cam.near = 0.08
 	_cam.far = 320.0
 	_cam.current = true
@@ -3085,16 +3814,37 @@ func _update_camera_transform(shake_amp: float) -> void:
 	var sp := sin(_cam_pitch)
 	var cy := cos(_cam_yaw)
 	var sy := sin(_cam_yaw)
-	var offset := Vector3(sy * cp, sp, cy * cp) * _cam_dist
+	var eff_dist := _cam_dist if _stress_mode else clampf(_cam_dist + _act_cam_dolly, 2.2, 62.0)
+	var eff_target := _cam_target if _stress_mode else (_cam_target + _act_cam_target_off)
+	var eff_kick := Vector3.ZERO if _stress_mode else _act_cam_kick
+	var offset := Vector3(sy * cp, sp, cy * cp) * eff_dist
 	var shake_v := Vector3.ZERO
 	if shake_amp > 0.001:
 		shake_v = Vector3(
 			sin(_shake_phase * 57.3) * 0.12,
 			cos(_shake_phase * 71.9) * 0.10,
 			sin(_shake_phase * 43.1) * 0.08
-		) * minf(1.5, shake_amp)
-	_cam.global_position = _cam_target + offset + shake_v
-	_cam.look_at(_cam_target + shake_v * 0.35, Vector3.UP)
+		) * minf(1.6, shake_amp)
+	if _in_hit_stop and not _stress_mode and not _capture_mode:
+		shake_v += Vector3(
+			sin(_shake_phase * 149.0) * 0.042,
+			cos(_shake_phase * 173.0) * 0.036,
+			sin(_shake_phase * 127.0) * 0.030
+		)
+	var use_phys_cam := (not _stress_mode) and _act_cam_enabled and _phys_enabled
+	var phys_pos_off := _phys_cam_pos_offset if use_phys_cam else Vector3.ZERO
+	var phys_look_off := _phys_cam_look_offset if use_phys_cam else Vector3.ZERO
+	var phys_roll := clampf(_phys_cam_roll, -0.045, 0.045) if use_phys_cam else 0.0
+	var phys_fov_kick := _phys_cam_fov_kick if use_phys_cam else 0.0
+
+	var cam_pos := eff_target + offset + eff_kick + shake_v + phys_pos_off
+	var look_tgt := eff_target + eff_kick * 0.25 + shake_v * 0.35 + phys_look_off
+	if cam_pos.is_finite() and look_tgt.is_finite() and cam_pos.distance_squared_to(look_tgt) > 1e-4:
+		_cam.global_position = cam_pos
+		_cam.look_at(look_tgt, Vector3.UP)
+		if absf(phys_roll) > 0.0001:
+			_cam.rotate_object_local(Vector3.BACK, phys_roll)
+	_cam.fov = STRESS_CAM_FOV if _stress_mode else clampf(BASE_CAM_FOV + _act_cam_fov_delta + phys_fov_kick, 34.0, 50.0)
 
 
 func _build_manager() -> void:
@@ -3200,13 +3950,21 @@ func _build_hud() -> void:
 	_hud_controls = Label.new()
 	_hud_controls.add_theme_font_size_override("font_size", 12)
 	_hud_controls.add_theme_color_override("font_color", Color(0.80, 0.74, 0.64, 0.90))
-	_hud_controls.text = "[Left/Right/Space] Prev/Next   [Tab] Category   [A] All-244 Arena Stress   [N] Native/GDScript   [R] Replay   [Drag/Wheel] Orbit/Zoom"
+	_update_controls_hud()
 	_hud_controls_bar.add_child(_hud_controls)
 
 	if _capture_no_hud or _web_embed:
 		_hud_layer.visible = false
 	elif _capture_mode:
 		_hud_controls_bar.visible = false
+
+
+func _update_controls_hud() -> void:
+	if _hud_controls == null:
+		return
+	var cam_tag := "ON" if _act_cam_enabled else "OFF"
+	var phys_tag := "ON" if _phys_enabled else "OFF"
+	_hud_controls.text = "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [N] Native   [R] Replay   [Drag/Wheel] Orbit" % [cam_tag, phys_tag]
 
 
 func _load_library() -> void:
@@ -3272,17 +4030,23 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 	var meta: Dictionary = _lib.meta_of(id)
 	_cur_fx_id = id
 	_cur_fx_cat = id.get_slice("/", 0)
+	_cur_meta = meta
+	_cur_act_name = ""
 	_cur_duration = maxf(0.1, float(meta.get("duration", 1.0)))
 	_cur_hit_time = float(meta.get("hit_time", -1.0))
 	_cur_loop = bool(meta.get("loop", false))
 	_cur_fx_elapsed = 0.0
 	_replay_timer = 0.0
+	_reset_action_state(reset_camera)
 
 	var pos := Vector3(0.0, 0.0, 0.0)
 	if id.begins_with("impacts/"):
 		pos = Vector3(2.8, 0.0, 0.0)
 	var fx_seed := _web_seed if _web_seed > 0 else (101 + _cur_idx)
 	_cur_handle = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed, _web_palette)
+	if _phys3d != null:
+		_phys3d.reset_for_effect(id, meta, fx_seed, pos, false)
+		_phys_last_stats = _phys3d.get_stats()
 	if reset_camera:
 		_frame_for_effect(id)
 	_update_hud(0)
@@ -3294,6 +4058,8 @@ func _enter_stress_mode(reset_camera := true) -> void:
 	_stress_mode = true
 	_stress_slots.clear()
 	_manager.clear_all()
+	_cur_act_name = ""
+	_reset_action_state(true)
 
 	var is_web := OS.has_feature("web")
 	var spawn_indices: Array[int] = []
@@ -3350,6 +4116,9 @@ func _enter_stress_mode(reset_camera := true) -> void:
 				"seed": fx_seed,
 			})
 
+	if _phys3d != null:
+		_phys3d.reset_for_effect("stress", {}, 1000, Vector3.ZERO, true)
+		_phys_last_stats = _phys3d.get_stats()
 	if reset_camera:
 		_cam_target = Vector3(0.0, 1.8, 0.0)
 		_cam_dist = 18.5 if is_web else 31.5
@@ -3402,6 +4171,18 @@ func _unhandled_input(event: InputEvent) -> void:
 					_play_index(_cur_idx)
 				else:
 					_enter_stress_mode()
+			KEY_C:
+				_act_cam_enabled = not _act_cam_enabled
+				_update_controls_hud()
+				_update_hud(0)
+			KEY_P:
+				_phys_enabled = not _phys_enabled
+				if _phys3d != null:
+					_phys3d.set_enabled(_phys_enabled)
+				if not _phys_enabled:
+					_reset_phys_cam_offsets()
+				_update_controls_hud()
+				_update_hud(0)
 			KEY_N:
 				_toggle_native()
 			KEY_ESCAPE:
@@ -3584,14 +4365,29 @@ func _process(delta: float) -> void:
 		return
 
 	var raw_dt := minf(delta, 0.05)
-	var dt := raw_dt * _web_speed if _web_playing else 0.0
-	_shake_phase += dt
-	_cur_fx_elapsed += dt
-	_update_brazier_lights(dt)
+	var base_dt := raw_dt * _web_speed if _web_playing else 0.0
+
+	var fx_dt := base_dt
+	_in_hit_stop = false
+	if _act3d != null and not _stress_mode and _web_playing and _prev_hs_active:
+		if _prev_hs_id != _hit_stop_id:
+			_hit_stop_id = _prev_hs_id
+			_hit_stop_wall_timer = 0.0
+		if _hit_stop_wall_timer < HIT_STOP_WALL_CAP:
+			_hit_stop_wall_timer += raw_dt
+			fx_dt = base_dt * clampf(_prev_hs_scale, 0.04, 1.0)
+			_in_hit_stop = true
+	elif not _prev_hs_active:
+		_hit_stop_id = -1
+		_hit_stop_wall_timer = 0.0
+
+	_shake_phase += raw_dt if _in_hit_stop else base_dt
+	_cur_fx_elapsed += fx_dt
+	_update_brazier_lights(base_dt)
 
 	if _stress_mode:
 		if _web_playing and not _dragging:
-			_cam_yaw += dt * 0.08
+			_cam_yaw += base_dt * 0.08
 		if _web_playing:
 			for slot in _stress_slots:
 				if not bool(slot["loop"]):
@@ -3601,18 +4397,61 @@ func _process(delta: float) -> void:
 						slot["seed"] = new_seed
 						slot["handle"] = _manager.spawn(slot["id"], slot["pos"], float(slot["yaw"]), 1.0, 1.0, new_seed, _web_palette)
 	elif not _cur_loop and _web_playing:
-		_replay_timer += dt
+		_replay_timer += fx_dt
 		if _replay_timer > _cur_duration + 0.55:
 			_play_index(_cur_idx, false)
 
-	_update_knight_life(_cur_fx_elapsed)
+	var act_shake := 0.0
+	if _act3d != null:
+		var ev: Dictionary = _act3d.evaluate(_cur_fx_id, _cur_meta, _cur_fx_elapsed, _env_time, _stress_mode)
+		_cur_act_name = str(ev.get("act_name", ""))
+		_apply_act3d_poses(ev)
+		_update_weapon_trails_from_ev(ev, fx_dt)
+		_update_ghosts(ev.get("ghosts"))
+		_update_action_camera_offsets(ev, raw_dt, false)
+
+		var hs_raw = ev.get("hit_stop")
+		if hs_raw is Dictionary:
+			var hs: Dictionary = hs_raw
+			_prev_hs_active = bool(hs.get("active", false))
+			_prev_hs_scale = float(hs.get("time_scale", 1.0))
+			_prev_hs_id = int(hs.get("hit_id", -1))
+		else:
+			_prev_hs_active = false
+			_prev_hs_scale = 1.0
+			_prev_hs_id = -1
+
+		if _act_cam_enabled and _web_playing and not _stress_mode:
+			var cam_raw = ev.get("camera")
+			if cam_raw is Dictionary:
+				var sa := float((cam_raw as Dictionary).get("shake_amp", 0.0))
+				if not is_nan(sa) and not is_inf(sa):
+					act_shake = maxf(0.0, sa)
+	else:
+		_cur_act_name = ""
+		_prev_hs_active = false
+		_update_knight_life(_cur_fx_elapsed)
+		_hide_all_ghosts()
+		_update_action_camera_offsets(null, raw_dt, false)
+
+	var knights_active := _web_knights and (not _stress_mode)
+	var caster_info := _build_knight_phys_info(_caster_root, _caster_knight, _prev_caster_pos, fx_dt, knights_active, _has_prev_knight_pos)
+	var enemy_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _prev_enemy_pos, fx_dt, knights_active, _has_prev_knight_pos)
+	_prev_caster_pos = caster_info["pos"]
+	_prev_enemy_pos = enemy_info["pos"]
+	_has_prev_knight_pos = true
+
+	if _phys3d != null:
+		var phys_res: Dictionary = _phys3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
+		_apply_phys_outputs(phys_res)
 
 	var t0_us := Time.get_ticks_usec()
-	var total_prims: int = _manager.step(dt, _cam.global_position)
+	var total_prims: int = _manager.step(fx_dt, _cam.global_position)
 	var sim_ms := float(Time.get_ticks_usec() - t0_us) / 1000.0
 
-	var shake: float = float(_manager.get_last_shake()) if (_web_playing and not _stress_mode) else 0.0
-	_update_camera_transform(shake)
+	var fx_shake: float = float(_manager.get_last_shake()) if (_web_playing and not _stress_mode) else 0.0
+	var combined_shake := minf(1.8, maxf(fx_shake, act_shake) + 0.45 * minf(fx_shake, act_shake))
+	_update_camera_transform(combined_shake)
 
 	var inst_fps := 1.0 / maxf(0.0001, delta)
 	_fps_smooth = lerpf(_fps_smooth, inst_fps, 0.12)
@@ -3641,8 +4480,90 @@ func _update_hud(total_prims: int) -> void:
 		var cat := id.get_slice("/", 0)
 		var loop_str := "LOOP" if bool(meta.get("loop", false)) else "ONE-SHOT"
 		_hud_title.text = "[%d/%d]  %s" % [_cur_idx + 1, _ids.size(), id]
-		_hud_meta.text = "Category: %s   |   Theme: %s   |   %.2fs %s   |   Backend: %s" % [cat, pal_name, float(meta.get("duration", 1.0)), loop_str, backend]
-	_hud_stats.text = "Primitives: %d   |   FPS: %.0f   |   Frame: %.2f ms   |   Sim: %.3f ms" % [total_prims, _fps_smooth, _frame_ms_smooth, _sim_ms_smooth]
+		var meta_text := "Category: %s   |   Theme: %s   |   %.2fs %s   |   Backend: %s" % [cat, pal_name, float(meta.get("duration", 1.0)), loop_str, backend]
+		if not _cur_act_name.is_empty():
+			meta_text += "   |   Act: %s" % _cur_act_name
+		_hud_meta.text = meta_text
+	var stats_text := "Primitives: %d   |   FPS: %.0f   |   Frame: %.2f ms   |   Sim: %.3f ms" % [total_prims, _fps_smooth, _frame_ms_smooth, _sim_ms_smooth]
+	if _phys3d != null:
+		if _phys_enabled:
+			var pst: Dictionary = _phys_last_stats if not _phys_last_stats.is_empty() else _phys3d.get_stats()
+			var fkind := str(pst.get("field_kind", "none"))
+			var adeb := int(pst.get("active_debris", 0))
+			var aspk := int(pst.get("active_sparks", 0))
+			stats_text += "   |   Phys: %s (%dd/%ds)" % [fkind, adeb, aspk]
+		else:
+			stats_text += "   |   Phys: OFF"
+	_hud_stats.text = stats_text
+
+
+func _resolve_capture_phase_time(phase: String, dur: float, hit_t: float) -> float:
+	var p := phase.strip_edges().to_lower()
+	match p:
+		"windup":
+			return maxf(0.01, hit_t - 0.11) if hit_t > 0.0 else dur * 0.16
+		"peak":
+			return hit_t if hit_t > 0.0 else dur * 0.42
+		"follow":
+			return minf(dur * 0.92, hit_t + 0.16) if hit_t > 0.0 else dur * 0.68
+		_:
+			if p.is_valid_float():
+				return clampf(float(p), 0.0, 1.0) * dur
+			return hit_t if hit_t > 0.0 else dur * 0.42
+
+
+func _presample_capture_physics(id: String, meta: Dictionary, fx_seed: int, pos: Vector3, t_target: float) -> Dictionary:
+	if _phys3d == null or not _phys_enabled:
+		_reset_phys_cam_offsets()
+		return {}
+	var cb_state := {
+		"has_prev": false,
+		"prev_t": 0.0,
+		"prev_c": _caster_base_pos,
+		"prev_e": _enemy_base_pos,
+	}
+	var pose_cb := func(t_s: float) -> Dictionary:
+		if _act3d != null:
+			var ev_s: Dictionary = _act3d.evaluate(id, meta, t_s, _env_time, false)
+			_apply_act3d_poses(ev_s)
+		else:
+			_update_knight_life(t_s)
+		var dt_s := maxf(0.001, t_s - float(cb_state["prev_t"])) if bool(cb_state["has_prev"]) else 0.0
+		var c_info := _build_knight_phys_info(_caster_root, _caster_knight, cb_state["prev_c"], dt_s, _web_knights, bool(cb_state["has_prev"]))
+		var e_info := _build_knight_phys_info(_enemy_root, _enemy_knight, cb_state["prev_e"], dt_s, _web_knights, bool(cb_state["has_prev"]))
+		cb_state["prev_c"] = c_info["pos"]
+		cb_state["prev_e"] = e_info["pos"]
+		cb_state["prev_t"] = t_s
+		cb_state["has_prev"] = true
+		return {"caster": c_info, "enemy": e_info}
+	var res = _phys3d.presample_to(id, meta, fx_seed, pos, t_target, pose_cb)
+	return res if res is Dictionary else {}
+
+
+func _presample_capture_pose_and_trails(id: String, meta: Dictionary, t_target: float) -> Dictionary:
+	_clear_weapon_trails()
+	if _act3d == null:
+		_cur_act_name = ""
+		_update_knight_life(t_target)
+		_hide_all_ghosts()
+		return {}
+
+	var n_steps := 10
+	var t_start := maxf(0.0, t_target - 0.14)
+	var span := maxf(0.0, t_target - t_start)
+	var step_dt := span / float(n_steps - 1) if n_steps > 1 else 0.0
+	var last_ev: Dictionary = {}
+	for si in n_steps:
+		var frac := float(si) / float(n_steps - 1)
+		var ts := t_start + span * frac
+		last_ev = _act3d.evaluate(id, meta, ts, _env_time, false)
+		_apply_act3d_poses(last_ev)
+		var dt_s := step_dt if si > 0 else 0.0
+		_update_weapon_trails_from_ev(last_ev, dt_s)
+
+	_cur_act_name = str(last_ev.get("act_name", ""))
+	_update_ghosts(last_ev.get("ghosts"))
+	return last_ev
 
 
 func _run_capture_sequence() -> void:
@@ -3661,46 +4582,84 @@ func _run_capture_sequence() -> void:
 			printerr("CAPTURE_WARN unknown effect id: %s" % id)
 
 	for id in targets:
-		_stress_mode = false
-		_manager.clear_all()
 		var idx := _ids.find(id)
 		if idx >= 0:
 			_cur_idx = idx
 		var meta: Dictionary = _lib.meta_of(id)
 		var dur := maxf(0.1, float(meta.get("duration", 1.0)))
 		var hit_t := float(meta.get("hit_time", -1.0))
-		var t_peak := hit_t if hit_t > 0.0 else dur * 0.42
 		var pos := Vector3(2.8, 0.0, 0.0) if id.begins_with("impacts/") else Vector3.ZERO
 
-		_cur_fx_id = id
-		_cur_fx_cat = id.get_slice("/", 0)
-		_cur_duration = dur
-		_cur_hit_time = hit_t
-		_cur_fx_elapsed = t_peak
-		_update_knight_life(t_peak)
-
-		_frame_for_effect(id)
-		var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, 101 + maxi(0, idx))
-		_manager.set_fx_time(h, t_peak, true)
-		var t0_us := Time.get_ticks_usec()
-		var total_prims: int = _manager.step(0.0001, _cam.global_position)
-		_sim_ms_smooth = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		_update_hud(total_prims)
-
-		await get_tree().process_frame
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-
-		var img := get_viewport().get_texture().get_image()
-		var out_path := _capture_dir.path_join(id.replace("/", "_") + ".png")
-		var err := img.save_png(out_path)
-		if err != OK:
-			printerr("CAPTURE_FAIL %s err=%d" % [out_path, err])
+		var phase_entries: Array[Dictionary] = []
+		if _capture_phases.is_empty():
+			var t_peak := hit_t if hit_t > 0.0 else dur * 0.42
+			phase_entries.append({"suffix": "", "time": t_peak})
 		else:
-			print("CAPTURE_OK %s prims=%d t=%.3f" % [out_path, total_prims, t_peak])
+			for ph in _capture_phases:
+				var clean_ph := ph.strip_edges()
+				if clean_ph.is_empty():
+					continue
+				phase_entries.append({
+					"suffix": "_" + clean_ph,
+					"time": _resolve_capture_phase_time(clean_ph, dur, hit_t),
+				})
+
+		for entry in phase_entries:
+			var t_target: float = float(entry["time"])
+			var suffix: String = str(entry["suffix"])
+
+			_stress_mode = false
+			_manager.clear_all()
+			_reset_action_state(true)
+
+			_cur_fx_id = id
+			_cur_fx_cat = id.get_slice("/", 0)
+			_cur_meta = meta
+			_cur_duration = dur
+			_cur_hit_time = hit_t
+			_cur_fx_elapsed = t_target
+
+			var fx_seed := 101 + maxi(0, idx)
+			var phys_res := _presample_capture_physics(id, meta, fx_seed, pos, t_target)
+			var last_ev := _presample_capture_pose_and_trails(id, meta, t_target)
+			_apply_phys_outputs(phys_res)
+			_frame_for_effect(id)
+			_update_action_camera_offsets(last_ev, 0.0, true)
+			_update_camera_transform(0.0)
+
+			var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed)
+			_manager.set_fx_time(h, t_target, true)
+			var t0_us := Time.get_ticks_usec()
+			var total_prims: int = _manager.step(0.0001, _cam.global_position)
+			_sim_ms_smooth = float(Time.get_ticks_usec() - t0_us) / 1000.0
+			_update_hud(total_prims)
+
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+
+			var img := get_viewport().get_texture().get_image()
+			var out_path := _capture_dir.path_join(id.replace("/", "_") + suffix + ".png")
+			var err := img.save_png(out_path)
+			if err != OK:
+				printerr("CAPTURE_FAIL %s err=%d" % [out_path, err])
+			else:
+				print("CAPTURE_OK %s prims=%d t=%.3f" % [out_path, total_prims, t_target])
 
 	if _capture_stress:
 		_enter_stress_mode()
+		if _act3d != null:
+			var sev: Dictionary = _act3d.evaluate("", {}, 0.0, _env_time, true)
+			_apply_act3d_poses(sev)
+		else:
+			_update_knight_life(0.0)
+		if _phys3d != null and _phys_enabled:
+			var sc_info := _build_knight_phys_info(_caster_root, _caster_knight, _caster_base_pos, 0.0, false, false)
+			var se_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _enemy_base_pos, 0.0, false, false)
+			var s_res: Dictionary = {}
+			for st_i in 12:
+				s_res = _phys3d.step(1.0 / 30.0, float(st_i + 1) / 30.0, sc_info, se_info, true)
+			_apply_phys_outputs(s_res)
 		var t0_us := Time.get_ticks_usec()
 		var total_prims: int = _manager.step(0.0001, _cam.global_position)
 		_sim_ms_smooth = float(Time.get_ticks_usec() - t0_us) / 1000.0

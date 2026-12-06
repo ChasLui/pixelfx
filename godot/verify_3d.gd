@@ -2,6 +2,17 @@ extends SceneTree
 
 const S = preload("res://addons/pixelfx3d/core/schema.gd")
 
+const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
+const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
+
+const RIG_PIVOT_KEYS := [
+	"pelvis", "torso", "head", "cloak",
+	"shoulder_r", "elbow_r", "hand_r", "weapon",
+	"shoulder_l", "elbow_l", "hand_l", "offhand",
+	"hip_l", "knee_l", "foot_l",
+	"hip_r", "knee_r", "foot_r",
+]
+
 const CORE_SCRIPTS := [
 	"res://addons/pixelfx3d/core/schema.gd",
 	"res://addons/pixelfx3d/core/library_3d.gd",
@@ -72,9 +83,28 @@ func _run_verify() -> void:
 		loaded_core[path] = res
 
 	var lib = loaded_core.get("res://addons/pixelfx3d/core/library_3d.gd")
+	var meshes_script = loaded_core.get("res://addons/pixelfx3d/core/meshes_3d.gd")
 	var mgr_script = loaded_core.get("res://addons/pixelfx3d/manager_3d.gd")
 	var sim_gd_script = loaded_core.get("res://addons/pixelfx3d/core/sim_gd.gd")
 	var player_script = loaded_core.get("res://addons/pixelfx3d/player_3d.gd")
+
+	var act3d_present := ResourceLoader.exists(ACT3D_PATH)
+	var act3d_script = null
+	if act3d_present:
+		act3d_script = load(ACT3D_PATH)
+		if act3d_script == null:
+			errors.append("failed to load core script: %s" % ACT3D_PATH)
+		else:
+			loaded_core[ACT3D_PATH] = act3d_script
+
+	var phys3d_present := ResourceLoader.exists(PHYSICS3D_PATH)
+	var phys3d_script = null
+	if phys3d_present:
+		phys3d_script = load(PHYSICS3D_PATH)
+		if phys3d_script == null:
+			errors.append("failed to load core script: %s" % PHYSICS3D_PATH)
+		else:
+			loaded_core[PHYSICS3D_PATH] = phys3d_script
 
 	if lib == null or mgr_script == null:
 		_finish(errors, {}, 0)
@@ -200,6 +230,7 @@ func _run_verify() -> void:
 	# 2. Test Pixelfx3DManager in Native C++17 mode (if available and not disabled by env)
 	var worker_pool_ok := false
 	var parity_diff_pct := 0.0
+	var floor_bounce_ok := true
 	if native_available:
 		var nat_mgr = mgr_script.new()
 		nat_mgr.use_native = true
@@ -245,18 +276,23 @@ func _run_verify() -> void:
 			_verify_worker_pool(mgr_script, target_ids, compiled_map, durations, cam, errors)
 			worker_pool_ok = (errors.size() == wp_errs_before)
 
-		# 3. Direct buffer NaN/Inf inspection on Pixelfx3DNative
+		# 3. Direct buffer NaN/Inf inspection + floor-bounce check on Pixelfx3DNative
 		var nat = ClassDB.instantiate(&"Pixelfx3DNative")
 		if nat != null:
 			_verify_direct_sim("native", nat, compiled_map, durations, sample_fracs, cam, errors)
+			if not _verify_floor_bounce("native", nat, compiled_map, durations, cam, errors):
+				floor_bounce_ok = false
 		else:
 			errors.append("ClassDB.instantiate(&\"Pixelfx3DNative\") returned null")
+			floor_bounce_ok = false
 
-	# 4. Direct buffer NaN/Inf inspection on sim_gd if it implements step_and_pack
+	# 4. Direct buffer NaN/Inf inspection + floor-bounce check on sim_gd if it implements step_and_pack
 	if sim_gd_script != null:
 		var sgd = sim_gd_script.new()
 		if sgd != null and sgd.has_method("step_and_pack") and sgd.has_method("register_recipe") and sgd.has_method("spawn_instance"):
 			_verify_direct_sim("sim_gd", sgd, compiled_map, durations, sample_fracs, cam, errors)
+			if not _verify_floor_bounce("sim_gd", sgd, compiled_map, durations, cam, errors):
+				floor_bounce_ok = false
 
 	# 5. Pixelfx3DPlayer lifecycle & zero double-transform test
 	var player_ok := false
@@ -264,6 +300,29 @@ func _run_verify() -> void:
 		var pl_errs_before := errors.size()
 		_verify_player_lifecycle(player_script, target_ids, compiled_map, durations, cam, errors)
 		player_ok = (errors.size() == pl_errs_before)
+
+	# 6. Articulated Knight Rig + 3D Action Choreography Engine (act_3d.gd) verification
+	var act3d_info := {
+		"present": act3d_present,
+		"ok": not act3d_present,
+		"checked": 0,
+		"archetypes": 0,
+		"rig_joints": 0,
+	}
+	if act3d_script != null:
+		act3d_info = _verify_act3d_and_rig(act3d_script, meshes_script, lib, errors)
+
+	# 7. 3D Arena Physics Engine (physics_3d.gd) verification
+	var phys3d_info := {
+		"present": phys3d_present,
+		"ok": not phys3d_present,
+		"checked": 0,
+		"field_types": 0,
+		"bounces": 0,
+		"cloth_verts": 0,
+	}
+	if phys3d_script != null:
+		phys3d_info = _verify_physics3d(phys3d_script, lib, errors)
 
 	var summary := {
 		"checked": target_ids.size(),
@@ -275,12 +334,178 @@ func _run_verify() -> void:
 		"parity_diff_pct": parity_diff_pct,
 		"worker_pool_ok": worker_pool_ok,
 		"player_lifecycle_ok": player_ok,
+		"act3d_present": act3d_present,
+		"act3d_ok": bool(act3d_info.get("ok", false)),
+		"act3d_checked": int(act3d_info.get("checked", 0)),
+		"act3d_archetypes": int(act3d_info.get("archetypes", 0)),
+		"physics3d_present": phys3d_present,
+		"physics3d_ok": bool(phys3d_info.get("ok", false)),
+		"physics3d_checked": int(phys3d_info.get("checked", 0)),
+		"physics3d_bounces": int(phys3d_info.get("bounces", 0)),
+		"floor_bounce_ok": floor_bounce_ok,
 		"gd_zero_count": gd_zero_ids.size(),
 		"native_zero_count": native_zero_ids.size(),
 		"error_count": errors.size(),
 		"errors": errors.slice(0, 40),
 	}
 	_finish(errors, summary, target_ids.size())
+
+
+func _verify_knight_rig(tag: String, knight: Node3D, errors: Array[String]) -> Dictionary:
+	if knight == null or not is_instance_valid(knight):
+		errors.append("Rig[%s]: build_tarnished_dummy returned null" % tag)
+		return {}
+	if not knight.has_meta("rig"):
+		errors.append("Rig[%s]: missing required 'rig' metadata on knight root" % tag)
+		return {}
+	var rig_raw = knight.get_meta("rig")
+	if not (rig_raw is Dictionary):
+		errors.append("Rig[%s]: 'rig' metadata is not a Dictionary" % tag)
+		return {}
+	var rig: Dictionary = rig_raw
+	for key in RIG_PIVOT_KEYS:
+		if not rig.has(key):
+			errors.append("Rig[%s]: missing joint '%s'" % [tag, key])
+		else:
+			var j = rig[key]
+			if not is_instance_valid(j) or not (j is Node3D):
+				errors.append("Rig[%s]: joint '%s' is not a valid Node3D" % [tag, key])
+	for marker_key in ["blade_base", "blade_tip", "shield"]:
+		if not rig.has(marker_key):
+			errors.append("Rig[%s]: missing required node '%s'" % [tag, marker_key])
+		else:
+			var m = rig[marker_key]
+			if not is_instance_valid(m) or not (m is Node3D):
+				errors.append("Rig[%s]: '%s' is not a valid Node3D" % [tag, marker_key])
+	if not rig.has("armor_mats") or not (rig["armor_mats"] is Array) or (rig["armor_mats"] as Array).is_empty():
+		errors.append("Rig[%s]: missing or empty 'armor_mats' array" % tag)
+	if not rig.has("pelvis_rest") or not (rig["pelvis_rest"] is Vector3) or not (rig["pelvis_rest"] as Vector3).is_finite():
+		errors.append("Rig[%s]: missing or non-finite 'pelvis_rest' Vector3" % tag)
+	return rig
+
+
+func _verify_rig_transforms_finite(tag: String, wrapper: Node3D, rig: Dictionary, errors: Array[String]) -> void:
+	if not wrapper.transform.is_finite() or not wrapper.global_transform.is_finite():
+		errors.append("Act3D[%s]: wrapper transform is non-finite" % tag)
+	for key in RIG_PIVOT_KEYS:
+		var j = rig.get(key)
+		if is_instance_valid(j) and j is Node3D:
+			var n: Node3D = j
+			if not n.transform.is_finite() or not n.global_transform.is_finite():
+				errors.append("Act3D[%s]: joint '%s' transform is non-finite" % [tag, key])
+	for mkey in ["blade_base", "blade_tip"]:
+		var m = rig.get(mkey)
+		if is_instance_valid(m) and m is Node3D:
+			if not (m as Node3D).global_position.is_finite():
+				errors.append("Act3D[%s]: '%s' global_position is non-finite" % [tag, mkey])
+
+
+func _verify_act3d_and_rig(act3d_script, meshes_script, lib, errors: Array[String]) -> Dictionary:
+	var errs_before := errors.size()
+	var checked := 0
+	var archetypes := 0
+
+	if meshes_script == null or not meshes_script.has_method("build_tarnished_dummy"):
+		errors.append("Act3D: meshes_3d.gd missing build_tarnished_dummy")
+		return {"present": true, "ok": false, "checked": 0, "archetypes": 0, "rig_joints": 0}
+
+	# 1. Verify helper builders on meshes_3d.gd if exposed
+	if meshes_script.has_method("build_weapon_trail_material"):
+		var tm = meshes_script.build_weapon_trail_material()
+		if not (tm is Material):
+			errors.append("Rig: build_weapon_trail_material() did not return a Material")
+	if meshes_script.has_method("build_ghost_echo_material"):
+		var gm = meshes_script.build_ghost_echo_material()
+		if not (gm is Material):
+			errors.append("Rig: build_ghost_echo_material() did not return a Material")
+	if meshes_script.has_method("build_ghost_silhouette_mesh"):
+		var gmesh = meshes_script.build_ghost_silhouette_mesh(false)
+		if not (gmesh is Mesh) or (gmesh as Mesh).get_surface_count() <= 0:
+			errors.append("Rig: build_ghost_silhouette_mesh(false) returned empty or invalid Mesh")
+
+	# 2. Instantiate caster & enemy articulated rigs and validate all joints + markers + materials
+	var caster_wrap := Node3D.new()
+	caster_wrap.name = "VerifyCasterWrap"
+	var enemy_wrap := Node3D.new()
+	enemy_wrap.name = "VerifyEnemyWrap"
+	enemy_wrap.position = Vector3(3.2, 0.0, 0.0)
+	enemy_wrap.rotation.y = PI
+	root.add_child(caster_wrap)
+	root.add_child(enemy_wrap)
+
+	var caster_knight = meshes_script.build_tarnished_dummy(caster_wrap, false)
+	var enemy_knight = meshes_script.build_tarnished_dummy(enemy_wrap, true)
+	var caster_rig := _verify_knight_rig("caster", caster_knight, errors)
+	var enemy_rig := _verify_knight_rig("enemy", enemy_knight, errors)
+
+	# 3. Run act3d.verify_all(lib) across all 244 effects x 5 phases
+	if not act3d_script.has_method("verify_all"):
+		errors.append("Act3D: missing static func verify_all(lib)")
+	elif not act3d_script.has_method("evaluate") or not act3d_script.has_method("apply_pose_to_rig"):
+		errors.append("Act3D: missing static func evaluate() or apply_pose_to_rig()")
+	else:
+		var vres = act3d_script.verify_all(lib)
+		if not (vres is Dictionary):
+			errors.append("Act3D: verify_all(lib) did not return a Dictionary")
+		else:
+			var vd: Dictionary = vres
+			checked = int(vd.get("checked", 0))
+			archetypes = int(vd.get("archetypes", 0))
+			if not bool(vd.get("ok", false)):
+				var verrs = vd.get("errors", [])
+				if verrs is Array and not (verrs as Array).is_empty():
+					for ve in (verrs as Array).slice(0, 20):
+						errors.append("Act3D: %s" % str(ve))
+				else:
+					errors.append("Act3D: verify_all(lib) returned ok=false")
+			var all_n: int = lib.ids().size()
+			if checked < all_n:
+				errors.append("Act3D: verify_all(lib) checked %d < %d effects" % [checked, all_n])
+
+		# 4. Apply sample evaluated poses to both caster and enemy rigs and verify finite transforms
+		var all_ids = lib.ids()
+		var sample_ids: Array[String] = []
+		for cand in ["melee/sword-slash", "moves/sword-combo", "impacts/parry"]:
+			if all_ids.has(cand):
+				sample_ids.append(cand)
+		if sample_ids.is_empty() and not all_ids.is_empty():
+			sample_ids.append(str(all_ids[0]))
+
+		for sid in sample_ids:
+			var smeta: Dictionary = lib.meta_of(sid)
+			var sdur := maxf(0.1, float(smeta.get("duration", 1.0)))
+			var shit := float(smeta.get("hit_time", -1.0))
+			var t_sample := shit if shit > 0.0 else sdur * 0.42
+			var ev = act3d_script.evaluate(sid, smeta, t_sample, 0.5, false)
+			if not (ev is Dictionary):
+				errors.append("Act3D: evaluate(%s) did not return Dictionary" % sid)
+				continue
+			var evd: Dictionary = ev
+			if evd.get("caster") is Dictionary and caster_knight is Node3D:
+				act3d_script.apply_pose_to_rig(caster_wrap, caster_knight, Vector3.ZERO, 0.0, evd["caster"], false)
+			if evd.get("enemy") is Dictionary and enemy_knight is Node3D:
+				act3d_script.apply_pose_to_rig(enemy_wrap, enemy_knight, Vector3(3.2, 0.0, 0.0), PI, evd["enemy"], true)
+			if not caster_rig.is_empty():
+				_verify_rig_transforms_finite("caster:" + sid, caster_wrap, caster_rig, errors)
+			if not enemy_rig.is_empty():
+				_verify_rig_transforms_finite("enemy:" + sid, enemy_wrap, enemy_rig, errors)
+
+	# 5. Free test knight nodes cleanly so zero orphan nodes leak
+	root.remove_child(caster_wrap)
+	caster_wrap.free()
+	root.remove_child(enemy_wrap)
+	enemy_wrap.free()
+
+	var ok := (errors.size() == errs_before)
+	if ok:
+		print("ACT3D_OK checked=%d archetypes=%d rig_joints=17" % [checked, archetypes])
+	return {
+		"present": true,
+		"ok": ok,
+		"checked": checked,
+		"archetypes": archetypes,
+		"rig_joints": 17,
+	}
 
 
 func _verify_worker_pool(mgr_script, target_ids: Array[String], compiled_map: Dictionary, durations: Dictionary, cam: Vector3, errors: Array[String]) -> void:
@@ -541,6 +766,228 @@ func _verify_direct_sim(tag: String, sim, compiled_map: Dictionary, durations: D
 		sim.despawn_instance(h)
 		rid += 1
 	sim.clear_instances()
+
+
+func _verify_node_tree_transforms_finite(tag: String, node: Node, errors: Array[String]) -> void:
+	if node is Node3D:
+		var n3: Node3D = node
+		if not n3.transform.is_finite() or not n3.global_transform.is_finite():
+			errors.append("Physics3D[%s]: node '%s' transform is non-finite" % [tag, n3.name])
+	for ch in node.get_children():
+		_verify_node_tree_transforms_finite(tag, ch, errors)
+
+
+func _verify_phys_step_dict_finite(tag: String, res, errors: Array[String]) -> void:
+	if not (res is Dictionary):
+		errors.append("Physics3D[%s]: step/presample did not return Dictionary" % tag)
+		return
+	var d: Dictionary = res
+	for vkey in ["cam_pos_offset", "cam_look_offset"]:
+		if d.has(vkey):
+			var v = d[vkey]
+			if not (v is Vector3) or not (v as Vector3).is_finite():
+				errors.append("Physics3D[%s]: '%s' is not a finite Vector3" % [tag, vkey])
+	for fkey in ["cam_roll", "cam_fov_kick", "caster_cloak_whip", "caster_wind_gust", "enemy_cloak_whip", "enemy_wind_gust"]:
+		if d.has(fkey):
+			var f := float(d[fkey])
+			if _is_bad_float(f):
+				errors.append("Physics3D[%s]: '%s' is NaN/Inf" % [tag, fkey])
+
+
+func _verify_physics3d(phys3d_script, lib, errors: Array[String]) -> Dictionary:
+	var errs_before := errors.size()
+	var checked := 0
+	var field_types := 0
+	var total_bounces := 0
+	var cloth_verts := 0
+
+	# 1. Run static verify_all(lib) across all 244 effects
+	if not phys3d_script.has_method("verify_all"):
+		errors.append("Physics3D: missing static func verify_all(lib)")
+	else:
+		var vres = phys3d_script.verify_all(lib)
+		if not (vres is Dictionary):
+			errors.append("Physics3D: verify_all(lib) did not return a Dictionary")
+		else:
+			var vd: Dictionary = vres
+			checked = int(vd.get("checked", 0))
+			field_types = int(vd.get("field_types", 0))
+			total_bounces = int(vd.get("total_bounces", 0))
+			cloth_verts = int(vd.get("cloth_verts", 0))
+			if not bool(vd.get("ok", false)):
+				var verrs = vd.get("errors", [])
+				if verrs is Array and not (verrs as Array).is_empty():
+					for ve in (verrs as Array).slice(0, 20):
+						errors.append("Physics3D: %s" % str(ve))
+				else:
+					errors.append("Physics3D: verify_all(lib) returned ok=false")
+			var all_n: int = lib.ids().size()
+			if checked < all_n:
+				errors.append("Physics3D: verify_all(lib) checked %d < %d effects" % [checked, all_n])
+
+	# 2. Instantiate physics_3d.new(), attach to test arena, step 15 ticks, presample, detach cleanly
+	var test_arena := Node3D.new()
+	test_arena.name = "VerifyPhysicsArena"
+	root.add_child(test_arena)
+
+	var test_colliders := {
+		"floor_y": 0.0,
+		"arena_radius": 30.0,
+		"pillars": [
+			{"pos": Vector3(23.0, 0.0, 0.0), "radius": 0.85, "height": 5.5},
+			{"pos": Vector3(-23.0, 0.0, 0.0), "radius": 0.85, "height": 5.5},
+			{"pos": Vector3(0.0, 0.0, 23.0), "radius": 0.85, "height": 5.5},
+			{"pos": Vector3(0.0, 0.0, -23.0), "radius": 0.85, "height": 5.5},
+		],
+		"braziers": [
+			{"pos": Vector3(7.42, 0.0, 7.42), "radius": 0.65, "height": 1.6},
+			{"pos": Vector3(-7.42, 0.0, 7.42), "radius": 0.65, "height": 1.6},
+			{"pos": Vector3(7.42, 0.0, -7.42), "radius": 0.65, "height": 1.6},
+			{"pos": Vector3(-7.42, 0.0, -7.42), "radius": 0.65, "height": 1.6},
+		],
+	}
+
+	var phys = phys3d_script.new()
+	if phys == null:
+		errors.append("Physics3D: physics_3d.new() returned null")
+	else:
+		phys.attach_to_arena(test_arena, test_colliders)
+		phys.set_enabled(false)
+		if phys.is_enabled():
+			errors.append("Physics3D: set_enabled(false) did not update is_enabled()")
+		phys.set_enabled(true)
+		if not phys.is_enabled():
+			errors.append("Physics3D: set_enabled(true) did not update is_enabled()")
+
+		var all_ids = lib.ids()
+		var sample_id := "explosions/small-explosion"
+		if not all_ids.has(sample_id) and not all_ids.is_empty():
+			sample_id = str(all_ids[0])
+		var sample_meta: Dictionary = lib.meta_of(sample_id)
+		var sample_dur := maxf(0.1, float(sample_meta.get("duration", 1.0)))
+		var sample_hit := float(sample_meta.get("hit_time", -1.0))
+
+		phys.reset_for_effect(sample_id, sample_meta, 101, Vector3.ZERO, false)
+		var dt := 1.0 / 60.0
+		for tick in 15:
+			var t_fx := float(tick + 1) * dt
+			var caster_info := {
+				"pos": Vector3(0.15 * sin(t_fx * 8.0), 0.0, 0.0),
+				"vel": Vector3(1.2 * cos(t_fx * 8.0), 0.0, 0.0),
+				"yaw": 0.0,
+				"radius": 0.45,
+				"height": 1.85,
+				"blade_base": Vector3(0.35, 0.95, 0.25),
+				"blade_tip": Vector3(1.25, 1.45, 0.15),
+				"active": true,
+			}
+			var enemy_info := {
+				"pos": Vector3(3.2, 0.0, 0.0),
+				"vel": Vector3.ZERO,
+				"yaw": PI,
+				"radius": 0.45,
+				"height": 1.85,
+				"blade_base": Vector3(2.85, 0.95, -0.25),
+				"blade_tip": Vector3(1.95, 1.45, -0.15),
+				"active": true,
+			}
+			var sres = phys.step(dt, t_fx, caster_info, enemy_info, false)
+			_verify_phys_step_dict_finite("step:%d" % tick, sres, errors)
+		_verify_node_tree_transforms_finite("after_step", test_arena, errors)
+
+		var t_pre := sample_hit if sample_hit > 0.0 else sample_dur * 0.42
+		var pres = phys.presample_to(sample_id, sample_meta, 101, Vector3.ZERO, t_pre)
+		_verify_phys_step_dict_finite("presample_to", pres, errors)
+		var st = phys.get_stats()
+		if not (st is Dictionary):
+			errors.append("Physics3D: get_stats() did not return Dictionary")
+		else:
+			var std: Dictionary = st
+			if int(std.get("cloth_verts", 0)) > cloth_verts:
+				cloth_verts = int(std.get("cloth_verts", 0))
+		_verify_node_tree_transforms_finite("after_presample", test_arena, errors)
+
+		phys.detach_and_free()
+		if test_arena.get_child_count() != 0:
+			errors.append("Physics3D: detach_and_free() left %d child node(s) attached to test_arena" % test_arena.get_child_count())
+
+	root.remove_child(test_arena)
+	test_arena.free()
+
+	var ok := (errors.size() == errs_before)
+	if ok:
+		print("PHYSICS3D_OK checked=%d fields=%d bounces=%d cloth_verts=%d" % [checked, field_types, total_bounces, cloth_verts])
+	return {
+		"present": true,
+		"ok": ok,
+		"checked": checked,
+		"field_types": field_types,
+		"bounces": total_bounces,
+		"cloth_verts": cloth_verts,
+	}
+
+
+func _verify_floor_bounce(tag: String, sim, compiled_map: Dictionary, durations: Dictionary, cam: Vector3, errors: Array[String]) -> bool:
+	var errs_before := errors.size()
+	var bounce_ids: Array[String] = []
+	for cand in ["explosions/small-explosion", "moves/ground-pound", "moves/earth-stomp", "impacts/parry"]:
+		if compiled_map.has(cand):
+			bounce_ids.append(cand)
+	if bounce_ids.is_empty():
+		return true
+
+	var cap := 512
+	var b0 := PackedFloat32Array(); b0.resize(cap * S.INSTANCE_STRIDE)
+	var b1 := PackedFloat32Array(); b1.resize(cap * S.INSTANCE_STRIDE)
+	var b2 := PackedFloat32Array(); b2.resize(cap * S.INSTANCE_STRIDE)
+	var b3 := PackedFloat32Array(); b3.resize(cap * S.INSTANCE_STRIDE)
+	var b4 := PackedFloat32Array(); b4.resize(cap * S.INSTANCE_STRIDE)
+	var b5 := PackedFloat32Array(); b5.resize(cap * S.INSTANCE_STRIDE)
+	var b6 := PackedFloat32Array(); b6.resize(cap * S.INSTANCE_STRIDE)
+	var lights := PackedFloat32Array(); lights.resize(S.MAX_LIGHTS * S.LIGHT_STRIDE + 1)
+	var counts := PackedInt32Array(); counts.resize(S.BATCH_COUNT + 1)
+	var empty_pal := PackedFloat32Array()
+	var bufs := [b0, b1, b2, b3, b4, b5, b6]
+	var check_batches := [S.BATCH_PARTICLE_ADD, S.BATCH_PARTICLE_ALPHA, S.BATCH_SHELL_SOLID]
+	var bounce_fracs := [0.25, 0.55, 0.85]
+
+	sim.clear_recipes()
+	var rid := 0
+	var total_checked_prims := 0
+	for id in bounce_ids:
+		sim.register_recipe(rid, compiled_map[id])
+		var dur: float = float(durations[id])
+		var h: int = sim.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+		if h < 0:
+			errors.append("%s [%s floor_bounce]: spawn_instance failed" % [id, tag])
+			rid += 1
+			continue
+		for frac in bounce_fracs:
+			sim.set_instance_time(h, dur * float(frac), true)
+			sim.step_and_pack(0.0, cam.x, cam.y, cam.z, b0, b1, b2, b3, b4, b5, b6, lights, counts)
+			for bi in check_batches:
+				var c := counts[bi]
+				if c < 0 or c > cap:
+					errors.append("%s [%s floor_bounce]: invalid batch %d count %d" % [id, tag, bi, c])
+					break
+				var buf: PackedFloat32Array = bufs[bi]
+				var bad := _check_buf_finite(buf, c * S.INSTANCE_STRIDE)
+				if bad >= 0:
+					errors.append("%s [%s floor_bounce]: NaN/Inf in batch %d float %d at frac=%.2f" % [id, tag, bi, bad, float(frac)])
+					break
+				for si in c:
+					var y := buf[si * S.INSTANCE_STRIDE + 7]
+					total_checked_prims += 1
+					if y < -0.6:
+						errors.append("%s [%s floor_bounce]: underground clipping y=%.3f < -0.6 in batch %d at frac=%.2f" % [id, tag, y, bi, float(frac)])
+						break
+		sim.despawn_instance(h)
+		rid += 1
+	sim.clear_instances()
+
+	if total_checked_prims <= 0:
+		errors.append("[%s floor_bounce]: checked 0 particle/solid primitives across %d effects" % [tag, bounce_ids.size()])
+	return errors.size() == errs_before
 
 
 func _finish(errors: Array[String], summary: Dictionary, checked: int) -> void:

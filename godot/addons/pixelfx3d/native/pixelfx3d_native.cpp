@@ -63,7 +63,21 @@ constexpr int EMIT_LINE = 6;
 constexpr int EMIT_ORBIT = 7;
 constexpr int EMIT_IMPLODE = 8;
 
+[[maybe_unused]] constexpr int PARTICLE_ORB = 0;
 constexpr int PARTICLE_STREAK = 1;
+[[maybe_unused]] constexpr int PARTICLE_FLARE = 2;
+[[maybe_unused]] constexpr int PARTICLE_RUNE = 3;
+constexpr int PARTICLE_SMOKE = 4;
+constexpr int PARTICLE_ASH = 5;
+constexpr int PARTICLE_BLOOD = 6;
+constexpr int PARTICLE_FROST = 7;
+
+[[maybe_unused]] constexpr int SOLID_CRYSTAL = 0;
+[[maybe_unused]] constexpr int SOLID_DARK_CORE = 1;
+[[maybe_unused]] constexpr int SOLID_BLADE = 2;
+constexpr int SOLID_ROCK = 3;
+constexpr int SOLID_SHARD = 4;
+
 constexpr int DECAL_GLOW = 0;
 constexpr int BEAM_LIGHTNING = 3;
 
@@ -117,13 +131,30 @@ static inline float fast_sinf(float x) {
     return r < -1.0f ? -1.0f : (r > 1.0f ? 1.0f : r);
 }
 
-static inline float fast_cosf(float x) {
+[[maybe_unused]] static inline float fast_cosf(float x) {
     return fast_sinf(x + HALF_PI_F);
 }
 
 static inline void fast_sincosf(float x, float &s, float &c) {
-    s = fast_sinf(x);
-    c = fast_sinf(x + HALF_PI_F);
+    if (!std::isfinite(x)) {
+        s = 0.0f;
+        c = 1.0f;
+        return;
+    }
+    if (std::fabs(x) > 1e5f) {
+        x = std::fmod(x, TAU_F);
+    }
+    constexpr float INV_TAU = 1.0f / TAU_F;
+    x -= std::floor((x + PI_F) * INV_TAU) * TAU_F;
+    float ys = 1.27323954f * x - 0.405284735f * x * std::fabs(x);
+    float rs = 0.225f * (ys * std::fabs(ys) - ys) + ys;
+    s = rs < -1.0f ? -1.0f : (rs > 1.0f ? 1.0f : rs);
+
+    float xc = x + HALF_PI_F;
+    if (xc > PI_F) xc -= TAU_F;
+    float yc = 1.27323954f * xc - 0.405284735f * xc * std::fabs(xc);
+    float rc = 0.225f * (yc * std::fabs(yc) - yc) + yc;
+    c = rc < -1.0f ? -1.0f : (rc > 1.0f ? 1.0f : rc);
 }
 
 static inline float fast_exp_neg(float x) {
@@ -416,7 +447,8 @@ static inline void emit_beam_segment(
     build_perp_frame(uy, ux, uz);
 
     if (std::fabs(roll_y) > 1e-4f) {
-        float cr = std::cos(roll_y), sr = std::sin(roll_y);
+        float sr, cr;
+        fast_sincosf(roll_y, sr, cr);
         Vec3 nux = {ux.x * cr + uz.x * sr, ux.y * cr + uz.y * sr, ux.z * cr + uz.z * sr};
         Vec3 nuz = {-ux.x * sr + uz.x * cr, -ux.y * sr + uz.y * cr, -ux.z * sr + uz.z * cr};
         ux = nux;
@@ -442,7 +474,8 @@ static inline void emit_aligned_solid(
     Vec3 ux, uz;
     build_perp_frame(uy, ux, uz);
     if (std::fabs(roll_y) > 1e-4f) {
-        float cr = std::cos(roll_y), sr = std::sin(roll_y);
+        float sr, cr;
+        fast_sincosf(roll_y, sr, cr);
         Vec3 nux = {ux.x * cr + uz.x * sr, ux.y * cr + uz.y * sr, ux.z * cr + uz.z * sr};
         Vec3 nuz = {-ux.x * sr + uz.x * cr, -ux.y * sr + uz.y * cr, -ux.z * sr + uz.z * cr};
         ux = nux;
@@ -475,15 +508,160 @@ static inline void get_layer_colors(
 }
 
 // =========================================================================
-// Analytic 3D Emitter + Ballistic Integrator (shared by Burst, Stream, Solid)
+// Analytic 3D Emitter, Multi-Bounce Floor Physics & Solenoidal Curl Kernel
+// (shared by Burst, Stream, Solid — exact 1:1 parity with sim_gd.gd)
 // =========================================================================
+
+static inline void step_ballistic(Vec3 &p, Vec3 &v, float dt, float g, float d) {
+    if (dt <= 0.0f) return;
+    if (d > 1e-4f) {
+        float x = d * dt;
+        float e, dint, grav_disp;
+        if (x < 0.15f) {
+            dint = dt * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+            grav_disp = 0.5f * dt * dt * (1.0f - x * (1.0f / 3.0f - x * (1.0f / 12.0f - x * (1.0f / 60.0f - x * (1.0f / 360.0f)))));
+            e = 1.0f - x * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+        } else {
+            float inv_d = 1.0f / d;
+            e = fast_exp_neg(x);
+            dint = (1.0f - e) * inv_d;
+            grav_disp = (dt - dint) * inv_d;
+        }
+        p.x += v.x * dint;
+        p.y += v.y * dint + g * grav_disp;
+        p.z += v.z * dint;
+        v.x *= e;
+        v.y = v.y * e + g * dint;
+        v.z *= e;
+    } else {
+        p.x += v.x * dt;
+        p.y += v.y * dt + 0.5f * g * dt * dt;
+        p.z += v.z * dt;
+        v.y += g * dt;
+    }
+}
+
+static inline void eval_y_drag(float h, float vy, float g, float d, float t, float &out_y, float &out_vy) {
+    float x = d * t;
+    float e, dint, grav_disp;
+    if (x < 0.15f) {
+        dint = t * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+        grav_disp = 0.5f * t * t * (1.0f - x * (1.0f / 3.0f - x * (1.0f / 12.0f - x * (1.0f / 60.0f - x * (1.0f / 360.0f)))));
+        e = 1.0f - x * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
+    } else {
+        float inv_d = 1.0f / d;
+        e = fast_exp_neg(x);
+        dint = (1.0f - e) * inv_d;
+        grav_disp = (t - dint) * inv_d;
+    }
+    out_y = h + vy * dint + g * grav_disp;
+    out_vy = vy * e + g * dint;
+}
+
+static inline float solve_floor_hit_time(float h, float vy, float g, float d, float t_hi, float y_hi_hint) {
+    if (t_hi <= 0.0f) return 0.0f;
+    if (h <= 1e-5f && (vy <= -1e-4f || (vy <= 1e-4f && g < -1e-5f))) return 0.0f;
+    if (h < 0.0f) h = 0.0f;
+
+    if (d <= 1e-4f) {
+        if (std::fabs(g) < 1e-5f) {
+            return (vy < -1e-5f) ? clampf_fast(-h / vy, 0.0f, t_hi) : 0.0f;
+        }
+        float disc = vy * vy - 2.0f * g * h;
+        if (disc < 0.0f) return t_hi;
+        float sq = std::sqrt(disc);
+        float t_hit;
+        if (vy >= 0.0f && g < 0.0f) {
+            t_hit = (vy + sq) / (-g);
+        } else {
+            float denom = -vy + sq;
+            t_hit = (denom > 1e-6f) ? ((2.0f * h) / denom) : 0.0f;
+        }
+        return clampf_fast(t_hit, 0.0f, t_hi);
+    }
+
+    float lo = 0.0f;
+    float hi = t_hi;
+    float y_lo = h;
+    float y_hi = y_hi_hint;
+    if (vy > 0.0f && g < -1e-5f) {
+        float arg = 1.0f + (d * vy) / (-g);
+        if (std::isfinite(arg) && arg > 1.0f) {
+            float t_peak = std::log(arg) / d;
+            if (std::isfinite(t_peak) && t_peak > 0.0f && t_peak < hi) {
+                lo = t_peak;
+                float dummy_vy;
+                eval_y_drag(h, vy, g, d, lo, y_lo, dummy_vy);
+            }
+        }
+    }
+
+    if (y_lo <= 0.0f) return lo;
+    if (y_hi >= 0.0f) return hi;
+
+    float span_y = y_lo - y_hi;
+    float t = (span_y > 1e-6f) ? (lo + (hi - lo) * (y_lo / span_y)) : (0.5f * (lo + hi));
+    t = clampf_fast(t, lo, hi);
+
+    // 2 safeguarded Newton-Raphson iterations on monotonic decreasing [lo, hi]
+    for (int iter = 0; iter < 2; ++iter) {
+        float yt, vyt;
+        eval_y_drag(h, vy, g, d, t, yt, vyt);
+        if (std::fabs(yt) < 1e-4f) break;
+        if (yt > 0.0f) {
+            lo = t;
+        } else {
+            hi = t;
+        }
+        float t_next = (std::isfinite(vyt) && vyt < -1e-5f) ? (t - yt / vyt) : (0.5f * (lo + hi));
+        if (!(std::isfinite(t_next) && t_next > lo && t_next < hi)) {
+            t_next = 0.5f * (lo + hi);
+        }
+        t = t_next;
+    }
+    return clampf_fast(t, 0.0f, t_hi);
+}
+
+// Divergence-free 3D solenoidal curl velocity field v_curl = curl(psi(p, t))
+// Two coupled trigonometric vector-potential octaves (base + 2nd harmonic via double-angle)
+// Analytical divergence: dvx/dx + dvy/dy + dvz/dz == 0 identically
+static inline Vec3 eval_curl_noise_3d(Vec3 p, float t) {
+    float a1 =  1.35f * p.x + 0.85f * p.y - 0.65f * p.z + t * 2.1f;
+    float b1 = -0.75f * p.x + 1.40f * p.y + 0.90f * p.z + t * 1.7f + 2.0943951f;
+    float c1 =  0.95f * p.x - 0.70f * p.y + 1.30f * p.z + t * 2.5f + 4.1887902f;
+
+    float sa1, ca1, sb1, cb1, sc1, cc1;
+    fast_sincosf(a1, sa1, ca1);
+    fast_sincosf(b1, sb1, cb1);
+    fast_sincosf(c1, sc1, cc1);
+
+    // psi_x = 0.70*sin(b1) + 0.50*cos(c1) + 0.18*sin(2*b1) - 0.14*cos(2*c1)
+    // psi_y = 0.70*sin(c1) + 0.50*cos(a1) + 0.18*sin(2*c1) - 0.14*cos(2*a1)
+    // psi_z = 0.70*sin(a1) + 0.50*cos(b1) + 0.18*sin(2*a1) - 0.14*cos(2*b1)
+    float da_s = 0.70f * ca1 + 0.36f * (2.0f * ca1 * ca1 - 1.0f);
+    float da_c = (-0.50f + 0.56f * ca1) * sa1;
+    float db_s = 0.70f * cb1 + 0.36f * (2.0f * cb1 * cb1 - 1.0f);
+    float db_c = (-0.50f + 0.56f * cb1) * sb1;
+    float dc_s = 0.70f * cc1 + 0.36f * (2.0f * cc1 * cc1 - 1.0f);
+    float dc_c = (-0.50f + 0.56f * cc1) * sc1;
+
+    float vx = (0.85f * da_s + 1.40f * db_c) - (1.30f * dc_s - 0.65f * da_c);
+    float vy = (0.90f * db_s + 1.30f * dc_c) - (1.35f * da_s - 0.75f * db_c);
+    float vz = (0.95f * dc_s + 1.35f * da_c) - (1.40f * db_s - 0.70f * dc_c);
+    return {vx, vy, vz};
+}
 
 static inline void eval_emitted_motion(
     const CompiledLayer &L, int i, int count,
     float pu, float age_s, float origin_y,
     Vec3 base_p, Vec3 dir_axis, float span_len,
     float r1, float r2, float r3, float r4,
-    Vec3 &out_lp, Vec3 &out_lv) {
+    Vec3 &out_lp, Vec3 &out_lv,
+    int &out_bounce_count, bool &out_grounded) {
+    out_bounce_count = 0;
+    out_grounded = false;
+    if (!std::isfinite(age_s) || age_s < 0.0f) age_s = 0.0f;
+
     float spd = L.speed * (0.65f + 0.70f * r4);
 
     if (L.emit_mode == EMIT_ORBIT) {
@@ -522,15 +700,15 @@ static inline void eval_emitted_motion(
         return;
     }
 
-    Vec3 lp = base_p;
-    Vec3 lv = {0.0f, 0.0f, 0.0f};
+    Vec3 p_init = base_p;
+    Vec3 v_init = {0.0f, 0.0f, 0.0f};
 
     switch (L.emit_mode) {
         case EMIT_SPHERE: {
             Vec3 u_dir = make_u_dir();
             float r_rad = L.spread * std::sqrt(r3);
-            lp = v3_add(base_p, v3_mul(u_dir, r_rad));
-            lv = v3_mul(u_dir, spd);
+            p_init = v3_add(base_p, v3_mul(u_dir, r_rad));
+            v_init = v3_mul(u_dir, spd);
             break;
         }
         case EMIT_CONE: {
@@ -547,8 +725,8 @@ static inline void eval_emitted_motion(
                 dir_axis.y * ct + (tx.y * cp + tz.y * sp) * st,
                 dir_axis.z * ct + (tx.z * cp + tz.z * sp) * st
             };
-            lp = v3_add(base_p, v3_mul(cdir, L.spread * r3 * 0.35f));
-            lv = v3_mul(cdir, spd);
+            p_init = v3_add(base_p, v3_mul(cdir, L.spread * r3 * 0.35f));
+            v_init = v3_mul(cdir, spd);
             break;
         }
         case EMIT_RING: {
@@ -557,8 +735,8 @@ static inline void eval_emitted_motion(
             float rad = std::max(0.15f, L.spread) * (0.82f + 0.34f * r3);
             float sp, cp;
             fast_sincosf(phi, sp, cp);
-            lp = {base_p.x + cp * rad, base_p.y + (r2 - 0.5f) * L.spread * 0.14f, base_p.z + sp * rad};
-            lv = {cp * spd, (r3 - 0.25f) * spd * 0.35f, sp * spd};
+            p_init = {base_p.x + cp * rad, base_p.y + (r2 - 0.5f) * L.spread * 0.14f, base_p.z + sp * rad};
+            v_init = {cp * spd, (r3 - 0.25f) * spd * 0.35f, sp * spd};
             break;
         }
         case EMIT_CYLINDER: {
@@ -567,8 +745,8 @@ static inline void eval_emitted_motion(
             float sp, cp;
             fast_sincosf(phi, sp, cp);
             float h = r3 * std::max(0.2f, span_len);
-            lp = {base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad};
-            lv = {
+            p_init = {base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad};
+            v_init = {
                 dir_axis.x * spd + cp * spd * 0.22f,
                 dir_axis.y * spd,
                 dir_axis.z * spd + sp * spd * 0.22f
@@ -580,8 +758,8 @@ static inline void eval_emitted_motion(
             float rad = std::max(0.15f, L.spread) * (0.72f + 0.50f * r2);
             float sp, cp;
             fast_sincosf(phi, sp, cp);
-            lp = {base_p.x + cp * rad, base_p.y + r3 * std::max(0.2f, span_len) * 0.35f, base_p.z + sp * rad};
-            lv = {-sp * spd * 0.35f, spd, cp * spd * 0.35f};
+            p_init = {base_p.x + cp * rad, base_p.y + r3 * std::max(0.2f, span_len) * 0.35f, base_p.z + sp * rad};
+            v_init = {-sp * spd * 0.35f, spd, cp * spd * 0.35f};
             break;
         }
         case EMIT_BOX_RAIN: {
@@ -589,12 +767,12 @@ static inline void eval_emitted_motion(
             float y_lo = std::max(0.05f, std::min(L.pos0.y, L.pos1.y) + origin_y);
             float y_hi = std::max(y_lo + 0.5f, std::max(L.pos0.y, L.pos1.y) + origin_y);
             float y_span = y_hi - y_lo;
-            lp = {
+            p_init = {
                 base_p.x + (r1 - 0.5f) * 2.0f * hx,
                 y_lo + r2 * y_span,
                 base_p.z + (r3 - 0.5f) * 2.0f * hx
             };
-            lv = v3_mul(dir_axis, spd);
+            v_init = v3_mul(dir_axis, spd);
             break;
         }
         case EMIT_LINE: {
@@ -605,49 +783,257 @@ static inline void eval_emitted_motion(
             base_line.y += origin_y;
             float jx = (r2 - 0.5f) * L.spread * 0.5f;
             float jz = (r3 - 0.5f) * L.spread * 0.5f;
-            lp = {
+            p_init = {
                 base_line.x + tx.x * jx + tz.x * jz,
                 base_line.y + tx.y * jx + tz.y * jz,
                 base_line.z + tx.z * jx + tz.z * jz
             };
-            lv = v3_add(v3_mul(dir_axis, spd * 0.45f), v3_mul(u_dir, spd * 0.55f));
+            v_init = v3_add(v3_mul(dir_axis, spd * 0.45f), v3_mul(u_dir, spd * 0.55f));
             break;
         }
         default: {
             Vec3 u_dir = make_u_dir();
-            lp = v3_add(base_p, v3_mul(u_dir, L.spread * r3));
-            lv = v3_mul(u_dir, spd);
+            p_init = v3_add(base_p, v3_mul(u_dir, L.spread * r3));
+            v_init = v3_mul(u_dir, spd);
             break;
         }
     }
 
-    // Closed-form drag + gravity integration (with 3rd-order Taylor series for small d * age_s)
-    Vec3 cv = lv;
-    if (L.drag > 1e-6f) {
-        float d = L.drag;
-        float x = d * age_s;
-        float e, dint, grav_disp;
-        if (x < 0.15f) {
-            dint = age_s * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
-            grav_disp = 0.5f * age_s * age_s * (1.0f - x * (1.0f / 3.0f - x * (1.0f / 12.0f - x * (1.0f / 60.0f - x * (1.0f / 360.0f)))));
-            e = 1.0f - x * (1.0f - x * (0.5f - x * (1.0f / 6.0f - x * (1.0f / 24.0f - x * (1.0f / 120.0f)))));
-        } else {
-            float inv_d = 1.0f / d;
-            e = fast_exp_neg(x);
-            dint = (1.0f - e) * inv_d;
-            grav_disp = (age_s - dint) * inv_d;
+    // Physical material properties for ground plane collision
+    float floor_y = 0.03f;
+    float restitution = 0.58f;
+    float friction = 0.24f;
+    float yaw_scatter = 0.18f;
+    bool is_fluid = false;
+
+    if (L.kind == KIND_SOLID) {
+        float s_var = 0.70f + 0.60f * r4;
+        float min_xz = std::min(std::fabs(L.scale0.x), std::fabs(L.scale0.z));
+        floor_y = clampf_fast(std::max(0.08f, 0.22f * min_xz * s_var), 0.08f, 0.24f);
+        restitution = 0.42f;
+        friction = 0.50f;
+        yaw_scatter = 0.14f;
+    } else if (L.style == PARTICLE_BLOOD || L.style == PARTICLE_FROST) {
+        floor_y = 0.03f;
+        restitution = 0.22f;
+        friction = 0.62f;
+        yaw_scatter = 0.08f;
+    } else if (L.style == PARTICLE_SMOKE || L.style == PARTICLE_ASH || L.batch_mode == MODE_ALPHA) {
+        floor_y = 0.06f;
+        is_fluid = true;
+    }
+
+    // First evaluate unconstrained closed-form drag + gravity integration (fast path for airborne particles)
+    Vec3 lp = p_init;
+    Vec3 cv = v_init;
+    step_ballistic(lp, cv, age_s, L.gravity, L.drag);
+
+    // Analytical Multi-Bounce Ground Plane Collision / Fluid Ground-Impingement Wall-Jet
+    bool floor_active = false;
+    if (L.emit_mode != EMIT_BOX_RAIN && (L.gravity < -0.05f || lp.y < floor_y)) {
+        floor_active = true;
+        bool dip_check = (L.gravity > 1e-5f && v_init.y < -1e-4f);
+        bool needs_floor_solve = (p_init.y < floor_y) || (lp.y < floor_y) || dip_check;
+
+        if (needs_floor_solve) {
+            Vec3 p_cur = p_init;
+            Vec3 v_cur = v_init;
+            bool lifted_init = false;
+            if (p_cur.y < floor_y) {
+                p_cur.y = floor_y;
+                lifted_init = true;
+            }
+
+            if (is_fluid) {
+                // Fluid Ground-Impingement Wall-Jet Deflection with Kelvin-Helmholtz vortex roll-up
+                Vec3 p_end = lp;
+                Vec3 v_end = cv;
+                if (lifted_init) {
+                    p_end = p_cur;
+                    v_end = v_cur;
+                    step_ballistic(p_end, v_end, age_s, L.gravity, L.drag);
+                }
+                bool will_hit = (p_end.y < floor_y) || (p_cur.y <= floor_y + 1e-5f && v_cur.y < -0.02f);
+                float search_hi = age_s;
+                float y_hi_hint = p_end.y - floor_y;
+                if (!will_hit && dip_check) {
+                    float t_min = (L.drag > 1e-4f)
+                        ? (std::log(1.0f + (L.drag * (-v_cur.y)) / L.gravity) / L.drag)
+                        : (-v_cur.y / L.gravity);
+                    if (std::isfinite(t_min) && t_min > 0.0f && t_min < age_s) {
+                        Vec3 pm = p_cur, vm = v_cur;
+                        step_ballistic(pm, vm, t_min, L.gravity, L.drag);
+                        if (pm.y < floor_y) {
+                            will_hit = true;
+                            search_hi = t_min;
+                            y_hi_hint = pm.y - floor_y;
+                        }
+                    }
+                }
+
+                if (will_hit) {
+                    float t_hit = solve_floor_hit_time(p_cur.y - floor_y, v_cur.y, L.gravity, L.drag, search_hi, y_hi_hint);
+                    if (t_hit > 0.0f) {
+                        step_ballistic(p_cur, v_cur, t_hit, L.gravity, L.drag);
+                    }
+                    p_cur.y = floor_y;
+                    float t_jet = std::max(0.0f, age_s - t_hit);
+                    float v_down = std::max(0.0f, -v_cur.y);
+
+                    // Outward radial unit vector from emitter base_p along floor
+                    float dx = p_cur.x - base_p.x;
+                    float dz = p_cur.z - base_p.z;
+                    float r2_xz = dx * dx + dz * dz;
+                    float rx, rz;
+                    if (r2_xz > 1e-6f) {
+                        float inv_r = 1.0f / std::sqrt(r2_xz);
+                        rx = dx * inv_r;
+                        rz = dz * inv_r;
+                    } else {
+                        fast_sincosf(r2 * TAU_F, rz, rx);
+                    }
+
+                    // Convert downward impact momentum into outward radial horizontal surge
+                    float jet_boost = v_down * (0.68f + 0.24f * r3);
+                    float vx0 = v_cur.x * 0.78f + rx * jet_boost;
+                    float vz0 = v_cur.z * 0.78f + rz * jet_boost;
+
+                    float d_jet = std::max(L.drag, 1.35f) + 0.65f;
+                    float ej = fast_exp_neg(d_jet * t_jet);
+                    float dint_j = (1.0f - ej) / d_jet;
+
+                    p_cur.x += vx0 * dint_j;
+                    p_cur.z += vz0 * dint_j;
+                    v_cur.x = vx0 * ej;
+                    v_cur.z = vz0 * ej;
+
+                    // Gentle upward Kelvin-Helmholtz vortex roll-up along floor
+                    float rollup_amp = std::min(0.85f, 0.14f + v_down * 0.12f) * (0.65f + 0.70f * r4);
+                    float eroll = fast_exp_neg(t_jet * 2.2f);
+                    float u_roll = 1.0f - eroll;
+                    float kh_mod = 0.80f + 0.20f * fast_sinf(t_jet * 3.8f + r1 * TAU_F);
+                    p_cur.y = floor_y + rollup_amp * u_roll * kh_mod;
+                    v_cur.y = rollup_amp * 2.2f * eroll * 0.80f;
+
+                    out_bounce_count = 1;
+                    out_grounded = true;
+                    lp = p_cur;
+                    cv = v_cur;
+                } else {
+                    lp = p_end;
+                    cv = v_end;
+                }
+            } else {
+                // Analytical Multi-Bounce Solver (up to 3 bounces + Coulomb floor skidding to rest)
+                constexpr int MAX_BOUNCES = 3;
+                float rem = age_s;
+                int bcount = 0;
+                bool is_grounded = false;
+
+                for (int b = 0; b <= MAX_BOUNCES && rem > 1e-5f; ++b) {
+                    Vec3 p_end, v_end;
+                    if (b == 0 && !lifted_init) {
+                        p_end = lp;
+                        v_end = cv;
+                    } else {
+                        p_end = p_cur;
+                        v_end = v_cur;
+                        step_ballistic(p_end, v_end, rem, L.gravity, L.drag);
+                    }
+
+                    bool will_hit = (p_end.y < floor_y) || (p_cur.y <= floor_y + 1e-5f && v_cur.y < -0.02f);
+                    float search_hi = rem;
+                    float y_hi_hint = p_end.y - floor_y;
+                    if (!will_hit && L.gravity > 1e-5f && v_cur.y < -1e-4f) {
+                        float t_min = (L.drag > 1e-4f)
+                            ? (std::log(1.0f + (L.drag * (-v_cur.y)) / L.gravity) / L.drag)
+                            : (-v_cur.y / L.gravity);
+                        if (std::isfinite(t_min) && t_min > 0.0f && t_min < rem) {
+                            Vec3 pm = p_cur, vm = v_cur;
+                            step_ballistic(pm, vm, t_min, L.gravity, L.drag);
+                            if (pm.y < floor_y) {
+                                will_hit = true;
+                                search_hi = t_min;
+                                y_hi_hint = pm.y - floor_y;
+                            }
+                        }
+                    }
+
+                    if (!will_hit) {
+                        p_cur = p_end;
+                        v_cur = v_end;
+                        rem = 0.0f;
+                        break;
+                    }
+
+                    float t_hit = solve_floor_hit_time(p_cur.y - floor_y, v_cur.y, L.gravity, L.drag, search_hi, y_hi_hint);
+                    if (t_hit > 0.0f) {
+                        step_ballistic(p_cur, v_cur, t_hit, L.gravity, L.drag);
+                    }
+                    p_cur.y = floor_y;
+                    rem = std::max(0.0f, rem - t_hit);
+                    ++bcount;
+
+                    float impact_vy = std::max(0.0f, -v_cur.y);
+                    float new_vy = impact_vy * restitution;
+                    float tang_keep = 1.0f - friction;
+                    v_cur.x *= tang_keep;
+                    v_cur.z *= tang_keep;
+
+                    if (yaw_scatter > 1e-4f) {
+                        float jb = (((b & 1) == 0) ? (r2 - 0.5f) : (r3 - 0.5f)) * 2.0f;
+                        float ang_def = jb * yaw_scatter;
+                        float sd, cd;
+                        fast_sincosf(ang_def, sd, cd);
+                        float nvx = v_cur.x * cd - v_cur.z * sd;
+                        float nvz = v_cur.x * sd + v_cur.z * cd;
+                        v_cur.x = nvx;
+                        v_cur.z = nvz;
+                    }
+
+                    if (b == MAX_BOUNCES || new_vy < 0.35f) {
+                        is_grounded = true;
+                        v_cur.y = 0.0f;
+                        break;
+                    }
+                    v_cur.y = new_vy;
+                }
+
+                // Smooth Coulomb floor skidding / rolling deceleration to rest
+                if (is_grounded && rem > 1e-5f) {
+                    float vh2 = v_cur.x * v_cur.x + v_cur.z * v_cur.z;
+                    if (vh2 > 1e-8f) {
+                        float vh = std::sqrt(vh2);
+                        float g_mag = std::max(4.0f, -L.gravity);
+                        float a_fric = (0.35f + friction * 1.40f) * g_mag;
+                        float t_stop = vh / a_fric;
+                        float ts = std::min(rem, t_stop);
+                        float dist = vh * ts - 0.5f * a_fric * ts * ts;
+                        float vh_end = std::max(0.0f, vh - a_fric * rem);
+                        float inv_vh = 1.0f / vh;
+                        p_cur.x += v_cur.x * inv_vh * dist;
+                        p_cur.z += v_cur.z * inv_vh * dist;
+                        v_cur.x *= (vh_end * inv_vh);
+                        v_cur.z *= (vh_end * inv_vh);
+                    } else {
+                        v_cur.x = 0.0f;
+                        v_cur.z = 0.0f;
+                    }
+                    p_cur.y = floor_y;
+                    v_cur.y = 0.0f;
+                }
+
+                if (p_cur.y < floor_y) {
+                    p_cur.y = floor_y;
+                    if (v_cur.y < 0.0f) v_cur.y = 0.0f;
+                }
+
+                out_bounce_count = bcount;
+                out_grounded = is_grounded;
+                lp = p_cur;
+                cv = v_cur;
+            }
         }
-        lp.x += lv.x * dint;
-        lp.y += lv.y * dint + L.gravity * grav_disp;
-        lp.z += lv.z * dint;
-        cv.x = lv.x * e;
-        cv.y = lv.y * e + L.gravity * dint;
-        cv.z = lv.z * e;
-    } else {
-        lp.x += lv.x * age_s;
-        lp.y += lv.y * age_s + 0.5f * L.gravity * age_s * age_s;
-        lp.z += lv.z * age_s;
-        cv.y += L.gravity * age_s;
     }
 
     // Orbital swirl around local Y axis through pos0
@@ -667,13 +1053,26 @@ static inline void eval_emitted_motion(
         cv.z = vz;
     }
 
-    // Smooth trig curl turbulence
+    // True Divergence-Free 3D Solenoidal Curl-Noise Turbulence (v_curl = curl(psi(lp, t)))
     if (std::fabs(L.turbulence) > 1e-4f) {
-        float ph = age_s * 3.2f + r1 * TAU_F;
+        Vec3 vc = eval_curl_noise_3d(lp, age_s);
         float amp = L.turbulence * (0.25f + 0.75f * pu);
-        lp.x += fast_sinf(ph + lp.y * 1.7f) * amp;
-        lp.y += fast_cosf(ph * 0.85f + lp.x * 1.5f) * amp * 0.55f;
-        lp.z += fast_sinf(ph * 1.15f + lp.z * 1.6f + 1.3f) * amp;
+        float ground_atten = out_grounded ? ((L.kind == KIND_SOLID) ? 0.08f : 0.45f) : 1.0f;
+        float disp_s = amp * 0.72f * ground_atten;
+        float vel_s = L.turbulence * (0.85f + 0.65f * pu) * ground_atten;
+
+        lp.x += vc.x * disp_s;
+        lp.y += vc.y * disp_s * (out_grounded ? 0.20f : 0.78f);
+        lp.z += vc.z * disp_s;
+
+        cv.x += vc.x * vel_s;
+        cv.y += vc.y * vel_s * (out_grounded ? 0.15f : 0.78f);
+        cv.z += vc.z * vel_s;
+
+        if (L.emit_mode != EMIT_BOX_RAIN && lp.y < floor_y) {
+            lp.y = floor_y;
+            if (cv.y < 0.0f) cv.y = 0.0f;
+        }
     }
 
     // Keep falling weather wrapped cleanly above ground
@@ -684,6 +1083,14 @@ static inline void eval_emitted_motion(
         float wrapped = std::fmod(std::fmod(lp.y - y_lo, y_span) + y_span, y_span);
         if (!std::isfinite(wrapped)) wrapped = 0.0f;
         lp.y = y_lo + wrapped;
+    }
+
+    if (!std::isfinite(lp.x) || !std::isfinite(lp.y) || !std::isfinite(lp.z)) {
+        lp = base_p;
+        if (floor_active && lp.y < floor_y) lp.y = floor_y;
+    }
+    if (!std::isfinite(cv.x) || !std::isfinite(cv.y) || !std::isfinite(cv.z)) {
+        cv = {0.0f, 0.0f, 0.0f};
     }
 
     out_lp = lp;
@@ -953,7 +1360,9 @@ static void evaluate_range(
                             float pue = apply_ease(pu, L.ease);
                             float age_s = pu * sub_life * layer_dur_s;
                             Vec3 lp, lv;
-                            eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv);
+                            int bounce_count = 0;
+                            bool grounded = false;
+                            eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv, bounce_count, grounded);
 
                             Vec3 ls = v3_lerp(L.scale0, L.scale1, pue);
                             float s_var = 0.70f + 0.60f * r4;
@@ -964,7 +1373,36 @@ static void evaluate_range(
                             float pa = lerpf_fast(c0[3], c1[3], pue) * env;
 
                             Vec3 wp = to_world(lp);
-                            if (has_motion && v3_len(lv) > 0.05f) {
+                            if (grounded) {
+                                float vh2 = lv.x * lv.x + lv.z * lv.z;
+                                float ax, az;
+                                if (vh2 > 0.0064f) {
+                                    float inv_vh = 1.0f / std::sqrt(vh2);
+                                    ax = lv.x * inv_vh;
+                                    az = lv.z * inv_vh;
+                                } else {
+                                    fast_sincosf(r1 * TAU_F + (float)bounce_count * 1.15f, az, ax);
+                                }
+                                Vec3 rest_dir = {ax, 0.16f + 0.18f * r3, az};
+                                Vec3 wdir = dir_to_world(rest_dir);
+                                float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) * 0.25f + r2 * TAU_F + (float)bounce_count * 1.37f;
+                                emit_aligned_solid(sink, wp, wdir, spin, ws,
+                                                   pr, pg, pb, pa,
+                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                            } else if ((L.gravity < -0.05f && (L.style == SOLID_ROCK || L.style == SOLID_SHARD)) || bounce_count > 0) {
+                                float omega_t = (3.2f + 4.8f * r3) * ((r1 > 0.5f) ? 1.0f : -1.0f);
+                                float kick_rate = omega_t * (1.0f + 0.35f * (float)bounce_count);
+                                float tumble_ang = r1 * TAU_F + age_s * kick_rate + (float)bounce_count * (1.2f + 1.4f * r2);
+                                float st, ct, sp2, cp2;
+                                fast_sincosf(tumble_ang, st, ct);
+                                fast_sincosf(r2 * TAU_F + (float)bounce_count * 1.7f, sp2, cp2);
+                                Vec3 tumble_dir = {ct * cp2, st, ct * sp2};
+                                Vec3 wdir = dir_to_world(tumble_dir);
+                                float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F + age_s * (2.6f + 3.4f * r4) * (1.0f + 0.25f * (float)bounce_count);
+                                emit_aligned_solid(sink, wp, wdir, spin, ws,
+                                                   pr, pg, pb, pa,
+                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                            } else if (has_motion && v3_len(lv) > 0.05f) {
                                 Vec3 wv = dir_to_world(lv);
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F;
                                 emit_aligned_solid(sink, wp, wv, spin, ws,
@@ -1148,7 +1586,9 @@ static void evaluate_range(
 
                         float pue = apply_ease(pu, L.ease);
                         Vec3 lp, lv;
-                        eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv);
+                        int bounce_count = 0;
+                        bool grounded = false;
+                        eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv, bounce_count, grounded);
 
                         Vec3 wp = to_world(lp);
                         Vec3 ls = v3_lerp(L.scale0, L.scale1, pue);
