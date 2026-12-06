@@ -861,10 +861,12 @@ main { max-width: 1260px; margin: 0 auto; }
   margin-bottom: 18px;
 }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; min-width: 0; }
 .row label {
   font: 500 11px/1 var(--mono);
   color: var(--quiet);
   width: 64px;
+  flex: none;
   letter-spacing: 0.05em;
   text-transform: lowercase;
 }
@@ -882,7 +884,8 @@ main { max-width: 1260px; margin: 0 auto; }
   border-color: var(--gold-rule-strong);
   color: var(--gold-bright);
 }
-.btn[aria-pressed="true"] {
+.btn[aria-pressed="true"],
+.btn.on {
   background: linear-gradient(180deg, #deb96a, #b89042);
   color: #09070b;
   border-color: var(--gold-bright);
@@ -1148,6 +1151,17 @@ pre {
   border: 1px solid rgba(200, 162, 83, 0.18);
   padding: 1px 5px;
   overflow-wrap: anywhere;
+}
+
+kbd {
+  display: inline-block;
+  font: 500 0.85em/1.15 var(--mono);
+  color: var(--gold-bright);
+  background: rgba(7, 6, 10, 0.9);
+  border: 1px solid var(--gold-rule-strong);
+  border-bottom-width: 2px;
+  padding: 2px 6px;
+  vertical-align: baseline;
 }
 
 /* code blocks with copy button */
