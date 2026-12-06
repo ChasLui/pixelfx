@@ -442,7 +442,8 @@ static func _pack_palette(palette: Array) -> PackedFloat32Array:
 	out.resize(16)
 	var n := palette.size()
 	for i in 4:
-		var col := SCHEMA.parse_color(palette[mini(i, n - 1)])
+		var idx := int(round(float(i) * float(n - 1) / 3.0)) if n > 4 else mini(i, n - 1)
+		var col := SCHEMA.parse_color(palette[idx])
 		var o := i * 4
 		out[o + 0] = col.r
 		out[o + 1] = col.g

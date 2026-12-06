@@ -3,47 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>pixelfx</title>
-<meta name="description" content="Pixel art effects and animations, every one a small piece of code. Play them, recolor them, export sprite sheets.">
+<title>pixelfx — 3D Elden Ring &amp; 2D Code-Driven VFX</title>
+<meta name="description" content="244 Elden Ring-style 3D and 2D code-driven visual effects for Godot 4.7 and Canvas 2D. Explore the live WebGL2 3D Boss Arena, recolor palettes, and export sprite sheets.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Sans:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Funnel+Sans:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='8' fill='%2307060a'/%3E%3Ccircle cx='24' cy='21' r='11.5' stroke='%23e7c87e' stroke-width='2'/%3E%3Ccircle cx='17.5' cy='28' r='8.5' stroke='%23c8a253' stroke-width='1.8'/%3E%3Ccircle cx='30.5' cy='28' r='8.5' stroke='%23c8a253' stroke-width='1.8'/%3E%3Cpath d='M24 5V43' stroke='%23e7c87e' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <!--BODY-->
 <header class="head">
   <div class="title">
-    <svg class="mark" viewBox="0 0 7 7" shape-rendering="crispEdges" role="img" aria-label="Patch"><rect x="1" y="1" width="6" height="6" fill="#ffffff"/><rect x="0" y="0" width="3" height="3" fill="#f53cd1"/></svg>
-    <div>
-      <h1>pixelfx.</h1>
-      <p class="sub"><span id="count">0</span> pixel art effects, every one a small piece of code.</p>
+    <svg class="mark" viewBox="0 0 48 48" fill="none" role="img" aria-label="Pixelfx Great Rune Emblem">
+      <circle cx="24" cy="24" r="21" stroke="#c8a253" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="24" cy="21" r="11.5" stroke="#e7c87e" stroke-width="1.35"/>
+      <circle cx="17.5" cy="28" r="8.5" stroke="#c8a253" stroke-opacity="0.88" stroke-width="1.15"/>
+      <circle cx="30.5" cy="28" r="8.5" stroke="#c8a253" stroke-opacity="0.88" stroke-width="1.15"/>
+      <path d="M24 4.5V43.5" stroke="#e7c87e" stroke-width="1.35"/>
+      <path d="M10.5 23.5C15.5 20 32.5 20 37.5 23.5" stroke="#e7c87e" stroke-width="1.25"/>
+      <path d="M24 2.5L26.2 5.5L24 8.5L21.8 5.5Z" fill="#e7c87e"/>
+      <path d="M24 39.5L26 42.2L24 44.9L22 42.2Z" fill="#c8a253"/>
+      <circle cx="24" cy="21.5" r="2.1" fill="#f7f1e3"/>
+    </svg>
+    <div class="title-copy">
+      <div class="title-row">
+        <h1>PIXELFX</h1>
+        <span class="ver-badge">3D &amp; 2D</span>
+      </div>
+      <p class="sub"><span id="count">244</span> Elden Ring-style 3D &amp; 2D code-driven effects, forged without external assets.</p>
     </div>
   </div>
-  <nav class="links">
+  <nav class="links" aria-label="Primary navigation">
+    <a class="nav-arena" href="godot3d/" title="Launch the standalone WebGL2 3D Boss Arena in Godot 4.7">3d boss arena</a>
+    <a href="docs.html" title="Architecture, 100x benchmarks, shaders, and API guide">grimoire &amp; docs</a>
+    <a href="godot/" title="The 244 effects as native 2D GDScript running in Godot 4.7">2d godot</a>
     <a href="https://github.com/ChasLui/pixelfx" target="_blank" rel="noopener">github</a>
-    <a href="https://github.com/ChasLui/pixelfx#the-skill" target="_blank" rel="noopener">claude code skill</a>
-    <a href="godot/" title="the same effects as native GDScript, running in Godot 4.7">godot demo</a>
-    <a href="https://patch.gg" target="_blank" rel="noopener">patch.gg</a>
   </nav>
 </header>
+
+<section class="hero" id="hero" aria-label="3D Elden Ring Boss Arena Showcase">
+  <div class="hero-frame">
+    <div class="hero-top">
+      <div class="hero-kicker">
+        <span class="diamond" aria-hidden="true"></span>
+        <span>GODOT 4.7 · WEBGL2 BOSS ARENA &amp; C++17 NATIVE KERNEL</span>
+      </div>
+      <button class="hero-toggle" id="hero-toggle" type="button" aria-expanded="true" aria-controls="hero-body">fold showcase</button>
+    </div>
+    <div class="hero-body" id="hero-body">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h2>Elden Ring-Grade 3D VFX,<br>Compiled Purely From Code.</h2>
+          <p class="hero-lead">Every one of the 244 effects runs live in a twilight Leyndell Boss Arena with procedural meshes, a 4-channel seamless noise atlas, screen-space refraction, parallax molten fissures, and 1:1 2D pixel-art parity.</p>
+          <div class="hero-cta">
+            <a class="cta-primary" href="godot3d/">Enter 3D Boss Arena</a>
+            <a class="cta-secondary" href="docs.html">Read 3D Grimoire</a>
+          </div>
+          <div class="spotlights" aria-label="Featured 3D effects">
+            <span class="spot-label">inspect live</span>
+            <button class="spot-btn" type="button" data-spotlight="shadow/dark-explosion">Destined Death</button>
+            <button class="spot-btn" type="button" data-spotlight="moves/meteor-call">Meteor Call</button>
+            <button class="spot-btn" type="button" data-spotlight="ice/frost-nova">Hoarfrost Nova</button>
+            <button class="spot-btn" type="button" data-spotlight="melee/sword-slash">Moonveil Slash</button>
+          </div>
+        </div>
+        <figure class="hero-plate" id="hero-plate" tabindex="0" role="button" aria-label="Inspect Flame of Ruin Cataclysm in the live modal">
+          <img src="assets/godot3d-showcase.jpg" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash in the twilight boss arena." loading="eager" decoding="async">
+          <figcaption class="plate-cap">
+            <span>Flame of Ruin · Destined Death · Hoarfrost · Moonveil</span>
+            <span class="plate-hint">click to inspect ↗</span>
+          </figcaption>
+        </figure>
+      </div>
+      <dl class="plaques" aria-label="Engine telemetry">
+        <div class="plaque">
+          <dt>3D &amp; 2D Effects</dt>
+          <dd>244</dd>
+          <span class="plaque-sub">21 categories · 1:1 ID parity</span>
+        </div>
+        <div class="plaque">
+          <dt>C++17 Native Speedup</dt>
+          <dd>103×–153×</dd>
+          <span class="plaque-sub">0.58 ms headless · 0.92 ms Metal</span>
+        </div>
+        <div class="plaque">
+          <dt>MultiMesh Draw Calls</dt>
+          <dd>7</dd>
+          <span class="plaque-sub">15,296 → 7 · 2,185× fewer</span>
+        </div>
+        <div class="plaque">
+          <dt>External 3D Assets</dt>
+          <dd>0</dd>
+          <span class="plaque-sub">procedural meshes, PBR &amp; shaders</span>
+        </div>
+      </dl>
+    </div>
+  </div>
+</section>
+
 <div class="bar">
   <div class="bar-in">
     <div class="chips" id="chips" role="toolbar" aria-label="Categories"></div>
-    <input id="q" type="search" placeholder="search" aria-label="Search effects" autocomplete="off">
+    <input id="q" type="search" placeholder="search 244 effects…" aria-label="Search effects" autocomplete="off">
   </div>
 </div>
+
 <main id="grid"></main>
-<p class="empty" id="none" hidden>Nothing matches that. Try fire, slash or loop.</p>
+<p class="empty" id="none" hidden>No relic matches that query. Try fire, slash, frost, or loop.</p>
+
 <dialog class="detail" id="detail" aria-labelledby="d-name">
   <div class="sheet">
-    <div>
-      <div class="big"><canvas id="big"></canvas><iframe id="d-godot" title="Godot render" hidden></iframe><button class="close" id="d-close" type="button">close</button></div>
+    <div class="stage-col">
+      <div class="big">
+        <canvas id="big"></canvas>
+        <iframe id="d-godot" title="Godot 2D render" hidden></iframe>
+        <iframe id="d-godot3d" title="Godot 4.7 3D Boss Arena" allow="fullscreen" hidden></iframe>
+        <a class="stage-fs" id="d-fullscreen" href="godot3d/" target="_blank" rel="noopener" hidden>full arena ↗</a>
+        <span class="orbit-hint" id="d-orbit-hint" hidden>drag to orbit · wheel to zoom</span>
+        <button class="close" id="d-close" type="button">close</button>
+      </div>
+      <p class="engine-note" id="d-engine-note" hidden></p>
     </div>
     <div class="info">
       <h2 id="d-name"></h2>
       <div class="id" id="d-id"></div>
       <p id="d-desc"></p>
+      <div class="gilded-rule" aria-hidden="true"></div>
       <dl class="facts" id="d-facts"></dl>
       <div class="controls">
         <div class="row"><label>render</label><span id="d-engine" class="row"></span></div>
@@ -52,7 +138,17 @@
         <div class="row"><label>palette</label><select class="btn" id="d-pal" aria-label="Palette"></select><button class="btn" id="d-seed" type="button">new seed</button></div>
         <div class="row"><label>show</label><button class="btn" id="d-flip" type="button">mirror</button><button class="btn" id="d-actor" type="button">character</button><button class="btn" id="d-make" type="button">sprite sheet</button></div>
       </div>
-      <div class="code-head"><span>use it</span><span class="code-tools"><button class="btn" id="d-gd" type="button">gdscript</button><button class="btn" id="d-js" type="button">javascript</button><a id="d-src" target="_blank" rel="noopener">source</a><button class="btn" id="d-copy" type="button">copy</button></span></div>
+      <div class="code-head">
+        <span class="code-tabs">
+          <button class="btn" id="d-gd3d" type="button">gdscript 3d</button>
+          <button class="btn" id="d-gd" type="button">gdscript 2d</button>
+          <button class="btn" id="d-js" type="button">javascript</button>
+        </span>
+        <span class="code-tools">
+          <a id="d-src" target="_blank" rel="noopener">source</a>
+          <button class="btn" id="d-copy" type="button">copy</button>
+        </span>
+      </div>
       <pre id="d-code"></pre>
     </div>
     <div class="sheetout" id="d-sheet"></div>

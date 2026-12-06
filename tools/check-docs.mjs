@@ -34,7 +34,7 @@ for (const rel of DOC_CANDIDATES) {
     }
   }
 
-  for (const match of text.matchAll(/`((?:src|tools|docs|godot|skills|\.agents)\/[A-Za-z0-9_./-]+\.(?:js|mjs|gd|md|json|cfg|tscn))`/g)) {
+  for (const match of text.matchAll(/`((?:src|tools|docs|godot|skills|\.agents|gallery)\/[A-Za-z0-9_./-]+\.(?:js|mjs|gd|md|json|cfg|tscn|html|css|jpg))`/g)) {
     const refPath = match[1];
     if (refPath.includes("<") || refPath.includes("*") || refPath.includes("my-spell")) continue;
     checkedPaths++;
