@@ -9,6 +9,7 @@ const DOC_CANDIDATES = [
   "README.md",
   "CONTEXT.md",
   "docs/AUTHORING.md",
+  "docs/GODOT_3D.md",
   "godot/PORTING.md",
   "skills/pixelfx/SKILL.md",
   ".agents/skills/pixelfx/SKILL.md",

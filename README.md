@@ -15,7 +15,7 @@ target takes the hit. Twelve whole moves chain the effects into attacks from win
 It's also a block on Patch: [play pixelfx on Patch](https://patch.gg/patch/pixel-effects), pick an effect and a
 palette, and start a browser game from it.
 
-**[open the gallery](https://patch-gg.github.io/pixelfx/)** · [catalog](docs/CATALOG.md) · [acting](#acting) ·
+**[open the gallery](https://patch-gg.github.io/pixelfx/)** · [catalog](docs/CATALOG.md) · [godot 3d](#godot-3d-elden-ring-style) · [acting](#acting) ·
 [the skill](#the-skill) · [make your own](#make-your-own) · [publish it on patch](#publish-it-on-patch) ·
 [how it works](#how-it-works)
 
@@ -130,6 +130,41 @@ pink without touching its code:
 ```bash
 node tools/render.mjs fire/torch --gif --opts '{"palette": ["#102","#215","#43a","#8cf","#cff","#fff"]}'
 ```
+
+## godot 3d (elden ring style).
+
+<p align="center">
+  <img src="docs/readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash.">
+</p>
+
+`godot/addons/pixelfx3d/` reimagines all **244** effects in **Godot 4.7 3D** with a dark-fantasy Elden Ring aesthetic — code-driven from start to finish with zero external 3D asset files. Every effect compiles into flat 48-float/layer bytecode and renders through 7 `MultiMeshInstance3D` batches backed by a pre-baked 256×256 seamless 4-channel VFX noise atlas, screen-space refraction domes (`hint_screen_texture`), 4-layer parallax molten fissures, 3D normal-mapped volumetric smoke, and calligraphic `dark_core` Ash of War ribbons.
+
+```gdscript
+var fx := Pixelfx3DPlayer.new()
+fx.effect_id = "shadow/dark-explosion"  # any of the 244 ids from docs/CATALOG.md
+fx.fx_scale = 1.0
+add_child(fx)                           # auto-binds a shared Pixelfx3DManager (C++17 native or GDScript)
+fx.finished.connect(fx.queue_free)
+```
+
+Open `godot/demo3d.tscn` in Godot 4.7+ to explore all 244 effects inside a twilight Leyndell/Farum Azula Boss Arena (Cathedral Erdtree over a sea of clouds, cratered moon, baked 512×512 PBR ashlar basalt floor, SSAO, flickering braziers, and two articulated Damascus-steel PBR knights; press `A` for All-244 simultaneous stress mode).
+
+An optional C++17 GDExtension native kernel (`npm run build:native3d`, with automatic pure-GDScript fallback in `godot/addons/pixelfx3d/core/sim_gd.gd`) runs all 244 simultaneous 3D effects (15,315 active primitives) over **100x faster** than naive `Node3D` spawning while cutting scene nodes from `21,401 -> 16` (**1,337.6x**) and draw calls from `15,296 -> 7` (**2,185.1x**):
+
+| mode (244 simultaneous 3D FX) | headless median | metal 4.0 median | speedup vs naive | draw calls |
+|---|---:|---:|---:|---:|
+| naive `Node3D` (GDScript) | 88.132 ms | 95.047 ms | 1.0x | 15,296 |
+| 7-batch `MultiMesh` (GDScript) | 117.821 ms | 118.141 ms | 0.8x | 7 |
+| 7-batch `MultiMesh` (C++17 Native) | **0.576 ms** | **0.922 ms** | **153.0x / 103.0x** | **7** |
+
+```bash
+npm run build:native3d                  # optional: compile C++17 GDExtension (macOS/Linux/Windows)
+npm run check:godot3d                   # verify all 244 3D effects (works without native lib)
+npm run check:godot3d:native            # verify all 244 3D effects + C++17/GDScript parity
+npm run bench:godot3d                   # headless ABC-CBA benchmark (add --metal for GPU upload)
+```
+
+Full architecture, API reference, Boss Arena controls, CLI capture flags, and 3D authoring rules live in [docs/GODOT_3D.md](docs/GODOT_3D.md).
 
 ## acting.
 

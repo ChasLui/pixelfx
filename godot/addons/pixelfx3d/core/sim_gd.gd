@@ -1,0 +1,1172 @@
+extends RefCounted
+
+const SCHEMA = preload("res://addons/pixelfx3d/core/schema.gd")
+
+const _TWO_PI := TAU
+
+var _recipes: Dictionary = {} # recipe_id: int -> PackedFloat32Array
+var _instances: Dictionary = {} # handle: int -> Dictionary
+var _next_handle := 1
+
+# Reusable light scratch (top 8)
+var _l_wx := PackedFloat32Array()
+var _l_wy := PackedFloat32Array()
+var _l_wz := PackedFloat32Array()
+var _l_r := PackedFloat32Array()
+var _l_g := PackedFloat32Array()
+var _l_b := PackedFloat32Array()
+var _l_e := PackedFloat32Array()
+var _l_rng := PackedFloat32Array()
+
+func _init() -> void:
+	_l_wx.resize(SCHEMA.MAX_LIGHTS)
+	_l_wy.resize(SCHEMA.MAX_LIGHTS)
+	_l_wz.resize(SCHEMA.MAX_LIGHTS)
+	_l_r.resize(SCHEMA.MAX_LIGHTS)
+	_l_g.resize(SCHEMA.MAX_LIGHTS)
+	_l_b.resize(SCHEMA.MAX_LIGHTS)
+	_l_e.resize(SCHEMA.MAX_LIGHTS)
+	_l_rng.resize(SCHEMA.MAX_LIGHTS)
+
+static func _sanf(v: float, fallback: float = 0.0) -> float:
+	if is_nan(v) or is_inf(v):
+		return fallback
+	return v
+
+func clear_recipes() -> void:
+	_recipes.clear()
+
+func register_recipe(recipe_id: int, bytecode: PackedFloat32Array) -> bool:
+	if bytecode.size() < SCHEMA.HEADER_FLOATS + SCHEMA.PALETTE_FLOATS:
+		return false
+	var dur := bytecode[0]
+	var nl_f := bytecode[6]
+	if is_nan(dur) or is_inf(dur) or dur <= 0.0:
+		return false
+	if is_nan(nl_f) or is_inf(nl_f) or nl_f < 0.0 or nl_f > 4096.0:
+		return false
+	var n_layers := int(nl_f)
+	var need := SCHEMA.HEADER_FLOATS + SCHEMA.PALETTE_FLOATS + n_layers * SCHEMA.LAYER_STRIDE
+	if bytecode.size() < need:
+		return false
+	_recipes[recipe_id] = bytecode
+	return true
+
+func spawn_instance(
+	recipe_id: int,
+	px: float,
+	py: float,
+	pz: float,
+	yaw: float,
+	scale: float,
+	speed: float,
+	fx_seed: int,
+	palette_override: PackedFloat32Array
+) -> int:
+	if not _recipes.has(recipe_id):
+		return -1
+	var h := _next_handle
+	_next_handle += 1
+	_instances[h] = {
+		"recipe_id": recipe_id,
+		"px": _sanf(px),
+		"py": _sanf(py),
+		"pz": _sanf(pz),
+		"yaw": _sanf(yaw),
+		"scale": maxf(0.01, _sanf(scale, 1.0)),
+		"speed": maxf(0.0, _sanf(speed, 1.0)),
+		"seed": fx_seed & 0xFFFFFFFF,
+		"pal": palette_override,
+		"t": 0.0,
+		"playing": true,
+		"done": false,
+	}
+	return h
+
+func set_instance_transform(handle: int, px: float, py: float, pz: float, yaw: float, scale: float) -> void:
+	if not _instances.has(handle):
+		return
+	var inst: Dictionary = _instances[handle]
+	inst["px"] = _sanf(px)
+	inst["py"] = _sanf(py)
+	inst["pz"] = _sanf(pz)
+	inst["yaw"] = _sanf(yaw)
+	inst["scale"] = maxf(0.01, _sanf(scale, 1.0))
+
+func set_instance_time(handle: int, t: float, playing: bool) -> void:
+	if not _instances.has(handle):
+		return
+	var inst: Dictionary = _instances[handle]
+	inst["t"] = _sanf(t)
+	inst["playing"] = playing
+	inst["done"] = false
+
+func despawn_instance(handle: int) -> void:
+	_instances.erase(handle)
+
+func clear_instances() -> void:
+	_instances.clear()
+
+func active_count() -> int:
+	return _instances.size()
+
+func is_instance_done(handle: int) -> bool:
+	if not _instances.has(handle):
+		return true
+	return bool(_instances[handle]["done"])
+
+func step_and_pack(
+	dt: float,
+	cam_x: float,
+	cam_y: float,
+	cam_z: float,
+	b0: PackedFloat32Array,
+	b1: PackedFloat32Array,
+	b2: PackedFloat32Array,
+	b3: PackedFloat32Array,
+	b4: PackedFloat32Array,
+	b5: PackedFloat32Array,
+	b6: PackedFloat32Array,
+	lights: PackedFloat32Array,
+	counts: PackedInt32Array
+) -> int:
+	var dt_s := _sanf(dt, 0.0)
+	var bufs: Array[PackedFloat32Array] = [b0, b1, b2, b3, b4, b5, b6]
+	var caps := PackedInt32Array()
+	caps.resize(SCHEMA.BATCH_COUNT)
+	var cnt := PackedInt32Array()
+	cnt.resize(SCHEMA.BATCH_COUNT)
+	for bi in SCHEMA.BATCH_COUNT:
+		caps[bi] = int(bufs[bi].size() / SCHEMA.INSTANCE_STRIDE)
+		cnt[bi] = 0
+
+	var light_count := 0
+	var max_shake := 0.0
+	var cam := Vector3(_sanf(cam_x), _sanf(cam_y), _sanf(cam_z))
+	var expired: Array[int] = []
+
+	for handle_key in _instances.keys():
+		var h: int = handle_key
+		var inst: Dictionary = _instances[h]
+		var bc: PackedFloat32Array = _recipes.get(int(inst["recipe_id"]), PackedFloat32Array())
+		if bc.is_empty():
+			expired.append(h)
+			continue
+
+		var dur: float = maxf(0.05, bc[0])
+		var is_loop: bool = bc[1] > 0.5
+		var recipe_scale: float = maxf(0.05, bc[2])
+		var origin_y: float = bc[3]
+		var hit_time: float = bc[4]
+		var shake: float = bc[5]
+		var n_layers: int = int(bc[6])
+
+		var t: float = float(inst["t"])
+		if bool(inst["playing"]) and dt_s > 0.0:
+			t += dt_s * float(inst["speed"])
+			inst["t"] = t
+
+		var t_eval := t
+		if is_loop:
+			t_eval = fposmod(t, dur)
+			if bool(inst["playing"]):
+				inst["t"] = t_eval
+		else:
+			if t >= dur:
+				inst["done"] = true
+				expired.append(h)
+				continue
+			if t < 0.0:
+				continue
+
+		var norm_t := clampf(t_eval / dur, 0.0, 1.0)
+		if shake > 0.0:
+			var s_val := 0.0
+			if hit_time >= 0.0:
+				var dt_h := t_eval - hit_time
+				if dt_h >= -1e-6 and dt_h < 0.45:
+					s_val = shake * exp(-maxf(0.0, dt_h) * 8.0)
+			else:
+				s_val = shake * _alpha_env(norm_t, 0.08, 0.65)
+			if s_val > max_shake:
+				max_shake = s_val
+
+		var ipos := Vector3(float(inst["px"]), float(inst["py"]), float(inst["pz"]))
+		var yaw: float = float(inst["yaw"])
+		var cy := cos(yaw)
+		var sy := sin(yaw)
+		var total_scale: float = float(inst["scale"]) * recipe_scale
+		var fx_seed: int = int(inst["seed"]) & 0xFFFFFFFF
+		var pal_ovr: PackedFloat32Array = inst["pal"]
+		var use_ovr := pal_ovr.size() >= 16
+
+		for li in n_layers:
+			var b := SCHEMA.HEADER_FLOATS + SCHEMA.PALETTE_FLOATS + li * SCHEMA.LAYER_STRIDE
+			var t0 := bc[b + 2]
+			var t1 := bc[b + 3]
+			if norm_t < t0 or norm_t > t1:
+				continue
+
+			var kind := int(bc[b + 0])
+			var batch_mode := int(bc[b + 1])
+			var count := clampi(int(bc[b + 4]), 1, 128)
+			var seed_off := int(bc[b + 5]) & 0xFFFFFFFF
+
+			var dt_layer := maxf(t1 - t0, 1e-5)
+			var u := (norm_t - t0) / dt_layer
+			var ease_id := int(bc[b + 37])
+			var ue := _ease(ease_id, u)
+
+			var alpha_in := bc[b + 26]
+			var alpha_out := bc[b + 27]
+
+			var c0_idx := int(bc[b + 24])
+			var c1_idx := int(bc[b + 25])
+			var col0: Color
+			var col1: Color
+			if c0_idx < 0:
+				col0 = Color(bc[b + 44], bc[b + 45], bc[b + 46], bc[b + 47])
+				col1 = col0
+			else:
+				col0 = _pal_color(bc, pal_ovr, use_ovr, c0_idx)
+				col1 = _pal_color(bc, pal_ovr, use_ovr, c1_idx)
+
+			var col_u := col0.lerp(col1, ue)
+			var lseed := _hash32(fx_seed ^ _mul32(seed_off, 0x9e3779b1) ^ ((li * 97) & 0xFFFFFFFF))
+
+			var p0 := Vector3(bc[b + 6], bc[b + 7], bc[b + 8])
+			var p1 := Vector3(bc[b + 9], bc[b + 10], bc[b + 11])
+			var s0 := Vector3(bc[b + 12], bc[b + 13], bc[b + 14])
+			var s1 := Vector3(bc[b + 15], bc[b + 16], bc[b + 17])
+			var r0 := Vector3(bc[b + 18], bc[b + 19], bc[b + 20])
+			var r1 := Vector3(bc[b + 21], bc[b + 22], bc[b + 23])
+
+			var hdr := bc[b + 28]
+			var style := int(bc[b + 29])
+			var spread := bc[b + 30]
+			var spd := bc[b + 31]
+			var grav := bc[b + 32]
+			var drag := bc[b + 33]
+			var swirl := bc[b + 34]
+			var turb := bc[b + 35]
+			var arc_span := bc[b + 36]
+			var stretch := bc[b + 38]
+			var dark_core := bc[b + 39]
+			var light_range := bc[b + 40]
+			var emit_mode := int(bc[b + 41])
+			var life_min := clampf(bc[b + 42], 0.05, 1.0)
+			var life_max := clampf(bc[b + 43], life_min, 1.0)
+			var layer_dur := dt_layer * dur
+
+			if kind == SCHEMA.KIND_RIBBON:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				var lp_base := p0.lerp(p1, ue)
+				lp_base.y += origin_y
+				var ls_base := s0.lerp(s1, ue)
+				var lr_base := r0.lerp(r1, ue)
+				var cw := -1.0 if dark_core > 0.5 else turb
+				var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+
+				if count <= 1:
+					var wp := _to_world(ipos, cy, sy, total_scale, lp_base)
+					var ws := ls_base * total_scale
+					var wr := Vector3(lr_base.x, yaw + lr_base.y, lr_base.z)
+					_emit_euler(bufs[SCHEMA.BATCH_SLASH_RIBBON], cnt, caps, SCHEMA.BATCH_SLASH_RIBBON,
+						wp, wr, ws, col, ue, stretch, hdr, cw)
+				else:
+					var inv_nm1 := 1.0 / float(count - 1)
+					for i in count:
+						var h1 := _hash32(lseed + i * 37)
+						var h2 := _hash32(h1 + 17)
+						var h3 := _hash32(h2 + 53)
+						var r1_v := _hash01(h1)
+						var r2_v := _hash01(h2)
+						var r3_v := _hash01(h3)
+						var frac := float(i) * inv_nm1 - 0.5
+						var sp := maxf(0.25, spread)
+						var lp := Vector3(
+							lp_base.x + (r1_v - 0.5) * sp * 0.35,
+							lp_base.y + frac * sp * 0.45 + (r2_v - 0.5) * sp * 0.15,
+							lp_base.z + (r3_v - 0.5) * sp * 0.35
+						)
+						var sc_mul := 0.84 + 0.32 * r3_v
+						var ws := Vector3(ls_base.x * total_scale * sc_mul, ls_base.y * total_scale, ls_base.z * total_scale * sc_mul)
+						var wr := Vector3(
+							lr_base.x + frac * sp * 0.55,
+							yaw + lr_base.y + frac * sp * 1.4 + (r1_v - 0.5) * 0.3,
+							lr_base.z + (r2_v - 0.5) * sp * 0.65
+						)
+						_emit_euler(bufs[SCHEMA.BATCH_SLASH_RIBBON], cnt, caps, SCHEMA.BATCH_SLASH_RIBBON,
+							_to_world(ipos, cy, sy, total_scale, lp), wr, ws, col, ue, stretch, hdr, cw)
+
+			elif kind == SCHEMA.KIND_SHELL:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				var lp_base := p0.lerp(p1, ue)
+				lp_base.y += origin_y
+				var ls_base := s0.lerp(s1, ue)
+				var lr_base := r0.lerp(r1, ue)
+				var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+
+				if count <= 1:
+					var wp := _to_world(ipos, cy, sy, total_scale, lp_base)
+					var ws := ls_base * total_scale
+					var wr := Vector3(lr_base.x, yaw + lr_base.y, lr_base.z)
+					_emit_euler(bufs[SCHEMA.BATCH_SHELL_ADD], cnt, caps, SCHEMA.BATCH_SHELL_ADD,
+						wp, wr, ws, col, u, float(style), hdr, turb)
+				else:
+					for i in count:
+						var h1 := _hash32(lseed + i * 41)
+						var h2 := _hash32(h1 + 29)
+						var h3 := _hash32(h2 + 61)
+						var r1_v := _hash01(h1)
+						var r2_v := _hash01(h2)
+						var r3_v := _hash01(h3)
+						var phi := r1_v * _TWO_PI
+						var rad := spread * sqrt(r2_v)
+						var lp := Vector3(
+							lp_base.x + cos(phi) * rad,
+							lp_base.y + (r3_v - 0.5) * spread * 0.6,
+							lp_base.z + sin(phi) * rad
+						)
+						var sc_mul := 0.65 + 0.55 * (float(i + 1) / float(count))
+						var ws := ls_base * (total_scale * sc_mul)
+						var wr := Vector3(lr_base.x + r2_v * 0.6, yaw + lr_base.y + phi, lr_base.z + r3_v * 0.6)
+						_emit_euler(bufs[SCHEMA.BATCH_SHELL_ADD], cnt, caps, SCHEMA.BATCH_SHELL_ADD,
+							_to_world(ipos, cy, sy, total_scale, lp), wr, ws, col, u, float(style), hdr, turb)
+
+			elif kind == SCHEMA.KIND_SOLID:
+				if count <= 1:
+					var env := _alpha_env(u, alpha_in, alpha_out)
+					if env <= 1e-4:
+						continue
+					var lp := p0.lerp(p1, ue)
+					lp.y += origin_y
+					var ls := s0.lerp(s1, ue)
+					var lr := r0.lerp(r1, ue)
+					var ws := ls * total_scale
+					var wr := Vector3(lr.x, yaw + lr.y, lr.z)
+					var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+					_emit_euler(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps, SCHEMA.BATCH_SHELL_SOLID,
+						_to_world(ipos, cy, sy, total_scale, lp), wr, ws, col, u, float(style), hdr, dark_core)
+				else:
+					var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
+					var span := p1 - p0
+					var span_len := span.length()
+					var dir_axis := span / span_len if span_len > 1e-4 else Vector3.UP
+					var has_motion := (absf(spd) > 1e-3 or absf(grav) > 1e-3 or absf(swirl) > 1e-3
+						or emit_mode == SCHEMA.EMIT_ORBIT or emit_mode == SCHEMA.EMIT_IMPLODE)
+					for i in count:
+						var h1 := _hash32(lseed + i * 73 + 13)
+						var h2 := _hash32(h1 + 31)
+						var h3 := _hash32(h2 + 59)
+						var h4 := _hash32(h3 + 83)
+						var h5 := _hash32(h4 + 101)
+						var h6 := _hash32(h5 + 127)
+						var r1_v := _hash01(h1)
+						var r2_v := _hash01(h2)
+						var r3_v := _hash01(h3)
+						var r4_v := _hash01(h4)
+						var r5_v := _hash01(h5)
+						var r6_v := _hash01(h6)
+
+						var sub_life := lerpf(life_min, life_max, r6_v)
+						var delay := (1.0 - sub_life) * r5_v * 0.55
+						var pu := (u - delay) / sub_life
+						if pu <= 0.0 or pu >= 1.0:
+							continue
+
+						var penv := _alpha_env(pu, alpha_in, alpha_out)
+						if penv <= 1e-4:
+							continue
+
+						var pue := _ease(ease_id, pu)
+						var age_s := pu * sub_life * layer_dur
+						var ev := _eval_emitted_motion(
+							emit_mode, p0, p1, spread, spd, grav, drag, swirl, turb, arc_span,
+							i, count, pu, age_s, origin_y, base_p, dir_axis, span_len,
+							r1_v, r2_v, r3_v, r4_v
+						)
+						var lp: Vector3 = ev[0]
+						var lv: Vector3 = ev[1]
+
+						var ls := s0.lerp(s1, pue)
+						var s_var := 0.70 + 0.60 * r4_v
+						var ws := ls * (total_scale * s_var)
+						var pcol := col0.lerp(col1, pue)
+						pcol.a *= penv
+
+						var wp := _to_world(ipos, cy, sy, total_scale, lp)
+						if has_motion and lv.length() > 0.05:
+							var wv := _rot_y(lv, cy, sy)
+							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI
+							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
+								wp, wv, spin, ws, pcol, pu, float(style), hdr, dark_core)
+						else:
+							var radial := Vector3(lp.x - p0.x, 0.7 + 0.5 * r3_v, lp.z - p0.z)
+							var wdir := _rot_y(radial, cy, sy)
+							var spin := lerpf(r0.y, r1.y, pue) + r1_v * _TWO_PI
+							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
+
+			elif kind == SCHEMA.KIND_BEAM:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				var ls := s0.lerp(s1, ue)
+				var lr := r0.lerp(r1, ue)
+				var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+
+				var a_local := Vector3(p0.x, p0.y + origin_y, p0.z)
+				var b_local := Vector3(p1.x, p1.y + origin_y, p1.z)
+				var diff := b_local - a_local
+				if diff.length() < 1e-4:
+					diff = Vector3(0.0, 3.0, 0.0)
+				if absf(lr.x) > 1e-4 or absf(lr.z) > 1e-4:
+					var cxr := cos(lr.x)
+					var sxr := sin(lr.x)
+					var czr := cos(lr.z)
+					var szr := sin(lr.z)
+					var x1 := diff.x * czr - diff.y * szr
+					var y1 := diff.x * szr + diff.y * czr
+					var z1 := diff.z
+					diff = Vector3(x1, y1 * cxr - z1 * sxr, y1 * sxr + z1 * cxr)
+				b_local = a_local + diff
+
+				if count <= 1:
+					var wa := _to_world(ipos, cy, sy, total_scale, a_local)
+					var wb := _to_world(ipos, cy, sy, total_scale, b_local)
+					_emit_beam_segment(bufs[SCHEMA.BATCH_BEAM_CYL], cnt, caps, SCHEMA.BATCH_BEAM_CYL,
+						wa, wb, ls.x * total_scale, ls.z * total_scale, ls.y, lr.y,
+						col, u, float(style), hdr, swirl)
+				else:
+					var axis := diff.normalized() if diff.length_squared() > 1e-10 else Vector3.UP
+					var frame := _build_perp_frame(axis)
+					var tx: Vector3 = frame[0]
+					var tz: Vector3 = frame[1]
+					for i in count:
+						var h1 := _hash32(lseed + i * 47)
+						var h2 := _hash32(h1 + 23)
+						var h3 := _hash32(h2 + 67)
+						var r1_v := _hash01(h1)
+						var r2_v := _hash01(h2)
+						var r3_v := _hash01(h3)
+						var phi := (float(i) / float(count)) * _TWO_PI + r1_v * 0.4
+						var rad := maxf(0.15, spread) * (0.4 + 0.6 * r2_v)
+						var ox := cos(phi) * rad
+						var oz := sin(phi) * rad
+						var off := tx * ox + tz * oz
+						var wa := _to_world(ipos, cy, sy, total_scale, a_local + off)
+						var wb := _to_world(ipos, cy, sy, total_scale, b_local + off * 1.15)
+						var thick := 0.70 + 0.55 * r3_v
+						_emit_beam_segment(bufs[SCHEMA.BATCH_BEAM_CYL], cnt, caps, SCHEMA.BATCH_BEAM_CYL,
+							wa, wb, ls.x * total_scale * thick, ls.z * total_scale * thick, ls.y, lr.y + phi,
+							col, u, float(style), hdr, swirl)
+
+			elif kind == SCHEMA.KIND_DECAL:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				# Ground decals stay anchored to floor (y = pos.y * total_scale), no origin_y lift
+				var lp_base := p0.lerp(p1, ue)
+				var ls := s0.lerp(s1, ue)
+				var lr := r0.lerp(r1, ue)
+				var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+
+				if count <= 1:
+					var wp := _to_world(ipos, cy, sy, total_scale, lp_base)
+					var ws := ls * total_scale
+					var wr := Vector3(lr.x, yaw + lr.y, lr.z)
+					_emit_euler(bufs[SCHEMA.BATCH_GROUND_DECAL], cnt, caps, SCHEMA.BATCH_GROUND_DECAL,
+						wp, wr, ws, col, u, float(style), hdr, arc_span)
+				else:
+					for i in count:
+						var h1 := _hash32(lseed + i * 59)
+						var h2 := _hash32(h1 + 19)
+						var h3 := _hash32(h2 + 43)
+						var r1_v := _hash01(h1)
+						var r2_v := _hash01(h2)
+						var r3_v := _hash01(h3)
+						var phi := r1_v * _TWO_PI
+						var rad := spread * sqrt(r2_v)
+						var lp := Vector3(
+							lp_base.x + cos(phi) * rad,
+							lp_base.y + float(i) * 0.002,
+							lp_base.z + sin(phi) * rad
+						)
+						var sc_mul := 0.72 + 0.56 * r3_v
+						var ws := Vector3(ls.x * total_scale * sc_mul, ls.y * total_scale, ls.z * total_scale * sc_mul)
+						var wr := Vector3(lr.x, yaw + lr.y + phi, lr.z)
+						_emit_euler(bufs[SCHEMA.BATCH_GROUND_DECAL], cnt, caps, SCHEMA.BATCH_GROUND_DECAL,
+							_to_world(ipos, cy, sy, total_scale, lp), wr, ws, col, u, float(style), hdr, arc_span)
+
+			elif kind == SCHEMA.KIND_BURST or kind == SCHEMA.KIND_STREAM:
+				var target_batch := SCHEMA.BATCH_PARTICLE_ALPHA if batch_mode == SCHEMA.MODE_ALPHA else SCHEMA.BATCH_PARTICLE_ADD
+				var is_stream := (kind == SCHEMA.KIND_STREAM)
+				var seamless_loop := is_stream and is_loop and t0 <= 0.001 and t1 >= 0.999
+				var is_streak := (style == SCHEMA.PARTICLE_STREAK) or (stretch > 1.05)
+				var inv_count := 1.0 / float(maxi(1, count))
+				var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
+				var span := p1 - p0
+				var span_len := span.length()
+				var dir_axis := span / span_len if span_len > 1e-4 else Vector3.UP
+
+				var cr_vec := Vector3.RIGHT
+				var cu_vec := Vector3.UP
+				if is_streak:
+					var center_w := _to_world(ipos, cy, sy, total_scale, base_p)
+					var to_cam := cam - center_w
+					var clen := to_cam.length()
+					if clen > 1e-4:
+						var cf := to_cam / clen
+						var ref_up := Vector3.UP if absf(cf.y) < 0.96 else Vector3.RIGHT
+						var cr_raw := ref_up.cross(cf)
+						cr_vec = cr_raw.normalized() if cr_raw.length_squared() > 1e-10 else Vector3.RIGHT
+						cu_vec = cf.cross(cr_vec)
+
+				for i in count:
+					var h1 := _hash32(lseed + i * 97 + 11)
+					var h2 := _hash32(h1 + 37)
+					var h3 := _hash32(h2 + 71)
+					var h4 := _hash32(h3 + 109)
+					var h5 := _hash32(h4 + 149)
+					var h6 := _hash32(h5 + 193)
+					var r1_v := _hash01(h1)
+					var r2_v := _hash01(h2)
+					var r3_v := _hash01(h3)
+					var r4_v := _hash01(h4)
+					var r5_v := _hash01(h5)
+					var r6_v := _hash01(h6)
+
+					var sub_life := lerpf(life_min, life_max, r6_v)
+					var pu := 0.0
+					var age_s := 0.0
+
+					if seamless_loop:
+						var phase0 := float(i) * inv_count + r5_v * inv_count * 0.5
+						var cycles := maxi(1, int(1.0 / sub_life + 0.5))
+						var f := u * float(cycles) + phase0
+						pu = f - floor(f)
+						age_s = pu * (layer_dur / float(cycles))
+					elif is_stream:
+						var phase0 := float(i) * inv_count + r5_v * inv_count * 0.5
+						var spawn_u := phase0 * maxf(0.05, 1.0 - sub_life * 0.35)
+						pu = (u - spawn_u) / sub_life
+						if pu <= 0.0 or pu >= 1.0:
+							continue
+						age_s = pu * sub_life * layer_dur
+					else:
+						var delay := r5_v * 0.15 * (1.0 - sub_life * 0.5)
+						pu = (u - delay) / sub_life
+						if pu <= 0.0 or pu >= 1.0:
+							continue
+						age_s = pu * sub_life * layer_dur
+
+					var penv := _alpha_env(pu, alpha_in, alpha_out)
+					if penv <= 1e-4:
+						continue
+
+					var pue := _ease(ease_id, pu)
+					var ev := _eval_emitted_motion(
+						emit_mode, p0, p1, spread, spd, grav, drag, swirl, turb, arc_span,
+						i, count, pu, age_s, origin_y, base_p, dir_axis, span_len,
+						r1_v, r2_v, r3_v, r4_v
+					)
+					var lp: Vector3 = ev[0]
+					var lv: Vector3 = ev[1]
+
+					var wp := _to_world(ipos, cy, sy, total_scale, lp)
+					var ls := s0.lerp(s1, pue)
+					var size_jit := 0.72 + 0.56 * r4_v
+					var sx := ls.x * total_scale * size_jit
+					var sy_p := ls.y * total_scale * size_jit
+					var sz := ls.z * total_scale * size_jit
+
+					var cr := 1.0
+					var sr := 0.0
+					if is_streak:
+						var wv := _rot_y(lv, cy, sy)
+						var vmag := wv.length()
+						var stretch_mul := maxf(1.0, stretch * clampf(vmag * 0.32, 0.70, 2.40))
+						sy_p *= stretch_mul
+						var vr := wv.dot(cr_vec)
+						var vu := wv.dot(cu_vec)
+						var v2 := vr * vr + vu * vu
+						if v2 > 1e-8:
+							var inv_v := 1.0 / sqrt(v2)
+							cr = vu * inv_v
+							sr = -vr * inv_v
+						else:
+							var a_fb := r2_v * _TWO_PI
+							cr = cos(a_fb)
+							sr = sin(a_fb)
+					else:
+						var base_spin := lerpf(r0.z, r1.z, pue)
+						var roll := base_spin + r2_v * _TWO_PI + (r3_v - 0.5) * 2.2 * age_s
+						cr = cos(roll)
+						sr = sin(roll)
+
+					var pcol := col0.lerp(col1, pue)
+					pcol.a *= penv
+					_pack_raw(bufs[target_batch], cnt, caps, target_batch,
+						sx * cr, -sy_p * sr, 0.0, wp.x,
+						sx * sr,  sy_p * cr, 0.0, wp.y,
+						0.0,      0.0,       sz,  wp.z,
+						pcol.r, pcol.g, pcol.b, pcol.a,
+						pu, float(style), hdr, stretch)
+
+			elif kind == SCHEMA.KIND_BOLTS:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				var segs := 6 if count < 2 else clampi(count, 2, 64)
+				var tick := int(floor(clampf(t_eval * maxf(1.0, spd), 0.0, 2147483000.0))) & 0xFFFFFFFF
+				var bseed := _hash32(lseed ^ _mul32(tick, 0x9e3779b9))
+
+				var a_local := Vector3(p0.x, p0.y + origin_y, p0.z)
+				var b_local := Vector3(p1.x, p1.y + origin_y, p1.z)
+				var span := b_local - a_local
+				var span_len := span.length()
+				if span_len < 1e-4:
+					b_local.y += 3.0
+					span = Vector3(0.0, 3.0, 0.0)
+					span_len = 3.0
+				var axis := span / span_len
+				var frame := _build_perp_frame(axis)
+				var tx: Vector3 = frame[0]
+				var tz: Vector3 = frame[1]
+
+				var amp := maxf(0.08, spread) * maxf(0.25, turb)
+				var ls := s0.lerp(s1, ue)
+				var base_rad_x := ls.x * total_scale
+				var base_rad_z := ls.z * total_scale
+				var inv_segs := 1.0 / float(segs)
+				var col := Color(col_u.r, col_u.g, col_u.b, col_u.a * env)
+
+				var prev_w := _to_world(ipos, cy, sy, total_scale, a_local)
+				var fork_pts: Array[Vector3] = []
+				var fork_k0 := int(segs / 3)
+				var fork_k1 := int((segs * 2) / 3)
+
+				for k in range(1, segs + 1):
+					var frac := float(k) * inv_segs
+					var p_local := a_local.lerp(b_local, frac)
+					if k < segs:
+						var hk1 := _hash32(bseed + k * 61)
+						var hk2 := _hash32(hk1 + 37)
+						var j1 := (_hash01(hk1) - 0.5) * 2.0
+						var j2 := (_hash01(hk2) - 0.5) * 2.0
+						var mid := sin(frac * PI)
+						var d1 := j1 * amp * mid
+						var d2 := j2 * amp * mid
+						p_local += tx * d1 + tz * d2
+					var curr_w := _to_world(ipos, cy, sy, total_scale, p_local)
+					var mid_w := 0.85 + 0.30 * sin(frac * PI)
+					_emit_beam_segment(bufs[SCHEMA.BATCH_BEAM_CYL], cnt, caps, SCHEMA.BATCH_BEAM_CYL,
+						prev_w, curr_w, base_rad_x * mid_w, base_rad_z * mid_w, 1.04, 0.0,
+						col, u, float(SCHEMA.BEAM_LIGHTNING), hdr, swirl)
+					if segs >= 4 and arc_span > 0.1 and fork_pts.size() < 2 and (k == fork_k0 or k == fork_k1):
+						fork_pts.append(p_local)
+					prev_w = curr_w
+
+				for fk in fork_pts.size():
+					var hf := _hash32(bseed + (fk + 1) * 211)
+					var ang := _hash01(hf) * _TWO_PI
+					var flen := span_len * (0.20 + 0.14 * _hash01(_hash32(hf + 19)))
+					var ca := cos(ang)
+					var sa := sin(ang)
+					var fdir := axis * 0.65 + (tx * ca + tz * sa) * 0.76
+					var fp0: Vector3 = fork_pts[fk]
+					var fj1 := (_hash01(_hash32(hf + 41)) - 0.5) * amp * 0.6
+					var fj2 := (_hash01(_hash32(hf + 53)) - 0.5) * amp * 0.6
+					var fp1 := fp0 + fdir * (flen * 0.55) + tx * fj1 + tz * fj2
+					var fp2 := fp0 + fdir * flen
+					var w0 := _to_world(ipos, cy, sy, total_scale, fp0)
+					var w1 := _to_world(ipos, cy, sy, total_scale, fp1)
+					var w2 := _to_world(ipos, cy, sy, total_scale, fp2)
+					var fcol1 := Color(col.r, col.g, col.b, col.a * 0.85)
+					var fcol2 := Color(col.r, col.g, col.b, col.a * 0.65)
+					_emit_beam_segment(bufs[SCHEMA.BATCH_BEAM_CYL], cnt, caps, SCHEMA.BATCH_BEAM_CYL,
+						w0, w1, base_rad_x * 0.58, base_rad_z * 0.58, 1.03, 0.0,
+						fcol1, u, float(SCHEMA.BEAM_LIGHTNING), hdr * 0.85, swirl)
+					_emit_beam_segment(bufs[SCHEMA.BATCH_BEAM_CYL], cnt, caps, SCHEMA.BATCH_BEAM_CYL,
+						w1, w2, base_rad_x * 0.38, base_rad_z * 0.38, 1.03, 0.0,
+						fcol2, u, float(SCHEMA.BEAM_LIGHTNING), hdr * 0.75, swirl)
+
+			elif kind == SCHEMA.KIND_LIGHT:
+				var env := _alpha_env(u, alpha_in, alpha_out)
+				if env <= 1e-4:
+					continue
+				var lp := p0.lerp(p1, ue)
+				lp.y += origin_y
+				var wp := _to_world(ipos, cy, sy, total_scale, lp)
+				var flicker := maxf(0.2, 1.0 + turb * 0.25 * sin(t_eval * 27.0 + float(fx_seed & 255)))
+				var energy := hdr * env * flicker
+				if energy <= 1e-4:
+					continue
+				var rng := light_range * total_scale * (0.75 + 0.25 * ue)
+
+				if light_count < SCHEMA.MAX_LIGHTS:
+					_l_wx[light_count] = wp.x
+					_l_wy[light_count] = wp.y
+					_l_wz[light_count] = wp.z
+					_l_r[light_count] = col_u.r
+					_l_g[light_count] = col_u.g
+					_l_b[light_count] = col_u.b
+					_l_e[light_count] = energy
+					_l_rng[light_count] = rng
+					light_count += 1
+				else:
+					var min_i := 0
+					var min_e := _l_e[0]
+					for k in range(1, SCHEMA.MAX_LIGHTS):
+						if _l_e[k] < min_e:
+							min_e = _l_e[k]
+							min_i = k
+					if energy > min_e:
+						_l_wx[min_i] = wp.x
+						_l_wy[min_i] = wp.y
+						_l_wz[min_i] = wp.z
+						_l_r[min_i] = col_u.r
+						_l_g[min_i] = col_u.g
+						_l_b[min_i] = col_u.b
+						_l_e[min_i] = energy
+						_l_rng[min_i] = rng
+
+				# Emit soft ground glow pool into Batch 6 so every active effect visibly lights the stone floor
+				var glow_rad := clampf(light_range * 0.58, 1.2, 6.5) * total_scale * (0.72 + 0.28 * ue)
+				var glow_hdr := minf(hdr * 0.62, 3.0)
+				_pack_raw(bufs[SCHEMA.BATCH_GROUND_DECAL], cnt, caps, SCHEMA.BATCH_GROUND_DECAL,
+					glow_rad, 0.0, 0.0, wp.x,
+					0.0,      1.0, 0.0, ipos.y + 0.025,
+					0.0,      0.0, glow_rad, wp.z,
+					col_u.r, col_u.g, col_u.b, clampf(col_u.a * env * 0.55, 0.0, 1.0),
+					u, float(SCHEMA.DECAL_GLOW), glow_hdr, 1.0)
+
+	for eh in expired:
+		_instances.erase(eh)
+
+	# Write top-8 lights + max shake into lights buffer
+	var max_l_slots := mini(light_count, int(lights.size() / SCHEMA.LIGHT_STRIDE))
+	for k in max_l_slots:
+		var o := k * SCHEMA.LIGHT_STRIDE
+		lights[o + 0] = _l_wx[k]
+		lights[o + 1] = _l_wy[k]
+		lights[o + 2] = _l_wz[k]
+		lights[o + 3] = _l_r[k]
+		lights[o + 4] = _l_g[k]
+		lights[o + 5] = _l_b[k]
+		lights[o + 6] = _l_e[k]
+		lights[o + 7] = _l_rng[k]
+	for k in range(max_l_slots, mini(SCHEMA.MAX_LIGHTS, int(lights.size() / SCHEMA.LIGHT_STRIDE))):
+		var o := k * SCHEMA.LIGHT_STRIDE
+		lights[o + 6] = 0.0
+	if lights.size() >= 65:
+		lights[64] = max_shake
+
+	var total := 0
+	for bi in SCHEMA.BATCH_COUNT:
+		if bi < counts.size():
+			counts[bi] = cnt[bi]
+		total += cnt[bi]
+	if counts.size() >= 8:
+		counts[7] = max_l_slots
+	return total
+
+static func _pack_raw(
+	buf: PackedFloat32Array,
+	cnt: PackedInt32Array,
+	caps: PackedInt32Array,
+	bi: int,
+	xx: float, yx: float, zx: float, ox: float,
+	xy: float, yy: float, zy: float, oy: float,
+	xz: float, yz: float, zz: float, oz: float,
+	r: float, g: float, b: float, a: float,
+	cx: float, cy: float, cz: float, cw: float
+) -> void:
+	if is_nan(a) or is_inf(a) or a <= 1e-4:
+		return
+	var idx := cnt[bi]
+	if idx >= caps[bi]:
+		return
+	cnt[bi] = idx + 1
+	var o := idx * SCHEMA.INSTANCE_STRIDE
+	buf[o + 0] = xx;  buf[o + 1] = yx;  buf[o + 2] = zx;  buf[o + 3] = ox
+	buf[o + 4] = xy;  buf[o + 5] = yy;  buf[o + 6] = zy;  buf[o + 7] = oy
+	buf[o + 8] = xz;  buf[o + 9] = yz;  buf[o + 10] = zz; buf[o + 11] = oz
+	buf[o + 12] = r;  buf[o + 13] = g;  buf[o + 14] = b;  buf[o + 15] = a
+	buf[o + 16] = cx; buf[o + 17] = cy; buf[o + 18] = cz; buf[o + 19] = cw
+
+static func _emit_euler(
+	buf: PackedFloat32Array,
+	cnt: PackedInt32Array,
+	caps: PackedInt32Array,
+	bi: int,
+	wp: Vector3,
+	rot_yxz: Vector3,
+	scale_xyz: Vector3,
+	col: Color,
+	cx: float, cy: float, cz: float, cw: float
+) -> void:
+	var cyr := cos(rot_yxz.y)
+	var syr := sin(rot_yxz.y)
+	var cxr := cos(rot_yxz.x)
+	var sxr := sin(rot_yxz.x)
+	var czr := cos(rot_yxz.z)
+	var szr := sin(rot_yxz.z)
+
+	var xx := (cyr * czr + syr * sxr * szr) * scale_xyz.x
+	var xy := (cxr * szr) * scale_xyz.x
+	var xz := (-syr * czr + cyr * sxr * szr) * scale_xyz.x
+
+	var yx := (-cyr * szr + syr * sxr * czr) * scale_xyz.y
+	var yy := (cxr * czr) * scale_xyz.y
+	var yz := (syr * szr + cyr * sxr * czr) * scale_xyz.y
+
+	var zx := (syr * cxr) * scale_xyz.z
+	var zy := (-sxr) * scale_xyz.z
+	var zz := (cyr * cxr) * scale_xyz.z
+
+	_pack_raw(buf, cnt, caps, bi,
+		xx, yx, zx, wp.x,
+		xy, yy, zy, wp.y,
+		xz, yz, zz, wp.z,
+		col.r, col.g, col.b, col.a,
+		cx, cy, cz, cw)
+
+static func _emit_beam_segment(
+	buf: PackedFloat32Array,
+	cnt: PackedInt32Array,
+	caps: PackedInt32Array,
+	bi: int,
+	a_pt: Vector3,
+	b_pt: Vector3,
+	rad_x: float,
+	rad_z: float,
+	len_scale: float,
+	roll_y: float,
+	col: Color,
+	cx: float, cy: float, cz: float, cw: float
+) -> void:
+	var d := b_pt - a_pt
+	var seg_len := d.length()
+	if seg_len < 1e-5:
+		return
+	var uy := d / seg_len
+	var frame := _build_perp_frame(uy)
+	var ux: Vector3 = frame[0]
+	var uz: Vector3 = frame[1]
+	if absf(roll_y) > 1e-4:
+		var cr := cos(roll_y)
+		var sr := sin(roll_y)
+		var nux := ux * cr + uz * sr
+		var nuz := -ux * sr + uz * cr
+		ux = nux
+		uz = nuz
+	var slen := seg_len * len_scale
+	_pack_raw(buf, cnt, caps, bi,
+		ux.x * rad_x, uy.x * slen, uz.x * rad_z, a_pt.x,
+		ux.y * rad_x, uy.y * slen, uz.y * rad_z, a_pt.y,
+		ux.z * rad_x, uy.z * slen, uz.z * rad_z, a_pt.z,
+		col.r, col.g, col.b, col.a,
+		cx, cy, cz, cw)
+
+static func _emit_aligned_solid(
+	buf: PackedFloat32Array,
+	cnt: PackedInt32Array,
+	caps: PackedInt32Array,
+	wp: Vector3,
+	dir_y: Vector3,
+	roll_y: float,
+	scale_xyz: Vector3,
+	col: Color,
+	cx: float, cy: float, cz: float, cw: float
+) -> void:
+	var uy := dir_y.normalized() if dir_y.length_squared() > 1e-10 else Vector3.UP
+	var frame := _build_perp_frame(uy)
+	var ux: Vector3 = frame[0]
+	var uz: Vector3 = frame[1]
+	if absf(roll_y) > 1e-4:
+		var cr := cos(roll_y)
+		var sr := sin(roll_y)
+		var nux := ux * cr + uz * sr
+		var nuz := -ux * sr + uz * cr
+		ux = nux
+		uz = nuz
+	_pack_raw(buf, cnt, caps, SCHEMA.BATCH_SHELL_SOLID,
+		ux.x * scale_xyz.x, uy.x * scale_xyz.y, uz.x * scale_xyz.z, wp.x,
+		ux.y * scale_xyz.x, uy.y * scale_xyz.y, uz.y * scale_xyz.z, wp.y,
+		ux.z * scale_xyz.x, uy.z * scale_xyz.y, uz.z * scale_xyz.z, wp.z,
+		col.r, col.g, col.b, col.a,
+		cx, cy, cz, cw)
+
+static func _build_perp_frame(uy: Vector3) -> Array:
+	var ref := Vector3.UP if absf(uy.y) < 0.92 else Vector3.RIGHT
+	var tx_raw := ref.cross(uy)
+	var tx := tx_raw.normalized() if tx_raw.length_squared() > 1e-10 else Vector3.RIGHT
+	var tz := tx.cross(uy)
+	return [tx, tz]
+
+static func _pal_color(bc: PackedFloat32Array, ovr: PackedFloat32Array, use_ovr: bool, idx: int) -> Color:
+	var ci := clampi(idx, 0, 3)
+	if use_ovr:
+		var po := ci * 4
+		return Color(ovr[po], ovr[po + 1], ovr[po + 2], ovr[po + 3])
+	var po := SCHEMA.HEADER_FLOATS + ci * 4
+	return Color(bc[po], bc[po + 1], bc[po + 2], bc[po + 3])
+
+static func _to_world(ipos: Vector3, cy: float, sy: float, scl: float, local: Vector3) -> Vector3:
+	return Vector3(
+		ipos.x + (local.x * cy + local.z * sy) * scl,
+		ipos.y + local.y * scl,
+		ipos.z + (-local.x * sy + local.z * cy) * scl
+	)
+
+static func _rot_y(v: Vector3, cy: float, sy: float) -> Vector3:
+	return Vector3(v.x * cy + v.z * sy, v.y, -v.x * sy + v.z * cy)
+
+static func _ease(mode: int, u: float) -> float:
+	var t := clampf(u, 0.0, 1.0)
+	if mode == SCHEMA.EASE_OUT_QUAD:
+		var inv := 1.0 - t
+		return 1.0 - inv * inv
+	elif mode == SCHEMA.EASE_OUT_CUBIC:
+		var inv := 1.0 - t
+		return 1.0 - inv * inv * inv
+	elif mode == SCHEMA.EASE_IN_QUAD:
+		return t * t
+	elif mode == SCHEMA.EASE_IN_OUT:
+		return t * t * (3.0 - 2.0 * t)
+	elif mode == SCHEMA.EASE_PULSE:
+		return sin(t * PI)
+	elif mode == SCHEMA.EASE_POP:
+		var m := t - 1.0
+		var v := 1.0 + 2.70158 * m * m * m + 1.70158 * m * m
+		return 0.0 if v < 0.0 else v
+	return t
+
+static func _alpha_env(u: float, a_in: float, a_out: float) -> float:
+	if u <= 0.0 or u >= 1.0:
+		return 0.0
+	var fi := clampf(u / a_in, 0.0, 1.0) if a_in > 1e-4 else 1.0
+	var fo := clampf((1.0 - u) / a_out, 0.0, 1.0) if a_out > 1e-4 else 1.0
+	fi = fi * fi * (3.0 - 2.0 * fi)
+	fo = fo * fo * (3.0 - 2.0 * fo)
+	return fi * fo
+
+static func _mul32(a: int, b: int) -> int:
+	var ua := a & 0xFFFFFFFF
+	var ub := b & 0xFFFFFFFF
+	var lo := (ua & 0xFFFF) * ub
+	var hi := (((ua >> 16) * ub) & 0xFFFF) << 16
+	return (lo + hi) & 0xFFFFFFFF
+
+static func _hash32(x: int) -> int:
+	var u := x & 0xFFFFFFFF
+	u = (u ^ (u >> 16)) & 0xFFFFFFFF
+	u = _mul32(u, 0x7feb352d)
+	u = (u ^ (u >> 15)) & 0xFFFFFFFF
+	u = _mul32(u, 0x846ca68b)
+	u = (u ^ (u >> 16)) & 0xFFFFFFFF
+	return u
+
+static func _hash01(h: int) -> float:
+	return float(h & 0x00FFFFFF) / 16777216.0
+
+static func _eval_emitted_motion(
+	emit_mode: int,
+	p0: Vector3,
+	p1: Vector3,
+	spread: float,
+	speed: float,
+	grav: float,
+	drag: float,
+	swirl: float,
+	turb: float,
+	arc_span: float,
+	i: int,
+	count: int,
+	pu: float,
+	age_s: float,
+	origin_y: float,
+	base_p: Vector3,
+	dir_axis: Vector3,
+	span_len: float,
+	r1: float,
+	r2: float,
+	r3: float,
+	r4: float
+) -> Array:
+	var spd := speed * (0.65 + 0.70 * r4)
+
+	if emit_mode == SCHEMA.EMIT_ORBIT:
+		var rad := maxf(0.25, spread) * (0.70 + 0.55 * r2)
+		var omega := swirl if absf(swirl) > 1e-3 else maxf(1.5, spd)
+		var ang := r1 * _TWO_PI + age_s * omega
+		var incl := (r3 - 0.5) * 0.75
+		var sa := sin(ang)
+		var ca := cos(ang)
+		var ang_y := ang + r4 * _TWO_PI
+		var sy_v := sin(ang_y)
+		var cy_v := cos(ang_y)
+		var y_off := sy_v * rad * incl + (r3 - 0.5) * maxf(0.2, span_len) * 0.5
+		return [
+			Vector3(base_p.x + ca * rad, base_p.y + y_off, base_p.z + sa * rad),
+			Vector3(-sa * rad * omega, cy_v * rad * incl * omega, ca * rad * omega),
+		]
+
+	if emit_mode == SCHEMA.EMIT_IMPLODE:
+		var z_sph := r1 * 2.0 - 1.0
+		var phi_sph := r2 * _TWO_PI
+		var r_xy := sqrt(maxf(0.0, 1.0 - z_sph * z_sph))
+		var u_dir := Vector3(r_xy * cos(phi_sph), z_sph, r_xy * sin(phi_sph))
+		var rad := maxf(0.4, spread) * (0.65 + 0.65 * r3)
+		var rem := 1.0 - pu * pu
+		var ang_swirl := swirl * pu * 2.0
+		var ss := sin(ang_swirl)
+		var cs := cos(ang_swirl)
+		var rd := Vector3(u_dir.x * cs - u_dir.z * ss, u_dir.y, u_dir.x * ss + u_dir.z * cs)
+		return [
+			base_p + rd * (rad * rem),
+			rd * (-rad * (0.6 + 2.0 * pu)),
+		]
+
+	var lp := base_p
+	var lv := Vector3.ZERO
+	var rain_y_lo := 0.05
+	var rain_y_span := 0.5
+
+	if emit_mode == SCHEMA.EMIT_CONE:
+		var cone_ang := maxf(0.12, arc_span * 1.15)
+		var frame := _build_perp_frame(dir_axis)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var theta := cone_ang * sqrt(r1)
+		var phi := r2 * _TWO_PI
+		var st := sin(theta)
+		var ct := cos(theta)
+		var sp := sin(phi)
+		var cp := cos(phi)
+		var cdir := dir_axis * ct + (tx * cp + tz * sp) * st
+		lp = base_p + cdir * (spread * r3 * 0.35)
+		lv = cdir * spd
+	elif emit_mode == SCHEMA.EMIT_RING:
+		var span_ang := maxf(0.1, arc_span) * _TWO_PI
+		var phi := ((float(i) + r1 * 0.45) / float(maxi(1, count))) * span_ang
+		var rad := maxf(0.15, spread) * (0.82 + 0.34 * r3)
+		var sp := sin(phi)
+		var cp := cos(phi)
+		lp = Vector3(base_p.x + cp * rad, base_p.y + (r2 - 0.5) * spread * 0.14, base_p.z + sp * rad)
+		lv = Vector3(cp * spd, (r3 - 0.25) * spd * 0.35, sp * spd)
+	elif emit_mode == SCHEMA.EMIT_CYLINDER:
+		var rad := maxf(0.1, spread) * sqrt(r1)
+		var phi := r2 * _TWO_PI
+		var sp := sin(phi)
+		var cp := cos(phi)
+		var h := r3 * maxf(0.2, span_len)
+		lp = Vector3(base_p.x + cp * rad, base_p.y + h, base_p.z + sp * rad)
+		lv = dir_axis * spd + Vector3(cp * spd * 0.22, 0.0, sp * spd * 0.22)
+	elif emit_mode == SCHEMA.EMIT_HELIX:
+		var phi := float(i) * 2.3999632 + r1 * 0.5
+		var rad := maxf(0.15, spread) * (0.72 + 0.50 * r2)
+		var sp := sin(phi)
+		var cp := cos(phi)
+		lp = Vector3(base_p.x + cp * rad, base_p.y + r3 * maxf(0.2, span_len) * 0.35, base_p.z + sp * rad)
+		lv = Vector3(-sp * spd * 0.35, spd, cp * spd * 0.35)
+	elif emit_mode == SCHEMA.EMIT_BOX_RAIN:
+		var hx := maxf(0.5, spread)
+		rain_y_lo = maxf(0.05, minf(p0.y, p1.y) + origin_y)
+		var rain_y_hi := maxf(rain_y_lo + 0.5, maxf(p0.y, p1.y) + origin_y)
+		rain_y_span = rain_y_hi - rain_y_lo
+		lp = Vector3(
+			base_p.x + (r1 - 0.5) * 2.0 * hx,
+			rain_y_lo + r2 * rain_y_span,
+			base_p.z + (r3 - 0.5) * 2.0 * hx
+		)
+		lv = dir_axis * spd
+	elif emit_mode == SCHEMA.EMIT_LINE:
+		var z_sph := r1 * 2.0 - 1.0
+		var phi_sph := r2 * _TWO_PI
+		var r_xy := sqrt(maxf(0.0, 1.0 - z_sph * z_sph))
+		var u_dir := Vector3(r_xy * cos(phi_sph), z_sph, r_xy * sin(phi_sph))
+		var frame := _build_perp_frame(dir_axis)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var base_line := p0.lerp(p1, r1)
+		base_line.y += origin_y
+		var jx := (r2 - 0.5) * spread * 0.5
+		var jz := (r3 - 0.5) * spread * 0.5
+		lp = base_line + tx * jx + tz * jz
+		lv = dir_axis * (spd * 0.45) + u_dir * (spd * 0.55)
+	else:
+		# EMIT_SPHERE (0)
+		var z_sph := r1 * 2.0 - 1.0
+		var phi_sph := r2 * _TWO_PI
+		var r_xy := sqrt(maxf(0.0, 1.0 - z_sph * z_sph))
+		var u_dir := Vector3(r_xy * cos(phi_sph), z_sph, r_xy * sin(phi_sph))
+		var r_rad := spread * sqrt(r3)
+		lp = base_p + u_dir * r_rad
+		lv = u_dir * spd
+
+	# Closed-form drag + gravity integration (with exact 3rd-order Taylor series for small d*age_s < 0.05)
+	var cv := lv
+	if drag > 1e-4:
+		var x := drag * age_s
+		if x < 0.05:
+			var dint := age_s * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x / 24.0)))
+			var grav_disp := 0.5 * age_s * age_s * (1.0 - x * (1.0 / 3.0 - x * (1.0 / 12.0 - x / 60.0)))
+			var e := 1.0 - x * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x / 24.0)))
+			lp.x += lv.x * dint
+			lp.y += lv.y * dint + grav * grav_disp
+			lp.z += lv.z * dint
+			cv.x = lv.x * e
+			cv.y = lv.y * e + grav * dint
+			cv.z = lv.z * e
+		else:
+			var inv_d := 1.0 / drag
+			var e := exp(-x)
+			var dint := (1.0 - e) * inv_d
+			lp.x += lv.x * dint
+			lp.y += lv.y * dint + grav * (age_s - dint) * inv_d
+			lp.z += lv.z * dint
+			cv.x = lv.x * e
+			cv.y = lv.y * e + grav * dint
+			cv.z = lv.z * e
+	else:
+		lp.x += lv.x * age_s
+		lp.y += lv.y * age_s + 0.5 * grav * age_s * age_s
+		lp.z += lv.z * age_s
+		cv.y += grav * age_s
+
+	# Orbital swirl around local Y axis through pos0
+	if absf(swirl) > 1e-4:
+		var ang := swirl * age_s
+		var sa := sin(ang)
+		var ca := cos(ang)
+		var rx := lp.x - p0.x
+		var rz := lp.z - p0.z
+		var nrx := rx * ca - rz * sa
+		var nrz := rx * sa + rz * ca
+		lp.x = p0.x + nrx
+		lp.z = p0.z + nrz
+		var vx := cv.x * ca - cv.z * sa - nrz * swirl
+		var vz := cv.x * sa + cv.z * ca + nrx * swirl
+		cv.x = vx
+		cv.z = vz
+
+	# Smooth trig curl turbulence
+	if absf(turb) > 1e-4:
+		var ph := age_s * 3.2 + r1 * _TWO_PI
+		var amp := turb * (0.25 + 0.75 * pu)
+		lp.x += sin(ph + lp.y * 1.7) * amp
+		lp.y += cos(ph * 0.85 + lp.x * 1.5) * amp * 0.55
+		lp.z += sin(ph * 1.15 + lp.z * 1.6 + 1.3) * amp
+
+	# Keep falling weather strictly above floor inside its vertical box span
+	if emit_mode == SCHEMA.EMIT_BOX_RAIN:
+		lp.y = rain_y_lo + fposmod(lp.y - rain_y_lo, rain_y_span)
+
+	return [lp, cv]
