@@ -4,8 +4,9 @@ extends RefCounted
 # Museum-Grade Procedural 3D VFX Meshes & Articulated Soulsborne Knights
 # - Cached 256x256 seamless hammered Damascus dark-iron, gold filigree &
 #   riveted chainmail PBR ImageTexture sets (albedo + normal + ORM)
-# - Articulated Tarnished Knight & Horned Crucible Adversary silhouettes
-#   with TorsoPivot, WeaponPivot, CloakMesh & combat-synced material hooks
+# - 17-joint full-body articulated Tarnished Knight & Horned Crucible Adversary
+#   with joint seam seals, Gothic heater shield, blade markers & status/hit hooks
+# - HDR weapon trail & spectral ghost afterimage builders
 # - 6 core VFX meshes: 100% CW outward winding, 0 degenerate tris, 0 bad normals
 # ==============================================================================
 
@@ -306,53 +307,77 @@ static func knight_dummy_mesh() -> ArrayMesh:
 
 
 static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false) -> Node3D:
-	# Museum-grade articulated Tarnished Knight (caster) or Horned Crucible /
-	# Black Knight Adversary (enemy). Preserves 1-child invariant on `parent`,
-	# organizes clean pivots (TorsoPivot, WeaponPivot, CloakMesh), and exposes
-	# metadata hooks for demo3d.gd breathing, cape gusts, lunges & Ash-of-War glow.
+	# Museum-grade 17-joint full-body articulated Tarnished Knight (caster) or
+	# Horned Crucible / Black Knight Adversary (enemy). Preserves 1-child
+	# invariant on `parent`, exact resting silhouette at identity rotations,
+	# sculpted joint seam seals, offhand Gothic heater shield, blade trail
+	# markers, unique per-knight PBR materials, and complete `rig` metadata.
 	var enemy_mode := is_enemy or (parent != null and parent.name.to_lower().find("enemy") >= 0)
 	var pose := _knight_pose(enemy_mode)
 	var torso_origin: Vector3 = pose["torso_origin"]
+	var hip_l: Vector3 = pose["hip_l"]
+	var hip_r: Vector3 = pose["hip_r"]
+	var knee_l: Vector3 = pose["knee_l"]
+	var knee_r: Vector3 = pose["knee_r"]
+	var ankle_l: Vector3 = pose["ankle_l"]
+	var ankle_r: Vector3 = pose["ankle_r"]
+	var shld_l: Vector3 = pose["shld_l"]
+	var shld_r: Vector3 = pose["shld_r"]
+	var elbow_l: Vector3 = pose["elbow_l"]
+	var elbow_r: Vector3 = pose["elbow_r"]
+	var hand_l: Vector3 = pose["hand_l"]
 	var hand_r: Vector3 = pose["hand_r"]
+	var head_y: float = pose["head_y"]
+	var neck_origin_world := Vector3(0.02, 1.54 + head_y, 0.0)
+	var cloak_origin_world := Vector3(-0.14, 1.44, 0.0)
+
+	var sf := _sword_frame(enemy_mode)
+	var sw_origin: Vector3 = sf["origin"]
+	var sw_dir: Vector3 = sf["dir"]
+	var blade_len := 1.38 if enemy_mode else 1.20
+	var blade_start := sw_origin + sw_dir * 0.16
+	var blade_tip := blade_start + sw_dir * blade_len
+
 	var pbr := _get_pbr_textures()
 
 	var root := Node3D.new()
 	root.name = "AdversaryKnight" if enemy_mode else "TarnishedKnight"
 
-	# 1. Forged Satin-Hammered Damascus Dark-Iron Armor PBR Materials
+	# 1. Forged Satin-Hammered Damascus Dark-Iron Armor PBR Materials (unique per knight!)
 	var iron_base := Color(0.095, 0.082, 0.098) if enemy_mode else Color(0.155, 0.178, 0.212)
 	var iron_edge := Color(0.32, 0.185, 0.130) if enemy_mode else Color(0.34, 0.39, 0.46)
 	var iron_filigree := Color(0.72, 0.42, 0.18) if enemy_mode else Color(0.80, 0.64, 0.30)
-	var iron_lower_mat := _make_armor_material(
+	var iron_met := 0.90 if enemy_mode else 0.88
+	var iron_patina := 0.18 if enemy_mode else 0.14
+	var iron_foot_mat := _make_armor_material(
 		pbr, iron_base, iron_edge, iron_filigree,
-		0.90 if enemy_mode else 0.88,
-		0.34 if enemy_mode else 0.30,
-		0.18 if enemy_mode else 0.14,
-		0.24 if enemy_mode else 0.22,
-		0.0, 1.0, 0.48
+		iron_met, 0.34 if enemy_mode else 0.30, iron_patina,
+		0.20 if enemy_mode else 0.18, ankle_l.y, 1.0, 0.48
+	)
+	var iron_greave_mat := _make_armor_material(
+		pbr, iron_base, iron_edge, iron_filigree,
+		iron_met, 0.34 if enemy_mode else 0.30, iron_patina,
+		0.24 if enemy_mode else 0.22, knee_l.y, 1.0, 0.48
 	)
 	var iron_upper_mat := _make_armor_material(
 		pbr, iron_base, iron_edge, iron_filigree,
-		0.90 if enemy_mode else 0.88,
-		0.33 if enemy_mode else 0.29,
-		0.18 if enemy_mode else 0.14,
-		0.36 if enemy_mode else 0.32,
-		torso_origin.y, 0.0, 0.48
+		iron_met, 0.33 if enemy_mode else 0.29, iron_patina,
+		0.36 if enemy_mode else 0.32, torso_origin.y, 0.0, 0.48
 	)
 
-	# 2. Tarnished Gold / Crucible Antique Bronze Filigree PBR Materials
+	# 2. Tarnished Gold / Crucible Antique Bronze Filigree PBR Materials (unique per knight!)
 	var trim_base := Color(0.54, 0.30, 0.14) if enemy_mode else Color(0.68, 0.53, 0.24)
 	var trim_edge := Color(0.86, 0.54, 0.26) if enemy_mode else Color(0.95, 0.80, 0.42)
-	var trim_lower_mat := _make_armor_material(
+	var trim_greave_mat := _make_armor_material(
 		pbr, trim_base, trim_edge, trim_edge,
-		0.94, 0.24, 0.08, 0.08, 0.0, 0.50, 0.36
+		0.94, 0.24, 0.08, 0.08, knee_l.y, 0.50, 0.36
 	)
 	var trim_upper_mat := _make_armor_material(
 		pbr, trim_base, trim_edge, trim_edge,
 		0.94, 0.23, 0.08, 0.08, torso_origin.y, 0.0, 0.36
 	)
 
-	# 3. Forged Damascus Greatsword Blade Material (with Ash-of-War ember_glow / ember_color)
+	# 3. Forged Damascus Greatsword Blade Material (with ember_glow, ember_color & hit_flash)
 	var weapon_mat := _make_weapon_material(
 		pbr,
 		Color(0.24, 0.22, 0.28) if enemy_mode else Color(0.46, 0.52, 0.60),
@@ -360,7 +385,7 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 		Color(1.0, 0.34, 0.10, 1.0) if enemy_mode else Color(1.0, 0.72, 0.24, 1.0)
 	)
 
-	# 4. Riveted Iron Chainmail Under-Layer PBR Material
+	# 4. Riveted Iron Chainmail Under-Layer PBR Material (unique per knight)
 	var chainmail_mat := _make_chainmail_material(
 		pbr,
 		Color(0.20, 0.17, 0.19, 1.0) if enemy_mode else Color(0.25, 0.27, 0.31, 1.0)
@@ -379,7 +404,7 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	visor_mat.emission = Color(1.0, 0.38, 0.08, 1.0) if enemy_mode else Color(1.0, 0.78, 0.28, 1.0)
 	visor_mat.emission_energy_multiplier = 3.2 if enemy_mode else 2.5
 
-	# 7. Wind-Rippled Tattered Heraldic Mantle / Crucible Cape (with wind_gust uniform)
+	# 7. Wind-Rippled Tattered Heraldic Mantle / Crucible Cape (with wind_gust & cloak_whip)
 	var cloak_mat := _make_cloak_material(
 		Color(0.18, 0.022, 0.030) if enemy_mode else Color(0.048, 0.068, 0.102),
 		Color(0.74, 0.44, 0.18) if enemy_mode else Color(0.80, 0.65, 0.30),
@@ -387,45 +412,97 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 		1.18 if enemy_mode else 1.0
 	)
 
-	# --- Grounded Lower Body (feet stay planted at y=0 during torso breathing/lunges) ---
-	root.add_child(_make_mesh_node("LowerArmorIron",
-		_build_part_mesh("_build_lower_iron_geo", enemy_mode, Vector3.ZERO), iron_lower_mat))
-	root.add_child(_make_mesh_node("LowerArmorTrim",
-		_build_part_mesh("_build_lower_trim_geo", enemy_mode, Vector3.ZERO), trim_lower_mat))
-	root.add_child(_make_mesh_node("LowerUnderLayer",
-		_build_part_mesh("_build_lower_under_geo", enemy_mode, Vector3.ZERO), chainmail_mat))
+	# --- 1. PelvisPivot (root articulated hub at torso_origin) ---
+	var pelvis_pivot := Node3D.new()
+	pelvis_pivot.name = "PelvisPivot"
+	pelvis_pivot.position = torso_origin
+	root.add_child(pelvis_pivot)
 
-	# --- Articulated TorsoPivot (breathing, combat leans, impact recoil) ---
+	pelvis_pivot.add_child(_make_mesh_node("PelvisArmorIron",
+		_build_joint_mesh("pelvis_iron", enemy_mode, -torso_origin), iron_upper_mat))
+	pelvis_pivot.add_child(_make_mesh_node("PelvisArmorTrim",
+		_build_joint_mesh("pelvis_trim", enemy_mode, -torso_origin), trim_upper_mat))
+	pelvis_pivot.add_child(_make_mesh_node("PelvisChainmail",
+		_build_joint_mesh("pelvis_under", enemy_mode, -torso_origin), chainmail_mat))
+
+	# --- 2. TorsoPivot (child of PelvisPivot at Vector3.ZERO, backward-compat!) ---
 	var torso_pivot := Node3D.new()
 	torso_pivot.name = "TorsoPivot"
-	torso_pivot.position = torso_origin
-	root.add_child(torso_pivot)
+	torso_pivot.position = Vector3.ZERO
+	pelvis_pivot.add_child(torso_pivot)
 
-	torso_pivot.add_child(_make_mesh_node("UpperArmorIron",
-		_build_part_mesh("_build_upper_iron_geo", enemy_mode, -torso_origin), iron_upper_mat))
-	torso_pivot.add_child(_make_mesh_node("UpperArmorTrim",
-		_build_part_mesh("_build_upper_trim_geo", enemy_mode, -torso_origin), trim_upper_mat))
-	torso_pivot.add_child(_make_mesh_node("UpperUnderLayer",
-		_build_part_mesh("_build_upper_under_geo", enemy_mode, -torso_origin), chainmail_mat))
-	torso_pivot.add_child(_make_mesh_node("VisorGlow",
-		_build_part_mesh("_build_knight_visor_geo", enemy_mode, -torso_origin), visor_mat))
+	torso_pivot.add_child(_make_mesh_node("TorsoArmorIron",
+		_build_joint_mesh("torso_iron", enemy_mode, -torso_origin), iron_upper_mat))
+	torso_pivot.add_child(_make_mesh_node("TorsoArmorTrim",
+		_build_joint_mesh("torso_trim", enemy_mode, -torso_origin), trim_upper_mat))
+	torso_pivot.add_child(_make_mesh_node("TorsoUnderLayer",
+		_build_joint_mesh("torso_under", enemy_mode, -torso_origin), chainmail_mat))
 
-	# Tattered Heraldic Mantle / Crucible Cape pinned at shoulders inside TorsoPivot
+	# --- 3. HeadPivot (child of TorsoPivot at neck_origin_world - torso_origin) ---
+	var head_pivot := Node3D.new()
+	head_pivot.name = "HeadPivot"
+	head_pivot.position = neck_origin_world - torso_origin
+	torso_pivot.add_child(head_pivot)
+
+	head_pivot.add_child(_make_mesh_node("HeadArmorIron",
+		_build_joint_mesh("head_iron", enemy_mode, -neck_origin_world), iron_upper_mat))
+	head_pivot.add_child(_make_mesh_node("HeadArmorTrim",
+		_build_joint_mesh("head_trim", enemy_mode, -neck_origin_world), trim_upper_mat))
+	head_pivot.add_child(_make_mesh_node("HeadNeckSeal",
+		_build_joint_mesh("head_under", enemy_mode, -neck_origin_world), chainmail_mat))
+	head_pivot.add_child(_make_mesh_node("VisorGlow",
+		_build_part_mesh("_build_knight_visor_geo", enemy_mode, -neck_origin_world), visor_mat))
+
+	# --- 4. CloakPivot (child of TorsoPivot at cloak_origin_world - torso_origin) ---
+	var cloak_pivot := Node3D.new()
+	cloak_pivot.name = "CloakPivot"
+	cloak_pivot.position = cloak_origin_world - torso_origin
+	torso_pivot.add_child(cloak_pivot)
+
 	var c_verts := PackedVector3Array()
 	var c_norms := PackedVector3Array()
 	var c_uvs := PackedVector2Array()
 	var c_idxs := PackedInt32Array()
 	_append_tattered_cloak(c_verts, c_norms, c_uvs, c_idxs, enemy_mode)
-	_offset_verts(c_verts, -torso_origin)
-	var cloak_node := _make_mesh_node("CloakMesh",
-		_build_mesh(c_verts, c_norms, c_uvs, c_idxs, true), cloak_mat)
-	torso_pivot.add_child(cloak_node)
+	_offset_verts(c_verts, -cloak_origin_world)
+	cloak_pivot.add_child(_make_mesh_node("CloakMesh",
+		_build_mesh(c_verts, c_norms, c_uvs, c_idxs, true), cloak_mat))
 
-	# --- Articulated WeaponPivot anchored at sword fist inside TorsoPivot ---
+	# --- 5. Right Arm Chain: ShoulderRPivot -> ElbowRPivot -> HandRPivot -> WeaponPivot ---
+	var shoulder_r_pivot := Node3D.new()
+	shoulder_r_pivot.name = "ShoulderRPivot"
+	shoulder_r_pivot.position = shld_r - torso_origin
+	torso_pivot.add_child(shoulder_r_pivot)
+
+	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRArmorIron",
+		_build_joint_mesh("shoulder_r_iron", enemy_mode, -shld_r), iron_upper_mat))
+	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRArmorTrim",
+		_build_joint_mesh("shoulder_r_trim", enemy_mode, -shld_r), trim_upper_mat))
+	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRJointSeal",
+		_build_joint_mesh("shoulder_r_under", enemy_mode, -shld_r), chainmail_mat))
+
+	var elbow_r_pivot := Node3D.new()
+	elbow_r_pivot.name = "ElbowRPivot"
+	elbow_r_pivot.position = elbow_r - shld_r
+	shoulder_r_pivot.add_child(elbow_r_pivot)
+
+	elbow_r_pivot.add_child(_make_mesh_node("ElbowRArmorIron",
+		_build_joint_mesh("elbow_r_iron", enemy_mode, -elbow_r), iron_upper_mat))
+	elbow_r_pivot.add_child(_make_mesh_node("ElbowRJointSeal",
+		_build_joint_mesh("elbow_r_under", enemy_mode, -elbow_r), chainmail_mat))
+
+	var hand_r_pivot := Node3D.new()
+	hand_r_pivot.name = "HandRPivot"
+	hand_r_pivot.position = hand_r - elbow_r
+	elbow_r_pivot.add_child(hand_r_pivot)
+
+	hand_r_pivot.add_child(_make_mesh_node("HandRArmorIron",
+		_build_joint_mesh("hand_r_iron", enemy_mode, -hand_r), iron_upper_mat))
+
 	var weapon_pivot := Node3D.new()
 	weapon_pivot.name = "WeaponPivot"
-	weapon_pivot.position = hand_r - torso_origin
-	torso_pivot.add_child(weapon_pivot)
+	weapon_pivot.position = Vector3.ZERO
+	hand_r_pivot.add_child(weapon_pivot)
 
 	weapon_pivot.add_child(_make_mesh_node("WeaponBlade",
 		_build_part_mesh("_build_weapon_blade_geo", enemy_mode, -hand_r), weapon_mat))
@@ -434,15 +511,231 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	weapon_pivot.add_child(_make_mesh_node("WeaponGrip",
 		_build_part_mesh("_build_weapon_grip_geo", enemy_mode, -hand_r), grip_mat))
 
-	# Attach animation & shader metadata hooks for demo3d.gd
+	var blade_base_marker := Marker3D.new()
+	blade_base_marker.name = "WeaponBaseMarker"
+	blade_base_marker.position = blade_start - hand_r
+	weapon_pivot.add_child(blade_base_marker)
+
+	var blade_tip_marker := Marker3D.new()
+	blade_tip_marker.name = "WeaponTipMarker"
+	blade_tip_marker.position = blade_tip - hand_r
+	weapon_pivot.add_child(blade_tip_marker)
+
+	# --- 6. Left Arm Chain: ShoulderLPivot -> ElbowLPivot -> HandLPivot -> OffhandPivot ---
+	var shoulder_l_pivot := Node3D.new()
+	shoulder_l_pivot.name = "ShoulderLPivot"
+	shoulder_l_pivot.position = shld_l - torso_origin
+	torso_pivot.add_child(shoulder_l_pivot)
+
+	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLArmorIron",
+		_build_joint_mesh("shoulder_l_iron", enemy_mode, -shld_l), iron_upper_mat))
+	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLArmorTrim",
+		_build_joint_mesh("shoulder_l_trim", enemy_mode, -shld_l), trim_upper_mat))
+	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLJointSeal",
+		_build_joint_mesh("shoulder_l_under", enemy_mode, -shld_l), chainmail_mat))
+
+	var elbow_l_pivot := Node3D.new()
+	elbow_l_pivot.name = "ElbowLPivot"
+	elbow_l_pivot.position = elbow_l - shld_l
+	shoulder_l_pivot.add_child(elbow_l_pivot)
+
+	elbow_l_pivot.add_child(_make_mesh_node("ElbowLArmorIron",
+		_build_joint_mesh("elbow_l_iron", enemy_mode, -elbow_l), iron_upper_mat))
+	elbow_l_pivot.add_child(_make_mesh_node("ElbowLJointSeal",
+		_build_joint_mesh("elbow_l_under", enemy_mode, -elbow_l), chainmail_mat))
+
+	var hand_l_pivot := Node3D.new()
+	hand_l_pivot.name = "HandLPivot"
+	hand_l_pivot.position = hand_l - elbow_l
+	elbow_l_pivot.add_child(hand_l_pivot)
+
+	hand_l_pivot.add_child(_make_mesh_node("HandLArmorIron",
+		_build_joint_mesh("hand_l_iron", enemy_mode, -hand_l), iron_upper_mat))
+
+	var offhand_pivot := Node3D.new()
+	offhand_pivot.name = "OffhandPivot"
+	offhand_pivot.position = Vector3.ZERO
+	hand_l_pivot.add_child(offhand_pivot)
+
+	var heater_shield := Node3D.new()
+	heater_shield.name = "HeaterShield"
+	heater_shield.visible = enemy_mode
+	heater_shield.add_child(_make_mesh_node("ShieldPlate",
+		_build_joint_mesh("shield_iron", enemy_mode, Vector3.ZERO), iron_upper_mat))
+	heater_shield.add_child(_make_mesh_node("ShieldTrim",
+		_build_joint_mesh("shield_trim", enemy_mode, Vector3.ZERO), trim_upper_mat))
+	offhand_pivot.add_child(heater_shield)
+
+	# --- 7. Left Leg Chain: HipLPivot -> KneeLPivot -> FootLPivot ---
+	var hip_l_pivot := Node3D.new()
+	hip_l_pivot.name = "HipLPivot"
+	hip_l_pivot.position = hip_l - torso_origin
+	pelvis_pivot.add_child(hip_l_pivot)
+
+	hip_l_pivot.add_child(_make_mesh_node("HipLArmorIron",
+		_build_joint_mesh("hip_l_iron", enemy_mode, -hip_l), iron_upper_mat))
+	hip_l_pivot.add_child(_make_mesh_node("HipLJointSeal",
+		_build_joint_mesh("hip_l_under", enemy_mode, -hip_l), chainmail_mat))
+
+	var knee_l_pivot := Node3D.new()
+	knee_l_pivot.name = "KneeLPivot"
+	knee_l_pivot.position = knee_l - hip_l
+	hip_l_pivot.add_child(knee_l_pivot)
+
+	knee_l_pivot.add_child(_make_mesh_node("KneeLArmorIron",
+		_build_joint_mesh("knee_l_iron", enemy_mode, -knee_l), iron_greave_mat))
+	knee_l_pivot.add_child(_make_mesh_node("KneeLArmorTrim",
+		_build_joint_mesh("knee_l_trim", enemy_mode, -knee_l), trim_greave_mat))
+	knee_l_pivot.add_child(_make_mesh_node("KneeLJointSeal",
+		_build_joint_mesh("knee_l_under", enemy_mode, -knee_l), chainmail_mat))
+
+	var foot_l_pivot := Node3D.new()
+	foot_l_pivot.name = "FootLPivot"
+	foot_l_pivot.position = ankle_l - knee_l
+	knee_l_pivot.add_child(foot_l_pivot)
+
+	foot_l_pivot.add_child(_make_mesh_node("FootLArmorIron",
+		_build_joint_mesh("foot_l_iron", enemy_mode, -ankle_l), iron_foot_mat))
+
+	# --- 8. Right Leg Chain: HipRPivot -> KneeRPivot -> FootRPivot ---
+	var hip_r_pivot := Node3D.new()
+	hip_r_pivot.name = "HipRPivot"
+	hip_r_pivot.position = hip_r - torso_origin
+	pelvis_pivot.add_child(hip_r_pivot)
+
+	hip_r_pivot.add_child(_make_mesh_node("HipRArmorIron",
+		_build_joint_mesh("hip_r_iron", enemy_mode, -hip_r), iron_upper_mat))
+	hip_r_pivot.add_child(_make_mesh_node("HipRJointSeal",
+		_build_joint_mesh("hip_r_under", enemy_mode, -hip_r), chainmail_mat))
+
+	var knee_r_pivot := Node3D.new()
+	knee_r_pivot.name = "KneeRPivot"
+	knee_r_pivot.position = knee_r - hip_r
+	hip_r_pivot.add_child(knee_r_pivot)
+
+	knee_r_pivot.add_child(_make_mesh_node("KneeRArmorIron",
+		_build_joint_mesh("knee_r_iron", enemy_mode, -knee_r), iron_greave_mat))
+	knee_r_pivot.add_child(_make_mesh_node("KneeRArmorTrim",
+		_build_joint_mesh("knee_r_trim", enemy_mode, -knee_r), trim_greave_mat))
+	knee_r_pivot.add_child(_make_mesh_node("KneeRJointSeal",
+		_build_joint_mesh("knee_r_under", enemy_mode, -knee_r), chainmail_mat))
+
+	var foot_r_pivot := Node3D.new()
+	foot_r_pivot.name = "FootRPivot"
+	foot_r_pivot.position = ankle_r - knee_r
+	knee_r_pivot.add_child(foot_r_pivot)
+
+	foot_r_pivot.add_child(_make_mesh_node("FootRArmorIron",
+		_build_joint_mesh("foot_r_iron", enemy_mode, -ankle_r), iron_foot_mat))
+
+	# --- 9. Expose Backward-Compatible Metas & Full 17-Joint Rig Contract ---
+	var armor_mats: Array = [
+		iron_foot_mat,
+		iron_greave_mat,
+		iron_upper_mat,
+		trim_greave_mat,
+		trim_upper_mat,
+	]
 	root.set_meta("torso_pivot", torso_pivot)
 	root.set_meta("weapon_pivot", weapon_pivot)
 	root.set_meta("cloak_mat", cloak_mat)
 	root.set_meta("weapon_mat", weapon_mat)
+	root.set_meta("rig", {
+		"root": root,
+		"pelvis": pelvis_pivot,
+		"torso": torso_pivot,
+		"head": head_pivot,
+		"cloak": cloak_pivot,
+		"shoulder_r": shoulder_r_pivot,
+		"elbow_r": elbow_r_pivot,
+		"hand_r": hand_r_pivot,
+		"weapon": weapon_pivot,
+		"shoulder_l": shoulder_l_pivot,
+		"elbow_l": elbow_l_pivot,
+		"hand_l": hand_l_pivot,
+		"offhand": offhand_pivot,
+		"hip_l": hip_l_pivot,
+		"knee_l": knee_l_pivot,
+		"foot_l": foot_l_pivot,
+		"hip_r": hip_r_pivot,
+		"knee_r": knee_r_pivot,
+		"foot_r": foot_r_pivot,
+		"pelvis_rest": torso_origin,
+		"blade_base": blade_base_marker,
+		"blade_tip": blade_tip_marker,
+		"shield": heater_shield,
+		"armor_mats": armor_mats,
+		"cloak_mat": cloak_mat,
+		"weapon_mat": weapon_mat,
+		"visor_mat": visor_mat,
+	})
 
 	if parent != null:
 		parent.add_child(root)
 	return root
+
+
+static func build_weapon_trail_material() -> ShaderMaterial:
+	var sh := _get_cached_shader("sh_weapon_trail", _SHADER_WEAPON_TRAIL)
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("trail_color", Color(1.0, 0.72, 0.28, 1.0))
+	mat.set_shader_parameter("core_color", Color(1.0, 0.96, 0.85, 1.0))
+	mat.set_shader_parameter("intensity", 1.0)
+	return mat
+
+
+static func build_ghost_echo_material(tint: Color = Color(0.55, 0.82, 1.0, 1.0)) -> ShaderMaterial:
+	var sh := _get_cached_shader("sh_ghost_echo", _SHADER_GHOST_ECHO)
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("ghost_color", Vector3(tint.r, tint.g, tint.b))
+	mat.set_shader_parameter("ghost_alpha", 0.0)
+	return mat
+
+
+static func build_ghost_silhouette_mesh(is_enemy: bool = false) -> ArrayMesh:
+	var cache_key := "ghost_mesh_enemy" if is_enemy else "ghost_mesh_caster"
+	var wr = _pbr_cache.get(cache_key, null)
+	if wr is WeakRef:
+		var cached = wr.get_ref()
+		if cached is ArrayMesh:
+			return cached
+
+	var mesh: ArrayMesh
+	if not is_enemy:
+		mesh = knight_dummy_mesh()
+	else:
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		_build_lower_iron_geo(verts, norms, uvs, indices, true)
+		_build_lower_trim_geo(verts, norms, uvs, indices, true)
+		_build_lower_under_geo(verts, norms, uvs, indices, true)
+		_build_upper_iron_geo(verts, norms, uvs, indices, true)
+		_build_upper_trim_geo(verts, norms, uvs, indices, true)
+		_build_upper_under_geo(verts, norms, uvs, indices, true)
+		_build_weapon_blade_geo(verts, norms, uvs, indices, true)
+		_build_weapon_trim_geo(verts, norms, uvs, indices, true)
+		_build_weapon_grip_geo(verts, norms, uvs, indices, true)
+		_append_tattered_cloak(verts, norms, uvs, indices, true)
+		mesh = _build_mesh(verts, norms, uvs, indices, false)
+
+	_pbr_cache[cache_key] = weakref(mesh)
+	return mesh
+
+
+static func _get_cached_shader(cache_key: String, code: String) -> Shader:
+	var wr = _pbr_cache.get(cache_key, null)
+	if wr is WeakRef:
+		var obj = wr.get_ref()
+		if obj is Shader:
+			return obj
+	var sh := Shader.new()
+	sh.code = code
+	_pbr_cache[cache_key] = weakref(sh)
+	return sh
 
 
 # ==============================================================================
@@ -692,7 +985,8 @@ static func _make_mip_texture(w: int, h: int, fmt: Image.Format, bytes: PackedBy
 
 
 # ==============================================================================
-# Inline PBR Shaders (Damascus Armor, Ash-of-War Greatsword, Wind-Gust Cloak)
+# Inline PBR & VFX Shaders (Damascus Armor, Ash-of-War Greatsword, Wind-Gust
+# Cloak, HDR Sweeping Blade Trail, Spectral Ghost Afterimage)
 # ==============================================================================
 
 const _SHADER_ARMOR_PBR := """
@@ -713,6 +1007,10 @@ uniform float u_filigree_strength = 0.30;
 uniform float u_y_offset = 0.0;
 uniform float u_ash_strength = 1.0;
 uniform float u_normal_depth = 0.48;
+
+uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
+uniform float status_strength = 0.0;
+uniform float hit_flash = 0.0;
 
 varying vec3 v_obj_pos;
 varying vec3 v_obj_nrm;
@@ -757,6 +1055,21 @@ void fragment() {
 	float rough = clamp(u_roughness * (0.64 + 0.72 * orm.g) + ash_dust * 0.28 - rim * 0.07 - filigree * 0.08, 0.14, 0.86);
 	float met = clamp(u_metallic * orm.b * (1.0 - ash_dust * 0.44) + filigree * 0.10, 0.20, 0.98);
 
+	// Sculpted elemental status coating (richly colored Fresnel frost/ember/arc rim — preserves Damascus plate detail!)
+	float st = clamp(status_strength, 0.0, 1.5);
+	float st_pulse = 0.82 + 0.18 * sin(TIME * 6.4 + world_y * 9.5 + macro_tex * 6.28318);
+	float st_vein = smoothstep(0.50, 0.88, macro_tex) * 0.26 + pow(1.0 - ndv, 2.0) * 0.88;
+	col = mix(col, col * 0.48 + status_tint * 0.52, clamp(st * 0.34, 0.0, 0.48));
+	rough = mix(rough, clamp(rough * 0.72, 0.14, 0.62), clamp(st * 0.42, 0.0, 0.50));
+	vec3 st_em = status_tint * st_vein * st_pulse * min(st, 1.15) * 0.78;
+
+	// Sculpted rim-weighted white-gold impact flash (blazing beveled edges, zero milky washout on armor plates!)
+	float hf = clamp(hit_flash, 0.0, 1.2);
+	vec3 flash_col = vec3(1.0, 0.88, 0.64);
+	float flash_rim = pow(1.0 - ndv, 2.0);
+	col = mix(col, mix(col, flash_col, 0.45), clamp(hf * 0.18, 0.0, 0.22));
+	vec3 hf_em = flash_col * (0.04 + 0.96 * flash_rim) * hf * 0.88;
+
 	ALBEDO = col;
 	METALLIC = met;
 	ROUGHNESS = rough;
@@ -764,6 +1077,7 @@ void fragment() {
 	AO = clamp(orm.r * (0.80 + 0.20 * up_catch), 0.44, 1.0);
 	NORMAL_MAP = nrm_sample;
 	NORMAL_MAP_DEPTH = u_normal_depth;
+	EMISSION = st_em + hf_em;
 }
 """
 
@@ -779,6 +1093,7 @@ uniform vec3 u_base_color : source_color = vec3(0.46, 0.52, 0.60);
 uniform vec3 u_edge_color : source_color = vec3(0.90, 0.94, 1.00);
 uniform float ember_glow = 0.0;
 uniform vec4 ember_color : source_color = vec4(1.0, 0.72, 0.24, 1.0);
+uniform float hit_flash = 0.0;
 
 varying vec3 v_obj_nrm;
 
@@ -813,6 +1128,12 @@ void fragment() {
 	float heat_mask = clamp(edge_mask * 0.72 + rune_veins * 0.88 + rim * 0.40, 0.0, 1.2) * pulse;
 	vec3 hot_core = mix(ember_color.rgb, vec3(1.0, 0.94, 0.82), clamp(eg * 0.22 * edge_mask, 0.0, 0.55));
 
+	// Sculpted rim-weighted white-gold impact / clash flash
+	float hf = clamp(hit_flash, 0.0, 1.2);
+	vec3 flash_col = vec3(1.0, 0.90, 0.70);
+	col = mix(col, mix(col, flash_col, 0.44), clamp(hf * 0.18, 0.0, 0.22));
+	vec3 hf_em = flash_col * (0.05 + 0.95 * rim) * hf * 0.90;
+
 	ALBEDO = col;
 	METALLIC = clamp(0.95 * orm.b - fuller_mask * 0.14, 0.55, 0.98);
 	ROUGHNESS = clamp(mix(0.32, 0.14, edge_mask) * (0.74 + 0.52 * orm.g) + fuller_mask * 0.20, 0.10, 0.66);
@@ -820,7 +1141,7 @@ void fragment() {
 	AO = clamp(orm.r * (1.0 - fuller_mask * 0.42), 0.35, 1.0);
 	NORMAL_MAP = nrm;
 	NORMAL_MAP_DEPTH = 0.34;
-	EMISSION = hot_core * heat_mask * eg * 1.95;
+	EMISSION = hot_core * heat_mask * eg * 1.95 + hf_em;
 }
 """
 
@@ -833,6 +1154,7 @@ uniform vec3 u_trim_color : source_color = vec3(0.80, 0.65, 0.30);
 uniform vec3 u_accent_color : source_color = vec3(0.095, 0.118, 0.165);
 uniform float u_wind_amp = 1.0;
 uniform float wind_gust = 0.0;
+uniform float cloak_whip = 0.0;
 
 varying float v_tatter_band;
 
@@ -854,20 +1176,24 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	// Pinned across shoulders at UV.y == 0.0; swells dramatically with ambient wind + shockwave wind_gust
-	float gust = clamp(wind_gust, 0.0, 3.0);
+	// Pinned across shoulders at UV.y == 0.0; gravity-weighted horizontal billow & lateral flare (never flips above head)
+	float gust = clamp(wind_gust, 0.0, 2.2);
+	float whip = clamp(cloak_whip, -2.0, 2.0);
+	float whip_abs = abs(whip);
 	float v = clamp(UV.y, 0.0, 1.0);
-	float w = pow(v, 1.38) * (u_wind_amp + gust * 1.45);
-	float t = TIME * (1.0 + gust * 0.42);
+	float v_curve = pow(v, 1.45);
+	float w = v_curve * (u_wind_amp + gust * 0.52 + whip_abs * 0.42);
+	float t = TIME * (1.0 + gust * 0.35 + whip_abs * 0.48);
 	float p1 = t * 2.45 - v * 5.6 + UV.x * 3.2;
 	float p2 = t * 4.35 - v * 9.5 - UV.x * 5.4;
-	float wave1 = sin(p1) * 0.060;
-	float wave2 = sin(p2) * 0.024;
-	float flutter = sin(t * 8.2 + UV.x * 15.0 - v * 11.0) * (0.011 + gust * 0.016) * smoothstep(0.55, 1.0, v);
+	float wave1 = sin(p1) * 0.048;
+	float wave2 = sin(p2) * 0.020;
+	float flutter = sin(t * 8.2 + UV.x * 15.0 - v * 11.0) * (0.010 + gust * 0.012 + whip_abs * 0.014) * smoothstep(0.55, 1.0, v);
+	float whip_snap = sin(t * 11.5 - v * 13.0 + UV.x * 6.5) * 0.016 * whip_abs * smoothstep(0.35, 1.0, v);
 
-	VERTEX.x -= (wave1 + wave2 + flutter) * w + gust * 0.15 * pow(v, 1.22);
-	VERTEX.z += cos(t * 1.95 - v * 4.4 + UV.x * 2.6) * 0.038 * w;
-	VERTEX.y += (wave1 * 0.24 + gust * 0.065) * w;
+	VERTEX.x -= (wave1 + wave2 + flutter) * w + (gust * 0.11 + whip_abs * 0.14) * v_curve + whip_snap;
+	VERTEX.z += cos(t * 1.95 - v * 4.4 + UV.x * 2.6) * 0.036 * w + whip * 0.10 * v_curve;
+	VERTEX.y += clamp(wave1 * 0.18 * w + (gust * 0.024 + whip_abs * 0.032) * v_curve, -0.06, 0.14);
 
 	// Analytical slope perturbation so rim light glides smoothly over moving cloth folds
 	float d_wave = (-5.6 * cos(p1) * 0.060 - 9.5 * cos(p2) * 0.024) * w;
@@ -912,6 +1238,79 @@ void fragment() {
 }
 """
 
+const _SHADER_WEAPON_TRAIL := """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+uniform vec4 trail_color = vec4(1.0, 0.72, 0.28, 1.0);
+uniform vec4 core_color = vec4(1.0, 0.96, 0.85, 1.0);
+uniform float intensity = 1.0;
+
+void fragment() {
+	// UV.x: 0 = fresh leading edge, 1 = faded tail
+	// UV.y: 0 = hilt, 1 = blade tip razor edge
+	// COLOR.a: per-vertex ribbon fade
+	float u = clamp(UV.x, 0.0, 1.0);
+	float v = clamp(UV.y, 0.0, 1.0);
+
+	float lead_in = smoothstep(0.0, 0.035, u);
+	float tail_fade = pow(clamp(1.0 - u, 0.0, 1.0), 2.10);
+
+	float hilt_fade = smoothstep(0.22, 0.60, v);
+	float tip_feather = smoothstep(1.0, 0.92, v);
+	float edge_focus = mix(0.18, 1.0, pow(v, 1.65));
+
+	// Calligraphic wind-sheared flame/energy ribbons sweeping along the swing arc
+	float s1 = 0.5 + 0.5 * sin(v * 24.0 - u * 13.0 + TIME * 11.0);
+	float s2 = 0.5 + 0.5 * sin(v * 48.0 - u * 21.0 - TIME * 16.5);
+	float wisps = mix(0.62, 1.18, s1 * 0.65 + s2 * 0.35);
+
+	// Blazing leading razor core along the outer blade tip edge
+	float razor_core = smoothstep(0.58, 0.94, v) * pow(clamp(1.0 - u, 0.0, 1.0), 2.8) * tip_feather;
+
+	float alpha = clamp(lead_in * tail_fade * hilt_fade * tip_feather * edge_focus * wisps * COLOR.a * trail_color.a, 0.0, 1.0);
+	if (alpha < 0.002) {
+		discard;
+	}
+
+	vec3 col = mix(trail_color.rgb, core_color.rgb, clamp(razor_core * 0.88 + (1.0 - u) * 0.24 * v, 0.0, 1.0));
+	float energy = clamp(intensity, 0.0, 4.5) * (0.85 + razor_core * 1.35);
+
+	ALBEDO = col * energy;
+	ALPHA = alpha;
+}
+"""
+
+const _SHADER_GHOST_ECHO := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_back;
+
+uniform vec3 ghost_color = vec3(0.55, 0.82, 1.0);
+uniform float ghost_alpha = 0.0;
+
+varying vec3 v_obj_pos;
+
+void vertex() {
+	v_obj_pos = VERTEX;
+}
+
+void fragment() {
+	float ga = clamp(ghost_alpha, 0.0, 2.0);
+	if (ga < 0.002) {
+		discard;
+	}
+	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float fresnel = pow(1.0 - ndv, 2.2);
+	float shimmer = 0.82 + 0.18 * sin(v_obj_pos.y * 14.0 - TIME * 8.0);
+
+	float alpha = clamp((0.18 + 0.90 * fresnel) * shimmer * ga, 0.0, 1.0);
+	vec3 col = mix(ghost_color, vec3(0.92, 0.97, 1.0), fresnel * 0.55) * (1.20 + fresnel * 1.45);
+
+	ALBEDO = col;
+	ALPHA = alpha;
+}
+"""
+
 
 static func _make_armor_material(
 	pbr: Dictionary,
@@ -941,6 +1340,9 @@ static func _make_armor_material(
 	mat.set_shader_parameter("u_y_offset", y_offset)
 	mat.set_shader_parameter("u_ash_strength", ash_strength)
 	mat.set_shader_parameter("u_normal_depth", normal_depth)
+	mat.set_shader_parameter("status_tint", Vector3(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("status_strength", 0.0)
+	mat.set_shader_parameter("hit_flash", 0.0)
 	return mat
 
 
@@ -959,6 +1361,7 @@ static func _make_weapon_material(
 	mat.set_shader_parameter("u_edge_color", Vector3(edge_col.r, edge_col.g, edge_col.b))
 	mat.set_shader_parameter("ember_glow", 0.0)
 	mat.set_shader_parameter("ember_color", default_ember_col)
+	mat.set_shader_parameter("hit_flash", 0.0)
 	return mat
 
 
@@ -996,6 +1399,7 @@ static func _make_cloak_material(
 	mat.set_shader_parameter("u_accent_color", Vector3(accent_col.r, accent_col.g, accent_col.b))
 	mat.set_shader_parameter("u_wind_amp", wind_amp)
 	mat.set_shader_parameter("wind_gust", 0.0)
+	mat.set_shader_parameter("cloak_whip", 0.0)
 	return mat
 
 
@@ -1042,6 +1446,427 @@ static func _build_part_mesh(builder_name: String, is_enemy: bool, offset: Vecto
 			_build_weapon_grip_geo(verts, norms, uvs, indices, is_enemy)
 	_offset_verts(verts, offset)
 	return _build_mesh(verts, norms, uvs, indices, true)
+
+
+static func _build_joint_mesh(part: String, is_enemy: bool, offset: Vector3) -> ArrayMesh:
+	# Per-joint articulated mesh builder with sculpted seam-sealing balls/cuffs
+	# so extreme 90..130 deg combat poses never expose hollow gaps or detached limbs.
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	var pose := _knight_pose(is_enemy)
+	var torso_origin: Vector3 = pose["torso_origin"]
+	var hip_l: Vector3 = pose["hip_l"]
+	var hip_r: Vector3 = pose["hip_r"]
+	var knee_l: Vector3 = pose["knee_l"]
+	var knee_r: Vector3 = pose["knee_r"]
+	var ankle_l: Vector3 = pose["ankle_l"]
+	var ankle_r: Vector3 = pose["ankle_r"]
+	var shld_l: Vector3 = pose["shld_l"]
+	var shld_r: Vector3 = pose["shld_r"]
+	var elbow_l: Vector3 = pose["elbow_l"]
+	var elbow_r: Vector3 = pose["elbow_r"]
+	var wrist_l: Vector3 = pose["wrist_l"]
+	var wrist_r: Vector3 = pose["wrist_r"]
+	var hand_l: Vector3 = pose["hand_l"]
+	var hand_r: Vector3 = pose["hand_r"]
+	var head_y: float = pose["head_y"]
+	var sc: float = pose["bulk"]
+	var hy: float = torso_origin.y
+
+	match part:
+		"pelvis_iron":
+			_append_faulds_and_tassets(verts, norms, uvs, indices, is_enemy, pose)
+		"pelvis_trim":
+			_append_ring_band(verts, norms, uvs, indices,
+				Vector3(0.002, hy - 0.18, 0.0), 0.194 * sc, 0.240 * sc, 0.020, 0.014, 16)
+		"pelvis_under":
+			# Chainmail hauberk skirt + waist-seam core overlapping into lower cuirass
+			_append_limb_tube(verts, norms, uvs, indices,
+				Vector3(0.0, hy - 0.22, 0.0), Vector3(0.0, hy + 0.045, 0.0),
+				[0.165 * sc, 0.162 * sc, 0.148 * sc],
+				[0.200 * sc, 0.194 * sc, 0.178 * sc], 14)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				Vector3(0.005, hy + 0.02, 0.0), 0.132 * sc, 0.078 * sc, 0.162 * sc, 12)
+		"torso_iron":
+			_append_cuirass(verts, norms, uvs, indices, is_enemy, pose)
+			_append_gorget(verts, norms, uvs, indices, pose)
+		"torso_trim":
+			var k_bot := _cuirass_front_pt(0, 0.0, pose) + Vector3(0.010, 0.04, 0.0)
+			var k_mid := _cuirass_front_pt(3, 0.0, pose) + Vector3(0.012, 0.0, 0.0)
+			var k_top := _cuirass_front_pt(4, 0.0, pose) + Vector3(0.010, 0.01, 0.0)
+			var v_left := _cuirass_front_pt(4, -0.82, pose) + Vector3(0.008, 0.01, -0.006)
+			var v_right := _cuirass_front_pt(4, 0.82, pose) + Vector3(0.008, 0.01, 0.006)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices, k_bot, k_mid, 0.016, 0.014)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices, k_mid, k_top, 0.016, 0.014)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices, k_mid + Vector3(-0.005, 0.025, 0.0), v_left, 0.014, 0.012)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices, k_mid + Vector3(-0.005, 0.025, 0.0), v_right, 0.014, 0.012)
+			_append_ring_band(verts, norms, uvs, indices,
+				Vector3(0.022, 1.548 + head_y, 0.0), 0.124 * sc, 0.118 * sc, 0.024, 0.014, 14)
+			_append_diamond_medallion(verts, norms, uvs, indices,
+				_cuirass_front_pt(4, -0.78, pose) + Vector3(0.012, 0.032, -0.008), 0.024, 0.028, 0.014)
+			_append_diamond_medallion(verts, norms, uvs, indices,
+				_cuirass_front_pt(4, 0.78, pose) + Vector3(0.012, 0.032, 0.008), 0.024, 0.028, 0.014)
+			var belt_y := hy + 0.015
+			_append_diamond_medallion(verts, norms, uvs, indices,
+				Vector3(0.175 * sc, belt_y, 0.0), 0.044, 0.048, 0.022)
+			_append_oriented_box(verts, norms, uvs, indices,
+				Vector3(0.035, belt_y, -0.198 * sc), Vector3(0.054, 0.048, 0.024), Vector3.ZERO)
+			_append_oriented_box(verts, norms, uvs, indices,
+				Vector3(0.010, belt_y, 0.198 * sc), Vector3(0.054, 0.048, 0.024), Vector3.ZERO)
+		"torso_under":
+			var belt_y := hy + 0.015
+			_append_ring_band(verts, norms, uvs, indices,
+				Vector3(0.005, belt_y, 0.0), 0.164 * sc, 0.196 * sc, 0.068, 0.020, 16)
+			_append_limb_tube(verts, norms, uvs, indices,
+				Vector3(0.015, 1.46 + head_y, 0.0), Vector3(0.025, 1.60 + head_y, 0.0),
+				[0.092 * sc, 0.086 * sc, 0.082 * sc],
+				[0.092 * sc, 0.086 * sc, 0.082 * sc], 12)
+			# Armpit / clavicle chainmail socket gussets sealing extreme overhead arm raises
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_l + Vector3(0.0, -0.015, 0.030), 0.084 * sc, 0.082 * sc, 0.072 * sc, 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_r + Vector3(0.0, -0.015, -0.030), 0.086 * sc, 0.082 * sc, 0.072 * sc, 10)
+		"head_iron":
+			_append_greathelm(verts, norms, uvs, indices, is_enemy, pose)
+			if is_enemy:
+				_append_crucible_horn(verts, norms, uvs, indices, -1.0, pose)
+				_append_crucible_horn(verts, norms, uvs, indices, 1.0, pose)
+		"head_trim":
+			_append_helm_crest_and_brow(verts, norms, uvs, indices, is_enemy, pose)
+		"head_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				Vector3(0.02, 1.54 + head_y, 0.0), 0.088 * sc, 0.072 * sc, 0.086 * sc, 10)
+		"shoulder_r_iron":
+			_append_pauldron(verts, norms, uvs, indices, shld_r, 1.0, is_enemy)
+			_append_limb_tube(verts, norms, uvs, indices, shld_r, elbow_r,
+				[0.078 * sc, 0.072 * sc, 0.066 * sc, 0.059 * sc],
+				[0.074 * sc, 0.068 * sc, 0.062 * sc, 0.056 * sc], 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_r, 0.082 * sc, 0.080 * sc, 0.080 * sc, 10)
+		"shoulder_r_trim":
+			_append_pauldron_trim(verts, norms, uvs, indices, shld_r, 1.0, is_enemy)
+		"shoulder_r_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_r + Vector3(0.0, -0.012, -0.014), 0.076 * sc, 0.074 * sc, 0.078 * sc, 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_r, 0.058 * sc, 0.058 * sc, 0.056 * sc, 8)
+		"elbow_r_iron":
+			_append_limb_tube(verts, norms, uvs, indices, elbow_r, wrist_r,
+				[0.059 * sc, 0.067 * sc, 0.062 * sc, 0.054 * sc],
+				[0.056 * sc, 0.063 * sc, 0.058 * sc, 0.052 * sc], 10)
+			_append_couter(verts, norms, uvs, indices, elbow_r + Vector3(-0.022, -0.008, 0.016 * sc), 1.0, sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_r, 0.060 * sc, 0.060 * sc, 0.058 * sc, 10)
+		"elbow_r_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_r, 0.056 * sc, 0.056 * sc, 0.054 * sc, 8)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				wrist_r, 0.050 * sc, 0.048 * sc, 0.048 * sc, 8)
+		"hand_r_iron":
+			_append_gauntlet(verts, norms, uvs, indices, wrist_r, hand_r, 1.0, sc)
+		"shoulder_l_iron":
+			_append_pauldron(verts, norms, uvs, indices, shld_l, -1.0, is_enemy)
+			_append_limb_tube(verts, norms, uvs, indices, shld_l, elbow_l,
+				[0.076 * sc, 0.070 * sc, 0.064 * sc, 0.057 * sc],
+				[0.072 * sc, 0.066 * sc, 0.060 * sc, 0.054 * sc], 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_l, 0.080 * sc, 0.078 * sc, 0.078 * sc, 10)
+		"shoulder_l_trim":
+			_append_pauldron_trim(verts, norms, uvs, indices, shld_l, -1.0, is_enemy)
+		"shoulder_l_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				shld_l + Vector3(0.0, -0.012, 0.014), 0.074 * sc, 0.072 * sc, 0.076 * sc, 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_l, 0.056 * sc, 0.056 * sc, 0.054 * sc, 8)
+		"elbow_l_iron":
+			_append_limb_tube(verts, norms, uvs, indices, elbow_l, wrist_l,
+				[0.057 * sc, 0.065 * sc, 0.060 * sc, 0.052 * sc],
+				[0.054 * sc, 0.061 * sc, 0.056 * sc, 0.050 * sc], 10)
+			_append_couter(verts, norms, uvs, indices, elbow_l + Vector3(-0.022, -0.008, -0.016 * sc), -1.0, sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_l, 0.058 * sc, 0.058 * sc, 0.056 * sc, 10)
+		"elbow_l_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				elbow_l, 0.054 * sc, 0.054 * sc, 0.052 * sc, 8)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				wrist_l, 0.048 * sc, 0.046 * sc, 0.046 * sc, 8)
+		"hand_l_iron":
+			_append_gauntlet(verts, norms, uvs, indices, wrist_l, hand_l, -1.0, sc)
+		"shield_iron":
+			_append_heater_shield_plate(verts, norms, uvs, indices, is_enemy)
+		"shield_trim":
+			_append_heater_shield_trim(verts, norms, uvs, indices, is_enemy)
+		"hip_l_iron":
+			_append_limb_tube(verts, norms, uvs, indices, knee_l, hip_l,
+				[0.072 * sc, 0.090 * sc, 0.100 * sc, 0.094 * sc],
+				[0.068 * sc, 0.086 * sc, 0.096 * sc, 0.092 * sc], 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				hip_l, 0.096 * sc, 0.092 * sc, 0.094 * sc, 10)
+		"hip_l_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				hip_l + Vector3(0.0, 0.012, 0.016), 0.092 * sc, 0.090 * sc, 0.092 * sc, 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_l, 0.072 * sc, 0.072 * sc, 0.068 * sc, 8)
+		"knee_l_iron":
+			_append_limb_tube(verts, norms, uvs, indices, ankle_l, knee_l,
+				[0.056 * sc, 0.074 * sc, 0.082 * sc, 0.070 * sc],
+				[0.052 * sc, 0.068 * sc, 0.076 * sc, 0.065 * sc], 10)
+			_append_poleyn(verts, norms, uvs, indices, knee_l + Vector3(0.050 * sc, 0.005, -0.006), -1.0, sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_l, 0.073 * sc, 0.073 * sc, 0.069 * sc, 10)
+		"knee_l_trim":
+			_append_oriented_bevel_strip(verts, norms, uvs, indices,
+				knee_l + Vector3(0.098 * sc, -0.058, -0.006), knee_l + Vector3(0.098 * sc, 0.064, -0.006), 0.013, 0.015)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices,
+				ankle_l + Vector3(0.066 * sc, 0.06, -0.004), knee_l + Vector3(0.076 * sc, -0.065, -0.006), 0.010, 0.011)
+		"knee_l_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_l + Vector3(-0.014, 0.0, 0.0), 0.068 * sc, 0.068 * sc, 0.064 * sc, 8)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				ankle_l, 0.058 * sc, 0.056 * sc, 0.054 * sc, 8)
+		"foot_l_iron":
+			_append_sabaton(verts, norms, uvs, indices, ankle_l, deg_to_rad(12.0), sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				ankle_l, 0.060 * sc, 0.056 * sc, 0.056 * sc, 8)
+		"hip_r_iron":
+			_append_limb_tube(verts, norms, uvs, indices, knee_r, hip_r,
+				[0.072 * sc, 0.090 * sc, 0.100 * sc, 0.094 * sc],
+				[0.068 * sc, 0.086 * sc, 0.096 * sc, 0.092 * sc], 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				hip_r, 0.096 * sc, 0.092 * sc, 0.094 * sc, 10)
+		"hip_r_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				hip_r + Vector3(0.0, 0.012, -0.016), 0.092 * sc, 0.090 * sc, 0.092 * sc, 10)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_r, 0.072 * sc, 0.072 * sc, 0.068 * sc, 8)
+		"knee_r_iron":
+			_append_limb_tube(verts, norms, uvs, indices, ankle_r, knee_r,
+				[0.056 * sc, 0.074 * sc, 0.082 * sc, 0.070 * sc],
+				[0.052 * sc, 0.068 * sc, 0.076 * sc, 0.065 * sc], 10)
+			_append_poleyn(verts, norms, uvs, indices, knee_r + Vector3(0.050 * sc, 0.005, 0.008), 1.0, sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_r, 0.073 * sc, 0.073 * sc, 0.069 * sc, 10)
+		"knee_r_trim":
+			_append_oriented_bevel_strip(verts, norms, uvs, indices,
+				knee_r + Vector3(0.098 * sc, -0.058, 0.008), knee_r + Vector3(0.098 * sc, 0.064, 0.008), 0.013, 0.015)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices,
+				ankle_r + Vector3(0.064 * sc, 0.06, 0.006), knee_r + Vector3(0.076 * sc, -0.065, 0.008), 0.010, 0.011)
+		"knee_r_under":
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				knee_r + Vector3(-0.014, 0.0, 0.0), 0.068 * sc, 0.068 * sc, 0.064 * sc, 8)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				ankle_r, 0.058 * sc, 0.056 * sc, 0.054 * sc, 8)
+		"foot_r_iron":
+			_append_sabaton(verts, norms, uvs, indices, ankle_r, deg_to_rad(-26.0), sc)
+			_append_joint_ellipsoid(verts, norms, uvs, indices,
+				ankle_r, 0.060 * sc, 0.056 * sc, 0.056 * sc, 8)
+
+	_offset_verts(verts, offset)
+	return _build_mesh(verts, norms, uvs, indices, true)
+
+
+static func _append_joint_ellipsoid(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	center: Vector3,
+	rx: float,
+	ry: float,
+	rz: float,
+	sides: int = 10
+) -> void:
+	# Smooth CW outward ellipsoidal joint seal (0 degenerate tris)
+	var lat_fracs: Array[float] = [-0.74, -0.34, 0.34, 0.74]
+	var rings: Array = []
+	var uv_vs: Array[float] = []
+	for k in range(lat_fracs.size()):
+		var sf := lat_fracs[k]
+		var r_ring := sqrt(maxf(0.04, 1.0 - sf * sf))
+		rings.append(_ellipse_ring(
+			center + Vector3(0.0, sf * ry, 0.0),
+			Vector3.RIGHT, Vector3.BACK,
+			rx * r_ring, rz * r_ring, sides
+		))
+		uv_vs.append(0.15 + 0.70 * float(k) / float(lat_fracs.size() - 1))
+	_append_loft(verts, norms, uvs, indices, rings, uv_vs, true, true, true,
+		center - Vector3(0.0, ry, 0.0), center + Vector3(0.0, ry, 0.0))
+
+
+static func _shield_frame(is_enemy: bool) -> Dictionary:
+	# Sculpted Gothic Heater Shield frame in OffhandPivot local space (origin = hand_l):
+	# Hugs the outer left forearm facing outward-left-forward at rest, and swings cleanly
+	# forward (+X) to guard the chest when the left arm raises for block / parry.
+	var sc := 1.08 if is_enemy else 0.94
+	var center := Vector3(-0.072, -0.025, -0.118 if is_enemy else -0.105)
+	var sh_out := Vector3(0.42, 0.05, -0.905).normalized()
+	var up_raw := Vector3(0.04, 1.0, 0.04)
+	var sh_up := (up_raw - sh_out * sh_out.dot(up_raw)).normalized()
+	# Right-handed frame (ax_x = sh_out, ax_y = sh_up, ax_z = sh_lat = sh_out x sh_up)
+	var sh_lat := sh_out.cross(sh_up).normalized()
+	return {
+		"center": center,
+		"out": sh_out,
+		"up": sh_up,
+		"lat": sh_lat,
+		"half_h": 0.365 * sc,
+		"width": 0.455 * sc,
+		"thick": 0.026 * sc,
+		"curve_d": 0.058 * sc,
+		"keel": 0.024 * sc,
+	}
+
+
+static func _shield_half_width(v: float, full_w: float) -> float:
+	# Authentic Gothic heater contour: sharp pointed bottom tip swelling into broad upper cheeks
+	if v < 0.22:
+		return lerpf(0.055, 0.265, v / 0.22) * full_w
+	elif v < 0.50:
+		return lerpf(0.265, 0.435, (v - 0.22) / 0.28) * full_w
+	elif v < 0.78:
+		return lerpf(0.435, 0.500, (v - 0.50) / 0.28) * full_w
+	elif v < 0.94:
+		return 0.500 * full_w
+	return lerpf(0.500, 0.468, (v - 0.94) / 0.06) * full_w
+
+
+static func _shield_surface_pt(sf: Dictionary, v: float, u_lat: float, out_extra: float = 0.0) -> Vector3:
+	var center: Vector3 = sf["center"]
+	var sh_out: Vector3 = sf["out"]
+	var sh_up: Vector3 = sf["up"]
+	var sh_lat: Vector3 = sf["lat"]
+	var half_h: float = sf["half_h"]
+	var full_w: float = sf["width"]
+	var thick: float = sf["thick"]
+	var curve_d: float = sf["curve_d"]
+	var keel: float = sf["keel"]
+	var y_loc := lerpf(-half_h * 0.92, half_h, v)
+	var hw := _shield_half_width(v, full_w)
+	var wrap := -curve_d * (u_lat * u_lat)
+	var front := thick * 0.55 + keel * (1.0 - absf(u_lat)) + wrap + out_extra
+	return center + sh_up * y_loc + sh_lat * (u_lat * hw) + sh_out * front
+
+
+static func _append_heater_shield_plate(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	is_enemy: bool
+) -> void:
+	var sf := _shield_frame(is_enemy)
+	var center: Vector3 = sf["center"]
+	var sh_out: Vector3 = sf["out"]
+	var sh_up: Vector3 = sf["up"]
+	var sh_lat: Vector3 = sf["lat"]
+	var half_h: float = sf["half_h"]
+	var full_w: float = sf["width"]
+	var thick: float = sf["thick"]
+	var curve_d: float = sf["curve_d"]
+	var keel: float = sf["keel"]
+
+	var vs: Array[float] = [0.00, 0.22, 0.48, 0.74, 0.92, 1.00]
+	var rings: Array = []
+	for v in vs:
+		var y_loc := lerpf(-half_h * 0.92, half_h, v)
+		var hw := _shield_half_width(v, full_w)
+		var w_mid := hw * 0.55
+		var wrap_mid := -curve_d * (0.55 * 0.55)
+		var wrap_edge := -curve_d
+		var fx0 := thick * 0.55 + keel
+		var fxm := thick * 0.55 + keel * 0.45 + wrap_mid
+		var fxe := thick * 0.12 + wrap_edge
+		var bx0 := -thick * 0.45
+		var bxm := -thick * 0.45 + wrap_mid
+		var base_c := center + sh_up * y_loc
+		# 8-vertex closed perimeter ordered +sh_out -> +sh_lat -> -sh_out -> -sh_lat (CW outward!)
+		rings.append(PackedVector3Array([
+			base_c + sh_out * fx0,
+			base_c + sh_out * fxm + sh_lat * w_mid,
+			base_c + sh_out * fxe + sh_lat * hw,
+			base_c + sh_out * bxm + sh_lat * w_mid,
+			base_c + sh_out * bx0,
+			base_c + sh_out * bxm - sh_lat * w_mid,
+			base_c + sh_out * fxe - sh_lat * hw,
+			base_c + sh_out * fxm - sh_lat * w_mid,
+		]))
+
+	var bot_apex := center - sh_up * half_h + sh_out * (thick * 0.20)
+	var top_apex := center + sh_up * (half_h + 0.014) + sh_out * (thick * 0.12 - curve_d * 0.25)
+	_append_loft(verts, norms, uvs, indices, rings, vs, false, true, true, bot_apex, top_apex)
+
+	# Inner forearm grip handle & steel bracer strap on the back face (-sh_out)
+	var strap_c := center - sh_out * (thick * 0.45 + 0.024)
+	_append_basis_box(verts, norms, uvs, indices,
+		strap_c, sh_out, sh_up, sh_lat, Vector3(0.024, 0.16, 0.048))
+
+
+static func _append_heater_shield_trim(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	is_enemy: bool
+) -> void:
+	var sf := _shield_frame(is_enemy)
+	var sh_out: Vector3 = sf["out"]
+	var sh_up: Vector3 = sf["up"]
+	var sh_lat: Vector3 = sf["lat"]
+	var sc := 1.18 if is_enemy else 1.0
+
+	# 1. Central vertical gilded Gothic keel rib
+	var v_bot := _shield_surface_pt(sf, 0.04, 0.0, 0.008)
+	var v_mid := _shield_surface_pt(sf, 0.62, 0.0, 0.010)
+	var v_top := _shield_surface_pt(sf, 0.98, 0.0, 0.008)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, v_bot, v_mid, 0.013 * sc, 0.012 * sc)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, v_mid, v_top, 0.013 * sc, 0.012 * sc)
+
+	# 2. Horizontal gilded Gothic cross-rib across upper third following concave shield wrap
+	var h_l := _shield_surface_pt(sf, 0.62, -0.94, 0.008)
+	var h_lm := _shield_surface_pt(sf, 0.62, -0.48, 0.009)
+	var h_rm := _shield_surface_pt(sf, 0.62, 0.48, 0.009)
+	var h_r := _shield_surface_pt(sf, 0.62, 0.94, 0.008)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, h_l, h_lm, 0.012 * sc, 0.011 * sc)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, h_lm, v_mid, 0.013 * sc, 0.012 * sc)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, v_mid, h_rm, 0.013 * sc, 0.012 * sc)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, h_rm, h_r, 0.012 * sc, 0.011 * sc)
+
+	# 3. Faceted central Gothic diamond shield boss (umbo) at the cross intersection
+	# Right-handed frame advancing along +sh_out: (ax_x = sh_lat, ax_y = sh_out, ax_z = sh_up)
+	var boss_c := _shield_surface_pt(sf, 0.62, 0.0, 0.006)
+	var br := 0.048 * sc
+	var bh := 0.058 * sc
+	var boss_r0 := PackedVector3Array([
+		boss_c + sh_lat * br,
+		boss_c + sh_up * bh,
+		boss_c - sh_lat * br,
+		boss_c - sh_up * bh,
+	])
+	var boss_r1 := PackedVector3Array([
+		boss_c + sh_out * (0.020 * sc) + sh_lat * (br * 0.52),
+		boss_c + sh_out * (0.020 * sc) + sh_up * (bh * 0.52),
+		boss_c + sh_out * (0.020 * sc) - sh_lat * (br * 0.52),
+		boss_c + sh_out * (0.020 * sc) - sh_up * (bh * 0.52),
+	])
+	_append_loft(verts, norms, uvs, indices, [boss_r0, boss_r1], [0.0, 1.0], false, true, true,
+		boss_c - sh_out * (0.008 * sc), boss_c + sh_out * (0.036 * sc))
+
+	# 4. Gilded outer rim framing strips (top brow + left/right tapered heater flanks)
+	var top_l := _shield_surface_pt(sf, 0.99, -0.96, 0.005)
+	var top_r := _shield_surface_pt(sf, 0.99, 0.96, 0.005)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, top_l, v_top, 0.012 * sc, 0.012 * sc)
+	_append_oriented_bevel_strip(verts, norms, uvs, indices, v_top, top_r, 0.012 * sc, 0.012 * sc)
+
+	var flank_vs: Array[float] = [0.02, 0.25, 0.55, 0.85, 0.99]
+	for side_v in [-1.0, 1.0]:
+		var u_edge: float = side_v * 0.96
+		for k in range(flank_vs.size() - 1):
+			var p0 := _shield_surface_pt(sf, flank_vs[k], u_edge, 0.004)
+			var p1 := _shield_surface_pt(sf, flank_vs[k + 1], u_edge, 0.004)
+			_append_oriented_bevel_strip(verts, norms, uvs, indices, p0, p1, 0.011 * sc, 0.011 * sc)
 
 
 # ==============================================================================
