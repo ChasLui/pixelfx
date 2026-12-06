@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./lib/fxlib.mjs";
+import { injectWeb3dMobileShell } from "./web3d-mobile-shell.mjs";
 
 const OUT = join(ROOT, "dist", "gallery", "godot3d");
 mkdirSync(OUT, { recursive: true });
@@ -19,4 +20,5 @@ if (r.status !== 0 || !existsSync(target)) {
   process.exit(1);
 }
 for (const line of log.split("\n")) if (/ERROR|WARNING/i.test(line)) console.error(line);
+injectWeb3dMobileShell(target);
 console.log(`dist/gallery/godot3d built from ${target}`);

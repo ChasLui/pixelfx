@@ -126,6 +126,14 @@ var _cam_dist: float = 7.4
 var _cam_target: Vector3 = Vector3(1.1, 1.15, 0.0)
 var _dragging: bool = false
 var _panning: bool = false
+var _touch_points: Dictionary = {}
+var _touch_prev_pinch: float = 0.0
+var _touch_prev_mid: Vector2 = Vector2.ZERO
+var _touch_down_pos: Vector2 = Vector2.ZERO
+var _touch_down_ms: int = 0
+var _touch_moved: bool = false
+var _last_tap_ms: int = 0
+var _last_tap_pos: Vector2 = Vector2.ZERO
 
 var _act_cam_enabled: bool = true
 var _act_cam_dolly: float = 0.0
@@ -182,6 +190,11 @@ var _last_synced_url: String = ""
 var _last_synced_title: String = ""
 var _share_toast_timer: float = 0.0
 var _share_toast_text: String = ""
+var _web_ui_mode: String = "auto"
+var _web_mobile_ui: bool = false
+var _web_catalog_pushed: bool = false
+var _web_state_push_timer: float = 0.0
+var _hud_prims_last: int = 0
 
 
 func _ready() -> void:
@@ -200,6 +213,10 @@ func _ready() -> void:
 	_build_manager()
 	_build_hud()
 	_load_library()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_web_mobile_ui()
 
 	if _capture_mode:
 		_run_capture_sequence()
@@ -449,6 +466,11 @@ func _parse_web_query() -> void:
 	if q.has("palette"):
 		_web_palette = _normalize_palette_override(str(q["palette"]))
 	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
+	var ui_param := str(q.get("ui", "auto")).strip_edges().to_lower()
+	if ui_param == "mobile" or ui_param == "desktop":
+		_web_ui_mode = ui_param
+	else:
+		_web_ui_mode = "auto"
 
 
 func _resolve_web_initial_index() -> int:
@@ -514,7 +536,7 @@ func _copy_share_link() -> void:
 	_sync_web_url()
 	var share_q := _build_share_query()
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("(function(){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(window.location.href);}}catch(e){}})();", true)
+		JavaScriptBridge.eval("(function(){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(window.location.href);}if(window.__pfx3dOnToast){window.__pfx3dOnToast('Copied '+window.location.search);}}catch(e){}})();", true)
 	else:
 		var clip_text := share_q if not share_q.is_empty() else ("?n=%d&fx=%s" % [_cur_idx + 1, _cur_fx_id])
 		DisplayServer.clipboard_set(clip_text)
@@ -522,6 +544,68 @@ func _copy_share_link() -> void:
 	_share_toast_timer = 1.8
 	_share_toast_text = "  |  Copied %s" % shown
 	_update_controls_hud()
+
+
+func _refresh_web_mobile_ui() -> void:
+	if _capture_mode or _capture_no_hud or _web_embed:
+		_web_mobile_ui = false
+		return
+	var want_mobile := false
+	if OS.has_feature("web"):
+		if _web_ui_mode == "mobile":
+			want_mobile = true
+		elif _web_ui_mode == "desktop":
+			want_mobile = false
+		else:
+			var probe = JavaScriptBridge.eval("(window.innerWidth <= 860 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) ? 1 : 0", true)
+			want_mobile = int(probe) != 0 if probe != null else false
+	_web_mobile_ui = want_mobile
+	if _hud_layer != null:
+		_hud_layer.visible = not _web_mobile_ui
+	_push_web_state(false)
+
+
+func _on_viewport_resized() -> void:
+	_refresh_web_mobile_ui()
+	_update_camera_transform(0.0)
+
+
+func _push_web_state(force_catalog: bool = false) -> void:
+	if not OS.has_feature("web") or _web_embed or _capture_mode:
+		return
+	var pst: Dictionary = _phys_last_stats if not _phys_last_stats.is_empty() else (_phys3d.get_stats() if _phys3d != null else {})
+	var theme_str := str(_cur_meta.get("theme", ""))
+	var payload := {
+		"idx": _cur_idx,
+		"num": _cur_idx + 1,
+		"total": _ids.size(),
+		"id": _cur_fx_id,
+		"cat": _cur_fx_cat,
+		"theme": theme_str,
+		"dur": snappedf(_cur_duration, 0.01),
+		"loop": _cur_loop,
+		"act": _cur_act_name,
+		"phys": _phys_enabled,
+		"actcam": _act_cam_enabled,
+		"stress": _stress_mode,
+		"knights": _web_knights,
+		"playing": _web_playing,
+		"prims": _hud_prims_last,
+		"fps": int(round(_fps_smooth)),
+		"deb": int(pst.get("active_debris", 0)),
+		"spk": int(pst.get("active_sparks", 0)),
+		"cnt": int(pst.get("contacts_total", 0)),
+		"field": str(pst.get("field_kind", "none")),
+		"query": _build_share_query(),
+		"mobile_ui": _web_mobile_ui,
+		"ui_mode": _web_ui_mode,
+	}
+	if (force_catalog or not _web_catalog_pushed) and not _ids.is_empty():
+		_web_catalog_pushed = true
+		payload["ids"] = _ids
+		payload["categories"] = _categories
+	var json_str := JSON.stringify(payload)
+	JavaScriptBridge.eval("(function(s){window.pixelfx3dState=s;if(s.ids&&s.ids.length){window.pixelfx3dCatalog={ids:s.ids,categories:s.categories||[]};}if(window.__pfx3dOnState){try{window.__pfx3dOnState(s);}catch(e){}}})(%s);" % json_str, true)
 
 
 func _apply_knights_visibility() -> void:
@@ -595,6 +679,51 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 		elif _stress_mode:
 			need_respawn = true
 
+	if cmd.has("action"):
+		var act_cmd := str(cmd["action"]).strip_edges().to_lower()
+		match act_cmd:
+			"prev":
+				_play_index(_cur_idx - 1)
+				return
+			"next":
+				_play_index(_cur_idx + 1)
+				return
+			"replay":
+				if _stress_mode:
+					_enter_stress_mode(false)
+				else:
+					_play_index(_cur_idx, false)
+				return
+			"cycle_cat":
+				_cycle_category()
+				return
+			"reset_cam":
+				if _stress_mode:
+					var is_web_cam := OS.has_feature("web")
+					_cam_target = Vector3(0.0, 1.8, 0.0)
+					_cam_dist = 18.5 if is_web_cam else 31.5
+					_cam_pitch = 0.42 if is_web_cam else 0.46
+					_cam_yaw = 0.35
+					_update_camera_transform(0.0)
+				else:
+					_frame_for_effect(_cur_fx_id)
+				return
+			"share":
+				_copy_share_link()
+				return
+			"toggle_stress":
+				if _stress_mode:
+					_play_index(_cur_idx)
+				else:
+					_enter_stress_mode()
+				return
+
+	if cmd.has("n"):
+		var target_n := int(cmd["n"])
+		if target_n >= 1 and target_n <= _ids.size():
+			_play_index(target_n - 1, true)
+			return
+
 	if cmd.has("fx"):
 		var target_fx := str(cmd["fx"]).strip_edges()
 		if not target_fx.is_empty():
@@ -617,6 +746,7 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 			_cur_fx_elapsed = prev_elapsed
 			_replay_timer = prev_elapsed
 	_sync_web_url()
+	_push_web_state(false)
 
 
 func _make_twilight_sky_material() -> ShaderMaterial:
@@ -4190,6 +4320,17 @@ func _update_camera_transform(shake_amp: float) -> void:
 	var sy := sin(_cam_yaw)
 	var eff_dist := _cam_dist if _stress_mode else clampf(_cam_dist + _act_cam_dolly, 2.2, 62.0)
 	var eff_target := _cam_target if _stress_mode else (_cam_target + _act_cam_target_off)
+	if not _capture_mode:
+		var vp := get_viewport()
+		if vp != null:
+			var vp_sz := vp.get_visible_rect().size
+			if vp_sz.x > 1.0 and vp_sz.y > 1.0:
+				var aspect := vp_sz.x / vp_sz.y
+				if aspect < 0.95:
+					var p_scale := clampf(1.06 / maxf(aspect, 0.42), 1.0, 1.92)
+					eff_dist = minf(72.0, eff_dist * p_scale)
+					if not _stress_mode and _web_knights:
+						eff_target.x = lerpf(eff_target.x, 1.55, clampf((0.95 - aspect) * 1.4, 0.0, 0.65))
 	var eff_kick := Vector3.ZERO if _stress_mode else _act_cam_kick
 	var offset := Vector3(sy * cp, sp, cy * cp) * eff_dist
 	var shake_v := Vector3.ZERO
@@ -4428,6 +4569,7 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 		_frame_for_effect(id)
 	_update_hud(0)
 	_sync_web_url()
+	_push_web_state(false)
 
 
 func _enter_stress_mode(reset_camera := true) -> void:
@@ -4506,6 +4648,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		_update_camera_transform(0.0)
 	_update_hud(0)
 	_sync_web_url()
+	_push_web_state(false)
 
 
 func _cycle_category() -> void:
@@ -4556,6 +4699,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_controls_hud()
 				_update_hud(0)
 				_sync_web_url()
+				_push_web_state(false)
 			KEY_P:
 				_phys_enabled = not _phys_enabled
 				if _phys3d != null:
@@ -4566,6 +4710,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_controls_hud()
 				_update_hud(0)
 				_sync_web_url()
+				_push_web_state(false)
 			KEY_L:
 				_copy_share_link()
 			KEY_N:
@@ -4573,7 +4718,73 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if not OS.has_feature("web"):
 					get_tree().quit(0)
+	elif event is InputEventScreenTouch:
+		var tid: int = event.index
+		if event.pressed:
+			_dragging = false
+			_panning = false
+			_touch_points[tid] = event.position
+			if _touch_points.size() == 1:
+				_touch_down_pos = event.position
+				_touch_down_ms = Time.get_ticks_msec()
+				_touch_moved = false
+				_touch_prev_pinch = 0.0
+			elif _touch_points.size() >= 2:
+				_touch_moved = true
+				var pts := _touch_points.values()
+				var p0: Vector2 = pts[0]
+				var p1: Vector2 = pts[1]
+				_touch_prev_pinch = p0.distance_to(p1)
+				_touch_prev_mid = (p0 + p1) * 0.5
+		else:
+			var was_single := _touch_points.size() == 1 and _touch_points.has(tid)
+			var end_pos: Vector2 = event.position
+			_touch_points.erase(tid)
+			if was_single and not _touch_moved:
+				var now_ms := Time.get_ticks_msec()
+				if now_ms - _touch_down_ms <= 300 and end_pos.distance_to(_touch_down_pos) < 22.0:
+					if now_ms - _last_tap_ms <= 340 and end_pos.distance_to(_last_tap_pos) < 52.0:
+						_last_tap_ms = 0
+						if _stress_mode:
+							_enter_stress_mode(false)
+						else:
+							_play_index(_cur_idx, false)
+					else:
+						_last_tap_ms = now_ms
+						_last_tap_pos = end_pos
+			if _touch_points.size() < 2:
+				_touch_prev_pinch = 0.0
+			else:
+				var pts_rem := _touch_points.values()
+				var r0: Vector2 = pts_rem[0]
+				var r1: Vector2 = pts_rem[1]
+				_touch_prev_pinch = r0.distance_to(r1)
+				_touch_prev_mid = (r0 + r1) * 0.5
+	elif event is InputEventScreenDrag:
+		var did: int = event.index
+		_touch_points[did] = event.position
+		if _touch_points.size() == 1:
+			if event.position.distance_to(_touch_down_pos) > 12.0:
+				_touch_moved = true
+			_cam_yaw -= event.relative.x * 0.0085
+			_cam_pitch = clampf(_cam_pitch + event.relative.y * 0.007, 0.05, 1.35)
+		elif _touch_points.size() >= 2:
+			_touch_moved = true
+			var pts_d := _touch_points.values()
+			var d0: Vector2 = pts_d[0]
+			var d1: Vector2 = pts_d[1]
+			var cur_dist := d0.distance_to(d1)
+			var cur_mid := (d0 + d1) * 0.5
+			if _touch_prev_pinch > 12.0 and cur_dist > 12.0:
+				var ratio := clampf(_touch_prev_pinch / cur_dist, 0.72, 1.38)
+				_cam_dist = clampf(_cam_dist * ratio, 2.5, 58.0)
+				var delta_mid := cur_mid - _touch_prev_mid
+				_cam_target.y = clampf(_cam_target.y + delta_mid.y * 0.014, 0.2, 8.0)
+			_touch_prev_pinch = cur_dist
+			_touch_prev_mid = cur_mid
 	elif event is InputEventMouseButton:
+		if event.device == InputEvent.DEVICE_ID_EMULATION or not _touch_points.is_empty():
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = event.pressed
 		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
@@ -4583,6 +4794,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_cam_dist = clampf(_cam_dist * 1.14, 2.5, 58.0)
 	elif event is InputEventMouseMotion:
+		if event.device == InputEvent.DEVICE_ID_EMULATION or not _touch_points.is_empty():
+			return
 		if _dragging:
 			_cam_yaw -= event.relative.x * 0.007
 			_cam_pitch = clampf(_cam_pitch + event.relative.y * 0.006, 0.05, 1.35)
@@ -4776,7 +4989,7 @@ func _process(delta: float) -> void:
 	_update_brazier_lights(base_dt)
 
 	if _stress_mode:
-		if _web_playing and not _dragging:
+		if _web_playing and not _dragging and _touch_points.is_empty():
 			_cam_yaw += base_dt * 0.08
 		if _web_playing:
 			for slot in _stress_slots:
@@ -4861,7 +5074,13 @@ func _process(delta: float) -> void:
 	_fps_smooth = lerpf(_fps_smooth, inst_fps, 0.12)
 	_frame_ms_smooth = lerpf(_frame_ms_smooth, delta * 1000.0, 0.12)
 	_sim_ms_smooth = lerpf(_sim_ms_smooth, sim_ms, 0.15)
+	_hud_prims_last = total_prims
 	_update_hud(total_prims)
+	if OS.has_feature("web") and not _web_embed:
+		_web_state_push_timer += raw_dt
+		if _web_state_push_timer >= 0.20:
+			_web_state_push_timer = 0.0
+			_push_web_state(false)
 
 
 func _update_hud(total_prims: int) -> void:
