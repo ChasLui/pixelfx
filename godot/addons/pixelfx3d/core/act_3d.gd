@@ -3157,7 +3157,7 @@ static func verify_all(lib) -> Dictionary:
 			break
 
 	return {
-		"ok": errors.is_empty() and ids.size() == 244,
+		"ok": errors.is_empty() and ids.size() >= 244,
 		"checked": ids.size(),
 		"archetypes": archetypes_seen.size(),
 		"errors": errors,

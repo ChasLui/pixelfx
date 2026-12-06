@@ -1,21 +1,18 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ROOT } from "./lib/fxlib.mjs";
 
 const DOC_CANDIDATES = [
   "AGENTS.md",
   "README.md",
-  "CONTEXT.md",
-  "docs/AUTHORING.md",
-  "docs/GODOT_3D.md",
-  "godot/PORTING.md",
-  "skills/pixelfx/SKILL.md",
-  ".agents/skills/pixelfx/SKILL.md",
+  "docs/CATALOG.md",
 ];
 
 const errors = [];
+const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+const npmScripts = new Set(Object.keys(pkg.scripts ?? {}));
 let checkedFiles = 0;
 let checkedCommands = 0;
 let checkedPaths = 0;
@@ -34,6 +31,14 @@ for (const rel of DOC_CANDIDATES) {
     }
   }
 
+  for (const match of text.matchAll(/\bnpm\s+run\s+([a-z0-9:_-]+)\b/g)) {
+    checkedCommands++;
+    const scriptName = match[1];
+    if (!npmScripts.has(scriptName)) {
+      errors.push(`${rel}: referenced npm script "npm run ${scriptName}" does not exist in package.json`);
+    }
+  }
+
   for (const match of text.matchAll(/`((?:src|tools|docs|godot|skills|\.agents|gallery)\/[A-Za-z0-9_./-]+\.(?:js|mjs|gd|md|json|cfg|tscn|html|css|jpg))`/g)) {
     const refPath = match[1];
     if (refPath.includes("<") || refPath.includes("*") || refPath.includes("my-spell")) continue;
@@ -49,6 +54,16 @@ for (const rel of DOC_CANDIDATES) {
     checkedPaths++;
     if (!existsSync(join(ROOT, "godot", resRel))) {
       errors.push(`${rel}: referenced Godot resource res://${resRel} does not exist`);
+    }
+  }
+
+  for (const match of text.matchAll(/\[[^\]]+\]\(([^)#:\s]+(?:\.md|\.html|\.js|\.mjs|\.gd|\.ts|\.json|\.jpg|\.png|\.gif))\)/g)) {
+    const linkTarget = match[1];
+    if (linkTarget.startsWith("http") || linkTarget.startsWith("#")) continue;
+    checkedPaths++;
+    const resolved = resolve(dirname(full), linkTarget);
+    if (!existsSync(resolved)) {
+      errors.push(`${rel}: broken markdown link target "${linkTarget}"`);
     }
   }
 }

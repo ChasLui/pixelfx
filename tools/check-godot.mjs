@@ -64,6 +64,31 @@ function checkGdSource(id, gdPath, mod, meta) {
   if (/ground\s*=\s*func\s*\(\s*\)/.test(src)) {
     errors.push(`${rel}: ground callable must accept one parameter (_x) -> float`);
   }
+  const checkFlyArity = (fnName, expectedArgs) => {
+    const re = new RegExp(`\\bFLY\\.${fnName}\\s*\\(`, "g");
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      let depth = 1, i = m.index + m[0].length, lastComma = m.index + m[0].length;
+      while (i < src.length && depth > 0) {
+        const ch = src[i];
+        if (ch === "(" || ch === "[" || ch === "{") depth++;
+        else if (ch === ")" || ch === "]" || ch === "}") depth--;
+        else if (ch === "," && depth === 1) lastComma = i + 1;
+        i++;
+      }
+      const lastArg = src.slice(lastComma, i - 1).trim();
+      const fm = lastArg.match(/^func\s*\(([^)]*)\)/);
+      if (fm) {
+        const args = fm[1].split(",").map((s) => s.trim()).filter(Boolean);
+        if (args.length !== expectedArgs) {
+          errors.push(`${rel}: FLY.${fnName}() callback must accept ${expectedArgs} parameters, got ${args.length}`);
+        }
+      }
+    }
+  };
+  checkFlyArity("cycle", 4);
+  checkFlyArity("stream", 4);
+  checkFlyArity("burst", 2);
   for (const match of src.matchAll(/(?<![&|^~]\s*)0x([0-9a-fA-F]{8})\b/g)) {
     const hexVal = match[1].toUpperCase();
     if (hexVal !== "FFFFFFFF" && hexVal !== "00FFFFFF" && hexVal !== "FF000000" && hexVal !== "80000000") {
@@ -103,6 +128,14 @@ function checkGdSource(id, gdPath, mod, meta) {
     const jsLoop = Boolean(meta.loop);
     if (loopMatch && (loopMatch[1] === "true") !== jsLoop) {
       errors.push(`${rel}: META.loop ${loopMatch[1]} != JS ${jsLoop}`);
+    }
+    const durMatch = block.match(/\bduration\s*=\s*([0-9.]+)/);
+    if (durMatch && Math.abs(Number(durMatch[1]) - meta.duration) > 1e-6) {
+      errors.push(`${rel}: META.duration ${durMatch[1]} != JS ${meta.duration}`);
+    }
+    const fpsMatch = block.match(/\bfps\s*=\s*([0-9.]+)/);
+    if (fpsMatch && Math.abs(Number(fpsMatch[1]) - meta.fps) > 1e-6) {
+      errors.push(`${rel}: META.fps ${fpsMatch[1]} != JS ${meta.fps}`);
     }
   }
 

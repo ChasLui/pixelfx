@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { ROOT, allIds, resolveIds } from "./lib/fxlib.mjs";
+import { ROOT, allIds, resolveIds, loadEffect } from "./lib/fxlib.mjs";
 
 const GD_ROOT = join(ROOT, "godot");
 const GD_ADDON = join(GD_ROOT, "addons", "pixelfx3d");
@@ -63,6 +63,30 @@ for (const file of preloadFiles) {
       errors.push(`${rel}: preload target res://${match[1]} does not exist`);
     }
   }
+  if (file.startsWith(GD_ADDON)) {
+    for (const [idx, line] of src.split("\n").entries()) {
+      const code = line.replace(/#.*$/, "");
+      if (/\bRigidBody3D\b/.test(code)) {
+        errors.push(`${rel}:${idx + 1}: RigidBody3D is forbidden in pixelfx3d (must remain zero-RigidBody3D SOA for WebGL2 + Metal safety)`);
+      }
+    }
+  }
+}
+
+const exportPresetsPath = join(GD_ROOT, "export_presets.cfg");
+if (existsSync(exportPresetsPath)) {
+  const presetsText = readFileSync(exportPresetsPath, "utf8");
+  const blocks = presetsText.split(/(?=^\[preset\.\d+\])/m).filter((b) => b.startsWith("[preset."));
+  for (const block of blocks) {
+    const name = block.match(/^name="([^"]+)"/m)?.[1];
+    const ex = block.match(/^exclude_filter="([^"]*)"/m)?.[1] ?? "";
+    if (name === "Web" && !ex.includes("addons/pixelfx3d/*")) {
+      errors.push(`godot/export_presets.cfg: preset "Web" must exclude addons/pixelfx3d/*`);
+    }
+    if ((name === "Web3D" || name === "Web3DNative") && !ex.includes("addons/pixelfx/*")) {
+      errors.push(`godot/export_presets.cfg: preset "${name}" must exclude addons/pixelfx/*`);
+    }
+  }
 }
 
 let presentCount = 0;
@@ -77,6 +101,14 @@ for (const id of jsIds) {
   const src = readFileSync(gdPath, "utf8");
   if (!/\bconst\s+META\s*:?=/.test(src)) {
     errors.push(`${rel}: missing const META`);
+  } else {
+    const { meta } = await loadEffect(id);
+    const loopMatch = src.match(/"loop"\s*:\s*(true|false)/);
+    if (!loopMatch) {
+      errors.push(`${rel}: META missing "loop" boolean`);
+    } else if ((loopMatch[1] === "true") !== Boolean(meta.loop)) {
+      errors.push(`${rel}: META.loop ${loopMatch[1]} != JS ${Boolean(meta.loop)}`);
+    }
   }
   if (!/\bstatic\s+func\s+spec\s*\(\s*\)/.test(src)) {
     errors.push(`${rel}: missing static func spec()`);

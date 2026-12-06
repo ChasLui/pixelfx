@@ -20,7 +20,7 @@ target takes the hit. Twelve whole moves chain the effects into attacks from win
 It's also a block on Patch: [play pixelfx on Patch](https://patch.gg/patch/pixel-effects), pick an effect and a
 palette, and start a browser game from it.
 
-**[live 3d & 2d gallery](https://chaslui.github.io/pixelfx/)** · [3d boss arena (webgl2)](https://chaslui.github.io/pixelfx/godot3d/) · [elden ring 3d grimoire (web docs)](https://chaslui.github.io/pixelfx/docs.html) · [godot 3d guide](docs/GODOT_3D.md) · [catalog](docs/CATALOG.md) · [acting](#acting) · [the skill](#the-skill) · [how it works](#how-it-works)
+**[live 3d & 2d gallery](https://chaslui.github.io/pixelfx/)** · [3d boss arena (webgl2)](https://chaslui.github.io/pixelfx/godot3d/) · [elden ring 3d grimoire (web docs)](https://chaslui.github.io/pixelfx/docs.html) · [catalog](docs/CATALOG.md) · [acting](#acting) · [how it works](#how-it-works)
 
 The method is [Hugo Duprez](https://x.com/HugoDuprez)'s, from [How to make (good) pixel art effects with
 Claude](https://www.spritefusion.com/blog/how-to-make-good-pixel-art-effects-with-claude): code is clay, trust your
@@ -99,7 +99,7 @@ The ports route their math through a GDScript port of V8's fdlibm (`core/ieee.gd
 match the JS originals to the last bit or one ulp. `node tools/godot-diff.mjs` renders both engines headless and
 diffs every frame pixel by pixel: 244 effects pass. `node tools/godot-diff.mjs --act` does the same with the
 character, the target and the freeze in the picture: 73 acts pass. Adding or changing an effect means porting it
-too; the rules are in `godot/PORTING.md`.
+too; verify with `node tools/check-godot.mjs --parse` and `node tools/godot-diff.mjs`.
 
 Open `godot/` in Godot 4.7 for the desktop galleries, or copy `godot/addons/pixelfx` (2D) or `godot/addons/pixelfx3d` (3D) into a project. Both Godot viewers also run directly in the browser:
 
@@ -167,7 +167,7 @@ npm run bench:godot3d                   # headless ABC-CBA benchmark (add --meta
 npm run gallery                         # local preview of gallery, docs.html, godot/, and godot3d/
 ```
 
-Full architecture, WebGL2 iframe bridge, API reference, Boss Arena controls, CLI capture flags, and 3D authoring rules live in [docs/GODOT_3D.md](docs/GODOT_3D.md) and the styled [Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html).
+Full architecture, WebGL2 iframe bridge, API reference, Boss Arena controls, and CLI capture flags live in the styled [Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html) (`gallery/docs.html`) and `godot/addons/pixelfx3d/core/schema.gd`.
 
 ## acting.
 

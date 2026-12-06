@@ -47,7 +47,7 @@ const md = [
   "- **2D Godot 4.7**: `godot/addons/pixelfx/fx/<category>/<name>.gd`",
   "- **3D Elden Ring Godot 4.7**: `godot/addons/pixelfx3d/fx/<category>/<name>.gd`",
   "",
-  "Quick links: [docs/GODOT_3D.md](GODOT_3D.md) · [gallery/docs.html](../gallery/docs.html) ([live Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html))",
+  "Quick links: [gallery/docs.html](../gallery/docs.html) ([live Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html))",
   "",
 ];
 for (const c of categories) {

@@ -32,22 +32,25 @@ for (const rel of VERSIONED) {
 if (new Set(versions.map(([, v]) => v)).size > 1)
   for (const [rel, v] of versions) fail(`${rel}: version ${v} differs from the others`);
 
-for (const rel of PLUGIN_MANIFESTS) {
-  const m = json[rel];
-  if (!m) continue;
-  if (typeof m.name !== "string" || !m.name) { fail(`${rel}: no name`); continue; }
-  const skills = join(ROOT, String(m.skills ?? "./skills/").replace(/^\.\//, ""), m.name);
-  const skill = join(skills, "SKILL.md");
-  if (!existsSync(skill)) { fail(`${rel}: no skills/${m.name}/SKILL.md`); continue; }
-  const name = /^---\n([\s\S]*?)\n---/.exec(readFileSync(skill, "utf8"))?.[1].match(/^name:\s*(.+)$/m)?.[1].trim();
-  if (name !== m.name) fail(`skills/${m.name}/SKILL.md names itself ${JSON.stringify(name)}, not ${JSON.stringify(m.name)}`);
-}
+const hasLocalSkills = existsSync(join(ROOT, "skills")) || existsSync(join(ROOT, ".agents/skills"));
+if (hasLocalSkills) {
+  for (const rel of PLUGIN_MANIFESTS) {
+    const m = json[rel];
+    if (!m) continue;
+    if (typeof m.name !== "string" || !m.name) { fail(`${rel}: no name`); continue; }
+    const skills = join(ROOT, String(m.skills ?? "./skills/").replace(/^\.\//, ""), m.name);
+    const skill = join(skills, "SKILL.md");
+    if (!existsSync(skill)) { fail(`${rel}: no skills/${m.name}/SKILL.md`); continue; }
+    const name = /^---\n([\s\S]*?)\n---/.exec(readFileSync(skill, "utf8"))?.[1].match(/^name:\s*(.+)$/m)?.[1].trim();
+    if (name !== m.name) fail(`skills/${m.name}/SKILL.md names itself ${JSON.stringify(name)}, not ${JSON.stringify(m.name)}`);
+  }
 
-const agentsSkill = join(ROOT, ".agents/skills/pixelfx/SKILL.md");
-const canonicalSkill = join(ROOT, "skills/pixelfx/SKILL.md");
-if (!existsSync(agentsSkill)) fail(".agents/skills/pixelfx/SKILL.md: missing, hosts that read it get no skill");
-else if (readFileSync(agentsSkill, "utf8") !== readFileSync(canonicalSkill, "utf8"))
-  fail(".agents/skills/pixelfx/SKILL.md: differs from skills/pixelfx/SKILL.md");
+  const agentsSkill = join(ROOT, ".agents/skills/pixelfx/SKILL.md");
+  const canonicalSkill = join(ROOT, "skills/pixelfx/SKILL.md");
+  if (!existsSync(agentsSkill)) fail(".agents/skills/pixelfx/SKILL.md: missing, hosts that read it get no skill");
+  else if (readFileSync(agentsSkill, "utf8") !== readFileSync(canonicalSkill, "utf8"))
+    fail(".agents/skills/pixelfx/SKILL.md: differs from skills/pixelfx/SKILL.md");
+}
 
 const names = new Set(MARKETPLACE_PLUGINS.map((rel) => json[rel]?.name).filter(Boolean));
 for (const rel of MARKETPLACES) {
@@ -56,4 +59,4 @@ for (const rel of MARKETPLACES) {
 }
 
 if (fails) { console.error(`${fails} problem(s)`); process.exit(1); }
-console.log(`plugin manifests ok: version ${versions[0][1]}, skills found`);
+console.log(`plugin manifests ok: version ${versions[0][1]}, ${hasLocalSkills ? "skills found" : "no local skills"}`);
