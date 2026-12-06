@@ -75,9 +75,32 @@ jobs:
           unzip -q /tmp/templates.tpz -d /tmp/tpl
           mkdir -p ~/.local/share/godot/export_templates
           mv /tmp/tpl/templates ~/.local/share/godot/export_templates/4.7.2.stable
+      - uses: actions/cache@v6
+        id: emsdk
+        with:
+          path: ~/.cache/emsdk
+          key: emsdk-4.0.20-linux-x64
+      - name: Install Emscripten 4.0.20 for Web3DNative WASM
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          rm -rf ~/.cache/emsdk
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/.cache/emsdk
+          ~/.cache/emsdk/emsdk install 4.0.20
+          ~/.cache/emsdk/emsdk activate 4.0.20
+          rm -rf ~/.cache/emsdk/downloads
+      - name: Build Pixelfx3D WebAssembly GDExtension
+        run: |
+          source ~/.cache/emsdk/emsdk_env.sh
+          em++ --version
+          node tools/build-native3d.mjs --web
       - run: node tools/build-gallery.mjs
         env:
           GODOT_WEB: strict
+      - name: Verify Web3DNative WASM artifact
+        run: |
+          test -f dist/gallery/godot3d/libpixelfx3d_native.web.wasm32.nothreads.wasm
+          test -f dist/gallery/godot3d/index.side.wasm
+          ls -lh dist/gallery/godot3d/*.wasm
       - uses: actions/download-artifact@v7
         with:
           name: fx-sheets
