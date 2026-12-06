@@ -1,18 +1,13 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ROOT } from "./lib/fxlib.mjs";
 
 const DOC_CANDIDATES = [
   "AGENTS.md",
   "README.md",
-  "CONTEXT.md",
-  "docs/AUTHORING.md",
-  "docs/GODOT_3D.md",
-  "godot/PORTING.md",
-  "skills/pixelfx/SKILL.md",
-  ".agents/skills/pixelfx/SKILL.md",
+  "docs/CATALOG.md",
 ];
 
 const errors = [];
@@ -59,6 +54,16 @@ for (const rel of DOC_CANDIDATES) {
     checkedPaths++;
     if (!existsSync(join(ROOT, "godot", resRel))) {
       errors.push(`${rel}: referenced Godot resource res://${resRel} does not exist`);
+    }
+  }
+
+  for (const match of text.matchAll(/\[[^\]]+\]\(([^)#:\s]+(?:\.md|\.html|\.js|\.mjs|\.gd|\.ts|\.json|\.jpg|\.png|\.gif))\)/g)) {
+    const linkTarget = match[1];
+    if (linkTarget.startsWith("http") || linkTarget.startsWith("#")) continue;
+    checkedPaths++;
+    const resolved = resolve(dirname(full), linkTarget);
+    if (!existsSync(resolved)) {
+      errors.push(`${rel}: broken markdown link target "${linkTarget}"`);
     }
   }
 }

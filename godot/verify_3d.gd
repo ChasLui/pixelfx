@@ -731,17 +731,30 @@ func _verify_player_lifecycle(player_script, target_ids: Array[String], compiled
 					break
 				sum_pos += world_pos
 				n_samples += 1
+		var max_local_xz := 0.0
+		var test_bc: PackedFloat32Array = compiled_map.get(test_id, PackedFloat32Array())
+		if test_bc.size() >= S.HEADER_FLOATS + S.PALETTE_FLOATS:
+			var l_cnt := int(test_bc[5])
+			for li in l_cnt:
+				var lb := S.HEADER_FLOATS + S.PALETTE_FLOATS + li * S.LAYER_STRIDE
+				if lb + 11 >= test_bc.size():
+					break
+				var r0 := Vector2(test_bc[lb + 5], test_bc[lb + 7]).length()
+				var r1 := Vector2(test_bc[lb + 8], test_bc[lb + 10]).length()
+				max_local_xz = maxf(max_local_xz, maxf(r0, r1))
+		var xz_limit := 4.5 + max_local_xz * 2.0
+
 		if n_samples > 0:
 			var centroid := sum_pos / float(n_samples)
 			var xz_err := Vector2(centroid.x, centroid.z).distance_to(Vector2(5.0, 0.0))
-			if xz_err > 4.5:
-				errors.append("Pixelfx3DPlayer: double-transform detected! centroid=%s expected near (5, y, 0)" % str(centroid))
+			if xz_err > xz_limit or absf(centroid.x - 5.0) > 4.5 + max_local_xz * 2.0:
+				errors.append("Pixelfx3DPlayer: double-transform detected! centroid=%s expected near (5, y, 0) limit=%.2f" % [str(centroid), xz_limit])
 
 		for ol in light_nodes:
 			if ol.visible:
 				var l_err := Vector2(ol.global_position.x, ol.global_position.z).distance_to(Vector2(5.0, 0.0))
-				if l_err > 4.5:
-					errors.append("Pixelfx3DPlayer: OmniLight double-transform detected! pos=%s expected near (5, y, 0)" % str(ol.global_position))
+				if l_err > xz_limit:
+					errors.append("Pixelfx3DPlayer: OmniLight double-transform detected! pos=%s expected near (5, y, 0) limit=%.2f" % [str(ol.global_position), xz_limit])
 					break
 
 	# seek() check

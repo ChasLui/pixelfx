@@ -59,4 +59,4 @@ for (const rel of MARKETPLACES) {
 }
 
 if (fails) { console.error(`${fails} problem(s)`); process.exit(1); }
-console.log(`plugin manifests ok: version ${versions[0][1]}, skills found`);
+console.log(`plugin manifests ok: version ${versions[0][1]}, ${hasLocalSkills ? "skills found" : "no local skills"}`);
