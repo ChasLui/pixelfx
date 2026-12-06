@@ -16,6 +16,8 @@ const DOC_CANDIDATES = [
 ];
 
 const errors = [];
+const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+const npmScripts = new Set(Object.keys(pkg.scripts ?? {}));
 let checkedFiles = 0;
 let checkedCommands = 0;
 let checkedPaths = 0;
@@ -31,6 +33,14 @@ for (const rel of DOC_CANDIDATES) {
     const scriptRel = match[1];
     if (!existsSync(join(ROOT, scriptRel))) {
       errors.push(`${rel}: referenced command script ${scriptRel} does not exist`);
+    }
+  }
+
+  for (const match of text.matchAll(/\bnpm\s+run\s+([a-z0-9:_-]+)\b/g)) {
+    checkedCommands++;
+    const scriptName = match[1];
+    if (!npmScripts.has(scriptName)) {
+      errors.push(`${rel}: referenced npm script "npm run ${scriptName}" does not exist in package.json`);
     }
   }
 

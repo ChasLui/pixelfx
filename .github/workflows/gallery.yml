@@ -51,6 +51,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: node tools/check-plugins.mjs
+      - run: node tools/check-types.mjs
       - run: node tools/index.mjs --check
       - run: node tools/check-godot.mjs
       - run: node tools/check-docs.mjs

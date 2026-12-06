@@ -532,17 +532,49 @@ static func validate_spec(id: String, meta: Dictionary, sp: Dictionary) -> Array
 	var errs: Array[String] = []
 	if str(meta.get("id", "")) != id:
 		errs.append("META.id mismatch: got %s, expected %s" % [str(meta.get("id", "")), id])
-	if float(meta.get("duration", 0.0)) <= 0.0:
+	var dur := float(meta.get("duration", 0.0))
+	if dur <= 0.0:
 		errs.append("META.duration must be > 0")
+	var is_loop := bool(meta.get("loop", false))
+	var hit_time := float(meta.get("hit_time", -1.0))
+	if dur > 0.0:
+		if not is_loop:
+			if not (hit_time > 0.0 and hit_time < dur):
+				errs.append("one-shot META.hit_time (%.3f) must be in (0, duration=%.3f)" % [hit_time, dur])
+		elif hit_time != -1.0 and not (hit_time > 0.0 and hit_time < dur):
+			errs.append("loop META.hit_time (%.3f) must be -1.0 or in (0, duration=%.3f)" % [hit_time, dur])
 	var layers = sp.get("layers", [])
 	if not (layers is Array) or layers.is_empty():
 		errs.append("spec().layers must be non-empty Array")
 	else:
+		if layers.size() > 20:
+			errs.append("spec().layers count %d exceeds 20-layer budget" % layers.size())
 		for i in layers.size():
 			if not (layers[i] is Dictionary):
 				errs.append("layer %d is not Dictionary" % i)
 			else:
-				var k := int(layers[i].get("kind", -1))
+				var L: Dictionary = layers[i]
+				var k := int(L.get("kind", -1))
 				if k < 0 or k > KIND_LIGHT:
 					errs.append("layer %d invalid kind %d" % [i, k])
+				var t0 := float(L.get("t0", 0.0))
+				var t1 := float(L.get("t1", 1.0))
+				if t0 < 0.0 or t1 > 1.0 or t0 >= t1:
+					errs.append("layer %d invalid timing t0=%.3f t1=%.3f (require 0 <= t0 < t1 <= 1)" % [i, t0, t1])
+				if k == KIND_DECAL:
+					var p0 := _vec3(L, "pos0", [0.0, 0.02, 0.0])
+					var p1 := _vec3(L, "pos1", [0.0, 0.02, 0.0])
+					if float(p0[1]) < 0.015 or float(p1[1]) < 0.015:
+						errs.append("layer %d decal pos Y (%.4f, %.4f) must be >= 0.015 to avoid Z-fighting" % [i, float(p0[1]), float(p1[1])])
+				if (k == KIND_BURST or k == KIND_STREAM) and int(L.get("style", 0)) == PARTICLE_SMOKE:
+					if int(L.get("batch_mode", MODE_ADD)) != MODE_ALPHA:
+						errs.append("layer %d PARTICLE_SMOKE must use batch_mode = S.MODE_ALPHA" % i)
+					if absf(float(L.get("stretch", 1.0)) - 1.0) > 1e-4:
+						errs.append("layer %d PARTICLE_SMOKE must use stretch = 1.0" % i)
+					var s0 := _vec3(L, "scale0", [0.2, 0.2, 0.2])
+					var s1 := _vec3(L, "scale1", [0.2, 0.2, 0.2])
+					if absf(float(s0[0]) - float(s0[1])) > 1e-4 or absf(float(s0[1]) - float(s0[2])) > 1e-4:
+						errs.append("layer %d PARTICLE_SMOKE scale0 must be isotropic" % i)
+					if absf(float(s1[0]) - float(s1[1])) > 1e-4 or absf(float(s1[1]) - float(s1[2])) > 1e-4:
+						errs.append("layer %d PARTICLE_SMOKE scale1 must be isotropic" % i)
 	return errs
