@@ -2226,7 +2226,8 @@ func _seed_ambient_pebbles() -> void:
 		_d_sleeping[i] = 1
 		_d_gen[i] = 0
 		_d_style[i] = STYLE_BASALT_MAGMA
-		var p_init := Vector3(px, _floor_y + rad * 0.65, pz)
+		var y_rest := _floor_y + clampf(sy * 0.92, rad * 0.65, rad * 0.92)
+		var p_init := Vector3(px, y_rest, pz)
 		_d_pos[i] = p_init
 		_d_prev_pos[i] = p_init
 		_d_vel[i] = Vector3.ZERO
@@ -2582,7 +2583,8 @@ func _spawn_debris(
 	_debris_buf_dirty = true
 	_d_gen[slot] = gen
 	_d_style[slot] = style
-	var p_init := Vector3(pos.x, maxf(pos.y, _floor_y + rad * 0.65), pos.z)
+	var y_rest := _floor_y + clampf(sy * 0.88, rad * 0.68, rad * 0.95)
+	var p_init := Vector3(pos.x, maxf(pos.y, y_rest), pos.z)
 	_d_pos[slot] = p_init
 	_d_prev_pos[slot] = p_init
 	_d_vel[slot] = vel
@@ -3679,7 +3681,7 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 		var shattered := false
 
 		# --- 1. Arena Stone Floor Collision + Coulomb Friction + Real Angular Torque ---
-		var y_contact := _floor_y + rad * 0.65
+		var y_contact := _floor_y + clampf(_d_scale[i].y * 0.88, rad * 0.68, rad * 0.95)
 		if p.y < y_contact:
 			var hit_p := Vector3(p.x, y_contact, p.z)
 			p.y = y_contact
@@ -4148,6 +4150,7 @@ func _solve_debris_pair_collisions(is_stress: bool) -> void:
 			j -= 1
 		s_slots[j + 1] = ks
 
+	var any_pair_hit := false
 	for sa in n:
 		var i := s_slots[sa]
 		if d_act[i] == 0:
@@ -4177,6 +4180,7 @@ func _solve_debris_pair_collisions(is_stress: bool) -> void:
 				continue
 			if dx * dx + dy * dy + dz * dz < min_d * min_d:
 				_resolve_debris_pair(i, j, is_stress)
+				any_pair_hit = true
 				if d_act[i] == 0:
 					break
 				var pi_new := d_pos[i]
@@ -4187,6 +4191,40 @@ func _solve_debris_pair_collisions(is_stress: bool) -> void:
 				if d_act[j] != 0:
 					var pj_new := d_pos[j]
 					px[j] = pj_new.x; py[j] = pj_new.y; pz[j] = pj_new.z
+
+	# Fast 2nd positional relaxation pass + static cylinder non-penetration (only when pass 1 collided)
+	if any_pair_hit:
+		for sa in n:
+			var i := s_slots[sa]
+			if d_act[i] == 0 or d_slp[i] != 0:
+				continue
+			var pi: Vector3 = d_pos[i]
+			var ri: float = pr[i]
+			var yi_min := _floor_y + clampf(_d_scale[i].y * 0.88, ri * 0.68, ri * 0.95)
+			if pi.y < yi_min:
+				pi.y = yi_min
+			if (absf(pi.x) + absf(pi.z) + ri) >= _cyl_min_inner_r:
+				var p_r := sqrt(pi.x * pi.x + pi.z * pi.z) + ri
+				for ci in _cyl_pos.size():
+					if p_r < _cyl_inner_r[ci]:
+						break
+					var cp: Vector3 = _cyl_pos[ci]
+					if pi.y > cp.y + _cyl_h[ci] + ri:
+						continue
+					var cr := _cyl_max_r[ci] + ri
+					var cdx := pi.x - cp.x; var cdz := pi.z - cp.z
+					var cd2 := cdx * cdx + cdz * cdz
+					if cd2 < cr * cr:
+						if cd2 > 1e-8:
+							var inv_cd := cr / sqrt(cd2)
+							pi.x = cp.x + cdx * inv_cd
+							pi.z = cp.z + cdz * inv_cd
+						else:
+							pi.x = cp.x + cr
+							pi.z = cp.z
+						p_r = sqrt(pi.x * pi.x + pi.z * pi.z) + ri
+			d_pos[i] = pi
+			px[i] = pi.x; py[i] = pi.y; pz[i] = pi.z
 
 
 func _resolve_debris_pair(i: int, j: int, is_stress: bool) -> void:
@@ -4228,8 +4266,8 @@ func _resolve_debris_pair(i: int, j: int, is_stress: bool) -> void:
 		var corr := slop_pen * 0.82 / inv_sum
 		pi -= n * (corr * inv_mi)
 		pj += n * (corr * inv_mj)
-		var yi_min := _floor_y + ri * 0.65
-		var yj_min := _floor_y + rj * 0.65
+		var yi_min := _floor_y + clampf(_d_scale[i].y * 0.88, ri * 0.68, ri * 0.95)
+		var yj_min := _floor_y + clampf(_d_scale[j].y * 0.88, rj * 0.68, rj * 0.95)
 		if pi.y < yi_min:
 			pi.y = yi_min
 		if pj.y < yj_min:
@@ -4914,6 +4952,46 @@ func _step_cloth_substep(dt: float, t_fx: float, c_pos: Vector3, e_pos: Vector3,
 			if not (is_finite(x) and is_finite(y) and is_finite(z)):
 				x = anchor_x; y = anchor_y - float(int(vi) / BANNER_COLS) * ry; z = anchor_z
 
+			# Swept greatsword blade capsule clearance FIRST (before solid pole/pillar/knight constraints)
+			if check_ck:
+				var cb_ab := _ck_b1_sub - _ck_b0_sub
+				var cb_ab2 := cb_ab.length_squared()
+				if cb_ab2 > 1e-6:
+					var tu := clampf(((x - _ck_b0_sub.x) * cb_ab.x + (y - _ck_b0_sub.y) * cb_ab.y + (z - _ck_b0_sub.z) * cb_ab.z) / cb_ab2, 0.0, 1.0)
+					var qx := _ck_b0_sub.x + cb_ab.x * tu
+					var qy := _ck_b0_sub.y + cb_ab.y * tu
+					var qz := _ck_b0_sub.z + cb_ab.z * tu
+					var bdx := x - qx; var bdy := y - qy; var bdz := z - qz
+					var bd2 := bdx * bdx + bdy * bdy + bdz * bdz
+					if bd2 < 0.0324: # (0.18m)^2 blade clearance
+						if bd2 > 1e-8:
+							var inv_bd := 0.18 / sqrt(bd2)
+							x = qx + bdx * inv_bd; y = qy + bdy * inv_bd; z = qz + bdz * inv_bd
+						else:
+							y = qy + 0.18
+						prx[idx] = lerpf(prx[idx], x, 0.72)
+						pry[idx] = lerpf(pry[idx], y, 0.72)
+						prz[idx] = lerpf(prz[idx], z, 0.72)
+			if check_ek:
+				var eb_ab := _ek_b1_sub - _ek_b0_sub
+				var eb_ab2 := eb_ab.length_squared()
+				if eb_ab2 > 1e-6:
+					var tu := clampf(((x - _ek_b0_sub.x) * eb_ab.x + (y - _ek_b0_sub.y) * eb_ab.y + (z - _ek_b0_sub.z) * eb_ab.z) / eb_ab2, 0.0, 1.0)
+					var qx := _ek_b0_sub.x + eb_ab.x * tu
+					var qy := _ek_b0_sub.y + eb_ab.y * tu
+					var qz := _ek_b0_sub.z + eb_ab.z * tu
+					var bdx := x - qx; var bdy := y - qy; var bdz := z - qz
+					var bd2 := bdx * bdx + bdy * bdy + bdz * bdz
+					if bd2 < 0.0324:
+						if bd2 > 1e-8:
+							var inv_bd := 0.18 / sqrt(bd2)
+							x = qx + bdx * inv_bd; y = qy + bdy * inv_bd; z = qz + bdz * inv_bd
+						else:
+							y = qy + 0.18
+						prx[idx] = lerpf(prx[idx], x, 0.72)
+						pry[idx] = lerpf(pry[idx], y, 0.72)
+						prz[idx] = lerpf(prz[idx], z, 0.72)
+
 			# Own iron flagpole (r = 0.068) & stone plinth at base (r = 0.46, y <= floor_y + 0.36)
 			var pdx := x - anchor_x
 			var pdz := z - anchor_z
@@ -5513,10 +5591,11 @@ func _upload_render_state(update_banners: bool = true) -> void:
 				var diam := m_rad[i] * 2.0 * (0.42 + 0.88 * ease_grow)
 				var mp: Vector3 = m_pos[i]
 
+				var m_lift := 0.024 + float(i & 31) * 0.00055
 				var o := cnt * INSTANCE_STRIDE
-				mbuf[o + 0] = txx * diam; mbuf[o + 1] = tyx * diam; mbuf[o + 2] = nx; mbuf[o + 3] = mp.x + nx * 0.028
-				mbuf[o + 4] = txy * diam; mbuf[o + 5] = tyy * diam; mbuf[o + 6] = ny; mbuf[o + 7] = mp.y + ny * 0.028
-				mbuf[o + 8] = txz * diam; mbuf[o + 9] = tyz * diam; mbuf[o + 10] = nz; mbuf[o + 11] = mp.z + nz * 0.028
+				mbuf[o + 0] = txx * diam; mbuf[o + 1] = tyx * diam; mbuf[o + 2] = nx; mbuf[o + 3] = mp.x + nx * m_lift
+				mbuf[o + 4] = txy * diam; mbuf[o + 5] = tyy * diam; mbuf[o + 6] = ny; mbuf[o + 7] = mp.y + ny * m_lift
+				mbuf[o + 8] = txz * diam; mbuf[o + 9] = tyz * diam; mbuf[o + 10] = nz; mbuf[o + 11] = mp.z + nz * m_lift
 				mbuf[o + 12] = m_cr[i]
 				mbuf[o + 13] = m_cg[i]
 				mbuf[o + 14] = m_cb[i]

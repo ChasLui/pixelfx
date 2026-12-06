@@ -681,7 +681,11 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 
 
 static func build_weapon_trail_material() -> ShaderMaterial:
-	var sh := _get_cached_shader("sh_weapon_trail", _SHADER_WEAPON_TRAIL)
+	var is_web := OS.has_feature("web")
+	var sh := _get_cached_shader(
+		"sh_weapon_trail_web" if is_web else "sh_weapon_trail_desktop",
+		_SHADER_WEAPON_TRAIL if is_web else _SHADER_WEAPON_TRAIL_DESKTOP
+	)
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	mat.set_shader_parameter("trail_color", Color(1.0, 0.72, 0.28, 1.0))
@@ -1194,8 +1198,33 @@ uniform vec3 u_accent_color : source_color = vec3(0.095, 0.118, 0.165);
 uniform float u_wind_amp = 1.0;
 uniform float wind_gust = 0.0;
 uniform float cloak_whip = 0.0;
+uniform float u_declip_on = 0.0;
+uniform float u_floor_y = 0.0;
+uniform vec4 u_body_a = vec4(0.0, 0.95, 0.0, 0.21);
+uniform vec4 u_body_b = vec4(0.0, 1.45, 0.0, 0.22);
+uniform vec4 u_leg_l_a = vec4(0.0, 0.90, -0.12, 0.13);
+uniform vec4 u_leg_l_b = vec4(0.0, 0.10, -0.15, 0.11);
+uniform vec4 u_leg_r_a = vec4(0.0, 0.90, 0.12, 0.13);
+uniform vec4 u_leg_r_b = vec4(0.0, 0.10, 0.15, 0.11);
 
 varying float v_tatter_band;
+
+vec3 cloak_push_capsule(vec3 p, vec4 ca, vec4 cb, float weight) {
+	vec3 ab = cb.xyz - ca.xyz;
+	float l2 = max(dot(ab, ab), 1e-5);
+	float u = clamp(dot(p - ca.xyz, ab) / l2, 0.0, 1.0);
+	vec3 q = ca.xyz + ab * u;
+	float rad = mix(ca.w, cb.w, u);
+	vec3 d = p - q;
+	float d2 = dot(d, d);
+	if (d2 < rad * rad) {
+		float dist = sqrt(max(d2, 0.0));
+		vec3 fb = normalize(vec3(p.x - ca.x, 0.0, p.z - ca.z) + vec3(0.0, 0.15, 1e-4));
+		vec3 n = d2 > 1e-8 ? (d / dist) : fb;
+		p += n * ((rad - dist) * weight);
+	}
+	return p;
+}
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -1233,6 +1262,27 @@ void vertex() {
 	VERTEX.x -= (wave1 + wave2 + flutter) * w + (gust * 0.11 + whip_abs * 0.14) * v_curve + whip_snap;
 	VERTEX.z += cos(t * 1.95 - v * 4.4 + UV.x * 2.6) * 0.036 * w + whip * 0.10 * v_curve;
 	VERTEX.y += clamp(wave1 * 0.18 * w + (gust * 0.024 + whip_abs * 0.032) * v_curve, -0.06, 0.14);
+
+	// Analytical GPU Anti-Clipping: push cloak vertices out of torso/leg capsules & strictly above floor
+	if (u_declip_on > 0.5 && v > 0.06) {
+		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float bw = smoothstep(0.06, 0.28, v);
+		wp = cloak_push_capsule(wp, u_body_a, u_body_b, bw);
+		wp = cloak_push_capsule(wp, u_leg_l_a, u_leg_l_b, bw);
+		wp = cloak_push_capsule(wp, u_leg_r_a, u_leg_r_b, bw);
+		float floor_min = u_floor_y + 0.036;
+		if (wp.y < floor_min) {
+			float dip = floor_min - wp.y;
+			vec2 away_xz = wp.xz - u_body_a.xz;
+			float alen = length(away_xz);
+			vec2 slide_xz = alen > 1e-4 ? (away_xz / alen) : normalize(-MODEL_MATRIX[0].xz + vec2(1e-4, 0.0));
+			wp.xz += slide_xz * (dip * 0.65);
+			wp.y = floor_min;
+		}
+		if (abs(determinant(MODEL_MATRIX)) > 1e-8) {
+			VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+		}
+	}
 
 	// Analytical slope perturbation so rim light glides smoothly over moving cloth folds
 	float d_wave = (-5.6 * cos(p1) * 0.060 - 9.5 * cos(p2) * 0.024) * w;
@@ -1285,6 +1335,12 @@ uniform vec4 trail_color = vec4(1.0, 0.72, 0.28, 1.0);
 uniform vec4 core_color = vec4(1.0, 0.96, 0.85, 1.0);
 uniform float intensity = 1.0;
 
+varying float v_world_y;
+
+void vertex() {
+	v_world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+}
+
 void fragment() {
 	// UV.x: 0 = fresh leading edge, 1 = faded tail
 	// UV.y: 0 = hilt, 1 = blade tip razor edge
@@ -1298,6 +1354,7 @@ void fragment() {
 	float hilt_fade = smoothstep(0.22, 0.60, v);
 	float tip_feather = smoothstep(1.0, 0.92, v);
 	float edge_focus = mix(0.18, 1.0, pow(v, 1.65));
+	float floor_soft = smoothstep(-0.02, 0.09, v_world_y);
 
 	// Calligraphic wind-sheared flame/energy ribbons sweeping along the swing arc
 	float s1 = 0.5 + 0.5 * sin(v * 24.0 - u * 13.0 + TIME * 11.0);
@@ -1307,7 +1364,69 @@ void fragment() {
 	// Blazing leading razor core along the outer blade tip edge
 	float razor_core = smoothstep(0.58, 0.94, v) * pow(clamp(1.0 - u, 0.0, 1.0), 2.8) * tip_feather;
 
-	float alpha = clamp(lead_in * tail_fade * hilt_fade * tip_feather * edge_focus * wisps * COLOR.a * trail_color.a, 0.0, 1.0);
+	float alpha = clamp(lead_in * tail_fade * hilt_fade * tip_feather * edge_focus * wisps * floor_soft * COLOR.a * trail_color.a, 0.0, 1.0);
+	if (alpha < 0.002) {
+		discard;
+	}
+
+	vec3 col = mix(trail_color.rgb, core_color.rgb, clamp(razor_core * 0.88 + (1.0 - u) * 0.24 * v, 0.0, 1.0));
+	float energy = clamp(intensity, 0.0, 4.5) * (0.85 + razor_core * 1.35);
+
+	ALBEDO = col * energy;
+	ALPHA = alpha;
+}
+"""
+
+const _SHADER_WEAPON_TRAIL_DESKTOP := """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+uniform vec4 trail_color = vec4(1.0, 0.72, 0.28, 1.0);
+uniform vec4 core_color = vec4(1.0, 0.96, 0.85, 1.0);
+uniform float intensity = 1.0;
+
+varying float v_world_y;
+
+float linearize_depth(float raw_depth, vec2 screen_uv, mat4 inv_proj) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(screen_uv, raw_depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(screen_uv * 2.0 - 1.0, raw_depth);
+#endif
+	vec4 vp = inv_proj * vec4(ndc, 1.0);
+	if (abs(vp.w) < 1e-5) {
+		return 1000.0;
+	}
+	return clamp(-vp.z / vp.w, 0.0, 1000.0);
+}
+
+void vertex() {
+	v_world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+}
+
+void fragment() {
+	float u = clamp(UV.x, 0.0, 1.0);
+	float v = clamp(UV.y, 0.0, 1.0);
+
+	float raw_depth = textureLod(depth_tex, SCREEN_UV, 0.0).x;
+	float scene_z = linearize_depth(raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX);
+	float frag_z = max(0.0, -VERTEX.z);
+	float depth_soft = smoothstep(0.0, 0.16, scene_z - frag_z);
+	float floor_soft = smoothstep(-0.02, 0.09, v_world_y);
+
+	float lead_in = smoothstep(0.0, 0.035, u);
+	float tail_fade = pow(clamp(1.0 - u, 0.0, 1.0), 2.10);
+	float hilt_fade = smoothstep(0.22, 0.60, v);
+	float tip_feather = smoothstep(1.0, 0.92, v);
+	float edge_focus = mix(0.18, 1.0, pow(v, 1.65));
+
+	float s1 = 0.5 + 0.5 * sin(v * 24.0 - u * 13.0 + TIME * 11.0);
+	float s2 = 0.5 + 0.5 * sin(v * 48.0 - u * 21.0 - TIME * 16.5);
+	float wisps = mix(0.62, 1.18, s1 * 0.65 + s2 * 0.35);
+	float razor_core = smoothstep(0.58, 0.94, v) * pow(clamp(1.0 - u, 0.0, 1.0), 2.8) * tip_feather;
+
+	float alpha = clamp(lead_in * tail_fade * hilt_fade * tip_feather * edge_focus * wisps * floor_soft * depth_soft * COLOR.a * trail_color.a, 0.0, 1.0);
 	if (alpha < 0.002) {
 		discard;
 	}

@@ -5,6 +5,7 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
 const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
 const INTEL3D_PATH := "res://addons/pixelfx3d/core/particle_intel_3d.gd"
+const DECLIP3D_PATH := "res://addons/pixelfx3d/core/declip_3d.gd"
 
 const RIG_PIVOT_KEYS := [
 	"pelvis", "torso", "head", "cloak",
@@ -117,6 +118,17 @@ func _run_verify() -> void:
 			loaded_core[INTEL3D_PATH] = intel3d_script
 	else:
 		errors.append("missing core script: %s" % INTEL3D_PATH)
+
+	var declip3d_present := ResourceLoader.exists(DECLIP3D_PATH)
+	var declip3d_script = null
+	if declip3d_present:
+		declip3d_script = load(DECLIP3D_PATH)
+		if declip3d_script == null:
+			errors.append("failed to load core script: %s" % DECLIP3D_PATH)
+		else:
+			loaded_core[DECLIP3D_PATH] = declip3d_script
+	else:
+		errors.append("missing core script: %s" % DECLIP3D_PATH)
 
 	if lib == null or mgr_script == null:
 		_finish(errors, {}, 0)
@@ -346,6 +358,9 @@ func _run_verify() -> void:
 	# 9. 3D Autonomous Particle Intelligence & Boids Swarm + GD<->Native Steering Parity verification
 	var intel3d_info := _verify_intel3d(root, intel3d_script, lib, sim_gd, sim_native, compiled_map, durations, errors)
 
+	# 10. 3D 100x Anti-Clipping Solver (declip_3d.gd) + Rig/VFX Non-Penetration verification
+	var declip3d_info := _verify_declip3d(root, declip3d_script, meshes_script, act3d_script, lib, sim_gd, sim_native, compiled_map, durations, errors)
+
 	var summary := {
 		"checked": target_ids.size(),
 		"compiled": compiled_map.size(),
@@ -377,6 +392,9 @@ func _run_verify() -> void:
 		"intel3d_present": intel3d_present,
 		"intel3d_ok": bool(intel3d_info.get("ok", false)),
 		"intel3d": intel3d_info,
+		"declip3d_present": declip3d_present,
+		"declip3d_ok": bool(declip3d_info.get("ok", false)),
+		"declip3d": declip3d_info,
 		"floor_bounce_ok": floor_bounce_ok,
 		"gd_zero_count": gd_zero_ids.size(),
 		"native_zero_count": native_zero_ids.size(),
@@ -2039,6 +2057,280 @@ func _verify_intel3d(scene_root, intel3d_script, lib, sim_gd, sim_native, compil
 		"parity_prim_pct": parity_prim_pct,
 		"parity_median_m": parity_median_m,
 		"max_restore_err": max_restore_err,
+	}
+
+
+func _verify_declip3d(
+	scene_root: Node,
+	declip3d_script,
+	meshes_script,
+	act3d_script,
+	lib,
+	sim_gd,
+	sim_native,
+	compiled_map: Dictionary,
+	durations: Dictionary,
+	errors: Array[String]
+) -> Dictionary:
+	var errs_before := errors.size()
+	var math_checks := 0
+	var poses_checked := 0
+	var foot_clips := 0
+	var blade_floor := 0
+	var blade_self := 0
+	var cloak_floor := 0
+	var knight_overlap := 0
+	var vfx_floor_gd := 0
+	var vfx_floor_nat := 0
+	var fx_checked := 0
+
+	if declip3d_script == null:
+		errors.append("Declip3D: declip_3d.gd not loaded")
+		return {"ok": false}
+
+	# Check A: Deterministic math & rig solver unit tests (14 checks)
+	var mres: Dictionary = declip3d_script.verify_math(scene_root)
+	math_checks = int(mres.get("checks", 0))
+	if not bool(mres.get("ok", false)) or math_checks < 14:
+		errors.append("Declip3D[A]: verify_math failed checks=%d errs=%s" % [math_checks, str(mres.get("errors", []))])
+
+	# Check B: Full-catalog 244-FX x 5-phase x 2-knight rig non-penetration audit
+	if meshes_script != null and act3d_script != null and lib != null:
+		var c_wrap := Node3D.new()
+		var e_wrap := Node3D.new()
+		e_wrap.position = Vector3(3.2, 0.0, 0.0)
+		e_wrap.rotation.y = PI
+		scene_root.add_child(c_wrap)
+		scene_root.add_child(e_wrap)
+		var c_k: Node3D = meshes_script.build_tarnished_dummy(c_wrap, false)
+		var e_k: Node3D = meshes_script.build_tarnished_dummy(e_wrap, true)
+		var c_rig: Dictionary = c_k.get_meta("rig")
+		var e_rig: Dictionary = e_k.get_meta("rig")
+		var solver = declip3d_script.new()
+		solver.configure_arena({
+			"floor_y": 0.0,
+			"arena_radius": 30.0,
+			"pillars": [{"pos": Vector3(8.5, 0.0, 4.5), "radius": 0.72, "height": 6.0}],
+			"braziers": [{"pos": Vector3(7.42, 0.0, 7.42), "radius": 0.65, "height": 1.6, "bowl_y": 1.4, "bowl_radius": 0.85}],
+			"drums": [],
+			"boxes": [],
+		})
+		for id in compiled_map:
+			fx_checked += 1
+			var meta: Dictionary = lib.meta_of(id)
+			var dur: float = maxf(0.1, float(durations.get(id, 1.0)))
+			var raw_hit := float(meta.get("hit_time", -1.0))
+			var hit_t := clampf(raw_hit, 0.02, dur * 0.92) if raw_hit > 0.0 else dur * 0.38
+			var samples: Array[float] = [
+				maxf(0.01, hit_t - 0.11),
+				maxf(0.01, hit_t - 0.03),
+				hit_t,
+				minf(dur * 0.92, hit_t + 0.16),
+				dur * 0.96,
+			]
+			for ts in samples:
+				var ev: Dictionary = act3d_script.evaluate(id, meta, ts, ts + 1.0, false)
+				act3d_script.apply_pose_to_rig(c_wrap, c_k, Vector3.ZERO, 0.0, ev["caster"], false)
+				act3d_script.apply_pose_to_rig(e_wrap, e_k, Vector3(3.2, 0.0, 0.0), PI, ev["enemy"], true)
+				solver.resolve_duel(c_wrap, c_k, e_wrap, e_k)
+				if c_wrap.visible and e_wrap.visible:
+					var hsep := Vector2(e_wrap.position.x - c_wrap.position.x, e_wrap.position.z - c_wrap.position.z).length()
+					if hsep < 0.85:
+						knight_overlap += 1
+				for ki in 2:
+					var rig: Dictionary = c_rig if ki == 0 else e_rig
+					var pose: Dictionary = ev["caster"] if ki == 0 else ev["enemy"]
+					if float(pose["alpha"]) <= 0.1:
+						continue
+					poses_checked += 1
+					var fl: Node3D = rig["foot_l"]
+					var fr: Node3D = rig["foot_r"]
+					var min_fy := minf(
+						minf((fl.global_transform * Vector3(-0.04, -0.10, 0.0)).y, (fl.global_transform * Vector3(0.17, -0.10, 0.0)).y),
+						minf((fr.global_transform * Vector3(-0.04, -0.10, 0.0)).y, (fr.global_transform * Vector3(0.17, -0.10, 0.0)).y)
+					)
+					if min_fy < -0.012:
+						foot_clips += 1
+					var bb: Vector3 = (rig["blade_base"] as Node3D).global_position
+					var bt: Vector3 = (rig["blade_tip"] as Node3D).global_position
+					if minf(bb.y, bt.y) < 0.02:
+						blade_floor += 1
+					var ta := (rig["pelvis"] as Node3D).global_position + Vector3(0.0, 0.08, 0.0)
+					var tb := (rig["head"] as Node3D).global_position - Vector3(0.0, 0.06, 0.0)
+					var d_self: float = float(declip3d_script._closest_seg_seg(bb.lerp(bt, 0.15), bt, ta, tb)[2])
+					if d_self < 0.17:
+						blade_self += 1
+					var hem_y := ((rig["cloak"] as Node3D).global_transform * Vector3(-0.26, -1.32, 0.0)).y
+					if hem_y < 0.01:
+						cloak_floor += 1
+		scene_root.remove_child(c_wrap)
+		c_wrap.free()
+		scene_root.remove_child(e_wrap)
+		e_wrap.free()
+
+		if foot_clips > 0:
+			errors.append("Declip3D[B]: foot floor clips=%d across %d poses" % [foot_clips, poses_checked])
+		if blade_floor > 0:
+			errors.append("Declip3D[B]: blade floor clips=%d across %d poses" % [blade_floor, poses_checked])
+		if blade_self > 0:
+			errors.append("Declip3D[B]: blade self-torso clips=%d across %d poses" % [blade_self, poses_checked])
+		if cloak_floor > 0:
+			errors.append("Declip3D[B]: cloak floor clips=%d across %d poses" % [cloak_floor, poses_checked])
+		if knight_overlap > 0:
+			errors.append("Declip3D[B]: knight-vs-knight overlaps=%d" % knight_overlap)
+
+	# Check C: Full-catalog VFX underground primitive audit (both sim_gd and sim_native)
+	var cap := 512
+	var b0 := PackedFloat32Array(); b0.resize(cap * S.INSTANCE_STRIDE)
+	var b1 := PackedFloat32Array(); b1.resize(cap * S.INSTANCE_STRIDE)
+	var b2 := PackedFloat32Array(); b2.resize(cap * S.INSTANCE_STRIDE)
+	var b3 := PackedFloat32Array(); b3.resize(cap * S.INSTANCE_STRIDE)
+	var b4 := PackedFloat32Array(); b4.resize(cap * S.INSTANCE_STRIDE)
+	var b5 := PackedFloat32Array(); b5.resize(cap * S.INSTANCE_STRIDE)
+	var b6 := PackedFloat32Array(); b6.resize(cap * S.INSTANCE_STRIDE)
+	var lights := PackedFloat32Array(); lights.resize(S.MAX_LIGHTS * S.LIGHT_STRIDE + 1)
+	var counts := PackedInt32Array(); counts.resize(S.BATCH_COUNT + 1)
+	var empty_pal := PackedFloat32Array()
+	var bufs := [b0, b1, b2, b3, b4, b5, b6]
+	var sample_fracs := [0.15, 0.45, 0.75]
+
+	for sim_pair in [["gd", sim_gd], ["nat", sim_native]]:
+		var tag: String = sim_pair[0]
+		var sim = sim_pair[1]
+		if sim == null:
+			continue
+		if sim.has_method("clear_colliders"):
+			sim.clear_colliders()
+		if sim.has_method("clear_intel_state"):
+			sim.clear_intel_state()
+		sim.clear_recipes()
+		var rid := 0
+		var clips := 0
+		for id in compiled_map:
+			sim.register_recipe(rid, compiled_map[id])
+			var dur: float = durations[id]
+			var h: int = sim.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+			if h >= 0:
+				for frac in sample_fracs:
+					sim.set_instance_time(h, dur * frac, true)
+					sim.step_and_pack(0.0, 0.0, 3.0, 6.0, b0, b1, b2, b3, b4, b5, b6, lights, counts)
+					for bi in S.BATCH_COUNT:
+						var c := mini(counts[bi], cap)
+						var buf: PackedFloat32Array = bufs[bi]
+						for pi in c:
+							var py := buf[pi * S.INSTANCE_STRIDE + 7]
+							if py < -0.005:
+								clips += 1
+				sim.despawn_instance(h)
+			rid += 1
+		sim.clear_instances()
+		if tag == "gd":
+			vfx_floor_gd = clips
+			if clips > 0:
+				errors.append("Declip3D[C]: sim_gd emitted %d underground VFX primitives (y < -0.005m)" % clips)
+		else:
+			vfx_floor_nat = clips
+			if clips > 0:
+				errors.append("Declip3D[C]: sim_native emitted %d underground VFX primitives (y < -0.005m)" % clips)
+
+	# Check D: WebGL2 zero-FBO-copy shader guardrail (ZERO hint_depth_texture / hint_screen_texture in *_WEB & _SHADER_WEAPON_TRAIL)
+	var shaders_src := FileAccess.get_file_as_string("res://addons/pixelfx3d/core/shaders_3d.gd")
+	var meshes_src := FileAccess.get_file_as_string("res://addons/pixelfx3d/core/meshes_3d.gd")
+	for web_const in [
+		"_SHADER_PARTICLE_ADD_WEB",
+		"_SHADER_PARTICLE_ALPHA_WEB",
+		"_SHADER_SLASH_RIBBON_WEB",
+		"_SHADER_SHELL_ADD_WEB",
+		"_SHADER_SHELL_SOLID_WEB",
+		"_SHADER_BEAM_CYL_WEB",
+		"_SHADER_GROUND_DECAL_WEB",
+	]:
+		var idx := shaders_src.find("const %s" % web_const)
+		if idx < 0:
+			errors.append("Declip3D[D]: missing Web shader constant %s" % web_const)
+		else:
+			var q0 := shaders_src.find('"""', idx)
+			var q1 := shaders_src.find('"""', q0 + 3) if q0 >= 0 else -1
+			var body := shaders_src.substr(q0 + 3, q1 - q0 - 3) if (q0 >= 0 and q1 > q0) else ""
+			if body.find("hint_depth_texture") >= 0 or body.find("hint_screen_texture") >= 0:
+				errors.append("Declip3D[D]: Web shader %s contains forbidden depth/screen texture copy" % web_const)
+	var wt_idx := meshes_src.find("const _SHADER_WEAPON_TRAIL :=")
+	if wt_idx >= 0:
+		var wq0 := meshes_src.find('"""', wt_idx)
+		var wq1 := meshes_src.find('"""', wq0 + 3) if wq0 >= 0 else -1
+		var wbody := meshes_src.substr(wq0 + 3, wq1 - wq0 - 3) if (wq0 >= 0 and wq1 > wq0) else ""
+		if wbody.find("hint_depth_texture") >= 0 or wbody.find("hint_screen_texture") >= 0:
+			errors.append("Declip3D[D]: _SHADER_WEAPON_TRAIL (Web) contains forbidden depth/screen texture copy")
+
+	# Check E: EMIT_ORBIT / EMIT_IMPLODE + overlapping shield/cylinder 2-pass GD<->Native parity
+	if sim_gd != null and sim_native != null:
+		var ov_cols := PackedFloat32Array([
+			2.0, 1.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.65,
+			1.0, 1.15, 0.0, 0.0, 2.2, 0.55, 0.55, 0.0,
+		])
+		var orbit_ids := ["shadow/black-hole", "explosions/implosion", "water/whirlpool"]
+		var gd_b0 := PackedFloat32Array(); gd_b0.resize(cap * S.INSTANCE_STRIDE)
+		var nat_b0 := PackedFloat32Array(); nat_b0.resize(cap * S.INSTANCE_STRIDE)
+		var gd_cnt := PackedInt32Array(); gd_cnt.resize(S.BATCH_COUNT + 1)
+		var nat_cnt := PackedInt32Array(); nat_cnt.resize(S.BATCH_COUNT + 1)
+		for oid in orbit_ids:
+			if not compiled_map.has(oid):
+				continue
+			var odur: float = durations[oid]
+			sim_gd.clear_recipes(); sim_native.clear_recipes()
+			sim_gd.register_recipe(0, compiled_map[oid]); sim_native.register_recipe(0, compiled_map[oid])
+			sim_gd.set_colliders(ov_cols); sim_native.set_colliders(ov_cols)
+			var hg: int = sim_gd.spawn_instance(0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+			var hn: int = sim_native.spawn_instance(0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+			sim_gd.set_instance_time(hg, odur * 0.45, true)
+			sim_native.set_instance_time(hn, odur * 0.45, true)
+			sim_gd.step_and_pack(0.0, 0.0, 3.0, 6.0, gd_b0, b1, b2, b3, b4, b5, b6, lights, gd_cnt)
+			sim_native.step_and_pack(0.0, 0.0, 3.0, 6.0, nat_b0, b1, b2, b3, b4, b5, b6, lights, nat_cnt)
+			var cg := mini(gd_cnt[0], cap)
+			var cn := mini(nat_cnt[0], cap)
+			if cg != cn:
+				errors.append("Declip3D[E]: %s orbit/implode collider count mismatch gd=%d nat=%d" % [oid, cg, cn])
+			else:
+				var max_err := 0.0
+				for pi in cg:
+					var o := pi * S.INSTANCE_STRIDE
+					var pg := Vector3(gd_b0[o + 3], gd_b0[o + 7], gd_b0[o + 11])
+					var pn := Vector3(nat_b0[o + 3], nat_b0[o + 7], nat_b0[o + 11])
+					if pg.y < -0.005 or pn.y < -0.005:
+						errors.append("Declip3D[E]: %s underground after collider 2-pass gd_y=%.4f nat_y=%.4f" % [oid, pg.y, pn.y])
+						break
+					max_err = maxf(max_err, pg.distance_to(pn))
+				if max_err > 0.02:
+					errors.append("Declip3D[E]: %s GD<->Native 2-pass max pos diff %.4fm > 0.02m" % [oid, max_err])
+			sim_gd.despawn_instance(hg); sim_native.despawn_instance(hn)
+		sim_gd.clear_colliders(); sim_native.clear_colliders()
+		sim_gd.clear_instances(); sim_native.clear_instances()
+
+	var ok := (errors.size() == errs_before)
+	if ok:
+		print("DECLIP3D_OK checked=%d math_checks=%d poses=%d foot_clips=%d blade_floor=%d blade_self=%d cloak_floor=%d vfx_floor_gd=%d vfx_floor_nat=%d" % [
+			fx_checked,
+			math_checks,
+			poses_checked,
+			foot_clips,
+			blade_floor,
+			blade_self,
+			cloak_floor,
+			vfx_floor_gd,
+			vfx_floor_nat,
+		])
+	return {
+		"ok": ok,
+		"checked": fx_checked,
+		"math_checks": math_checks,
+		"poses": poses_checked,
+		"foot_clips": foot_clips,
+		"blade_floor": blade_floor,
+		"blade_self": blade_self,
+		"cloak_floor": cloak_floor,
+		"knight_overlap": knight_overlap,
+		"vfx_floor_gd": vfx_floor_gd,
+		"vfx_floor_nat": vfx_floor_nat,
 	}
 
 
