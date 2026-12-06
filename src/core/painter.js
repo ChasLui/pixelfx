@@ -114,7 +114,7 @@ export class Painter {
     if (!c) return;
     if (this._intT && this.blendPx === BASE_BLEND) {
       const aa = a * this.fade;
-      if (aa <= 0.004) return;
+      if (!(aa > 0.004)) return;
       const rx = this.fx === 1 ? this._txOx + Math.floor(x) : this._txOxFlip - Math.floor(x);
       const ry = this._tyOy + Math.floor(y);
       const pw = this.w;
@@ -243,7 +243,7 @@ export class Painter {
   }
   /** One pixel at alpha a (0..1), faded by ordered dither. */
   dot(x, y, c, a = 1) {
-    if (a <= 0) return;
+    if (!(a > 0)) return;
     if (this._intT && this.put === BASE_PUT) {
       if (!c) return;
       const rx = this.fx === 1 ? this._txOx + Math.floor(x) : this._txOxFlip - Math.floor(x);
@@ -264,7 +264,7 @@ export class Painter {
   light(x, y, c, k = 1) {
     if (this._intT && this.add === BASE_ADD) {
       const kk = k * this.fade * this.lightK;
-      if (kk <= 0.004) return;
+      if (!(kk > 0.004)) return;
       const rx = this.fx === 1 ? this._txOx + Math.floor(x) : this._txOxFlip - Math.floor(x);
       const ry = this._tyOy + Math.floor(y);
       const pw = this.w;
