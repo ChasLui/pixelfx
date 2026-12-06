@@ -37,6 +37,7 @@
     "check:godot3d": "node tools/check-godot3d.mjs --parse",
     "check:godot3d:native": "node tools/check-godot3d.mjs --parse --require-native",
     "bench:godot3d": "node tools/bench-godot3d.mjs",
+    "capture:previews3d": "node tools/capture-previews3d.mjs",
     "gallery": "node tools/serve.mjs"
   },
   "devDependencies": {

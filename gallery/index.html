@@ -31,7 +31,7 @@
         <h1>PIXELFX</h1>
         <span class="ver-badge">3D &amp; 2D</span>
       </div>
-      <p class="sub"><span id="count">244</span> Elden Ring-style 3D &amp; 2D code-driven effects, forged without external assets.</p>
+      <p class="sub"><span id="count">244</span> Elden Ring-style code-driven effects — live 3D animated previews with 1:1 2D parity, forged without external assets.</p>
     </div>
   </div>
   <nav class="links" aria-label="Primary navigation">
@@ -107,7 +107,13 @@
 <div class="bar">
   <div class="bar-in">
     <div class="chips" id="chips" role="toolbar" aria-label="Categories"></div>
-    <input id="q" type="search" placeholder="search 244 effects…" aria-label="Search effects" autocomplete="off">
+    <div class="bar-tools">
+      <div class="tile-mode" id="tile-mode" role="group" aria-label="Card preview mode">
+        <button class="mode-btn" id="mode-3d" type="button" data-tile-mode="3d" aria-pressed="true" title="Show live 3D animated WebP previews on all cards">3D</button>
+        <button class="mode-btn" id="mode-2d" type="button" data-tile-mode="2d" aria-pressed="false" title="Show live 2D Canvas pixel art previews on all cards">2D</button>
+      </div>
+      <input id="q" type="search" placeholder="search 244 effects…" aria-label="Search effects" autocomplete="off">
+    </div>
   </div>
 </div>
 
@@ -121,7 +127,10 @@
         <canvas id="big"></canvas>
         <iframe id="d-godot" title="Godot 2D render" hidden></iframe>
         <iframe id="d-godot3d" title="Godot 4.7 3D Boss Arena" allow="fullscreen" hidden></iframe>
-        <a class="stage-fs" id="d-fullscreen" href="godot3d/" target="_blank" rel="noopener" hidden>full arena ↗</a>
+        <div class="stage-actions">
+          <a class="stage-fs" id="d-fullscreen" href="godot3d/" target="_blank" rel="noopener" hidden>full arena ↗</a>
+          <button class="stage-share" id="d-share" type="button" title="Copy canonical shareable 3D Boss Arena link" hidden>share 3d link</button>
+        </div>
         <span class="orbit-hint" id="d-orbit-hint" hidden>drag to orbit · wheel to zoom</span>
         <button class="close" id="d-close" type="button">close</button>
       </div>

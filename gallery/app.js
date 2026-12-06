@@ -1,11 +1,13 @@
 // The gallery: 244 Elden Ring-style 3D & 2D code-driven effects.
-// Tiles animate live on 2D Canvas as they scroll into view; clicking any relic opens the detail
-// chamber with the live Godot 4.7 3D WebGL2 Boss Arena, Godot 2D Web, and Canvas 2D engines.
+// Cards default to live 3D animated WebP previews (rendered from Godot 4.7) with a 3D/2D toggle
+// and automatic 2D Canvas fallback; clicking any relic opens the detail chamber with live Godot 4.7
+// 3D WebGL2 Boss Arena, Godot 2D Web, and Canvas 2D engines.
 
 import { effects, categories } from "../src/fx/index.js";
 import { createFrame, clearFrame, createFx, createAct, actBounds, composite, backdrop, drawActor, painterFor, stockActor, actorAlphaOf, PAL, BACKDROPS } from "../src/core/index.js";
 
 const REPO = "https://github.com/ChasLui/pixelfx";
+const TILE_MODE_KEY = "pixelfx_tile_mode";
 const prefs = { engine: null, lang: null, langLocked: false, physics: true, actcam: true };
 const godot3dReady = fetch("godot3d/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 const godot2dReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
@@ -14,7 +16,12 @@ const FX = Object.entries(effects).map(([id, mod]) => {
   const meta = { fps: 30, bg: "dark", loop: false, duration: 1, tags: [], options: {}, ...mod.meta };
   return { id, cat: id.split("/")[0], name: meta.name, mod: { ...mod, meta }, meta };
 });
+// Match godot/addons/pixelfx3d/core/library_3d.gd lexicographical _ids.sort() 1:1
+const SORTED_IDS = FX.map((f) => f.id).sort();
+const FX_NUM_BY_ID = new Map(SORTED_IDS.map((id, i) => [id, i + 1]));
+for (const fx of FX) fx.num = FX_NUM_BY_ID.get(fx.id);
 const FX_BY_ID = new Map(FX.map((f) => [f.id, f]));
+const FX_BY_NUM = new Map(FX.map((f) => [f.num, f]));
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // full-screen effects (transitions, weather, impact frames) fill a 16:9 stage edge to edge instead of floating in it
@@ -146,12 +153,58 @@ function wireHero() {
   }
 }
 
-// ---- tiles
+// ---- tiles & 3D/2D card preview mode
 const tiles = [];
+const tileByFig = new Map();
 const sections = [];
+let tileMode = "3d";
+let fallback2dCount = 0;
+try {
+  const savedMode = sessionStorage.getItem(TILE_MODE_KEY);
+  if (savedMode === "2d" || savedMode === "3d") tileMode = savedMode;
+} catch { /* ignore storage restrictions */ }
+
+function ensurePlayer(t) {
+  if (t.player) return t.player;
+  t.player = isScreen(t.fx) ? new Player(t.cv, t.fx, 16 / 9, 1) : new Player(t.cv, t.fx, 6 / 5, 1.25);
+  if (reduced) t.player.seek(t.fx.meta.duration * 0.4);
+  return t.player;
+}
+
+function applyTileVisual(t) {
+  const show2d = tileMode === "2d" || t.fallback2d;
+  t.img.hidden = show2d;
+  t.cv.hidden = !show2d;
+  t.fig.classList.toggle("is-2d-fallback", tileMode === "3d" && t.fallback2d);
+  if (show2d && t.visible && !t.fig.hidden) ensurePlayer(t);
+}
+
+function setTileMode(mode, persist = true) {
+  tileMode = mode === "2d" ? "2d" : "3d";
+  const main = $("#grid");
+  if (main) main.dataset.tileMode = tileMode;
+  const btn3d = $("#mode-3d"), btn2d = $("#mode-2d");
+  if (btn3d) btn3d.setAttribute("aria-pressed", String(tileMode === "3d"));
+  if (btn2d) btn2d.setAttribute("aria-pressed", String(tileMode === "2d"));
+  if (persist) {
+    try { sessionStorage.setItem(TILE_MODE_KEY, tileMode); } catch { /* ignore */ }
+  }
+  for (const t of tiles) applyTileVisual(t);
+}
+
+function wireTileMode() {
+  const wrap = $("#tile-mode");
+  if (!wrap) return;
+  wrap.querySelectorAll("[data-tile-mode]").forEach((b) => {
+    b.addEventListener("click", () => setTileMode(b.dataset.tileMode));
+  });
+  setTileMode(tileMode, false);
+}
+
 function build() {
   $("#count").textContent = FX.length;
   const main = $("#grid");
+  main.dataset.tileMode = tileMode;
   for (const c of categories) {
     const list = FX.filter((f) => f.cat === c.id);
     if (!list.length) continue;
@@ -165,33 +218,57 @@ function build() {
     ]);
     sections.push({ c, sec, list });
     for (const fx of list) {
-      const cv = el("canvas", { ariaLabel: fx.name });
+      const img = el("img", {
+        className: "preview3d",
+        src: `assets/previews3d/${fx.id}.webp`,
+        loading: "lazy",
+        decoding: "async",
+        alt: `${fx.name} 3D animated preview`,
+        hidden: tileMode === "2d",
+      });
+      const cv = el("canvas", {
+        className: "preview2d",
+        ariaLabel: fx.name,
+        hidden: tileMode !== "2d",
+      });
       const b = fx.mod.act ? actBounds(fx.mod) : null, [fw, fh] = b ? [b.x1 - b.x0, b.y1 - b.y0] : fx.meta.size;
+      const numLabel = `#${String(fx.num).padStart(3, "0")}`;
       const fig = el("figure", {
         className: isScreen(fx) ? "tile big screen" : fw > 200 || fh > 170 || (b && (fw > 130 || fx.mod.act.target || fx.mod.act.targets)) ? "tile big" : "tile",
         tabIndex: 0,
       }, [
-        el("div", { className: "stage" }, cv),
-        el("figcaption", {}, [el("b", { textContent: fx.name }), el("small", { textContent: fx.meta.loop ? "loop" : `${+fx.meta.duration.toFixed(2)}s` })]),
+        el("div", { className: "stage" }, [img, cv]),
+        el("figcaption", {}, [
+          el("span", { className: "fx-title" }, [
+            el("span", { className: "fx-num", textContent: numLabel }),
+            el("b", { textContent: fx.name }),
+          ]),
+          el("small", { textContent: fx.meta.loop ? "loop" : `${+fx.meta.duration.toFixed(2)}s` }),
+        ]),
       ]);
-      const t = { fx, fig, cv, player: null, visible: false, hover: false };
+      const t = { fx, fig, img, cv, player: null, visible: false, hover: false, fallback2d: false };
+      img.addEventListener("error", () => {
+        if (t.fallback2d) return;
+        t.fallback2d = true;
+        fallback2dCount++;
+        applyTileVisual(t);
+      });
       fig.addEventListener("click", () => openDetail(fx));
       fig.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(fx)));
       fig.addEventListener("pointerenter", () => (t.hover = true));
       fig.addEventListener("pointerleave", () => (t.hover = false));
       grid.append(fig);
       tiles.push(t);
+      tileByFig.set(fig, t);
     }
     main.append(sec);
   }
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
-      const t = tiles.find((x) => x.fig === e.target);
+      const t = tileByFig.get(e.target);
+      if (!t) continue;
       t.visible = e.isIntersecting;
-      if (t.visible && !t.player) {
-        t.player = isScreen(t.fx) ? new Player(t.cv, t.fx, 16 / 9, 1) : new Player(t.cv, t.fx, 6 / 5, 1.25);
-        if (reduced) t.player.seek(t.fx.meta.duration * 0.4);
-      }
+      if (t.visible && (tileMode === "2d" || t.fallback2d)) ensurePlayer(t);
     }
   }, { rootMargin: "200px" });
   tiles.forEach((t) => io.observe(t.fig));
@@ -228,8 +305,9 @@ function filter() {
     let any = false;
     for (const fx of s.list) {
       const t = tiles.find((x) => x.fx === fx);
-      const hit = (state.cat === "all" || state.cat === s.c.id) && (!q || [fx.id, fx.name, fx.meta.desc, ...fx.meta.tags].join(" ").toLowerCase().includes(q));
+      const hit = (state.cat === "all" || state.cat === s.c.id) && (!q || [fx.id, `#${fx.num}`, `#${String(fx.num).padStart(3, "0")}`, fx.name, fx.meta.desc, ...fx.meta.tags].join(" ").toLowerCase().includes(q));
       t.fig.hidden = !hit;
+      if (hit && t.visible && (tileMode === "2d" || t.fallback2d)) ensurePlayer(t);
       any ||= hit;
       shown += hit;
     }
@@ -263,7 +341,7 @@ async function openDetail(fx) {
   detail.actcam = prefs.actcam;
   const m = fx.meta;
   $("#d-name").textContent = m.name;
-  $("#d-id").textContent = fx.id;
+  $("#d-id").textContent = `#${String(fx.num).padStart(3, "0")} · ${fx.id}`;
   $("#d-desc").textContent = m.desc;
   const frames = Math.round(m.duration * m.fps) + (m.loop ? 0 : 1);
   $("#d-facts").replaceChildren(
@@ -330,13 +408,20 @@ async function openDetail(fx) {
   d.scrollTop = 0;
 }
 
+function buildGodot3dUrl(fx, { embed = false, physics = true, actcam = true } = {}) {
+  const id = encodeURIComponent(fx.id).replace(/%2F/g, "/");
+  const parts = [`n=${fx.num}`, `fx=${id}`];
+  if (embed) parts.push("embed=1");
+  if (!physics) parts.push("physics=0");
+  if (!actcam) parts.push("actcam=0");
+  return `godot3d/?${parts.join("&")}`;
+}
+
 function updateFullscreenHref() {
   if (!detail || detail.engine !== "godot3d") return;
   const fs = $("#d-fullscreen");
   if (!fs) return;
-  const p = detail.physics ? 1 : 0;
-  const c = detail.actcam ? 1 : 0;
-  fs.href = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&physics=${p}&actcam=${c}`;
+  fs.href = buildGodot3dUrl(detail.fx, { embed: false, physics: detail.physics, actcam: detail.actcam });
 }
 
 function setEngine(engine) {
@@ -354,6 +439,12 @@ function setEngine(engine) {
   $("#d-orbit-hint").hidden = !is3d;
   const fs = $("#d-fullscreen");
   fs.hidden = !is3d;
+  const shareBtn = $("#d-share");
+  if (shareBtn) {
+    shareBtn.hidden = !is3d;
+    shareBtn.textContent = "share 3d link";
+    shareBtn.classList.remove("is-copied");
+  }
   if (is3d) updateFullscreenHref();
 
   // Engine-appropriate controls
@@ -382,9 +473,7 @@ function setEngine(engine) {
     // Mount 3D WebGL2 Boss Arena once and reuse across all 244 effects via hot-swap bridge!
     if (g3.dataset.loaded !== "1") {
       g3.dataset.loaded = "1";
-      const p = detail.physics ? 1 : 0;
-      const c = detail.actcam ? 1 : 0;
-      g3.src = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&embed=1&physics=${p}&actcam=${c}`;
+      g3.src = buildGodot3dUrl(detail.fx, { embed: true, physics: detail.physics, actcam: detail.actcam });
     }
     godot3dSend(true);
   } else {
@@ -681,6 +770,33 @@ function wireDetail() {
     code(detail.fx);
   });
   $("#d-make").addEventListener("click", sheet);
+  let shareTimer = 0;
+  $("#d-share").addEventListener("click", async (e) => {
+    const fs = $("#d-fullscreen");
+    const btnEl = e.currentTarget;
+    if (!fs || !detail) return;
+    updateFullscreenHref();
+    const url = new URL(fs.getAttribute("href"), location.href).href;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {
+      const ta = el("textarea", { value: url, readOnly: true });
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.append(ta);
+      ta.select();
+      try { copied = document.execCommand("copy"); } catch { /* ignore */ }
+      ta.remove();
+    }
+    btnEl.textContent = copied ? "link copied" : "copy failed";
+    btnEl.classList.toggle("is-copied", copied);
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      btnEl.textContent = "share 3d link";
+      btnEl.classList.remove("is-copied");
+    }, 1600);
+  });
   $("#d-copy").addEventListener("click", async (e) => {
     const text = $("#d-code").textContent;
     try {
@@ -694,6 +810,37 @@ function wireDetail() {
   });
 }
 
+// ---- deep-linking (?fx=<id> or ?n=<num>)
+function resolveFxFromQuery() {
+  const sp = new URLSearchParams(location.search);
+  const fxParam = sp.get("fx")?.trim();
+  if (fxParam) {
+    const exact = FX_BY_ID.get(fxParam);
+    if (exact) return exact;
+    const lower = fxParam.toLowerCase();
+    const ci = FX.find((f) => f.id.toLowerCase() === lower);
+    if (ci) return ci;
+  }
+  const nParam = sp.get("n")?.trim();
+  if (nParam && /^\d+$/.test(nParam)) {
+    const byNum = FX_BY_NUM.get(Number.parseInt(nParam, 10));
+    if (byNum) return byNum;
+  }
+  return null;
+}
+
+function applyInitialDeepLink() {
+  const sp = new URLSearchParams(location.search);
+  const phys = sp.get("physics");
+  if (phys === "0" || phys === "false") prefs.physics = false;
+  else if (phys === "1" || phys === "true") prefs.physics = true;
+  const cam = sp.get("actcam");
+  if (cam === "0" || cam === "false") prefs.actcam = false;
+  else if (cam === "1" || cam === "true") prefs.actcam = true;
+  const target = resolveFxFromQuery();
+  if (target) openDetail(target);
+}
+
 // ---- the clock
 let last = performance.now();
 function frameLoop(now) {
@@ -701,9 +848,11 @@ function frameLoop(now) {
   last = now;
   if (detail) {
     if (detail.engine === "canvas") detail.tick(dt);
-  } else {
+  } else if (tileMode === "2d" || fallback2dCount > 0) {
     for (const t of tiles) {
-      if (t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) t.player.tick(dt);
+      if ((tileMode === "2d" || t.fallback2d) && t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) {
+        t.player.tick(dt);
+      }
     }
   }
   requestAnimationFrame(frameLoop);
@@ -711,6 +860,7 @@ function frameLoop(now) {
 
 wireHero();
 build();
+wireTileMode();
 chips();
 wireDetail();
 $("#q").addEventListener("input", (e) => {
@@ -719,4 +869,5 @@ $("#q").addEventListener("input", (e) => {
 });
 setCat(location.hash.slice(1) || "all", true);
 addEventListener("hashchange", () => setCat(location.hash.slice(1) || "all", true));
+applyInitialDeepLink();
 requestAnimationFrame(frameLoop);
