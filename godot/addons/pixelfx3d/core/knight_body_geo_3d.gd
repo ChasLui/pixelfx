@@ -17,6 +17,7 @@ extends RefCounted
 # ==============================================================================
 
 const U = preload("res://addons/pixelfx3d/core/knight_geo_utils_3d.gd")
+const KHand = preload("res://addons/pixelfx3d/core/knight_hand_geo_3d.gd")
 
 
 static func append_bone_geo(
@@ -40,9 +41,9 @@ static func append_bone_geo(
 		"elbow_l":
 			_build_elbow(buckets, pose, -1.0, is_enemy, lod)
 		"hand_r":
-			_build_hand(buckets, pose, 1.0, is_enemy, lod)
+			KHand.append_hand_geo(buckets, pose, 1.0, is_enemy, lod)
 		"hand_l":
-			_build_hand(buckets, pose, -1.0, is_enemy, lod)
+			KHand.append_hand_geo(buckets, pose, -1.0, is_enemy, lod)
 		"hip_l":
 			_build_hip(buckets, pose, -1.0, is_enemy, lod)
 		"hip_r":
@@ -742,128 +743,12 @@ static func _build_elbow(
 		var js := U.lod_seg(10, 8, lod)
 		U.append_joint_ellipsoid(b_iron, elbow_p, 0.060 * sc, 0.060 * sc, 0.058 * sc, js, U.col_v(0.74, 0.08, 0.0, 1.0))
 		U.append_joint_ellipsoid(b_mail, elbow_p, 0.056 * sc, 0.056 * sc, 0.054 * sc, U.lod_seg(8, 6, lod), U.col_v(0.54, 0.04, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, wrist_p, 0.050 * sc, 0.048 * sc, 0.048 * sc, U.lod_seg(8, 6, lod), U.col_v(0.56, 0.04, 0.0, 1.0))
+		U.append_joint_ellipsoid(b_mail, wrist_p - vam_dir * (0.022 * sc), 0.036 * sc, 0.036 * sc, 0.036 * sc, U.lod_seg(8, 6, lod), U.col_v(0.56, 0.04, 0.0, 1.0))
 
 
 # ==============================================================================
-# 4. HANDS: Hourglass Gothic Gauntlets + Articulated Fingers, Knuckles & Thumb
+# 4. HANDS: Delegated to knight_hand_geo_3d.gd (KHand.append_hand_geo)
 # ==============================================================================
-
-static func _build_hand(
-	buckets: Dictionary,
-	pose: Dictionary,
-	side: float,
-	is_enemy: bool,
-	lod: int
-) -> void:
-	var b_iron: Dictionary = buckets["iron"]
-	var b_trim: Dictionary = buckets["trim"]
-	var b_leath: Dictionary = buckets["leather"]
-	var sc: float = pose["bulk"]
-	var wrist_p: Vector3 = pose["wrist_r"] if side > 0.0 else pose["wrist_l"]
-	var hand_p: Vector3 = pose["hand_r"] if side > 0.0 else pose["hand_l"]
-
-	var fwd := (hand_p - wrist_p).normalized()
-	var up := Vector3.UP
-	var lat := fwd.cross(up).normalized()
-	up = lat.cross(fwd).normalized()
-	# Right-handed loft advancing along +fwd: ax_x = lat, ax_y = fwd, ax_z = up (lat x fwd == -up? Check!)
-	# Verify: fwd.cross(up) == lat -> lat.cross(fwd) == up -> (lat) x (fwd) == (+up)! Exact right-handed!
-
-	var cuff_back := wrist_p - fwd * (0.076 * sc)
-	var cuff_mid := wrist_p - fwd * (0.032 * sc)
-	var metacarp := hand_p - fwd * (0.008 * sc)
-	var knuckle := hand_p + fwd * (0.026 * sc)
-
-	# 4a. Hourglass Flared Gauntlet Cuff & Sculpted Back-of-Hand Shell
-	var c_segs := U.lod_seg(16, 10, lod, 8)
-	var c_rings: Array = [
-		U.ellipse_ring(cuff_back, lat, up, 0.068 * sc, 0.062 * sc, c_segs),
-		U.ellipse_ring(cuff_mid, lat, up, 0.056 * sc, 0.051 * sc, c_segs),
-		U.ellipse_ring(wrist_p, lat, up, 0.048 * sc, 0.044 * sc, c_segs),
-		U.ellipse_ring(metacarp, lat, up, 0.053 * sc, 0.041 * sc, c_segs),
-		U.ellipse_ring(knuckle, lat, up, 0.050 * sc, 0.035 * sc, c_segs),
-	]
-	var c_rcols: Array = [
-		U.col_v(0.86, 0.72, 0.20, 1.0),
-		U.col_v(0.92, 0.30, 0.0, 1.0),
-		U.col_v(0.68, 0.10, 0.0, 1.0),
-		U.col_v(0.94, 0.36, 0.0, 1.0),
-		U.col_v(0.96, 0.78, 0.15, 1.0),
-	]
-	U.append_loft(b_iron, c_rings, [0.0, 0.25, 0.48, 0.76, 1.0], true, true, true,
-		cuff_back - fwd * 0.006, knuckle + fwd * 0.012, U.COL_DEFAULT, c_rcols)
-
-	# Rolled gilded hourglass cuff rim
-	var rim_r0 := U.ellipse_ring(cuff_back - fwd * 0.006, lat, up, 0.067 * sc, 0.061 * sc, c_segs)
-	var rim_r1 := U.ellipse_ring(cuff_back + fwd * 0.004, lat, up, 0.072 * sc, 0.066 * sc, c_segs)
-	var rim_r2 := U.ellipse_ring(cuff_back + fwd * 0.013, lat, up, 0.065 * sc, 0.059 * sc, c_segs)
-	U.append_loft(b_trim, [rim_r0, rim_r1, rim_r2], [0.0, 0.5, 1.0], true, true, true,
-		null, null, U.col_v(0.98, 0.86, 0.90, 1.0))
-
-	# Dark inner leather palm lining
-	U.append_basis_box(b_leath, hand_p + fwd * (0.008 * sc) - up * (0.014 * sc),
-		fwd, up, lat, Vector3(0.058 * sc, 0.022 * sc, 0.076 * sc), U.col_v(0.55, 0.08, 0.0, 1.0))
-
-	# 4b. Overlapping Metacarpal Dorsal Lames & Sculpted 4-Ridge Knuckle Guard
-	for mi in 2:
-		var m_off := lerpf(-0.004, 0.014, float(mi)) * sc
-		U.append_basis_box(b_iron, metacarp + fwd * m_off + up * (0.025 * sc + float(mi) * 0.002),
-			fwd, up, lat, Vector3(0.020 * sc, 0.012 * sc, (0.088 - float(mi) * 0.004) * sc),
-			U.col_v(0.92, 0.52, 0.0, 1.0))
-
-	# Prominent sculpted 4-ridge Gothic knuckle guard bar (Enemy gets subtle spiky knuckle studs!)
-	var kn_bar_c := knuckle + up * (0.026 * sc)
-	U.append_bevel_strip(b_trim, kn_bar_c - lat * (0.044 * sc), kn_bar_c + lat * (0.044 * sc),
-		0.009 * sc, 0.011 * sc, U.col_v(0.98, 0.88, 0.85, 1.0))
-	for fi in 4:
-		var f_lat := lerpf(-0.032, 0.032, float(fi) / 3.0) * sc
-		var kn_p := knuckle + lat * f_lat + up * (0.028 * sc)
-		U.append_medallion(b_iron, kn_p, up, fwd, 0.009 * sc, 0.010 * sc,
-			(0.013 if is_enemy else 0.008) * sc, U.col_v(0.98, 0.90, 0.25, 1.0), 4)
-
-	# 4c. 4 Individually Articulated Curled Armored Fingers (2 phalanx segments desktop / 1 web) + Thumb
-	if lod >= U.LOD_WEB:
-		var f_segs := U.lod_seg(7, 5, lod)
-		var f_lens := [0.042, 0.048, 0.045, 0.036]
-		var f_rads := [0.0105, 0.0110, 0.0105, 0.0090]
-		for fi in 4:
-			var frac := float(fi) / 3.0
-			var f_lat := lerpf(-0.033, 0.033, frac) * sc
-			var flen: float = f_lens[fi] * sc
-			var frad: float = f_rads[fi] * sc
-			var p_kn := knuckle + lat * f_lat + up * (0.008 * sc)
-			var p_mid := p_kn + fwd * (flen * 0.72) - up * (flen * 0.42)
-			var p_tip := p_mid + fwd * (flen * 0.22) - up * (flen * 0.68) - fwd * (flen * 0.28)
-			if lod >= U.LOD_HIGH:
-				U.append_fluted_tube(b_iron, p_kn, p_mid, [frad, frad * 0.94], [frad * 0.88, frad * 0.84],
-					f_segs, 0, 0.0, up, 0.003 * sc, true, true, 0.92, 0.72)
-				U.append_fluted_tube(b_iron, p_mid, p_tip, [frad * 0.90, frad * 0.68], [frad * 0.82, frad * 0.62],
-					f_segs, 0, 0.0, fwd, 0.002 * sc, true, true, 0.86, 0.65)
-				U.append_joint_ellipsoid(b_trim, p_mid, frad * 0.95, frad * 0.85, frad * 0.95, 6,
-					U.col_v(0.95, 0.85, 0.60, 1.0))
-			else:
-				U.append_fluted_tube(b_iron, p_kn, p_tip, [frad, frad * 0.90, frad * 0.68], [frad * 0.88, frad * 0.82, frad * 0.62],
-					f_segs, 0, 0.0, up, 0.002 * sc, true, true, 0.90, 0.68)
-
-		# Segmented Armored Thumb wrapping the inner/medial side of grip
-		var th_sign := -side
-		var th0 := hand_p - fwd * (0.004 * sc) + lat * (th_sign * 0.044 * sc) - up * (0.002 * sc)
-		var th1 := th0 + fwd * (0.034 * sc) + lat * (th_sign * 0.010 * sc) - up * (0.012 * sc)
-		var th2 := th1 + fwd * (0.026 * sc) - lat * (th_sign * 0.018 * sc) - up * (0.016 * sc)
-		U.append_fluted_tube(b_iron, th0, th1, [0.013 * sc, 0.012 * sc], [0.012 * sc, 0.011 * sc],
-			f_segs, 0, 0.0, up, 0.003 * sc, true, true, 0.92, 0.70)
-		U.append_fluted_tube(b_iron, th1, th2, [0.0115 * sc, 0.0085 * sc], [0.0105 * sc, 0.008 * sc],
-			f_segs, 0, 0.0, up, 0.002 * sc, true, true, 0.88, 0.68)
-
-		if lod >= U.LOD_HIGH:
-			U.append_buckle(b_trim, wrist_p + up * (0.046 * sc), up, fwd, 0.020, 0.018, 0.006,
-				U.col_v(0.96, 0.84, 0.72, 1.0))
-	else:
-		# Ghost LOD: sleek closed armored fist
-		var fist_tip := hand_p + fwd * (0.068 * sc) - up * (0.018 * sc)
-		U.append_fluted_tube(b_iron, knuckle, fist_tip, [0.048 * sc, 0.032 * sc], [0.036 * sc, 0.026 * sc],
-			8, 0, 0.0, Vector3.ZERO, 0.0, true, true, 0.90, 0.40)
 
 
 # ==============================================================================
