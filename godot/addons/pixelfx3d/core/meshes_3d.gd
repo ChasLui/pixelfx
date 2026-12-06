@@ -41,9 +41,9 @@ static func quad_mesh() -> ArrayMesh:
 
 static func ribbon_mesh() -> ArrayMesh:
 	# High-craft sculpted 3D calligraphic crescent slash ribbon:
-	# 64 segments along 225 deg centered on +X, subtle vertical blade arch,
-	# raised spine bevel & graceful needle-tip taper (504 tris, 0 deg tris).
-	var segs := 64
+	# 64 segments (36 on Web) along 225 deg centered on +X, subtle vertical blade arch,
+	# raised spine bevel & graceful needle-tip taper (0 deg tris).
+	var segs := 36 if OS.has_feature("web") else 64
 	var arc_rad := deg_to_rad(225.0)
 	var rows := 5
 	var v_coords := PackedFloat32Array([0.0, 0.26, 0.60, 0.85, 1.0])
@@ -115,10 +115,11 @@ static func ribbon_mesh() -> ArrayMesh:
 
 
 static func shell_mesh() -> ArrayMesh:
-	# High-resolution smooth UV sphere: 36 radial segments x 24 rings, radius 1.0
+	# High-resolution smooth UV sphere: 36x24 desktop, 20x14 Web, radius 1.0
 	# 100% CW outward winding, exact unit radial normals, 0 degenerate pole tris.
-	var radial := 36
-	var rings := 24
+	var is_web := OS.has_feature("web")
+	var radial := 20 if is_web else 36
+	var rings := 14 if is_web else 24
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -222,10 +223,11 @@ static func solid_mesh() -> ArrayMesh:
 
 static func beam_mesh() -> ArrayMesh:
 	# Open tapered cylinder from y=0.0 to y=1.0:
-	# 28 radial segments x 14 height rings, smooth subtle taper, 100% CW outward winding
+	# 28x14 desktop, 16x8 Web, smooth subtle taper, 100% CW outward winding
 	# and exact analytical frustum normals so tornadoes & lightning bend without kinks.
-	var radial := 28
-	var rings := 14
+	var is_web := OS.has_feature("web")
+	var radial := 16 if is_web else 28
+	var rings := 8 if is_web else 14
 	var r_bot := 0.52
 	var r_top := 0.44
 	var dr := r_top - r_bot
@@ -338,71 +340,72 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	var blade_start := sw_origin + sw_dir * 0.16
 	var blade_tip := blade_start + sw_dir * blade_len
 
+	var is_web := OS.has_feature("web")
 	var pbr := _get_pbr_textures()
 
 	var root := Node3D.new()
 	root.name = "AdversaryKnight" if enemy_mode else "TarnishedKnight"
 
-	# 1. Forged Satin-Hammered Damascus Dark-Iron Armor PBR Materials (unique per knight!)
+	# 1. Forged Satin-Hammered Damascus Dark-Iron Armor PBR Material (unified skinned mesh!)
 	var iron_base := Color(0.095, 0.082, 0.098) if enemy_mode else Color(0.155, 0.178, 0.212)
 	var iron_edge := Color(0.32, 0.185, 0.130) if enemy_mode else Color(0.34, 0.39, 0.46)
 	var iron_filigree := Color(0.72, 0.42, 0.18) if enemy_mode else Color(0.80, 0.64, 0.30)
 	var iron_met := 0.90 if enemy_mode else 0.88
 	var iron_patina := 0.18 if enemy_mode else 0.14
-	var iron_foot_mat := _make_armor_material(
-		pbr, iron_base, iron_edge, iron_filigree,
-		iron_met, 0.34 if enemy_mode else 0.30, iron_patina,
-		0.20 if enemy_mode else 0.18, ankle_l.y, 1.0, 0.48
-	)
-	var iron_greave_mat := _make_armor_material(
-		pbr, iron_base, iron_edge, iron_filigree,
-		iron_met, 0.34 if enemy_mode else 0.30, iron_patina,
-		0.24 if enemy_mode else 0.22, knee_l.y, 1.0, 0.48
-	)
-	var iron_upper_mat := _make_armor_material(
+	var iron_mat := _make_armor_material(
 		pbr, iron_base, iron_edge, iron_filigree,
 		iron_met, 0.33 if enemy_mode else 0.29, iron_patina,
-		0.36 if enemy_mode else 0.32, torso_origin.y, 0.0, 0.48
+		0.32 if enemy_mode else 0.28, 0.0, 1.0, 0.48
 	)
 
-	# 2. Tarnished Gold / Crucible Antique Bronze Filigree PBR Materials (unique per knight!)
+	# 2. Tarnished Gold / Crucible Antique Bronze Filigree PBR Material
 	var trim_base := Color(0.54, 0.30, 0.14) if enemy_mode else Color(0.68, 0.53, 0.24)
 	var trim_edge := Color(0.86, 0.54, 0.26) if enemy_mode else Color(0.95, 0.80, 0.42)
-	var trim_greave_mat := _make_armor_material(
-		pbr, trim_base, trim_edge, trim_edge,
-		0.94, 0.24, 0.08, 0.08, knee_l.y, 0.50, 0.36
-	)
-	var trim_upper_mat := _make_armor_material(
-		pbr, trim_base, trim_edge, trim_edge,
-		0.94, 0.23, 0.08, 0.08, torso_origin.y, 0.0, 0.36
-	)
+	var mail_col := Color(0.20, 0.17, 0.19, 1.0) if enemy_mode else Color(0.25, 0.27, 0.31, 1.0)
+	var visor_em_col := Color(1.0, 0.38, 0.08, 1.0) if enemy_mode else Color(1.0, 0.78, 0.28, 1.0)
+	var visor_em_e := 3.2 if enemy_mode else 2.5
+	var trim_mat: ShaderMaterial = null
+	if is_web:
+		iron_mat.set_shader_parameter("u_trim_base_color", Vector3(trim_base.r, trim_base.g, trim_base.b))
+		iron_mat.set_shader_parameter("u_trim_edge_color", Vector3(trim_edge.r, trim_edge.g, trim_edge.b))
+		iron_mat.set_shader_parameter("u_mail_color", Vector3(mail_col.r, mail_col.g, mail_col.b))
+		iron_mat.set_shader_parameter("u_visor_emission", Vector3(visor_em_col.r * visor_em_e, visor_em_col.g * visor_em_e, visor_em_col.b * visor_em_e))
+	else:
+		trim_mat = _make_armor_material(
+			pbr, trim_base, trim_edge, trim_edge,
+			0.94, 0.23, 0.08, 0.08, 0.0, 0.50, 0.36
+		)
 
 	# 3. Forged Damascus Greatsword Blade Material (with ember_glow, ember_color & hit_flash)
+	var grip_col := Color(0.14, 0.055, 0.05, 1.0) if enemy_mode else Color(0.11, 0.085, 0.07, 1.0)
 	var weapon_mat := _make_weapon_material(
 		pbr,
 		Color(0.24, 0.22, 0.28) if enemy_mode else Color(0.46, 0.52, 0.60),
 		Color(0.66, 0.58, 0.68) if enemy_mode else Color(0.90, 0.94, 1.00),
 		Color(1.0, 0.34, 0.10, 1.0) if enemy_mode else Color(1.0, 0.72, 0.24, 1.0)
 	)
+	if is_web:
+		weapon_mat.set_shader_parameter("u_grip_color", Vector3(grip_col.r, grip_col.g, grip_col.b))
 
-	# 4. Riveted Iron Chainmail Under-Layer PBR Material (unique per knight)
-	var chainmail_mat := _make_chainmail_material(
-		pbr,
-		Color(0.20, 0.17, 0.19, 1.0) if enemy_mode else Color(0.25, 0.27, 0.31, 1.0)
-	)
+	# 4. Riveted Iron Chainmail Under-Layer PBR Material (desktop separate draw; Web merges into KnightArmorIron)
+	var chainmail_mat: StandardMaterial3D = null
+	if not is_web:
+		chainmail_mat = _make_chainmail_material(pbr, mail_col)
 
-	# 5. Contoured Dark Leather Sword-Grip Material
-	var grip_mat := StandardMaterial3D.new()
-	grip_mat.albedo_color = Color(0.14, 0.055, 0.05, 1.0) if enemy_mode else Color(0.11, 0.085, 0.07, 1.0)
-	grip_mat.metallic = 0.08
-	grip_mat.roughness = 0.84
+	# 5. Contoured Dark Leather Sword-Grip Material (desktop separate draw; Web merges into WeaponBlade)
+	var grip_mat: StandardMaterial3D = null
+	if not is_web:
+		grip_mat = StandardMaterial3D.new()
+		grip_mat.albedo_color = grip_col
+		grip_mat.metallic = 0.08
+		grip_mat.roughness = 0.84
 
 	# 6. Subtle Glowing Grace-Gold / Smoldering Amber Visor Eye Slit
 	var visor_mat := StandardMaterial3D.new()
 	visor_mat.albedo_color = Color(0.02, 0.01, 0.01, 1.0)
 	visor_mat.emission_enabled = true
-	visor_mat.emission = Color(1.0, 0.38, 0.08, 1.0) if enemy_mode else Color(1.0, 0.78, 0.28, 1.0)
-	visor_mat.emission_energy_multiplier = 3.2 if enemy_mode else 2.5
+	visor_mat.emission = visor_em_col
+	visor_mat.emission_energy_multiplier = visor_em_e
 
 	# 7. Wind-Rippled Tattered Heraldic Mantle / Crucible Cape (with wind_gust & cloak_whip)
 	var cloak_mat := _make_cloak_material(
@@ -412,48 +415,28 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 		1.18 if enemy_mode else 1.0
 	)
 
-	# --- 1. PelvisPivot (root articulated hub at torso_origin) ---
+	# --- 1..8: Full 17-Joint Node3D Pivot Hierarchy (preserves markers, shield, cloak & verify contract) ---
 	var pelvis_pivot := Node3D.new()
 	pelvis_pivot.name = "PelvisPivot"
 	pelvis_pivot.position = torso_origin
 	root.add_child(pelvis_pivot)
 
-	pelvis_pivot.add_child(_make_mesh_node("PelvisArmorIron",
-		_build_joint_mesh("pelvis_iron", enemy_mode, -torso_origin), iron_upper_mat))
-	pelvis_pivot.add_child(_make_mesh_node("PelvisArmorTrim",
-		_build_joint_mesh("pelvis_trim", enemy_mode, -torso_origin), trim_upper_mat))
-	pelvis_pivot.add_child(_make_mesh_node("PelvisChainmail",
-		_build_joint_mesh("pelvis_under", enemy_mode, -torso_origin), chainmail_mat))
-
-	# --- 2. TorsoPivot (child of PelvisPivot at Vector3.ZERO, backward-compat!) ---
 	var torso_pivot := Node3D.new()
 	torso_pivot.name = "TorsoPivot"
 	torso_pivot.position = Vector3.ZERO
 	pelvis_pivot.add_child(torso_pivot)
 
-	torso_pivot.add_child(_make_mesh_node("TorsoArmorIron",
-		_build_joint_mesh("torso_iron", enemy_mode, -torso_origin), iron_upper_mat))
-	torso_pivot.add_child(_make_mesh_node("TorsoArmorTrim",
-		_build_joint_mesh("torso_trim", enemy_mode, -torso_origin), trim_upper_mat))
-	torso_pivot.add_child(_make_mesh_node("TorsoUnderLayer",
-		_build_joint_mesh("torso_under", enemy_mode, -torso_origin), chainmail_mat))
-
-	# --- 3. HeadPivot (child of TorsoPivot at neck_origin_world - torso_origin) ---
 	var head_pivot := Node3D.new()
 	head_pivot.name = "HeadPivot"
 	head_pivot.position = neck_origin_world - torso_origin
 	torso_pivot.add_child(head_pivot)
 
-	head_pivot.add_child(_make_mesh_node("HeadArmorIron",
-		_build_joint_mesh("head_iron", enemy_mode, -neck_origin_world), iron_upper_mat))
-	head_pivot.add_child(_make_mesh_node("HeadArmorTrim",
-		_build_joint_mesh("head_trim", enemy_mode, -neck_origin_world), trim_upper_mat))
-	head_pivot.add_child(_make_mesh_node("HeadNeckSeal",
-		_build_joint_mesh("head_under", enemy_mode, -neck_origin_world), chainmail_mat))
-	head_pivot.add_child(_make_mesh_node("VisorGlow",
-		_build_part_mesh("_build_knight_visor_geo", enemy_mode, -neck_origin_world), visor_mat))
+	if not is_web:
+		var visor_mi := _make_mesh_node("VisorGlow",
+			_build_part_mesh("_build_knight_visor_geo", enemy_mode, -neck_origin_world), visor_mat)
+		visor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head_pivot.add_child(visor_mi)
 
-	# --- 4. CloakPivot (child of TorsoPivot at cloak_origin_world - torso_origin) ---
 	var cloak_pivot := Node3D.new()
 	cloak_pivot.name = "CloakPivot"
 	cloak_pivot.position = cloak_origin_world - torso_origin
@@ -468,48 +451,35 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	cloak_pivot.add_child(_make_mesh_node("CloakMesh",
 		_build_mesh(c_verts, c_norms, c_uvs, c_idxs, true), cloak_mat))
 
-	# --- 5. Right Arm Chain: ShoulderRPivot -> ElbowRPivot -> HandRPivot -> WeaponPivot ---
 	var shoulder_r_pivot := Node3D.new()
 	shoulder_r_pivot.name = "ShoulderRPivot"
 	shoulder_r_pivot.position = shld_r - torso_origin
 	torso_pivot.add_child(shoulder_r_pivot)
-
-	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRArmorIron",
-		_build_joint_mesh("shoulder_r_iron", enemy_mode, -shld_r), iron_upper_mat))
-	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRArmorTrim",
-		_build_joint_mesh("shoulder_r_trim", enemy_mode, -shld_r), trim_upper_mat))
-	shoulder_r_pivot.add_child(_make_mesh_node("ShoulderRJointSeal",
-		_build_joint_mesh("shoulder_r_under", enemy_mode, -shld_r), chainmail_mat))
 
 	var elbow_r_pivot := Node3D.new()
 	elbow_r_pivot.name = "ElbowRPivot"
 	elbow_r_pivot.position = elbow_r - shld_r
 	shoulder_r_pivot.add_child(elbow_r_pivot)
 
-	elbow_r_pivot.add_child(_make_mesh_node("ElbowRArmorIron",
-		_build_joint_mesh("elbow_r_iron", enemy_mode, -elbow_r), iron_upper_mat))
-	elbow_r_pivot.add_child(_make_mesh_node("ElbowRJointSeal",
-		_build_joint_mesh("elbow_r_under", enemy_mode, -elbow_r), chainmail_mat))
-
 	var hand_r_pivot := Node3D.new()
 	hand_r_pivot.name = "HandRPivot"
 	hand_r_pivot.position = hand_r - elbow_r
 	elbow_r_pivot.add_child(hand_r_pivot)
-
-	hand_r_pivot.add_child(_make_mesh_node("HandRArmorIron",
-		_build_joint_mesh("hand_r_iron", enemy_mode, -hand_r), iron_upper_mat))
 
 	var weapon_pivot := Node3D.new()
 	weapon_pivot.name = "WeaponPivot"
 	weapon_pivot.position = Vector3.ZERO
 	hand_r_pivot.add_child(weapon_pivot)
 
-	weapon_pivot.add_child(_make_mesh_node("WeaponBlade",
-		_build_part_mesh("_build_weapon_blade_geo", enemy_mode, -hand_r), weapon_mat))
-	weapon_pivot.add_child(_make_mesh_node("WeaponHiltTrim",
-		_build_part_mesh("_build_weapon_trim_geo", enemy_mode, -hand_r), trim_upper_mat))
-	weapon_pivot.add_child(_make_mesh_node("WeaponGrip",
-		_build_part_mesh("_build_weapon_grip_geo", enemy_mode, -hand_r), grip_mat))
+	if is_web:
+		weapon_pivot.add_child(_make_mesh_node("WeaponBlade",
+			_build_merged_weapon_mesh(enemy_mode, -hand_r), weapon_mat))
+	else:
+		weapon_pivot.add_child(_make_mesh_node("WeaponBlade",
+			_build_part_mesh("_build_weapon_blade_geo", enemy_mode, -hand_r), weapon_mat))
+		var grip_mi := _make_mesh_node("WeaponGrip",
+			_build_part_mesh("_build_weapon_grip_geo", enemy_mode, -hand_r), grip_mat)
+		weapon_pivot.add_child(grip_mi)
 
 	var blade_base_marker := Marker3D.new()
 	blade_base_marker.name = "WeaponBaseMarker"
@@ -521,36 +491,20 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	blade_tip_marker.position = blade_tip - hand_r
 	weapon_pivot.add_child(blade_tip_marker)
 
-	# --- 6. Left Arm Chain: ShoulderLPivot -> ElbowLPivot -> HandLPivot -> OffhandPivot ---
 	var shoulder_l_pivot := Node3D.new()
 	shoulder_l_pivot.name = "ShoulderLPivot"
 	shoulder_l_pivot.position = shld_l - torso_origin
 	torso_pivot.add_child(shoulder_l_pivot)
-
-	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLArmorIron",
-		_build_joint_mesh("shoulder_l_iron", enemy_mode, -shld_l), iron_upper_mat))
-	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLArmorTrim",
-		_build_joint_mesh("shoulder_l_trim", enemy_mode, -shld_l), trim_upper_mat))
-	shoulder_l_pivot.add_child(_make_mesh_node("ShoulderLJointSeal",
-		_build_joint_mesh("shoulder_l_under", enemy_mode, -shld_l), chainmail_mat))
 
 	var elbow_l_pivot := Node3D.new()
 	elbow_l_pivot.name = "ElbowLPivot"
 	elbow_l_pivot.position = elbow_l - shld_l
 	shoulder_l_pivot.add_child(elbow_l_pivot)
 
-	elbow_l_pivot.add_child(_make_mesh_node("ElbowLArmorIron",
-		_build_joint_mesh("elbow_l_iron", enemy_mode, -elbow_l), iron_upper_mat))
-	elbow_l_pivot.add_child(_make_mesh_node("ElbowLJointSeal",
-		_build_joint_mesh("elbow_l_under", enemy_mode, -elbow_l), chainmail_mat))
-
 	var hand_l_pivot := Node3D.new()
 	hand_l_pivot.name = "HandLPivot"
 	hand_l_pivot.position = hand_l - elbow_l
 	elbow_l_pivot.add_child(hand_l_pivot)
-
-	hand_l_pivot.add_child(_make_mesh_node("HandLArmorIron",
-		_build_joint_mesh("hand_l_iron", enemy_mode, -hand_l), iron_upper_mat))
 
 	var offhand_pivot := Node3D.new()
 	offhand_pivot.name = "OffhandPivot"
@@ -560,88 +514,139 @@ static func build_tarnished_dummy(parent: Node3D = null, is_enemy: bool = false)
 	var heater_shield := Node3D.new()
 	heater_shield.name = "HeaterShield"
 	heater_shield.visible = enemy_mode
-	heater_shield.add_child(_make_mesh_node("ShieldPlate",
-		_build_joint_mesh("shield_iron", enemy_mode, Vector3.ZERO), iron_upper_mat))
-	heater_shield.add_child(_make_mesh_node("ShieldTrim",
-		_build_joint_mesh("shield_trim", enemy_mode, Vector3.ZERO), trim_upper_mat))
+	if is_web:
+		heater_shield.add_child(_make_mesh_node("ShieldPlate",
+			_build_merged_shield_mesh(enemy_mode), iron_mat))
+	else:
+		heater_shield.add_child(_make_mesh_node("ShieldPlate",
+			_build_joint_mesh("shield_iron", enemy_mode, Vector3.ZERO), iron_mat))
+		var sh_trim_mi := _make_mesh_node("ShieldTrim",
+			_build_joint_mesh("shield_trim", enemy_mode, Vector3.ZERO), trim_mat)
+		heater_shield.add_child(sh_trim_mi)
 	offhand_pivot.add_child(heater_shield)
 
-	# --- 7. Left Leg Chain: HipLPivot -> KneeLPivot -> FootLPivot ---
 	var hip_l_pivot := Node3D.new()
 	hip_l_pivot.name = "HipLPivot"
 	hip_l_pivot.position = hip_l - torso_origin
 	pelvis_pivot.add_child(hip_l_pivot)
-
-	hip_l_pivot.add_child(_make_mesh_node("HipLArmorIron",
-		_build_joint_mesh("hip_l_iron", enemy_mode, -hip_l), iron_upper_mat))
-	hip_l_pivot.add_child(_make_mesh_node("HipLJointSeal",
-		_build_joint_mesh("hip_l_under", enemy_mode, -hip_l), chainmail_mat))
 
 	var knee_l_pivot := Node3D.new()
 	knee_l_pivot.name = "KneeLPivot"
 	knee_l_pivot.position = knee_l - hip_l
 	hip_l_pivot.add_child(knee_l_pivot)
 
-	knee_l_pivot.add_child(_make_mesh_node("KneeLArmorIron",
-		_build_joint_mesh("knee_l_iron", enemy_mode, -knee_l), iron_greave_mat))
-	knee_l_pivot.add_child(_make_mesh_node("KneeLArmorTrim",
-		_build_joint_mesh("knee_l_trim", enemy_mode, -knee_l), trim_greave_mat))
-	knee_l_pivot.add_child(_make_mesh_node("KneeLJointSeal",
-		_build_joint_mesh("knee_l_under", enemy_mode, -knee_l), chainmail_mat))
-
 	var foot_l_pivot := Node3D.new()
 	foot_l_pivot.name = "FootLPivot"
 	foot_l_pivot.position = ankle_l - knee_l
 	knee_l_pivot.add_child(foot_l_pivot)
 
-	foot_l_pivot.add_child(_make_mesh_node("FootLArmorIron",
-		_build_joint_mesh("foot_l_iron", enemy_mode, -ankle_l), iron_foot_mat))
-
-	# --- 8. Right Leg Chain: HipRPivot -> KneeRPivot -> FootRPivot ---
 	var hip_r_pivot := Node3D.new()
 	hip_r_pivot.name = "HipRPivot"
 	hip_r_pivot.position = hip_r - torso_origin
 	pelvis_pivot.add_child(hip_r_pivot)
-
-	hip_r_pivot.add_child(_make_mesh_node("HipRArmorIron",
-		_build_joint_mesh("hip_r_iron", enemy_mode, -hip_r), iron_upper_mat))
-	hip_r_pivot.add_child(_make_mesh_node("HipRJointSeal",
-		_build_joint_mesh("hip_r_under", enemy_mode, -hip_r), chainmail_mat))
 
 	var knee_r_pivot := Node3D.new()
 	knee_r_pivot.name = "KneeRPivot"
 	knee_r_pivot.position = knee_r - hip_r
 	hip_r_pivot.add_child(knee_r_pivot)
 
-	knee_r_pivot.add_child(_make_mesh_node("KneeRArmorIron",
-		_build_joint_mesh("knee_r_iron", enemy_mode, -knee_r), iron_greave_mat))
-	knee_r_pivot.add_child(_make_mesh_node("KneeRArmorTrim",
-		_build_joint_mesh("knee_r_trim", enemy_mode, -knee_r), trim_greave_mat))
-	knee_r_pivot.add_child(_make_mesh_node("KneeRJointSeal",
-		_build_joint_mesh("knee_r_under", enemy_mode, -knee_r), chainmail_mat))
-
 	var foot_r_pivot := Node3D.new()
 	foot_r_pivot.name = "FootRPivot"
 	foot_r_pivot.position = ankle_r - knee_r
 	knee_r_pivot.add_child(foot_r_pivot)
 
-	foot_r_pivot.add_child(_make_mesh_node("FootRArmorIron",
-		_build_joint_mesh("foot_r_iron", enemy_mode, -ankle_r), iron_foot_mat))
+	# --- Rigid-Weighted Skeleton3D Batching: collapses 34 armor/trim/chainmail draws -> 3 draws! ---
+	var skel := Skeleton3D.new()
+	skel.name = "KnightSkeleton"
+	root.add_child(skel)
+
+	var bone_specs := [
+		["pelvis", -1, torso_origin],
+		["torso", 0, Vector3.ZERO],
+		["head", 1, neck_origin_world - torso_origin],
+		["shoulder_r", 1, shld_r - torso_origin],
+		["elbow_r", 3, elbow_r - shld_r],
+		["hand_r", 4, hand_r - elbow_r],
+		["weapon", 5, Vector3.ZERO],
+		["shoulder_l", 1, shld_l - torso_origin],
+		["elbow_l", 7, elbow_l - shld_l],
+		["hand_l", 8, hand_l - elbow_l],
+		["offhand", 9, Vector3.ZERO],
+		["hip_l", 0, hip_l - torso_origin],
+		["knee_l", 11, knee_l - hip_l],
+		["foot_l", 12, ankle_l - knee_l],
+		["hip_r", 0, hip_r - torso_origin],
+		["knee_r", 14, knee_r - hip_r],
+		["foot_r", 15, ankle_r - knee_r],
+	]
+	var bone_map: Dictionary = {}
+	for bi in bone_specs.size():
+		var bs: Array = bone_specs[bi]
+		var bname: String = bs[0]
+		var bparent: int = bs[1]
+		var brest: Vector3 = bs[2]
+		skel.add_bone(bname)
+		if bparent >= 0:
+			skel.set_bone_parent(bi, bparent)
+		skel.set_bone_rest(bi, Transform3D(Basis.IDENTITY, brest))
+		bone_map[bname] = bi
+	skel.reset_bone_poses()
+
+	var skin := Skin.new()
+	for bi in bone_specs.size():
+		skin.add_bind(bi, skel.get_bone_global_rest(bi).affine_inverse())
+
+	var iron_parts := [
+		["pelvis_iron", 0, 0.0], ["torso_iron", 1, 0.0], ["head_iron", 2, 0.0],
+		["shoulder_r_iron", 3, 0.0], ["elbow_r_iron", 4, 0.0], ["hand_r_iron", 5, 0.0],
+		["shoulder_l_iron", 7, 0.0], ["elbow_l_iron", 8, 0.0], ["hand_l_iron", 9, 0.0],
+		["hip_l_iron", 11, 0.0], ["knee_l_iron", 12, 0.0], ["foot_l_iron", 13, 0.0],
+		["hip_r_iron", 14, 0.0], ["knee_r_iron", 15, 0.0], ["foot_r_iron", 16, 0.0],
+	]
+	var trim_parts := [
+		["pelvis_trim", 0, 1.0], ["torso_trim", 1, 1.0], ["head_trim", 2, 1.0],
+		["shoulder_r_trim", 3, 1.0], ["weapon_trim", 6, 1.0],
+		["shoulder_l_trim", 7, 1.0], ["knee_l_trim", 12, 1.0], ["knee_r_trim", 15, 1.0],
+	]
+	var mail_parts := [
+		["pelvis_under", 0, 2.0], ["torso_under", 1, 2.0], ["head_under", 2, 2.0],
+		["shoulder_r_under", 3, 2.0], ["elbow_r_under", 4, 2.0],
+		["shoulder_l_under", 7, 2.0], ["elbow_l_under", 8, 2.0],
+		["hip_l_under", 11, 2.0], ["knee_l_under", 12, 2.0],
+		["hip_r_under", 14, 2.0], ["knee_r_under", 15, 2.0],
+	]
+	if is_web:
+		# Merge iron + trim + chainmail + glowing visor into 1 single skinned draw call via vertex COLOR.rgb tags
+		var combined_parts := iron_parts.duplicate()
+		combined_parts.append_array(trim_parts)
+		combined_parts.append_array(mail_parts)
+		combined_parts.append(["head_visor", 2, 3.0])
+		var iron_mesh := _build_skinned_knight_mesh(enemy_mode, combined_parts, true)
+		var iron_mi := _make_skinned_mesh_node("KnightArmorIron", iron_mesh, iron_mat, skin, true)
+		skel.add_child(iron_mi)
+	else:
+		var iron_mesh := _build_skinned_knight_mesh(enemy_mode, iron_parts, false)
+		var iron_mi := _make_skinned_mesh_node("KnightArmorIron", iron_mesh, iron_mat, skin, true)
+		skel.add_child(iron_mi)
+
+		var trim_mesh := _build_skinned_knight_mesh(enemy_mode, trim_parts, false)
+		var trim_mi := _make_skinned_mesh_node("KnightArmorTrim", trim_mesh, trim_mat, skin, true)
+		skel.add_child(trim_mi)
+
+		var mail_mesh := _build_skinned_knight_mesh(enemy_mode, mail_parts, false)
+		var mail_mi := _make_skinned_mesh_node("KnightChainmail", mail_mesh, chainmail_mat, skin, true)
+		skel.add_child(mail_mi)
 
 	# --- 9. Expose Backward-Compatible Metas & Full 17-Joint Rig Contract ---
-	var armor_mats: Array = [
-		iron_foot_mat,
-		iron_greave_mat,
-		iron_upper_mat,
-		trim_greave_mat,
-		trim_upper_mat,
-	]
+	var armor_mats: Array = [iron_mat] if is_web else [iron_mat, trim_mat]
 	root.set_meta("torso_pivot", torso_pivot)
 	root.set_meta("weapon_pivot", weapon_pivot)
 	root.set_meta("cloak_mat", cloak_mat)
 	root.set_meta("weapon_mat", weapon_mat)
 	root.set_meta("rig", {
 		"root": root,
+		"skeleton": skel,
+		"bone_map": bone_map,
 		"pelvis": pelvis_pivot,
 		"torso": torso_pivot,
 		"head": head_pivot,
@@ -763,46 +768,53 @@ static func _get_pbr_textures() -> Dictionary:
 	if all_alive:
 		return out
 
-	const SZ := 256
-	const MASK := 255
-	const TOTAL := SZ * SZ
+	var is_web := OS.has_feature("web")
+	var SZ := 64 if is_web else 256
+	var MASK := SZ - 1
+	var TOTAL := SZ * SZ
+	var freq_scale := 256.0 / float(SZ)
 
-	# 1. Native C++ FastNoiseLite seamless 256x256 base layers (<8 ms total)
+	# 1. Native C++ FastNoiseLite seamless base layers
 	var fn_hammer := FastNoiseLite.new()
 	fn_hammer.noise_type = FastNoiseLite.TYPE_CELLULAR
 	fn_hammer.seed = 4109
-	fn_hammer.frequency = 0.044
-	fn_hammer.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	fn_hammer.frequency = 0.044 * freq_scale
+	fn_hammer.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED if is_web else FastNoiseLite.DISTANCE_EUCLIDEAN
 	fn_hammer.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	var img_hammer := fn_hammer.get_seamless_image(SZ, SZ, false, false, 0.15, true)
 	var d_hammer := img_hammer.get_data()
 
 	var fn_damascus := FastNoiseLite.new()
-	fn_damascus.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn_damascus.noise_type = FastNoiseLite.TYPE_SIMPLEX if is_web else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	fn_damascus.seed = 7331
-	fn_damascus.frequency = 0.022
+	fn_damascus.frequency = 0.024 * freq_scale
 	fn_damascus.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	fn_damascus.fractal_octaves = 4
+	fn_damascus.fractal_octaves = 2 if is_web else 4
 	fn_damascus.fractal_lacunarity = 2.05
 	fn_damascus.fractal_gain = 0.50
-	fn_damascus.domain_warp_enabled = true
-	fn_damascus.domain_warp_amplitude = 34.0
-	fn_damascus.domain_warp_frequency = 0.016
+	if not is_web:
+		fn_damascus.domain_warp_enabled = true
+		fn_damascus.domain_warp_amplitude = 34.0 / freq_scale
+		fn_damascus.domain_warp_frequency = 0.016 * freq_scale
 	var img_damascus := fn_damascus.get_seamless_image(SZ, SZ, false, false, 0.15, true)
 	var d_damascus := img_damascus.get_data()
 
 	var fn_grit := FastNoiseLite.new()
 	fn_grit.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fn_grit.seed = 9001
-	fn_grit.frequency = 0.12
+	fn_grit.frequency = 0.12 * freq_scale
 	fn_grit.fractal_type = FastNoiseLite.FRACTAL_FBM
-	fn_grit.fractal_octaves = 3
+	fn_grit.fractal_octaves = 2 if is_web else 3
 	var img_grit := fn_grit.get_seamless_image(SZ, SZ, false, false, 0.12, true)
 	var d_grit := img_grit.get_data()
 
 	# 2. Build Satin-Hammered Damascus + Engraved Gothic Filigree heightfield & maps
 	var heights := PackedFloat32Array()
-	heights.resize(TOTAL)
+	var height_l8 := PackedByteArray()
+	if is_web:
+		height_l8.resize(TOTAL)
+	else:
+		heights.resize(TOTAL)
 	var alb_bytes := PackedByteArray()
 	alb_bytes.resize(TOTAL * 4)
 	var orm_bytes := PackedByteArray()
@@ -843,7 +855,10 @@ static func _get_pbr_textures() -> Dictionary:
 
 			# Refined low-relief heightfield so forged plates gleam cleanly with micro-peening
 			var h := dimple * 0.26 + dam * 0.16 + grit * 0.08 + brush * 0.04 + filigree * 0.34
-			heights[idx] = h
+			if is_web:
+				height_l8[idx] = clampi(int(h * 255.0), 0, 255)
+			else:
+				heights[idx] = h
 
 			# Albedo luminance with rich Damascus watered-steel bands
 			var pit_dark := lerpf(0.76, 1.0, dimple)
@@ -867,28 +882,40 @@ static func _get_pbr_textures() -> Dictionary:
 			orm_bytes[p3 + 1] = clampi(int(rough * 255.0), 0, 255)
 			orm_bytes[p3 + 2] = clampi(int(metal * 255.0), 0, 255)
 
-	# 3. Seamless tangent-space Normal Map via refined periodic central differences
-	var nrm_bytes := PackedByteArray()
-	nrm_bytes.resize(TOTAL * 3)
-	var nrm_strength := 1.85
-	for y in range(SZ):
-		var ym := ((y - 1) & MASK) * SZ
-		var y0 := y * SZ
-		var yp := ((y + 1) & MASK) * SZ
-		for x in range(SZ):
-			var xm := (x - 1) & MASK
-			var xp := (x + 1) & MASK
-			var dx := (heights[y0 + xp] - heights[y0 + xm]) * nrm_strength
-			var dy := (heights[yp + x] - heights[ym + x]) * nrm_strength
-			var inv_l := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
-			var p3 := (y0 + x) * 3
-			nrm_bytes[p3] = clampi(int((-dx * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
-			nrm_bytes[p3 + 1] = clampi(int((-dy * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
-			nrm_bytes[p3 + 2] = clampi(int((inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+	# 3. Seamless tangent-space Normal Map
+	var armor_nrm_tex: ImageTexture
+	if is_web:
+		var a_nimg := Image.create_from_data(SZ, SZ, false, Image.FORMAT_L8, height_l8)
+		a_nimg.bump_map_to_normal_map(2.2)
+		a_nimg.generate_mipmaps()
+		armor_nrm_tex = ImageTexture.create_from_image(a_nimg)
+	else:
+		var nrm_bytes := PackedByteArray()
+		nrm_bytes.resize(TOTAL * 3)
+		var nrm_strength := 1.85
+		for y in range(SZ):
+			var ym := ((y - 1) & MASK) * SZ
+			var y0 := y * SZ
+			var yp := ((y + 1) & MASK) * SZ
+			for x in range(SZ):
+				var xm := (x - 1) & MASK
+				var xp := (x + 1) & MASK
+				var dx := (heights[y0 + xp] - heights[y0 + xm]) * nrm_strength
+				var dy := (heights[yp + x] - heights[ym + x]) * nrm_strength
+				var inv_l := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
+				var p3 := (y0 + x) * 3
+				nrm_bytes[p3] = clampi(int((-dx * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+				nrm_bytes[p3 + 1] = clampi(int((-dy * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+				nrm_bytes[p3 + 2] = clampi(int((inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+		armor_nrm_tex = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, nrm_bytes)
 
-	# 4. Seamless 256x256 Riveted Interlocking Iron Chainmail PBR Set (16x16 link grid)
+	# 4. Seamless Riveted Interlocking Iron Chainmail PBR Set (16x16 link grid)
 	var m_heights := PackedFloat32Array()
-	m_heights.resize(TOTAL)
+	var m_height_l8 := PackedByteArray()
+	if is_web:
+		m_height_l8.resize(TOTAL)
+	else:
+		m_heights.resize(TOTAL)
 	var m_alb := PackedByteArray()
 	m_alb.resize(TOTAL * 4)
 	var m_orm := PackedByteArray()
@@ -919,7 +946,11 @@ static func _get_pbr_textures() -> Dictionary:
 					if ring_h > best_h:
 						best_h = ring_h
 
-			m_heights[idx] = best_h + grit * 0.04
+			var mh := best_h + grit * 0.04
+			if is_web:
+				m_height_l8[idx] = clampi(int(mh * 240.0), 0, 255)
+			else:
+				m_heights[idx] = mh
 			var is_metal := clampf(best_h * 1.45, 0.0, 1.0)
 			var base_v := lerpf(0.15, 0.84 + (grit - 0.5) * 0.16, is_metal) * (0.68 + 0.32 * best_h)
 			var p4 := idx * 4
@@ -936,37 +967,45 @@ static func _get_pbr_textures() -> Dictionary:
 			m_orm[p3 + 1] = clampi(int(rough * 255.0), 0, 255)
 			m_orm[p3 + 2] = clampi(int(met * 255.0), 0, 255)
 
-	var m_nrm := PackedByteArray()
-	m_nrm.resize(TOTAL * 3)
-	var m_str := 4.4
-	for y in range(SZ):
-		var ym := ((y - 1) & MASK) * SZ
-		var y0 := y * SZ
-		var yp := ((y + 1) & MASK) * SZ
-		for x in range(SZ):
-			var xm := (x - 1) & MASK
-			var xp := (x + 1) & MASK
-			var dx := (m_heights[y0 + xp] - m_heights[y0 + xm]) * m_str
-			var dy := (m_heights[yp + x] - m_heights[ym + x]) * m_str
-			var inv_l := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
-			var p3 := (y0 + x) * 3
-			m_nrm[p3] = clampi(int((-dx * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
-			m_nrm[p3 + 1] = clampi(int((-dy * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
-			m_nrm[p3 + 2] = clampi(int((inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+	var mail_nrm_tex: ImageTexture
+	if is_web:
+		var m_nimg := Image.create_from_data(SZ, SZ, false, Image.FORMAT_L8, m_height_l8)
+		m_nimg.bump_map_to_normal_map(4.2)
+		m_nimg.generate_mipmaps()
+		mail_nrm_tex = ImageTexture.create_from_image(m_nimg)
+	else:
+		var m_nrm := PackedByteArray()
+		m_nrm.resize(TOTAL * 3)
+		var m_str := 4.4
+		for y in range(SZ):
+			var ym := ((y - 1) & MASK) * SZ
+			var y0 := y * SZ
+			var yp := ((y + 1) & MASK) * SZ
+			for x in range(SZ):
+				var xm := (x - 1) & MASK
+				var xp := (x + 1) & MASK
+				var dx := (m_heights[y0 + xp] - m_heights[y0 + xm]) * m_str
+				var dy := (m_heights[yp + x] - m_heights[ym + x]) * m_str
+				var inv_l := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
+				var p3 := (y0 + x) * 3
+				m_nrm[p3] = clampi(int((-dx * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+				m_nrm[p3 + 1] = clampi(int((-dy * inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+				m_nrm[p3 + 2] = clampi(int((inv_l * 0.5 + 0.5) * 255.0), 0, 255)
+		mail_nrm_tex = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, m_nrm)
 
 	out["armor_albedo"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGBA8, alb_bytes)
-	out["armor_normal"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, nrm_bytes)
+	out["armor_normal"] = armor_nrm_tex
 	out["armor_orm"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, orm_bytes)
 	out["mail_albedo"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGBA8, m_alb)
-	out["mail_normal"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, m_nrm)
+	out["mail_normal"] = mail_nrm_tex
 	out["mail_orm"] = _make_mip_texture(SZ, SZ, Image.FORMAT_RGB8, m_orm)
 
 	var sh_armor := Shader.new()
-	sh_armor.code = _SHADER_ARMOR_PBR
+	sh_armor.code = _SHADER_ARMOR_PBR_WEB if is_web else _SHADER_ARMOR_PBR
 	out["sh_armor"] = sh_armor
 
 	var sh_weapon := Shader.new()
-	sh_weapon.code = _SHADER_WEAPON_PBR
+	sh_weapon.code = _SHADER_WEAPON_PBR_WEB if is_web else _SHADER_WEAPON_PBR
 	out["sh_weapon"] = sh_weapon
 
 	var sh_cloak := Shader.new()
@@ -1311,6 +1350,189 @@ void fragment() {
 }
 """
 
+# WebGL2-optimized armor shader: merges Iron + Gold Trim into 1 draw via vertex COLOR.r and trims 5->3 texture taps
+const _SHADER_ARMOR_PBR_WEB := """
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D u_albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D u_normal_tex : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D u_orm_tex : repeat_enable, filter_linear_mipmap;
+
+uniform vec3 u_base_color : source_color = vec3(0.155, 0.178, 0.212);
+uniform vec3 u_edge_color : source_color = vec3(0.34, 0.39, 0.46);
+uniform vec3 u_filigree_color : source_color = vec3(0.80, 0.64, 0.30);
+uniform vec3 u_trim_base_color : source_color = vec3(0.68, 0.53, 0.24);
+uniform vec3 u_trim_edge_color : source_color = vec3(0.95, 0.80, 0.42);
+uniform vec3 u_mail_color : source_color = vec3(0.25, 0.27, 0.31);
+uniform vec3 u_visor_emission = vec3(2.5, 1.95, 0.70);
+uniform float u_metallic = 0.88;
+uniform float u_roughness = 0.29;
+uniform float u_patina = 0.14;
+uniform float u_filigree_strength = 0.30;
+uniform float u_y_offset = 0.0;
+uniform float u_ash_strength = 1.0;
+uniform float u_normal_depth = 0.48;
+
+uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
+uniform float status_strength = 0.0;
+uniform float hit_flash = 0.0;
+
+varying vec3 v_obj_pos;
+varying vec3 v_obj_nrm;
+varying vec3 v_mat_tag;
+
+void vertex() {
+	v_obj_pos = VERTEX;
+	v_obj_nrm = NORMAL;
+	v_mat_tag = COLOR.rgb;
+}
+
+void fragment() {
+	if (v_mat_tag.b > 0.5) {
+		ALBEDO = vec3(0.02, 0.01, 0.01);
+		METALLIC = 0.0;
+		ROUGHNESS = 0.5;
+		EMISSION = u_visor_emission;
+	} else {
+		vec2 uv = UV * vec2(2.0, 2.0);
+		vec4 alb_sample = texture(u_albedo_tex, uv);
+		vec3 orm = texture(u_orm_tex, uv).rgb;
+		vec3 nrm_sample = texture(u_normal_tex, uv).rgb;
+
+		float is_trim = step(0.5, v_mat_tag.r);
+		float is_mail = step(0.5, v_mat_tag.g);
+		vec3 base_c = mix(mix(u_base_color, u_trim_base_color, is_trim), u_mail_color, is_mail);
+		vec3 edge_c = mix(mix(u_edge_color, u_trim_edge_color, is_trim), u_mail_color * 1.35, is_mail);
+		float base_met = mix(mix(u_metallic, 0.94, is_trim), 0.74, is_mail);
+		float base_rgh = mix(mix(u_roughness, 0.23, is_trim), 0.52, is_mail);
+		float pat = mix(mix(u_patina, 0.08, is_trim), 0.22, is_mail);
+		float fil_s = mix(mix(u_filigree_strength, 0.08, is_trim), 0.0, is_mail);
+
+		float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+		float rim = pow(1.0 - ndv, 2.5);
+		float up_catch = clamp(v_obj_nrm.y * 0.5 + 0.5, 0.0, 1.0);
+		float world_y = v_obj_pos.y + u_y_offset;
+		float ash_dust = smoothstep(0.46, 0.02, world_y) * (0.45 + 0.55 * alb_sample.r) * mix(u_ash_strength, 0.50, is_trim);
+
+		vec3 col = mix(base_c, edge_c, clamp(rim * 0.54 + up_catch * 0.26 + (alb_sample.r - 0.5) * 0.44, 0.0, 1.0));
+		col *= (0.76 + 0.36 * alb_sample.rgb);
+		col = mix(col, base_c * vec3(0.46, 0.40, 0.34), clamp((1.0 - orm.r) * 1.35 * pat, 0.0, 0.65));
+
+		float filigree = smoothstep(0.38, 0.84, alb_sample.a) * fil_s;
+		col = mix(col, u_filigree_color * (0.84 + 0.34 * up_catch), filigree);
+		col = mix(col, vec3(0.10, 0.095, 0.092), ash_dust * 0.42);
+
+		float rough = clamp(base_rgh * (0.64 + 0.72 * orm.g) + ash_dust * 0.28 - rim * 0.07 - filigree * 0.08, 0.14, 0.86);
+		float met = clamp(base_met * orm.b * (1.0 - ash_dust * 0.44) + filigree * 0.10, 0.20, 0.98);
+
+		float st = clamp(status_strength, 0.0, 1.5);
+		vec3 st_em = vec3(0.0);
+		if (st > 0.005) {
+			float st_pulse = 0.82 + 0.18 * sin(TIME * 6.4 + world_y * 9.5 + alb_sample.r * 6.28318);
+			float st_vein = smoothstep(0.50, 0.88, alb_sample.r) * 0.26 + pow(1.0 - ndv, 2.0) * 0.88;
+			col = mix(col, col * 0.48 + status_tint * 0.52, clamp(st * 0.34, 0.0, 0.48));
+			rough = mix(rough, clamp(rough * 0.72, 0.14, 0.62), clamp(st * 0.42, 0.0, 0.50));
+			st_em = status_tint * st_vein * st_pulse * min(st, 1.15) * 0.78;
+		}
+
+		float hf = clamp(hit_flash, 0.0, 1.2);
+		vec3 hf_em = vec3(0.0);
+		if (hf > 0.005) {
+			vec3 flash_col = vec3(1.0, 0.88, 0.64);
+			float flash_rim = pow(1.0 - ndv, 2.0);
+			col = mix(col, mix(col, flash_col, 0.45), clamp(hf * 0.18, 0.0, 0.22));
+			hf_em = flash_col * (0.04 + 0.96 * flash_rim) * hf * 0.88;
+		}
+
+		ALBEDO = col;
+		METALLIC = met;
+		ROUGHNESS = rough;
+		SPECULAR = 0.64;
+		AO = clamp(orm.r * (0.80 + 0.20 * up_catch), 0.44, 1.0);
+		NORMAL_MAP = nrm_sample;
+		NORMAL_MAP_DEPTH = u_normal_depth;
+		EMISSION = st_em + hf_em;
+	}
+}
+"""
+
+# WebGL2-optimized weapon shader: merges Damascus Blade + Leather Grip into 1 draw via vertex COLOR.a
+const _SHADER_WEAPON_PBR_WEB := """
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D u_albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D u_normal_tex : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D u_orm_tex : repeat_enable, filter_linear_mipmap;
+
+uniform vec3 u_base_color : source_color = vec3(0.46, 0.52, 0.60);
+uniform vec3 u_edge_color : source_color = vec3(0.90, 0.94, 1.00);
+uniform vec3 u_grip_color : source_color = vec3(0.11, 0.085, 0.07);
+uniform float ember_glow = 0.0;
+uniform vec4 ember_color : source_color = vec4(1.0, 0.72, 0.24, 1.0);
+uniform float hit_flash = 0.0;
+
+varying vec3 v_obj_nrm;
+varying float v_is_blade;
+
+void vertex() {
+	v_obj_nrm = NORMAL;
+	v_is_blade = COLOR.a;
+}
+
+void fragment() {
+	if (v_is_blade < 0.5) {
+		ALBEDO = u_grip_color;
+		METALLIC = 0.08;
+		ROUGHNESS = 0.84;
+		SPECULAR = 0.35;
+		EMISSION = vec3(0.0);
+	} else {
+		vec2 uv = vec2(UV.x * 2.0, UV.y * 5.0);
+		vec4 alb = texture(u_albedo_tex, uv);
+		vec3 orm = texture(u_orm_tex, uv).rgb;
+		vec3 nrm = texture(u_normal_tex, uv).rgb;
+
+		float edge_mask = pow(max(0.0, abs(sin(UV.x * PI * 2.0))), 2.6);
+		float fuller_mask = pow(max(0.0, abs(cos(UV.x * PI * 2.0))), 4.0) * smoothstep(0.86, 0.64, UV.y);
+
+		float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+		float rim = pow(1.0 - ndv, 2.4);
+		float up_catch = clamp(v_obj_nrm.y * 0.5 + 0.5, 0.0, 1.0);
+
+		vec3 col = mix(u_base_color, u_edge_color, clamp(edge_mask * 0.72 + rim * 0.40 + up_catch * 0.18, 0.0, 1.0));
+		col *= (0.72 + 0.42 * alb.rgb);
+		col = mix(col, u_base_color * 0.30, fuller_mask * 0.74);
+
+		float eg = clamp(ember_glow, 0.0, 2.5);
+		vec3 em = vec3(0.0);
+		if (eg > 0.005) {
+			float pulse = 0.76 + 0.24 * sin(TIME * 7.2 - UV.y * 8.5);
+			float rune_veins = smoothstep(0.56, 0.88, alb.r) * (0.28 + 0.72 * fuller_mask) + smoothstep(0.35, 0.82, alb.a) * 0.55;
+			float heat_mask = clamp(edge_mask * 0.72 + rune_veins * 0.88 + rim * 0.40, 0.0, 1.2) * pulse;
+			vec3 hot_core = mix(ember_color.rgb, vec3(1.0, 0.94, 0.82), clamp(eg * 0.22 * edge_mask, 0.0, 0.55));
+			em = hot_core * heat_mask * eg * 1.95;
+		}
+		float hf = clamp(hit_flash, 0.0, 1.2);
+		if (hf > 0.005) {
+			vec3 flash_col = vec3(1.0, 0.90, 0.70);
+			col = mix(col, mix(col, flash_col, 0.44), clamp(hf * 0.18, 0.0, 0.22));
+			em += flash_col * (0.05 + 0.95 * rim) * hf * 0.90;
+		}
+
+		ALBEDO = col;
+		METALLIC = clamp(0.95 * orm.b - fuller_mask * 0.14, 0.55, 0.98);
+		ROUGHNESS = clamp(mix(0.32, 0.14, edge_mask) * (0.74 + 0.52 * orm.g) + fuller_mask * 0.20, 0.10, 0.66);
+		SPECULAR = 0.78;
+		AO = clamp(orm.r * (1.0 - fuller_mask * 0.42), 0.35, 1.0);
+		NORMAL_MAP = nrm;
+		NORMAL_MAP_DEPTH = 0.34;
+		EMISSION = em;
+	}
+}
+"""
+
 
 static func _make_armor_material(
 	pbr: Dictionary,
@@ -1411,6 +1633,158 @@ static func _make_mesh_node(node_name: String, mesh: ArrayMesh, mat: Material) -
 	return mi
 
 
+static func _make_skinned_mesh_node(
+	node_name: String,
+	mesh: ArrayMesh,
+	mat: Material,
+	skin: Skin,
+	casts_shadow: bool
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.skin = skin
+	mi.skeleton = NodePath("..")
+	mi.extra_cull_margin = 2.2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _build_skinned_knight_mesh(is_enemy: bool, part_bones: Array, with_trim_color: bool = false) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var colors := PackedColorArray()
+
+	for entry in part_bones:
+		var part_name: String = entry[0]
+		var bone_idx: int = entry[1]
+		var trim_flag: float = float(entry[2]) if entry.size() >= 3 else 0.0
+		var v_start := verts.size()
+		if part_name == "weapon_trim":
+			_build_weapon_trim_geo(verts, norms, uvs, indices, is_enemy)
+		elif part_name == "head_visor":
+			_build_knight_visor_geo(verts, norms, uvs, indices, is_enemy)
+		else:
+			_append_joint_geo(verts, norms, uvs, indices, part_name, is_enemy)
+		var v_added := verts.size() - v_start
+		if v_added > 0:
+			var b_old := bones.size()
+			bones.resize(b_old + v_added * 4)
+			weights.resize(b_old + v_added * 4)
+			for i in v_added:
+				var o := b_old + i * 4
+				bones[o] = bone_idx
+				bones[o + 1] = 0
+				bones[o + 2] = 0
+				bones[o + 3] = 0
+				weights[o] = 1.0
+				weights[o + 1] = 0.0
+				weights[o + 2] = 0.0
+				weights[o + 3] = 0.0
+			if with_trim_color:
+				var c_old := colors.size()
+				colors.resize(c_old + v_added)
+				var vcol := Color(0.0, 0.0, 0.0, 1.0)
+				if trim_flag >= 2.5:
+					vcol = Color(0.0, 0.0, 1.0, 1.0)
+				elif trim_flag >= 1.5:
+					vcol = Color(0.0, 1.0, 0.0, 1.0)
+				elif trim_flag >= 0.5:
+					vcol = Color(1.0, 0.0, 0.0, 1.0)
+				for i in v_added:
+					colors[c_old + i] = vcol
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	if with_trim_color and colors.size() == verts.size():
+		arrays[Mesh.ARRAY_COLOR] = colors
+	if verts.size() > 0:
+		arrays[Mesh.ARRAY_TANGENT] = _compute_tangents(verts, norms, uvs, indices)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _build_merged_weapon_mesh(is_enemy: bool, offset: Vector3) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var colors := PackedColorArray()
+
+	_build_weapon_blade_geo(verts, norms, uvs, indices, is_enemy)
+	var blade_v := verts.size()
+	_build_weapon_grip_geo(verts, norms, uvs, indices, is_enemy)
+	var total_v := verts.size()
+	_offset_verts(verts, offset)
+
+	colors.resize(total_v)
+	var c_blade := Color(1.0, 1.0, 1.0, 1.0)
+	var c_grip := Color(0.0, 0.0, 0.0, 0.0)
+	for i in blade_v:
+		colors[i] = c_blade
+	for i in range(blade_v, total_v):
+		colors[i] = c_grip
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	if total_v > 0:
+		arrays[Mesh.ARRAY_TANGENT] = _compute_tangents(verts, norms, uvs, indices)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _build_merged_shield_mesh(is_enemy: bool) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var colors := PackedColorArray()
+
+	_append_joint_geo(verts, norms, uvs, indices, "shield_iron", is_enemy)
+	var iron_v := verts.size()
+	_append_joint_geo(verts, norms, uvs, indices, "shield_trim", is_enemy)
+	var total_v := verts.size()
+
+	colors.resize(total_v)
+	var c_iron := Color(0.0, 0.0, 0.0, 1.0)
+	var c_trim := Color(1.0, 0.0, 0.0, 1.0)
+	for i in iron_v:
+		colors[i] = c_iron
+	for i in range(iron_v, total_v):
+		colors[i] = c_trim
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	if total_v > 0:
+		arrays[Mesh.ARRAY_TANGENT] = _compute_tangents(verts, norms, uvs, indices)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
 static func _offset_verts(verts: PackedVector3Array, delta: Vector3) -> void:
 	if delta == Vector3.ZERO:
 		return
@@ -1449,12 +1823,25 @@ static func _build_part_mesh(builder_name: String, is_enemy: bool, offset: Vecto
 
 
 static func _build_joint_mesh(part: String, is_enemy: bool, offset: Vector3) -> ArrayMesh:
-	# Per-joint articulated mesh builder with sculpted seam-sealing balls/cuffs
-	# so extreme 90..130 deg combat poses never expose hollow gaps or detached limbs.
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
+	_append_joint_geo(verts, norms, uvs, indices, part, is_enemy)
+	_offset_verts(verts, offset)
+	return _build_mesh(verts, norms, uvs, indices, true)
+
+
+static func _append_joint_geo(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	part: String,
+	is_enemy: bool
+) -> void:
+	# Per-joint articulated mesh builder with sculpted seam-sealing balls/cuffs
+	# so extreme 90..130 deg combat poses never expose hollow gaps or detached limbs.
 
 	var pose := _knight_pose(is_enemy)
 	var torso_origin: Vector3 = pose["torso_origin"]
@@ -1663,9 +2050,6 @@ static func _build_joint_mesh(part: String, is_enemy: bool, offset: Vector3) -> 
 			_append_sabaton(verts, norms, uvs, indices, ankle_r, deg_to_rad(-26.0), sc)
 			_append_joint_ellipsoid(verts, norms, uvs, indices,
 				ankle_r, 0.060 * sc, 0.056 * sc, 0.056 * sc, 8)
-
-	_offset_verts(verts, offset)
-	return _build_mesh(verts, norms, uvs, indices, true)
 
 
 static func _append_joint_ellipsoid(

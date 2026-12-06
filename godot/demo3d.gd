@@ -1,6 +1,7 @@
 extends Node3D
 
 const S = preload("res://addons/pixelfx3d/core/schema.gd")
+const SHADERS = preload("res://addons/pixelfx3d/core/shaders_3d.gd")
 
 const MANAGER_PATH := "res://addons/pixelfx3d/manager_3d.gd"
 const LIB_PATH := "res://addons/pixelfx3d/core/library_3d.gd"
@@ -25,6 +26,81 @@ const SHIELD_LOCAL_NORMAL_RAW := Vector3(0.42, 0.05, -0.905)
 const SHIELD_LOCAL_UP_RAW := Vector3(0.04, 1.0, 0.04)
 const SHIELD_HALF_EXTENTS := Vector3(0.32, 0.44, 0.08)
 const SHIELD_DISC_RADIUS := 0.48
+
+
+class _MeshBatcher:
+	var verts: PackedVector3Array = PackedVector3Array()
+	var norms: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var colors: PackedColorArray = PackedColorArray()
+	var indices: PackedInt32Array = PackedInt32Array()
+	var use_colors: bool = false
+
+	func add_mesh(mesh: Mesh, xf: Transform3D, vcol: Color = Color(1.0, 1.0, 1.0, 1.0), write_color: bool = false) -> void:
+		if mesh == null:
+			return
+		if write_color:
+			use_colors = true
+		var n_basis := xf.basis.inverse().transposed()
+		for s_idx in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(s_idx)
+			if arrays.is_empty():
+				continue
+			var v_in: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var vc := v_in.size()
+			if vc == 0:
+				continue
+			var n_raw = arrays[Mesh.ARRAY_NORMAL]
+			var n_in: PackedVector3Array = n_raw if n_raw is PackedVector3Array else PackedVector3Array()
+			var uv_raw = arrays[Mesh.ARRAY_TEX_UV]
+			var uv_in: PackedVector2Array = uv_raw if uv_raw is PackedVector2Array else PackedVector2Array()
+			var i_raw = arrays[Mesh.ARRAY_INDEX]
+			var i_in: PackedInt32Array = i_raw if i_raw is PackedInt32Array else PackedInt32Array()
+			var has_n := n_in.size() == vc
+			var has_uv := uv_in.size() == vc
+			var base_v := verts.size()
+			verts.resize(base_v + vc)
+			norms.resize(base_v + vc)
+			uvs.resize(base_v + vc)
+			if use_colors:
+				colors.resize(base_v + vc)
+			for k in vc:
+				verts[base_v + k] = xf * v_in[k]
+				norms[base_v + k] = (n_basis * n_in[k]).normalized() if has_n else Vector3.UP
+				uvs[base_v + k] = uv_in[k] if has_uv else Vector2.ZERO
+				if use_colors:
+					colors[base_v + k] = vcol
+			if i_in.size() > 0:
+				var ic := i_in.size()
+				var base_i := indices.size()
+				indices.resize(base_i + ic)
+				for k in ic:
+					indices[base_i + k] = base_v + i_in[k]
+			else:
+				var base_i := indices.size()
+				indices.resize(base_i + vc)
+				for k in vc:
+					indices[base_i + k] = base_v + k
+
+	func build(node_name: String, mat: Material, cast_shadow: GeometryInstance3D.ShadowCastingSetting) -> MeshInstance3D:
+		if verts.is_empty():
+			return null
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		if use_colors and colors.size() == verts.size():
+			arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.name = node_name
+		mi.mesh = am
+		mi.material_override = mat
+		mi.cast_shadow = cast_shadow
+		return mi
 
 
 class WeaponTrail:
@@ -165,6 +241,26 @@ var _hud_controls_bar: PanelContainer
 var _fps_smooth: float = 60.0
 var _frame_ms_smooth: float = 16.6
 var _sim_ms_smooth: float = 0.0
+var _phys_ms_smooth: float = 0.0
+var _intel_ms_smooth: float = 0.0
+var _cpu_ms_smooth: float = 0.0
+var _hud_timer: float = 0.0
+var _cur_pal_name: String = ""
+var _js_win = null
+var _gothic_stone_shader: Shader = null
+var _cloud_sea_shader: Shader = null
+var _static_arena_colliders: PackedFloat32Array = PackedFloat32Array()
+var _last_static_collider_off: int = -1
+var _colliders_cleared: bool = false
+var _intel_cleared: bool = false
+var _caster_phys_info: Dictionary = {}
+var _enemy_phys_info: Dictionary = {}
+var _brazier_accum: float = 0.0
+var _web_poll_accum: float = 0.0
+var _vp_aspect: float = 16.0 / 9.0
+var _any_ghost_visible: bool = false
+var _web_stone_detail_batch: _MeshBatcher = null
+var _web_stone_detail_mat: ShaderMaterial = null
 var _replay_timer: float = 0.0
 var _cur_duration: float = 1.0
 var _cur_loop: bool = false
@@ -204,6 +300,8 @@ var _hud_prims_last: int = 0
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		_js_win = JavaScriptBridge.get_interface("window")
 	_init_shield_local_frame()
 	_parse_cli_args()
 	_parse_web_query()
@@ -220,9 +318,17 @@ func _ready() -> void:
 	_build_manager()
 	_build_hud()
 	_load_library()
+	_is_web_cached = OS.has_feature("web")
 	var vp := get_viewport()
-	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
-		vp.size_changed.connect(_on_viewport_resized)
+	if vp != null:
+		if _is_web_cached and not _capture_mode:
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			vp.scaling_3d_scale = 0.85
+		var vp_sz := vp.get_visible_rect().size
+		if vp_sz.x > 1.0 and vp_sz.y > 1.0:
+			_vp_aspect = vp_sz.x / vp_sz.y
+		if not vp.size_changed.is_connected(_on_viewport_resized):
+			vp.size_changed.connect(_on_viewport_resized)
 	_refresh_web_mobile_ui()
 
 	if _capture_mode:
@@ -594,6 +700,11 @@ func _refresh_web_mobile_ui() -> void:
 
 
 func _on_viewport_resized() -> void:
+	var vp := get_viewport()
+	if vp != null:
+		var vp_sz := vp.get_visible_rect().size
+		if vp_sz.x > 1.0 and vp_sz.y > 1.0:
+			_vp_aspect = vp_sz.x / vp_sz.y
 	_refresh_web_mobile_ui()
 	_update_camera_transform(0.0)
 
@@ -626,6 +737,11 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"playing": _web_playing,
 		"prims": _hud_prims_last,
 		"fps": int(round(_fps_smooth)),
+		"frame_ms": snappedf(_frame_ms_smooth, 0.01),
+		"sim_ms": snappedf(_sim_ms_smooth, 0.01),
+		"phys_ms": snappedf(_phys_ms_smooth, 0.01),
+		"intel_ms": snappedf(_intel_ms_smooth, 0.01),
+		"cpu_ms": snappedf(_cpu_ms_smooth, 0.01),
 		"deb": int(pst.get("active_debris", 0)),
 		"spk": int(pst.get("active_sparks", 0)),
 		"cnt": int(pst.get("contacts_total", 0)),
@@ -658,10 +774,18 @@ func _apply_knights_visibility() -> void:
 func _poll_web_cmd() -> void:
 	if not OS.has_feature("web") or _manager == null:
 		return
-	var seq = JavaScriptBridge.eval("window.pixelfx3dCmdSeq || 0", true)
-	if seq == null or int(seq) == _web_cmd_seq:
+	var seq_int := 0
+	if _js_win != null:
+		var raw_seq = _js_win.pixelfx3dCmdSeq
+		if raw_seq != null:
+			seq_int = int(raw_seq)
+	else:
+		var seq = JavaScriptBridge.eval("window.pixelfx3dCmdSeq || 0", true)
+		if seq != null:
+			seq_int = int(seq)
+	if seq_int == _web_cmd_seq:
 		return
-	_web_cmd_seq = int(seq)
+	_web_cmd_seq = seq_int
 	var raw = JavaScriptBridge.eval("JSON.stringify(window.pixelfx3dCmd || null)", true)
 	var cmd = JSON.parse_string(str(raw)) if raw != null else null
 	if typeof(cmd) == TYPE_DICTIONARY:
@@ -790,6 +914,118 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 
 func _make_twilight_sky_material() -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		# WebGL2-optimized twilight sky: omits TIME so Godot bakes sky radiance cubemap ONCE,
+		# and samples pre-baked noise_atlas instead of procedural multi-octave FBM.
+		sh.code = """
+shader_type sky;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.31, 311.73));
+	p += dot(p, p + 34.57);
+	return fract(p.x * p.y);
+}
+
+void sky() {
+	vec3 dir = normalize(EYEDIR);
+	float ey = dir.y;
+
+	vec3 erdtree_dir = normalize(vec3(0.110, 0.125, -0.986));
+	vec2 erd_xz = normalize(erdtree_dir.xz);
+	vec2 dir_xz = normalize(dir.xz + vec2(1e-5, 0.0));
+	float az_erd = max(0.0, dot(dir_xz, erd_xz));
+
+	vec3 zenith_col = vec3(0.0020, 0.0048, 0.024);
+	vec3 mid_col = vec3(0.010, 0.015, 0.048);
+	vec3 horizon_cool = vec3(0.022, 0.020, 0.042);
+	vec3 horizon_warm = vec3(0.135, 0.060, 0.022);
+	vec3 horizon_col = mix(horizon_cool, horizon_warm, az_erd * az_erd);
+	vec3 abyss_col = vec3(0.010, 0.012, 0.024);
+
+	float h_band = pow(max(0.0, 1.0 - clamp(ey * 2.6, 0.0, 1.0)), 2.9);
+	float z_band = smoothstep(0.022, 0.24, ey);
+	vec3 col = mix(mix(mid_col, zenith_col, z_band), horizon_col, h_band);
+	if (ey < 0.0) {
+		col = mix(horizon_col * 0.62, abyss_col, smoothstep(0.0, -0.18, ey));
+	}
+
+	float erd_dot = max(0.0, dot(dir, erdtree_dir));
+	col += vec3(0.16, 0.075, 0.022) * pow(erd_dot, 6.5) * smoothstep(-0.08, 0.18, ey) * 0.62;
+	col += vec3(0.44, 0.23, 0.058) * pow(erd_dot, 22.0) * smoothstep(-0.04, 0.16, ey) * 0.52;
+	col += vec3(0.72, 0.46, 0.15) * pow(erd_dot, 68.0) * smoothstep(-0.02, 0.14, ey) * 0.45;
+	col += vec3(0.11, 0.050, 0.016) * pow(az_erd, 3.8) * pow(max(0.0, 1.0 - abs(ey) * 5.6), 2.4) * 0.48;
+
+	float cloud_alpha = 0.0;
+	if (!AT_CUBEMAP_PASS && ey > 0.003) {
+		vec2 dome_uv = dir.xz / (ey + 0.17);
+		float horizon_mask = smoothstep(0.003, 0.048, ey) * smoothstep(0.84, 0.16, ey);
+		vec4 cn1 = texture(u_noise_atlas, dome_uv * 0.095 + vec2(0.21, -0.14));
+		vec4 cn2 = texture(u_noise_atlas, dome_uv * 0.21 + vec2(cn1.r * 0.18, cn1.b * 0.14));
+		float clouds = clamp(smoothstep(0.38, 0.78, cn1.r) + smoothstep(0.46, 0.84, cn2.r) * 0.45, 0.0, 1.0) * horizon_mask;
+		cloud_alpha = clouds;
+		float under_rim = clamp((cn1.r - cn2.r) * 2.2 + 0.34, 0.0, 1.0);
+		float erd_facing = 0.14 + 0.86 * pow(erd_dot, 2.2);
+		vec3 cloud_col = mix(vec3(0.008, 0.012, 0.028), vec3(0.026, 0.028, 0.052), cn2.r);
+		float gold_kiss = under_rim * erd_facing * (0.24 + 0.76 * (1.0 - smoothstep(0.04, 0.25, ey)));
+		cloud_col = mix(cloud_col, vec3(0.48, 0.25, 0.072), clamp(gold_kiss * 0.62, 0.0, 0.78));
+		col = mix(col, cloud_col, clouds * 0.84);
+	}
+
+	if (!AT_CUBEMAP_PASS && ey > 0.045) {
+		vec2 sky_proj = dir.xz / (ey + 0.26);
+		vec2 cell_uv = sky_proj * 108.0;
+		vec2 cid = floor(cell_uv);
+		vec2 cf = fract(cell_uv) - 0.5;
+		float rnd = hash21(cid);
+		if (rnd > 0.935) {
+			vec2 jitter = vec2(hash21(cid + 17.3) - 0.5, hash21(cid + 43.1) - 0.5) * 0.58;
+			float star = smoothstep(mix(0.065, 0.125, fract(rnd * 29.0)), 0.012, length(cf - jitter));
+			vec3 star_tint = mix(vec3(0.74, 0.84, 1.0), vec3(1.0, 0.90, 0.72), fract(rnd * 113.0));
+			col += star_tint * star * smoothstep(0.045, 0.15, ey) * (1.0 - cloud_alpha * 0.85) * 0.88;
+		}
+	}
+
+	vec3 moon_dir = normalize(vec3(-0.172, 0.128, -0.977));
+	float m_dot = dot(dir, moon_dir);
+	if (m_dot > 0.80) {
+		vec3 m_right = normalize(cross(moon_dir, vec3(0.0, 1.0, 0.0)));
+		vec3 m_up = normalize(cross(m_right, moon_dir));
+		vec3 delta = dir - moon_dir * m_dot;
+		vec2 mp = vec2(dot(delta, m_right), dot(delta, m_up));
+		float md = length(mp);
+		float halo = exp(-md * 25.0) * 0.26 + exp(-md * 6.5) * 0.075;
+		col += vec3(0.46, 0.58, 0.82) * halo * (1.0 - cloud_alpha * 0.38);
+		if (!AT_CUBEMAP_PASS) {
+			float r_moon = 0.035;
+			float disc = smoothstep(r_moon + 0.0012, r_moon - 0.0012, md);
+			if (disc > 0.001) {
+				vec2 lp = mp / r_moon;
+				float z_s = sqrt(max(0.0, 1.0 - dot(lp, lp)));
+				vec3 n_sph = normalize(vec3(lp.x, lp.y, z_s));
+				vec2 muv = lp / (0.62 + 0.38 * z_s);
+				vec4 mn = texture(u_noise_atlas, muv * 0.48 + vec2(0.32, -0.22));
+				float maria = smoothstep(0.35, 0.72, mn.r);
+				float ndl = dot(n_sph, normalize(vec3(0.84, -0.20, 0.14)));
+				float term = smoothstep(-0.07, 0.17, ndl);
+				float lit = term * pow(clamp(ndl * 0.84 + 0.16, 0.0, 1.0), 0.66);
+				float limb = pow(clamp(z_s, 0.0, 1.0), 0.38);
+				vec3 regolith = mix(vec3(0.88, 0.86, 0.81), vec3(0.30, 0.33, 0.40), maria * 0.64) * (0.88 + 0.24 * mn.a);
+				vec3 earthshine = vec3(0.068, 0.095, 0.185) * (0.45 + 0.55 * limb);
+				vec3 moon_surface = regolith * vec3(1.04, 0.98, 0.89) * lit * (0.56 + 0.44 * limb) * 1.28 + earthshine * (1.0 - term * 0.88);
+				col = mix(col, mix(moon_surface, mix(col, vec3(0.34, 0.38, 0.52), 0.52), cloud_alpha * 0.42), disc);
+			}
+		}
+	}
+
+	COLOR = max(col, vec3(0.0));
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type sky;
 
@@ -1080,6 +1316,7 @@ void sky() {
 
 
 func _build_environment() -> void:
+	var is_web := OS.has_feature("web")
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	var env := Environment.new()
@@ -1087,16 +1324,18 @@ func _build_environment() -> void:
 
 	var sky := Sky.new()
 	sky.sky_material = _make_twilight_sky_material()
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.radiance_size = Sky.RADIANCE_SIZE_64 if is_web else Sky.RADIANCE_SIZE_256
+	if is_web:
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.64
 	env.ambient_light_color = Color(0.14, 0.14, 0.18)
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.46 if is_web else 0.38
 
 	# Lightweight SSAO to ground knights' sabatons, colonnade plinths, fallen drums & braziers
-	env.ssao_enabled = not OS.has_feature("web")
+	env.ssao_enabled = not is_web
 	env.ssao_radius = 0.85
 	env.ssao_intensity = 1.45
 	env.ssao_power = 1.40
@@ -1112,18 +1351,26 @@ func _build_environment() -> void:
 	# Refined dual-threshold cinematic bloom so highlights gleam without blowing out
 	env.glow_enabled = true
 	env.glow_normalized = true
-	env.glow_bloom = 0.13
+	env.glow_bloom = 0.14 if is_web else 0.13
 	env.glow_hdr_threshold = 1.16
 	env.glow_hdr_scale = 2.0
 	env.glow_hdr_luminance_cap = 10.0
-	env.glow_intensity = 0.56
-	env.glow_strength = 0.88
+	env.glow_intensity = 0.60 if is_web else 0.56
+	env.glow_strength = 0.90 if is_web else 0.88
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.set_glow_level(1, 0.36)
-	env.set_glow_level(2, 0.74)
-	env.set_glow_level(3, 0.58)
-	env.set_glow_level(4, 0.32)
-	env.set_glow_level(5, 0.14)
+	if is_web:
+		# WebGL2: active bloom levels 1 & 2 (skipping level 3 = 80x45 cuts 2 full FBO passes while keeping lush golden bloom)
+		env.set_glow_level(1, 0.72)
+		env.set_glow_level(2, 0.82)
+		env.set_glow_level(3, 0.0)
+		env.set_glow_level(4, 0.0)
+		env.set_glow_level(5, 0.0)
+	else:
+		env.set_glow_level(1, 0.36)
+		env.set_glow_level(2, 0.74)
+		env.set_glow_level(3, 0.58)
+		env.set_glow_level(4, 0.32)
+		env.set_glow_level(5, 0.14)
 
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -1142,16 +1389,25 @@ func _build_environment() -> void:
 	rim.light_color = Color(1.0, 0.80, 0.48)
 	rim.light_energy = 0.84
 	rim.shadow_enabled = true
-	rim.shadow_blur = 2.2
-	rim.shadow_bias = 0.035
-	rim.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	rim.directional_shadow_max_distance = 72.0
+	if is_web:
+		# WebGL2: 1 orthogonal shadow pass (vs 4 cascades) = 4x fewer shadow draws & FBO switches
+		rim.shadow_blur = 1.0
+		rim.shadow_bias = 0.045
+		rim.shadow_opacity = 0.72
+		rim.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		rim.directional_shadow_max_distance = 26.0
+	else:
+		rim.shadow_blur = 2.2
+		rim.shadow_bias = 0.035
+		rim.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		rim.directional_shadow_max_distance = 72.0
 	var rim_ang := ERDTREE_ANG + 0.32
 	var rim_dir := Vector3(-cos(rim_ang), -0.44, -sin(rim_ang)).normalized()
 	rim.basis = Basis.looking_at(rim_dir, Vector3.UP)
 	add_child(rim)
 
-	# Cool moonlit indigo fill DirectionalLight3D modeling dark armor shadow planes
+	# Cool moonlit indigo fill light modeling dark armor shadow planes & puddle speculars.
+	# In Godot 4.7 gl_compatibility, multiple DirectionalLight3Ds are evaluated in a single base pass (0 extra draws).
 	var fill := DirectionalLight3D.new()
 	fill.name = "MoonIndigoFillLight"
 	fill.light_color = Color(0.46, 0.60, 0.92)
@@ -1163,17 +1419,18 @@ func _build_environment() -> void:
 
 
 func _bake_stone_pbr_textures() -> Dictionary:
-	# Bake a crisp 512x512 seamless procedural weathered ashlar basalt PBR ImageTexture pair ONCE:
+	# Bake a crisp seamless procedural weathered ashlar basalt PBR ImageTexture pair ONCE:
 	# - albedo: RGB weathered dark basalt + chisel mineral grain, A = grime/moss crevice mask
 	# - normal_rough: RGB tangent-space normal map, A = micro-roughness
-	var sz: int = 256 if OS.has_feature("web") else 512
+	var is_web := OS.has_feature("web")
+	var sz: int = 64 if is_web else 512
 	var n_pix := sz * sz
 	var freq_scale := 512.0 / float(sz)
 
 	var n_macro := FastNoiseLite.new()
-	n_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX if is_web else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n_macro.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n_macro.fractal_octaves = 4
+	n_macro.fractal_octaves = 2 if is_web else 4
 	n_macro.fractal_lacunarity = 2.05
 	n_macro.fractal_gain = 0.52
 	n_macro.frequency = 0.014 * freq_scale
@@ -1181,30 +1438,31 @@ func _bake_stone_pbr_textures() -> Dictionary:
 
 	var n_cell := FastNoiseLite.new()
 	n_cell.noise_type = FastNoiseLite.TYPE_CELLULAR
-	n_cell.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	n_cell.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED if is_web else FastNoiseLite.DISTANCE_EUCLIDEAN
 	n_cell.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
 	n_cell.cellular_jitter = 0.85
 	n_cell.frequency = 0.032 * freq_scale
 	n_cell.seed = 204913
 
-	var n_grain := FastNoiseLite.new()
-	n_grain.noise_type = FastNoiseLite.TYPE_PERLIN
-	n_grain.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n_grain.fractal_octaves = 3
-	n_grain.frequency = 0.095 * freq_scale
-	n_grain.seed = 309127
-
-	var n_moss := FastNoiseLite.new()
-	n_moss.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_moss.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n_moss.fractal_octaves = 3
-	n_moss.frequency = 0.020 * freq_scale
-	n_moss.seed = 419231
-
 	var d_macro := n_macro.get_seamless_image(sz, sz, false, false, 0.25).get_data()
 	var d_cell := n_cell.get_seamless_image(sz, sz, false, false, 0.25).get_data()
-	var d_grain := n_grain.get_seamless_image(sz, sz, false, false, 0.25).get_data()
-	var d_moss := n_moss.get_seamless_image(sz, sz, false, false, 0.25).get_data()
+	var d_grain: PackedByteArray
+	var d_moss: PackedByteArray
+	if not is_web:
+		var n_grain := FastNoiseLite.new()
+		n_grain.noise_type = FastNoiseLite.TYPE_PERLIN
+		n_grain.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n_grain.fractal_octaves = 3
+		n_grain.frequency = 0.095 * freq_scale
+		n_grain.seed = 309127
+		var n_moss := FastNoiseLite.new()
+		n_moss.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n_moss.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n_moss.fractal_octaves = 3
+		n_moss.frequency = 0.020 * freq_scale
+		n_moss.seed = 419231
+		d_grain = n_grain.get_seamless_image(sz, sz, false, false, 0.25).get_data()
+		d_moss = n_moss.get_seamless_image(sz, sz, false, false, 0.25).get_data()
 
 	var height_bytes := PackedByteArray()
 	height_bytes.resize(n_pix)
@@ -1217,14 +1475,13 @@ func _bake_stone_pbr_textures() -> Dictionary:
 	var course := sz >> 2
 	var course_mask := course - 1
 	var half_course := course >> 1
-	var course_shift_bits := 6 if sz == 256 else 7
-	var seam_y_w := 2 if sz == 256 else 4
+	var course_shift_bits := 4 if sz == 64 else (5 if sz == 128 else (6 if sz == 256 else 7))
+	var seam_y_w := 1 if sz <= 128 else (2 if sz == 256 else 4)
 	var seam_y_inv := 1.0 / float(seam_y_w)
-	var seam_x_w := 2 if sz == 256 else 3
+	var seam_x_w := 1 if sz <= 128 else (2 if sz == 256 else 3)
 	var seam_x_inv := 1.0 / float(seam_x_w)
 	for y in sz:
 		var row_off := y * sz
-		# Subtle dressed-stone horizontal ashlar tooling courses (4 seamless courses across texture)
 		var y_mod := y & course_mask
 		var ashlar_y := 1.0
 		if y_mod < seam_y_w:
@@ -1245,8 +1502,15 @@ func _bake_stone_pbr_textures() -> Dictionary:
 
 			var mac := float(d_macro[idx]) * INV255
 			var cel := float(d_cell[idx]) * INV255
-			var grn := float(d_grain[idx]) * INV255
-			var mos := float(d_moss[idx]) * INV255
+			var grn: float
+			var mos: float
+			if is_web:
+				var h_g := ((x * 73856093) ^ (y * 19349663)) & 255
+				grn = float(h_g) * INV255 * 0.45 + mac * 0.55
+				mos = clampf(1.0 - mac * 0.72 + (1.0 - cel) * 0.25, 0.0, 1.0)
+			else:
+				grn = float(d_grain[idx]) * INV255
+				mos = float(d_moss[idx]) * INV255
 
 			# Pitted basalt cavities & micro-fractures from cellular distance2-sub
 			var pit := clampf((cel - 0.08) * 3.8, 0.0, 1.0)
@@ -1298,6 +1562,136 @@ func _bake_stone_pbr_textures() -> Dictionary:
 
 func _make_arena_floor_material(stone_tex: Dictionary) -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		# WebGL2-optimized Leyndell basalt floor: samples pre-baked noise_atlas for puddle basins
+		# (eliminating procedural vnoise ALU) & skips inlay evaluation outside r > 15.6m.
+		sh.code = """
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D u_stone_albedo : filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_stone_norm_rough : filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_noise_atlas : filter_linear_mipmap, repeat_enable;
+
+varying vec3 world_pos;
+varying vec3 world_norm;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
+
+float inlay_pattern(vec2 p, float r, float ang) {
+	float outer1 = smoothstep(0.095, 0.015, abs(r - 15.0));
+	float outer2 = smoothstep(0.060, 0.010, abs(r - 14.62));
+	float duel1 = smoothstep(0.088, 0.014, abs(r - 5.50));
+	float duel2 = smoothstep(0.056, 0.010, abs(r - 5.16));
+	float inner1 = smoothstep(0.056, 0.010, abs(r - 2.45));
+	float tick_a24 = abs(fract((ang + 3.14159265) / 6.2831853 * 24.0 + 0.5) - 0.5);
+	float duel_ticks = smoothstep(0.06, 0.012, tick_a24) * smoothstep(0.18, 0.04, abs(r - 5.33));
+	float tick_a36 = abs(fract((ang + 3.14159265) / 6.2831853 * 36.0 + 0.5) - 0.5);
+	float outer_ticks = smoothstep(0.05, 0.010, tick_a36) * smoothstep(0.20, 0.04, abs(r - 14.81));
+	float rib_a = abs(fract((ang + 3.14159265) / 6.2831853 * 8.0 + 0.5) - 0.5) * max(r, 1.0) * 0.7854;
+	float radial_ribs = smoothstep(0.052, 0.012, rib_a) * smoothstep(5.45, 5.75, r) * smoothstep(14.70, 14.40, r);
+	float inside_duel = smoothstep(5.20, 5.05, r);
+	float great_rune = 0.0;
+	if (inside_duel > 0.001) {
+		float gr1 = smoothstep(0.052, 0.010, abs(length(p - vec2(0.0, -1.05)) - 2.35));
+		float gr2 = smoothstep(0.052, 0.010, abs(length(p - vec2(-0.92, 0.78)) - 2.25));
+		float gr3 = smoothstep(0.052, 0.010, abs(length(p - vec2(0.92, 0.78)) - 2.25));
+		float gr_arc = smoothstep(0.050, 0.010, abs(length(p - vec2(0.0, 2.35)) - 2.95)) * smoothstep(0.4, 2.2, p.y);
+		float gr_spine = smoothstep(0.048, 0.010, abs(p.x)) * smoothstep(4.65, 4.35, abs(p.y));
+		great_rune = max(max(gr1, max(gr2, gr3)), max(gr_arc, gr_spine)) * inside_duel * 0.85;
+	}
+	float gold = max(max(outer1, outer2), max(duel1, duel2));
+	gold = max(gold, max(inner1, max(duel_ticks, outer_ticks)));
+	return clamp(max(gold, max(radial_ribs * 0.78, great_rune)), 0.0, 1.0);
+}
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	float r = length(p);
+	float ang = r > 1e-5 ? atan(p.y, p.x) : 0.0;
+
+	float ring_id = floor(r / 1.85);
+	float ring_f = fract(r / 1.85);
+	float segs = max(8.0, floor(6.28318 * max(1.0, ring_id) * 0.72));
+	float seg_ang = (ang + 3.14159265) / 6.2831853 * segs + ring_id * 0.37;
+	float seg_id = floor(seg_ang);
+	float seg_f = fract(seg_ang);
+
+	float stone_h = hash21(vec2(ring_id, seg_id));
+	float seam_r = smoothstep(0.0, 0.052, ring_f) * smoothstep(0.0, 0.052, 1.0 - ring_f);
+	float seam_a = smoothstep(0.0, 0.046, seg_f) * smoothstep(0.0, 0.046, 1.0 - seg_f);
+	float mortar = seam_r * seam_a;
+	float gold_raw = r < 15.5 ? inlay_pattern(p, r, ang) : 0.0;
+
+	vec2 uv_stone = p * 0.28 + vec2(stone_h * 0.31, stone_h * 0.19);
+	vec4 tex_a = texture(u_stone_albedo, uv_stone);
+	vec4 tex_nr = texture(u_stone_norm_rough, uv_stone);
+
+	vec3 baked_alb = tex_a.rgb;
+	float baked_grime = tex_a.a;
+	float baked_rough = clamp(tex_nr.a, 0.25, 0.96);
+	vec2 tex_grad = tex_nr.rg * 2.0 - 1.0;
+
+	float basin_n = vnoise(p * 0.21 + vec2(-2.7, 3.9)) * 0.72 + tex_a.g * 0.28;
+	float puddle_ring_bias = smoothstep(1.1, 2.6, r) * smoothstep(29.5, 22.0, r);
+	float puddle = clamp(smoothstep(0.55, 0.70, basin_n - stone_h * 0.07) * puddle_ring_bias * (1.0 - gold_raw * 0.72), 0.0, 1.0);
+	float damp_halo = smoothstep(0.45, 0.62, basin_n - stone_h * 0.05) * puddle_ring_bias;
+
+	float ash_mask = smoothstep(0.52, 0.84, tex_a.r * 0.6 + basin_n * 0.4) * (1.0 - damp_halo * 0.88);
+	float moss_mask = smoothstep(0.44, 0.78, (1.0 - basin_n) * 0.65 + baked_grime * 0.45) * smoothstep(5.4, 16.5, r) * mix(1.0, 0.24, mortar) * (1.0 - puddle * 0.85);
+
+	vec3 basalt_tint = mix(vec3(0.095, 0.096, 0.112), vec3(0.185, 0.175, 0.165), stone_h * 0.55 + tex_a.g * 0.45);
+	vec3 col = basalt_tint * (0.42 + 1.25 * baked_alb);
+	col = mix(col, vec3(0.155, 0.140, 0.125), ash_mask * 0.34);
+	col = mix(col, vec3(0.038, 0.068, 0.042), moss_mask * 0.46);
+	col *= mix(mix(0.36, 0.56, smoothstep(10.0, 28.0, r)), 1.0, mortar);
+	col *= mix(1.0, 0.78, baked_grime * 0.45);
+
+	float gold_inlay = gold_raw * (0.52 + 0.48 * tex_a.r) * (1.0 - ash_mask * 0.35);
+	vec3 gold_col = mix(vec3(0.40, 0.28, 0.10), vec3(0.78, 0.58, 0.22), tex_a.r);
+	col = mix(col, gold_col, clamp(gold_inlay * 0.88, 0.0, 0.92));
+	col *= mix(1.0, 0.74, damp_halo * 0.5) * mix(1.0, 0.48, puddle);
+	col *= mix(0.42, 1.0, smoothstep(32.0, 28.2, r));
+
+	float top_mask = smoothstep(0.60, 0.95, world_norm.y);
+	vec2 eff_grad = mix(tex_grad * 0.36 * mix(1.0, 0.35, gold_inlay), vec2(0.0), puddle * 0.96);
+	vec3 n_world = normalize(mix(world_norm, normalize(vec3(-eff_grad.x, 1.0, -eff_grad.y)), top_mask));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
+
+	float dry_rough = clamp(baked_rough * 0.84 + (1.0 - mortar) * 0.26 + ash_mask * 0.18 - gold_inlay * 0.28 - damp_halo * 0.14, 0.24, 0.96);
+	ALBEDO = col;
+	METALLIC = mix(mix(0.05, 0.82, gold_inlay), 0.12, puddle * 0.65);
+	ROUGHNESS = mix(dry_rough, mix(0.14, 0.075, puddle), puddle);
+	SPECULAR = mix(0.48, 0.88, max(puddle, damp_halo * 0.45));
+	EMISSION = gold_col * gold_inlay * 0.15;
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_stone_albedo", stone_tex["albedo"])
+		wmat.set_shader_parameter("u_stone_norm_rough", stone_tex["normal_rough"])
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type spatial;
 render_mode cull_back;
@@ -1504,8 +1898,64 @@ void fragment() {
 
 
 func _make_gothic_stone_material(base_tint: Color, moss_strength := 0.35, stone_tex: Dictionary = {}) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = """
+	if _gothic_stone_shader == null:
+		var sh := Shader.new()
+		if OS.has_feature("web"):
+			sh.code = """
+shader_type spatial;
+render_mode cull_back;
+
+uniform vec3 base_tint = vec3(0.11, 0.10, 0.095);
+uniform float moss_strength = 0.35;
+uniform float use_stone_tex = 0.0;
+uniform float use_vcol = 0.0;
+uniform sampler2D u_stone_albedo : filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_stone_norm_rough : filter_linear_mipmap, repeat_enable;
+
+varying vec3 world_pos;
+varying vec3 world_norm;
+varying vec4 v_tint;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_tint = COLOR;
+}
+
+void fragment() {
+	vec3 eff_tint = use_vcol > 0.5 ? v_tint.rgb : base_tint;
+	float eff_moss = use_vcol > 0.5 ? v_tint.a : moss_strength;
+	vec2 tri_uv = abs(world_norm.y) > 0.7 ? world_pos.xz : vec2(world_pos.x + world_pos.z, world_pos.y);
+	float course = smoothstep(0.0, 0.06, fract(world_pos.y * 1.15)) * smoothstep(0.0, 0.06, 1.0 - fract(world_pos.y * 1.15));
+	vec4 ta = texture(u_stone_albedo, tri_uv * 0.34);
+	vec4 tnr = texture(u_stone_norm_rough, tri_uv * 0.34);
+	float n1 = ta.r;
+
+	vec3 stone = eff_tint * (0.45 + 1.30 * ta.rgb) * (0.84 + 0.30 * n1);
+	float rough_val = clamp(tnr.a * 0.92, 0.44, 0.96);
+
+	if (use_stone_tex > 0.5) {
+		vec2 ng = (tnr.rg * 2.0 - 1.0) * 0.24;
+		vec3 up_ref = abs(world_norm.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+		vec3 t_ax = normalize(cross(up_ref, world_norm));
+		vec3 b_ax = normalize(cross(world_norm, t_ax));
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(world_norm + t_ax * ng.x + b_ax * ng.y), 0.0)).xyz);
+	}
+
+	stone *= mix(0.66, 1.0, course);
+	float ash_top = smoothstep(0.55, 0.92, world_norm.y) * smoothstep(0.35, 0.78, n1);
+	stone = mix(stone, vec3(0.165, 0.150, 0.136), ash_top * 0.42);
+	float moss = smoothstep(1.85, 0.15, world_pos.y) * smoothstep(0.40, 0.78, n1) * eff_moss;
+	stone = mix(stone, vec3(0.042, 0.072, 0.044), moss);
+
+	ALBEDO = stone;
+	METALLIC = 0.07;
+	ROUGHNESS = clamp(rough_val + ash_top * 0.10, 0.44, 0.96);
+	SPECULAR = 0.44;
+}
+"""
+		else:
+			sh.code = """
 shader_type spatial;
 render_mode cull_back;
 
@@ -1586,8 +2036,9 @@ void fragment() {
 	SPECULAR = 0.44;
 }
 """
+		_gothic_stone_shader = sh
 	var mat := ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = _gothic_stone_shader
 	mat.set_shader_parameter("base_tint", Vector3(base_tint.r, base_tint.g, base_tint.b))
 	mat.set_shader_parameter("moss_strength", moss_strength)
 	if stone_tex.has("albedo") and stone_tex.has("normal_rough"):
@@ -1599,6 +2050,43 @@ void fragment() {
 
 func _make_erdtree_trunk_material() -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		sh.code = """
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec4 ns = texture(u_noise_atlas, vec2(UV.x * 2.2 + UV.y * 0.4, UV.y * 1.1 - TIME * 0.015));
+	float bark_ridge = ns.r * 0.65 + ns.b * 0.35;
+	float filigree = smoothstep(0.55, 0.88, ns.b) * smoothstep(0.32, 0.78, ns.r);
+	float sap_vein = max(smoothstep(0.58, 0.88, bark_ridge) * 0.72, filigree * 1.05);
+
+	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.4);
+	float pulse = 0.90 + 0.10 * sin(TIME * 1.05 - world_pos.y * 0.22);
+	float root_vis = smoothstep(-9.8, -0.5, world_pos.y);
+	float height_glow = smoothstep(-4.0, 18.0, world_pos.y);
+
+	vec3 wood_col = mix(vec3(0.16, 0.085, 0.022), vec3(0.56, 0.32, 0.070), bark_ridge);
+	vec3 glow_col = mix(vec3(0.92, 0.48, 0.08), vec3(1.68, 1.16, 0.36), clamp(filigree * 0.75 + fresnel * 0.48 + height_glow * 0.35, 0.0, 1.0));
+
+	ALBEDO = mix(vec3(0.065, 0.046, 0.052), wood_col, root_vis);
+	ROUGHNESS = 0.64;
+	METALLIC = 0.22;
+	EMISSION = glow_col * (0.58 + 0.65 * sap_vein + 0.72 * fresnel) * pulse * root_vis * (0.76 + 0.42 * height_glow);
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type spatial;
 render_mode cull_back;
@@ -1669,6 +2157,60 @@ void fragment() {
 
 func _make_erdtree_frond_material() -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+varying vec3 world_pos;
+varying float v_seed;
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float sway_w = pow(clamp(UV.y, 0.0, 1.0), 1.35);
+	float phase = wp.x * 0.14 + wp.z * 0.11 + wp.y * 0.09;
+	VERTEX.x += sin(TIME * 0.90 + phase) * 0.36 * sway_w;
+	VERTEX.z += cos(TIME * 0.75 + phase * 1.3) * 0.28 * sway_w;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_seed = fract(sin(dot(floor(wp.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void fragment() {
+	vec2 uv = UV;
+	float x_fade = smoothstep(0.0, 0.22, uv.x) * smoothstep(1.0, 0.78, uv.x);
+	float top_fade = smoothstep(0.0, 0.14, uv.y);
+
+	vec4 n1 = texture(u_noise_atlas, vec2(uv.x * 1.35 + world_pos.x * 0.02, uv.y * 0.85 + world_pos.y * 0.015));
+	vec4 n2 = texture(u_noise_atlas, vec2(uv.x * 2.4 + world_pos.z * 0.02, uv.y * 0.65 - TIME * 0.008));
+	float canopy_vol = n1.r;
+	float strands = n2.b;
+	float fine_leaves = n2.a;
+	float sparkle = smoothstep(0.76, 0.95, n1.a);
+
+	float density_field = mix(canopy_vol * 0.75 + fine_leaves * 0.35, strands * 0.65 + fine_leaves * 0.42, smoothstep(0.35, 0.85, uv.y));
+	float hem_cutoff = 0.66 + 0.34 * strands;
+	float bot_fade = smoothstep(hem_cutoff, hem_cutoff - 0.34, uv.y);
+	float leaf_mask = smoothstep(0.20, 0.66, density_field);
+
+	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float alpha = x_fade * top_fade * bot_fade * leaf_mask * smoothstep(0.04, 0.28, ndv) * 0.84;
+	if (alpha < 0.015) { discard; }
+
+	float height_t = smoothstep(4.0, 23.0, world_pos.y);
+	float crown_sun = smoothstep(0.65, 0.08, uv.y);
+	float pulse = 0.93 + 0.07 * sin(TIME * 0.85 + world_pos.y * 0.15 + v_seed * 6.28);
+
+	vec3 col = mix(vec3(0.66, 0.27, 0.032), vec3(1.42, 0.82, 0.14), clamp(canopy_vol * 0.52 + height_t * 0.38 + crown_sun * 0.34, 0.0, 1.0));
+	col = mix(col, vec3(1.98, 1.44, 0.48), clamp(sparkle * 0.65 + height_t * 0.30 * crown_sun + fine_leaves * 0.20, 0.0, 1.0));
+	ALBEDO = col * pulse;
+	ALPHA = clamp(alpha, 0.0, 0.86);
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
@@ -1761,6 +2303,34 @@ void fragment() {
 
 func _make_erdtree_grace_ribbon_material() -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		sh.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+
+void vertex() {
+	float h_t = clamp(UV.y, 0.0, 1.0);
+	VERTEX.x += sin(TIME * 0.85 + h_t * 4.2 + VERTEX.z * 0.25) * 0.45 * h_t;
+	VERTEX.z += cos(TIME * 0.72 + h_t * 3.6 - VERTEX.x * 0.25) * 0.45 * h_t;
+}
+
+void fragment() {
+	float x_env = pow(max(0.0, sin(clamp(UV.x, 0.0, 1.0) * 3.14159265)), 1.7);
+	float y_env = smoothstep(0.0, 0.18, UV.y) * smoothstep(1.0, 0.22, UV.y);
+	vec4 ns = texture(u_noise_atlas, vec2(UV.x * 1.2, UV.y * 1.1 - TIME * 0.12));
+	float filament = smoothstep(0.28, 0.86, ns.b * 0.65 + ns.r * 0.45);
+	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float strength = x_env * y_env * filament * smoothstep(0.04, 0.28, ndv);
+	ALBEDO = mix(vec3(1.10, 0.65, 0.14), vec3(1.85, 1.46, 0.72), ns.a) * strength * 0.46;
+	ALPHA = clamp(strength * 0.52, 0.0, 0.55);
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
@@ -1859,8 +2429,61 @@ void fragment() {
 
 
 func _make_cloud_sea_material(layer_speed: float, layer_alpha: float, warm_boost: float, seed_off: Vector2) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = """
+	var is_web := OS.has_feature("web")
+	if _cloud_sea_shader == null:
+		var sh := Shader.new()
+		if is_web:
+			sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+uniform float u_speed = 0.012;
+uniform float u_alpha = 0.88;
+uniform float u_warm_boost = 1.22;
+uniform vec2 u_seed_off = vec2(0.0, 0.0);
+uniform float u_inner_r = 25.0;
+uniform float u_outer_r = 176.0;
+
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	float r = length(p);
+	float radial_env = smoothstep(u_inner_r, u_inner_r + 14.0, r) * smoothstep(u_outer_r, u_outer_r - 36.0, r);
+	if (radial_env < 0.005) { discard; }
+
+	vec2 drift = vec2(TIME * u_speed, -TIME * u_speed * 0.55);
+	vec2 uv_c = p * 0.0055 + u_seed_off * 0.1 + drift * 0.25;
+	vec4 n1 = texture(u_noise_atlas, uv_c);
+	vec4 n2 = texture(u_noise_atlas, uv_c * 2.1 - drift * 0.45 + vec2(n1.r * 0.16, -n1.b * 0.12));
+	float billow = smoothstep(0.24, 0.78, n1.r * 0.72 + n2.r * 0.28);
+
+	vec2 erd_dir = normalize(vec2(0.110, -0.986));
+	vec2 moon_dir = normalize(vec2(-0.228, -0.966));
+	vec2 p_dir = normalize(p + vec2(1e-4, 0.0));
+	float erd_az = pow(max(0.0, dot(p_dir, erd_dir)), 1.75);
+	float moon_az = pow(max(0.0, dot(p_dir, moon_dir)), 2.2);
+	float crest_lit = clamp((n1.r - n2.r) * 2.4 + 0.42, 0.0, 1.0);
+
+	vec3 col = mix(vec3(0.015, 0.019, 0.042), vec3(0.044, 0.042, 0.068), billow);
+	float gold_kiss = crest_lit * (0.18 + 0.82 * erd_az) * smoothstep(26.0, 75.0, r);
+	col = mix(col, vec3(0.46, 0.25, 0.082) * u_warm_boost, clamp(gold_kiss * 0.66, 0.0, 0.82));
+	col += vec3(0.14, 0.18, 0.30) * crest_lit * moon_az * 0.32;
+
+	vec3 horizon_mist = mix(vec3(0.024, 0.022, 0.042), vec3(0.11, 0.055, 0.026), erd_az);
+	col = mix(col, horizon_mist, smoothstep(82.0, u_outer_r - 12.0, r) * 0.55);
+
+	ALBEDO = col;
+	ALPHA = clamp(billow * radial_env * u_alpha, 0.0, 0.96);
+}
+"""
+		else:
+			sh.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
@@ -1951,8 +2574,11 @@ void fragment() {
 	ALPHA = clamp(billow * radial_env * u_alpha, 0.0, 0.96);
 }
 """
+		_cloud_sea_shader = sh
 	var mat := ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = _cloud_sea_shader
+	if is_web:
+		mat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
 	mat.set_shader_parameter("u_speed", layer_speed)
 	mat.set_shader_parameter("u_alpha", layer_alpha)
 	mat.set_shader_parameter("u_warm_boost", warm_boost)
@@ -1962,6 +2588,40 @@ void fragment() {
 
 func _make_cloud_bank_material() -> ShaderMaterial:
 	var sh := Shader.new()
+	if OS.has_feature("web"):
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+
+uniform sampler2D u_noise_atlas : repeat_enable, filter_linear_mipmap;
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv = UV;
+	float x_env = smoothstep(0.0, 0.28, uv.x) * smoothstep(1.0, 0.72, uv.x);
+	float y_env = smoothstep(0.0, 0.34, uv.y) * smoothstep(1.0, 0.26, uv.y);
+
+	float n1 = texture(u_noise_atlas, vec2(uv.x * 0.95 + TIME * 0.005 + world_pos.x * 0.008, uv.y * 0.65)).r;
+	float puff = smoothstep(0.28, 0.78, n1) * x_env * y_env;
+	if (puff < 0.01) { discard; }
+
+	vec2 erd_dir = normalize(vec2(0.110, -0.986));
+	float erd_az = pow(max(0.0, dot(normalize(world_pos.xz + vec2(1e-4, 0.0)), erd_dir)), 1.8);
+	float top_lit = smoothstep(0.25, 0.88, 1.0 - uv.y);
+
+	vec3 rim_c = mix(vec3(0.09, 0.11, 0.19), vec3(0.42, 0.23, 0.085), erd_az);
+	ALBEDO = mix(vec3(0.022, 0.025, 0.050), rim_c, top_lit * (0.45 + 0.55 * n1));
+	ALPHA = clamp(puff * 0.62, 0.0, 0.68);
+}
+"""
+		var wmat := ShaderMaterial.new()
+		wmat.shader = sh
+		wmat.set_shader_parameter("u_noise_atlas", SHADERS.get_noise_atlas())
+		return wmat
 	sh.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
@@ -2370,8 +3030,9 @@ func _append_curved_limb(
 
 
 func _build_fluted_pillar_mesh(r_bot: float, r_top: float, height: float, broken: bool, seed_val: int) -> ArrayMesh:
-	var segs := 36
-	var rings := 10
+	var is_web := OS.has_feature("web")
+	var segs := 24 if is_web else 36
+	var rings := 6 if is_web else 10
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -2507,8 +3168,9 @@ func _append_weeping_frond_curtain(
 	flare: float
 ) -> void:
 	# Curved, cupped vertical weeping leaf-curtain ribbon (UV.y = 0 at bough top, 1 at trailing tip)
-	var cols := 5
-	var rows := 7
+	var is_web := OS.has_feature("web")
+	var cols := 3 if is_web else 5
+	var rows := 4 if is_web else 7
 	var base_v := verts.size()
 	var stride := cols + 1
 	var w_dir := width_dir.normalized()
@@ -2758,23 +3420,30 @@ func _build_erdtree(arena: Node3D) -> void:
 	var halo_quad := QuadMesh.new()
 	halo_quad.size = Vector2(1.0, 1.0)
 
-	var crown_halo := MeshInstance3D.new()
-	crown_halo.name = "ErdtreeCrownHalo"
-	crown_halo.mesh = halo_quad
-	crown_halo.position = Vector3(0.0, 26.0, -2.5)
-	crown_halo.scale = Vector3(38.0, 42.0, 1.0)
-	crown_halo.material_override = halo_mat
-	crown_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	erd_root.add_child(crown_halo)
+	if OS.has_feature("web"):
+		var halo_xfs: Array[Transform3D] = [
+			Transform3D(Basis.IDENTITY.scaled(Vector3(38.0, 42.0, 1.0)), Vector3(0.0, 26.0, -2.5)),
+			Transform3D(Basis.IDENTITY.scaled(Vector3(22.0, 28.0, 1.0)), Vector3(0.0, 13.5, -2.0)),
+		]
+		erd_root.add_child(_make_static_multimesh("ErdtreeHalos", halo_quad, halo_mat, halo_xfs, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	else:
+		var crown_halo := MeshInstance3D.new()
+		crown_halo.name = "ErdtreeCrownHalo"
+		crown_halo.mesh = halo_quad
+		crown_halo.position = Vector3(0.0, 26.0, -2.5)
+		crown_halo.scale = Vector3(38.0, 42.0, 1.0)
+		crown_halo.material_override = halo_mat
+		crown_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		erd_root.add_child(crown_halo)
 
-	var trunk_halo := MeshInstance3D.new()
-	trunk_halo.name = "ErdtreeTrunkHalo"
-	trunk_halo.mesh = halo_quad
-	trunk_halo.position = Vector3(0.0, 13.5, -2.0)
-	trunk_halo.scale = Vector3(22.0, 28.0, 1.0)
-	trunk_halo.material_override = halo_mat
-	trunk_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	erd_root.add_child(trunk_halo)
+		var trunk_halo := MeshInstance3D.new()
+		trunk_halo.name = "ErdtreeTrunkHalo"
+		trunk_halo.mesh = halo_quad
+		trunk_halo.position = Vector3(0.0, 13.5, -2.0)
+		trunk_halo.scale = Vector3(22.0, 28.0, 1.0)
+		trunk_halo.material_override = halo_mat
+		trunk_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		erd_root.add_child(trunk_halo)
 
 
 func _build_cloud_ring_mesh(r_in: float, r_out: float, segs_r: int, segs_a: int, wave_amp: float, seed_val: int) -> ArrayMesh:
@@ -2819,16 +3488,26 @@ func _build_cloud_sea(arena: Node3D) -> void:
 	sea_root.name = "VolumetricCloudSea"
 	arena.add_child(sea_root)
 
-	# 3 multi-layered gently drifting sunlit twilight cloud-sea decks surrounding & below the sanctuary
-	var deck_specs := [
-		{"name": "CloudDeckUpper", "y": -1.25, "r_in": 27.5, "r_out": 162.0, "wave": 1.65, "speed": 0.011, "alpha": 0.68, "warm": 1.28, "off": Vector2(1.4, -2.1), "seed": 11},
-		{"name": "CloudDeckMid", "y": -3.95, "r_in": 24.0, "r_out": 174.0, "wave": 2.35, "speed": -0.008, "alpha": 0.90, "warm": 1.12, "off": Vector2(-5.2, 3.7), "seed": 23},
-		{"name": "CloudDeckAbyss", "y": -8.20, "r_in": 20.0, "r_out": 186.0, "wave": 2.80, "speed": 0.0055, "alpha": 0.96, "warm": 0.90, "off": Vector2(8.6, 6.2), "seed": 37},
-	]
+	var is_web := OS.has_feature("web")
+	# Multi-layered gently drifting sunlit twilight cloud-sea decks surrounding & below the sanctuary
+	# On Web, collapse to 1 single rich dual-tap cloud deck to eliminate 2x full-horizon transparent overdraw!
+	var deck_specs: Array = []
+	if is_web:
+		deck_specs = [
+			{"name": "CloudDeckUpper", "y": -2.20, "r_in": 25.0, "r_out": 176.0, "wave": 2.05, "speed": 0.010, "alpha": 0.90, "warm": 1.24, "off": Vector2(1.4, -2.1), "seed": 11},
+		]
+	else:
+		deck_specs = [
+			{"name": "CloudDeckUpper", "y": -1.25, "r_in": 27.5, "r_out": 162.0, "wave": 1.65, "speed": 0.011, "alpha": 0.68, "warm": 1.28, "off": Vector2(1.4, -2.1), "seed": 11},
+			{"name": "CloudDeckMid", "y": -3.95, "r_in": 24.0, "r_out": 174.0, "wave": 2.35, "speed": -0.008, "alpha": 0.90, "warm": 1.12, "off": Vector2(-5.2, 3.7), "seed": 23},
+			{"name": "CloudDeckAbyss", "y": -8.20, "r_in": 20.0, "r_out": 186.0, "wave": 2.80, "speed": 0.0055, "alpha": 0.96, "warm": 0.90, "off": Vector2(8.6, 6.2), "seed": 37},
+		]
+	var seg_r := 10 if is_web else 14
+	var seg_a := 40 if is_web else 56
 	for ds in deck_specs:
 		var mi := MeshInstance3D.new()
 		mi.name = str(ds["name"])
-		mi.mesh = _build_cloud_ring_mesh(float(ds["r_in"]), float(ds["r_out"]), 14, 56, float(ds["wave"]), int(ds["seed"]))
+		mi.mesh = _build_cloud_ring_mesh(float(ds["r_in"]), float(ds["r_out"]), seg_r, seg_a, float(ds["wave"]), int(ds["seed"]))
 		mi.position = Vector3(0.0, float(ds["y"]), 0.0)
 		var mat := _make_cloud_sea_material(float(ds["speed"]), float(ds["alpha"]), float(ds["warm"]), ds["off"])
 		mat.set_shader_parameter("u_inner_r", float(ds["r_in"]))
@@ -2837,78 +3516,55 @@ func _build_cloud_sea(arena: Node3D) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sea_root.add_child(mi)
 
-	# Soft rising volumetric horizon cloud-billow banks hugging the perimeter, citadel bases & Erdtree roots
+	# Batch all 20 horizon cloud-billow banks into 1 single ArrayMesh (20 draws -> 1 draw!)
 	var bank_mat := _make_cloud_bank_material()
 	var bank_quad := QuadMesh.new()
 	bank_quad.size = Vector2(1.0, 1.0)
+	var bank_batch := _MeshBatcher.new()
 	var bank_count := 20
 	for bi in bank_count:
 		var ang := float(bi) / float(bank_count) * TAU + 0.10
 		var dist := 62.0 + float(bi % 4) * 16.0
-		var b_mi := MeshInstance3D.new()
-		b_mi.name = "HorizonCloudBank_%d" % bi
-		b_mi.mesh = bank_quad
 		var bank_h := 14.5 + float(bi % 4) * 3.4
 		var bank_w := 52.0 + float(bi % 3) * 14.0
-		b_mi.position = Vector3(cos(ang) * dist, -0.5 + float(bi % 3) * 1.4, sin(ang) * dist)
-		b_mi.rotation.y = -ang + PI * 0.5
-		b_mi.scale = Vector3(bank_w, bank_h, 1.0)
-		b_mi.material_override = bank_mat
-		b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sea_root.add_child(b_mi)
+		var pos := Vector3(cos(ang) * dist, -0.5 + float(bi % 3) * 1.4, sin(ang) * dist)
+		var b_xf := Transform3D(Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(bank_w, bank_h, 1.0)), pos)
+		bank_batch.add_mesh(bank_quad, b_xf)
+	var banks_mi := bank_batch.build("HorizonCloudBanks", bank_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	if banks_mi != null:
+		sea_root.add_child(banks_mi)
 
 
-func _build_citadel_tower(parent: Node3D, mat: Material, base_w: float, tower_h: float, ruined: bool, seed_val: int) -> void:
+func _batch_citadel_tower(batch: _MeshBatcher, root_xf: Transform3D, base_w: float, tower_h: float, ruined: bool, seed_val: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 
 	# Stepped Farum Azula / Leyndell Gothic buttressed keep shaft
 	var base_box := BoxMesh.new()
 	base_box.size = Vector3(base_w * 1.35, tower_h * 0.42, base_w * 1.35)
-	var base_mi := MeshInstance3D.new()
-	base_mi.mesh = base_box
-	base_mi.position = Vector3(0.0, tower_h * 0.21, 0.0)
-	base_mi.material_override = mat
-	base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(base_mi)
+	batch.add_mesh(base_box, root_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, tower_h * 0.21, 0.0)))
 
 	var shaft_box := BoxMesh.new()
 	shaft_box.size = Vector3(base_w, tower_h * 0.58, base_w)
-	var shaft_mi := MeshInstance3D.new()
-	shaft_mi.mesh = shaft_box
-	shaft_mi.position = Vector3(0.0, tower_h * 0.62, 0.0)
-	shaft_mi.material_override = mat
-	shaft_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(shaft_mi)
+	batch.add_mesh(shaft_box, root_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, tower_h * 0.62, 0.0)))
 
 	# 4 corner Gothic flying-buttress fins
 	var fin_box := BoxMesh.new()
 	fin_box.size = Vector3(base_w * 0.34, tower_h * 0.72, base_w * 0.52)
 	for f_i in 4:
 		var fa := float(f_i) * PI * 0.5 + PI * 0.25
-		var fin := MeshInstance3D.new()
-		fin.mesh = fin_box
-		fin.position = Vector3(cos(fa) * base_w * 0.68, tower_h * 0.34, sin(fa) * base_w * 0.68)
-		fin.rotation.y = -fa
-		fin.material_override = mat
-		fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(fin)
+		var f_xf := Transform3D(Basis(Vector3.UP, -fa), Vector3(cos(fa) * base_w * 0.68, tower_h * 0.34, sin(fa) * base_w * 0.68))
+		batch.add_mesh(fin_box, root_xf * f_xf)
 
 	# Tall gothic cathedral spire crown OR shattered jagged crenellations
 	if not ruined:
-		var spire := MeshInstance3D.new()
 		var sp_cyl := CylinderMesh.new()
 		sp_cyl.top_radius = 0.08
 		sp_cyl.bottom_radius = base_w * 0.56
 		sp_cyl.height = tower_h * 0.44
 		sp_cyl.radial_segments = 6
-		spire.mesh = sp_cyl
-		spire.position = Vector3(0.0, tower_h * 0.91 + tower_h * 0.22, 0.0)
-		spire.material_override = mat
-		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(spire)
+		batch.add_mesh(sp_cyl, root_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, tower_h * 0.91 + tower_h * 0.22, 0.0)))
 
-		# Flanking slim gothic corner pinnacles
 		var pin_cyl := CylinderMesh.new()
 		pin_cyl.top_radius = 0.05
 		pin_cyl.bottom_radius = base_w * 0.16
@@ -2916,49 +3572,35 @@ func _build_citadel_tower(parent: Node3D, mat: Material, base_w: float, tower_h:
 		pin_cyl.radial_segments = 5
 		for p_i in 4:
 			var pa := float(p_i) * PI * 0.5
-			var pin := MeshInstance3D.new()
-			pin.mesh = pin_cyl
-			pin.position = Vector3(cos(pa) * base_w * 0.52, tower_h * 0.92 + tower_h * 0.10, sin(pa) * base_w * 0.52)
-			pin.material_override = mat
-			pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(pin)
+			batch.add_mesh(pin_cyl, root_xf * Transform3D(Basis.IDENTITY, Vector3(cos(pa) * base_w * 0.52, tower_h * 0.92 + tower_h * 0.10, sin(pa) * base_w * 0.52)))
 	else:
-		# Jagged broken cathedral parapet teeth & floating Farum Azula stone shards suspended nearby
 		for j_i in 4:
 			var ja := float(j_i) * PI * 0.5 + 0.3
-			var tooth := MeshInstance3D.new()
 			var t_box := BoxMesh.new()
 			var th := tower_h * rng.randf_range(0.10, 0.24)
 			t_box.size = Vector3(base_w * 0.32, th, base_w * 0.32)
-			tooth.mesh = t_box
-			tooth.position = Vector3(cos(ja) * base_w * 0.36, tower_h * 0.90 + th * 0.4, sin(ja) * base_w * 0.36)
-			tooth.rotation.z = rng.randf_range(-0.10, 0.10)
-			tooth.material_override = mat
-			tooth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(tooth)
+			var tz := rng.randf_range(-0.10, 0.10)
+			var t_xf := Transform3D(Basis(Vector3.BACK, tz), Vector3(cos(ja) * base_w * 0.36, tower_h * 0.90 + th * 0.4, sin(ja) * base_w * 0.36))
+			batch.add_mesh(t_box, root_xf * t_xf)
 
-		# Suspended Farum Azula shattered masonry fragments drifting in the storm
 		for sh_i in 3:
-			var shard := MeshInstance3D.new()
 			var s_box := BoxMesh.new()
 			s_box.size = Vector3(rng.randf_range(1.1, 2.2), rng.randf_range(0.7, 1.5), rng.randf_range(1.0, 2.0))
-			shard.mesh = s_box
-			shard.position = Vector3(
+			var sp := Vector3(
 				rng.randf_range(-base_w * 1.4, base_w * 1.4),
 				tower_h * rng.randf_range(0.88, 1.24),
 				rng.randf_range(-base_w * 1.1, base_w * 1.1)
 			)
-			shard.rotation = Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.0, TAU), rng.randf_range(-0.5, 0.5))
-			shard.material_override = mat
-			shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(shard)
+			var sr := Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.0, TAU), rng.randf_range(-0.5, 0.5))
+			batch.add_mesh(s_box, root_xf * Transform3D(Basis.from_euler(sr), sp))
 
 
 func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 	var crag_mat := _make_distant_crag_material()
 	var bridge_mat := _make_gothic_stone_material(Color(0.062, 0.058, 0.066), 0.14, stone_tex)
 
-	# Flanking Farum Azula / Leyndell gothic mountain crags (leaving majestic framing vista around Erdtree & Moon)
+	# Batch all 9 Farum Azula crags + 6 citadel spire-towers (~81 meshes -> 1 single ArrayMesh!)
+	var crag_batch := _MeshBatcher.new()
 	var crag_specs := [
 		{"ang": -2.44, "dist": 90.0, "r": 7.6, "h": 27.0, "seed": 701},
 		{"ang": -2.06, "dist": 98.0, "r": 8.0, "h": 29.0, "seed": 702},
@@ -2974,16 +3616,9 @@ func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 		var cs: Dictionary = crag_specs[idx]
 		var ang: float = float(cs["ang"])
 		var dist: float = float(cs["dist"])
-		var crag := MeshInstance3D.new()
-		crag.name = "DistantCrag_%d" % idx
-		crag.mesh = _build_crag_mesh(float(cs["r"]), float(cs["h"]), int(cs["seed"]))
-		crag.position = Vector3(cos(ang) * dist, -6.5, sin(ang) * dist)
-		crag.rotation.y = -ang + float(idx) * 0.45
-		crag.material_override = crag_mat
-		crag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena.add_child(crag)
+		var c_xf := Transform3D(Basis(Vector3.UP, -ang + float(idx) * 0.45), Vector3(cos(ang) * dist, -6.5, sin(ang) * dist))
+		crag_batch.add_mesh(_build_crag_mesh(float(cs["r"]), float(cs["h"]), int(cs["seed"])), c_xf)
 
-	# Crumbling Farum Azula / Leyndell Gothic Citadel Spire-Towers rising out of the sea of clouds
 	var citadel_specs := [
 		{"ang": -2.26, "dist": 76.0, "w": 4.2, "h": 22.0, "ruined": true, "seed": 811},
 		{"ang": -1.94, "dist": 86.0, "w": 3.8, "h": 24.5, "ruined": false, "seed": 822},
@@ -2996,14 +3631,17 @@ func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 		var ct: Dictionary = citadel_specs[c_idx]
 		var ang: float = float(ct["ang"])
 		var dist: float = float(ct["dist"])
-		var c_root := Node3D.new()
-		c_root.name = "DistantCitadel_%d" % c_idx
-		c_root.position = Vector3(cos(ang) * dist, -7.2, sin(ang) * dist)
-		c_root.rotation.y = -ang + 0.35
-		arena.add_child(c_root)
-		_build_citadel_tower(c_root, crag_mat, float(ct["w"]), float(ct["h"]), bool(ct["ruined"]), int(ct["seed"]))
+		var ct_xf := Transform3D(Basis(Vector3.UP, -ang + 0.35), Vector3(cos(ang) * dist, -7.2, sin(ang) * dist))
+		_batch_citadel_tower(crag_batch, ct_xf, float(ct["w"]), float(ct["h"]), bool(ct["ruined"]), int(ct["seed"]))
 
-	# 3 Broken Gothic Viaduct / Bridge Arch Spans rising from the cloud sea
+	var crags_mi := crag_batch.build("DistantCragsAndCitadels", crag_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	if crags_mi != null:
+		arena.add_child(crags_mi)
+
+	# Batch all 3 Broken Gothic Viaduct / Bridge Arch Spans (18 meshes -> 1 single ArrayMesh; merged into ArenaStoneDetail on Web!)
+	var is_web_sil := OS.has_feature("web")
+	var bridge_batch: _MeshBatcher = _web_stone_detail_batch if (is_web_sil and _web_stone_detail_batch != null) else _MeshBatcher.new()
+	var bridge_vcol := Color(0.062, 0.058, 0.066, 0.14)
 	var bridge_specs := [
 		{"ang": -2.14, "dist": 58.0, "yaw": 0.42, "span": 8.4, "pier_h": 12.2},
 		{"ang": -0.98, "dist": 62.0, "yaw": -0.52, "span": 8.2, "pier_h": 12.6},
@@ -3015,50 +3653,42 @@ func _build_distant_silhouettes(arena: Node3D, stone_tex: Dictionary) -> void:
 		var dist: float = float(bs["dist"])
 		var span: float = float(bs["span"])
 		var pier_h: float = float(bs["pier_h"])
-
-		var b_root := Node3D.new()
-		b_root.name = "BrokenBridge_%d" % b_idx
-		b_root.position = Vector3(cos(ang) * dist, -7.0, sin(ang) * dist)
-		b_root.rotation.y = float(bs["yaw"])
-		arena.add_child(b_root)
+		var b_xf := Transform3D(Basis(Vector3.UP, float(bs["yaw"])), Vector3(cos(ang) * dist, -7.0, sin(ang) * dist))
 
 		var pier_box := BoxMesh.new()
 		pier_box.size = Vector3(2.2, pier_h, 2.8)
 		for p_i in 3:
-			var pier := MeshInstance3D.new()
-			pier.mesh = pier_box
 			var ph_scale := 1.0 if p_i < 2 else 0.72
-			pier.scale = Vector3(1.0, ph_scale, 1.0)
-			pier.position = Vector3(float(p_i - 1) * span, pier_h * 0.5 * ph_scale, 0.0)
-			pier.material_override = bridge_mat
-			pier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			b_root.add_child(pier)
+			var p_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, ph_scale, 1.0)), Vector3(float(p_i - 1) * span, pier_h * 0.5 * ph_scale, 0.0))
+			bridge_batch.add_mesh(pier_box, b_xf * p_xf, bridge_vcol, is_web_sil)
 
-		# Intact Gothic arch between pier 0 and pier 1
-		var arch_full := MeshInstance3D.new()
-		arch_full.mesh = _build_arch_rib_mesh(span, 4.4, 1.35, 1.15, 1.0)
-		arch_full.position = Vector3(-span, pier_h - 3.6, 0.0)
-		arch_full.material_override = bridge_mat
-		arch_full.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(arch_full)
+		bridge_batch.add_mesh(_build_arch_rib_mesh(span, 4.4, 1.35, 1.15, 1.0), b_xf * Transform3D(Basis.IDENTITY, Vector3(-span, pier_h - 3.6, 0.0)), bridge_vcol, is_web_sil)
+		bridge_batch.add_mesh(_build_arch_rib_mesh(span, 4.4, 1.35, 1.15, 0.58), b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, pier_h - 3.6, 0.0)), bridge_vcol, is_web_sil)
 
-		# Broken crumbling arch stub extending from pier 1 toward collapsed pier 2
-		var arch_broken := MeshInstance3D.new()
-		arch_broken.mesh = _build_arch_rib_mesh(span, 4.4, 1.35, 1.15, 0.58)
-		arch_broken.position = Vector3(0.0, pier_h - 3.6, 0.0)
-		arch_broken.material_override = bridge_mat
-		arch_broken.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(arch_broken)
-
-		# Fractured roadway parapet deck atop intact span
-		var deck := MeshInstance3D.new()
 		var deck_box := BoxMesh.new()
 		deck_box.size = Vector3(span * 1.48, 1.05, 3.2)
-		deck.mesh = deck_box
-		deck.position = Vector3(-span * 0.34, pier_h + 0.55, 0.0)
-		deck.material_override = bridge_mat
-		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(deck)
+		bridge_batch.add_mesh(deck_box, b_xf * Transform3D(Basis.IDENTITY, Vector3(-span * 0.34, pier_h + 0.55, 0.0)), bridge_vcol, is_web_sil)
+
+	if not (is_web_sil and _web_stone_detail_batch != null):
+		var bridges_mi := bridge_batch.build("DistantBridges", bridge_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		if bridges_mi != null:
+			arena.add_child(bridges_mi)
+
+
+func _make_static_multimesh(node_name: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D], cast_shadow: GeometryInstance3D.ShadowCastingSetting) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = cast_shadow
+	mmi.extra_cull_margin = 4.0
+	return mmi
 
 
 func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
@@ -3068,6 +3698,7 @@ func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 	else:
 		(_arena_colliders["braziers"] as Array).clear()
 
+	var is_web := OS.has_feature("web")
 	var iron_mat := StandardMaterial3D.new()
 	iron_mat.albedo_color = Color(0.085, 0.082, 0.088)
 	iron_mat.metallic = 0.86
@@ -3133,121 +3764,104 @@ func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 	var ember_quad := QuadMesh.new()
 	ember_quad.size = Vector2(1.42, 2.35)
 
+	# Batch all 4 braziers (on Web: merge iron+bronze into 1 vertex-colored metal mesh, shadow OFF on iron/bronze, ON on pedestals)
+	var ped_batch := _MeshBatcher.new()
+	var iron_batch := _MeshBatcher.new()
+	var bronze_batch: _MeshBatcher = iron_batch if is_web else _MeshBatcher.new()
+	var iron_vcol := Color(0.085, 0.082, 0.088, 1.0)
+	var bronze_vcol := Color(0.38, 0.28, 0.14, 1.0)
+	var coal_xfs: Array[Transform3D] = []
+	var flame_bill_xfs: Array[Transform3D] = []
+	var flame_cross_xfs: Array[Transform3D] = []
+	var ember_xfs: Array[Transform3D] = []
+
 	for i in brazier_angles.size():
 		var ang: float = brazier_angles[i]
-		var b_root := Node3D.new()
-		b_root.name = "IronBrazier_%d" % i
-		b_root.position = Vector3(cos(ang) * brazier_dist, 0.0, sin(ang) * brazier_dist)
-		b_root.rotation.y = -ang
-		arena.add_child(b_root)
+		var b_pos := Vector3(cos(ang) * brazier_dist, 0.0, sin(ang) * brazier_dist)
+		var b_xf := Transform3D(Basis(Vector3.UP, -ang), b_pos)
 
-		var ped := MeshInstance3D.new()
-		ped.mesh = ped_mesh
-		ped.position = Vector3(0.0, 0.13, 0.0)
-		ped.material_override = stone_ped_mat
-		b_root.add_child(ped)
+		ped_batch.add_mesh(ped_mesh, b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.13, 0.0)))
 
 		# 3 angled wrought-iron tripod legs
 		for l_i in 3:
 			var la := float(l_i) / 3.0 * TAU + 0.5
-			var leg := MeshInstance3D.new()
-			leg.mesh = leg_mesh
-			leg.position = Vector3(cos(la) * 0.32, 0.72, sin(la) * 0.32)
-			leg.rotation = Vector3(-sin(la) * 0.16, 0.0, cos(la) * 0.16)
-			leg.material_override = iron_mat
-			b_root.add_child(leg)
+			var l_rot := Basis.from_euler(Vector3(-sin(la) * 0.16, 0.0, cos(la) * 0.16))
+			iron_batch.add_mesh(leg_mesh, b_xf * Transform3D(l_rot, Vector3(cos(la) * 0.32, 0.72, sin(la) * 0.32)), iron_vcol, is_web)
 
 		# Forged iron collar band around legs
-		var collar := MeshInstance3D.new()
-		collar.mesh = ring_mesh
-		collar.position = Vector3(0.0, 0.76, 0.0)
-		collar.material_override = bronze_trim
-		b_root.add_child(collar)
+		bronze_batch.add_mesh(ring_mesh, b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.76, 0.0)), bronze_vcol, is_web)
 
 		# Flared ribbed fire-bowl
-		var bowl := MeshInstance3D.new()
-		bowl.mesh = bowl_mesh
-		bowl.position = Vector3(0.0, 1.24, 0.0)
-		bowl.material_override = iron_mat
-		b_root.add_child(bowl)
-
-		var bowl_rim := MeshInstance3D.new()
-		bowl_rim.mesh = ring_mesh
-		bowl_rim.position = Vector3(0.0, 1.42, 0.0)
-		bowl_rim.scale = Vector3(1.38, 0.85, 1.38)
-		bowl_rim.material_override = bronze_trim
-		b_root.add_child(bowl_rim)
+		iron_batch.add_mesh(bowl_mesh, b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.24, 0.0)), iron_vcol, is_web)
+		bronze_batch.add_mesh(ring_mesh, b_xf * Transform3D(Basis.IDENTITY.scaled(Vector3(1.38, 0.85, 1.38)), Vector3(0.0, 1.42, 0.0)), bronze_vcol, is_web)
 
 		# 8 Gothic finial spikes around brazier crown
 		for s_i in 8:
 			var sa := float(s_i) / 8.0 * TAU
-			var spk := MeshInstance3D.new()
-			spk.mesh = spike_mesh
-			spk.position = Vector3(cos(sa) * 0.54, 1.50, sin(sa) * 0.54)
-			spk.rotation = Vector3(sin(sa) * 0.25, 0.0, -cos(sa) * 0.25)
-			spk.material_override = iron_mat
-			b_root.add_child(spk)
+			var s_rot := Basis.from_euler(Vector3(sin(sa) * 0.25, 0.0, -cos(sa) * 0.25))
+			iron_batch.add_mesh(spike_mesh, b_xf * Transform3D(s_rot, Vector3(cos(sa) * 0.54, 1.50, sin(sa) * 0.54)), iron_vcol, is_web)
 
-		# Glowing cracked ember-coal bed
-		var coals := MeshInstance3D.new()
-		coals.mesh = coal_mesh
-		coals.position = Vector3(0.0, 1.39, 0.0)
-		coals.material_override = coal_mat
-		coals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(coals)
-
-		# Vivid Y-billboard hero flame tongue
-		var flame_bill := MeshInstance3D.new()
-		flame_bill.mesh = hero_flame_quad
-		flame_bill.position = Vector3(0.0, 2.02, 0.0)
-		flame_bill.material_override = flame_bill_mat
-		flame_bill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(flame_bill)
-
-		# 2 crossed volumetric flickering inner flame tongues
+		# MultiMesh transforms preserve per-brazier local VERTEX (coals) & MODEL_MATRIX[3] (flames/embers)
+		coal_xfs.append(b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.39, 0.0)))
+		flame_bill_xfs.append(b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 2.02, 0.0)))
 		for f_i in 2:
-			var flame := MeshInstance3D.new()
-			flame.mesh = inner_flame_quad
-			flame.position = Vector3(0.0, 1.88, 0.0)
-			flame.rotation.y = float(f_i) * PI * 0.5 + 0.35
-			flame.material_override = flame_cross_mat
-			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			b_root.add_child(flame)
+			flame_cross_xfs.append(b_xf * Transform3D(Basis(Vector3.UP, float(f_i) * PI * 0.5 + 0.35), Vector3(0.0, 1.88, 0.0)))
+		ember_xfs.append(b_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 2.45, 0.0)))
 
-		# Rising ember shimmer & warm atmospheric heat-glow billboard
-		var embers := MeshInstance3D.new()
-		embers.mesh = ember_quad
-		embers.position = Vector3(0.0, 2.45, 0.0)
-		embers.material_override = ember_mat
-		embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b_root.add_child(embers)
+		# Warm dancing OmniLight3D: cap to the 2 front-facing braziers on Web to cut per-pixel forward lighting cost
+		if (not is_web) or i < 2:
+			var light := OmniLight3D.new()
+			light.name = "BrazierLight_%d" % i
+			var base_lpos := b_pos + Vector3(0.0, 1.86, 0.0)
+			light.position = base_lpos
+			light.light_color = Color("#FF8D32")
+			var base_e := 2.85 if is_web else 2.65
+			light.light_energy = base_e
+			light.omni_range = 13.0 if is_web else 11.8
+			light.omni_attenuation = 1.45
+			light.shadow_enabled = false
+			arena.add_child(light)
+			_brazier_lights.append({
+				"light": light,
+				"base_energy": base_e,
+				"base_pos": base_lpos,
+				"phase": float(i) * 1.93 + 0.4,
+			})
 
-		# Warm dancing OmniLight3D casting rich flickering firelight across wet flagstones & columns
-		var light := OmniLight3D.new()
-		light.name = "BrazierLight_%d" % i
-		var base_lpos := Vector3(0.0, 1.86, 0.0)
-		light.position = base_lpos
-		light.light_color = Color("#FF8D32")
-		light.light_energy = 2.65
-		light.omni_range = 11.8
-		light.omni_attenuation = 1.45
-		light.shadow_enabled = false
-		b_root.add_child(light)
-
-		_brazier_lights.append({
-			"light": light,
-			"base_energy": 2.65,
-			"base_pos": base_lpos,
-			"phase": float(i) * 1.93 + 0.4,
-		})
 		(_arena_colliders["braziers"] as Array).append({
-			"pos": b_root.position,
+			"pos": b_pos,
 			"radius": 0.52,
 			"height": 1.65,
 			"bowl_y": 1.38,
 			"bowl_radius": 0.72,
 			"is_brazier": true,
 		})
+
+	var ped_mi := ped_batch.build("ArenaBrazierPedestals", stone_ped_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	if ped_mi != null:
+		arena.add_child(ped_mi)
+	if is_web:
+		var metal_mat := StandardMaterial3D.new()
+		metal_mat.vertex_color_use_as_albedo = true
+		metal_mat.albedo_color = Color.WHITE
+		metal_mat.metallic = 0.86
+		metal_mat.roughness = 0.38
+		var metal_mi := iron_batch.build("ArenaBrazierMetal", metal_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		if metal_mi != null:
+			arena.add_child(metal_mi)
+	else:
+		var iron_mi := iron_batch.build("ArenaBrazierIron", iron_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		if iron_mi != null:
+			arena.add_child(iron_mi)
+		var bronze_mi := bronze_batch.build("ArenaBrazierBronze", bronze_trim, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		if bronze_mi != null:
+			arena.add_child(bronze_mi)
+
+	arena.add_child(_make_static_multimesh("ArenaBrazierCoals", coal_mesh, coal_mat, coal_xfs, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	arena.add_child(_make_static_multimesh("ArenaBrazierFlamesBill", hero_flame_quad, flame_bill_mat, flame_bill_xfs, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	if not is_web:
+		arena.add_child(_make_static_multimesh("ArenaBrazierFlamesCross", inner_flame_quad, flame_cross_mat, flame_cross_xfs, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	arena.add_child(_make_static_multimesh("ArenaBrazierEmbers", ember_quad, ember_mat, ember_xfs, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 
 
 func _build_arena() -> void:
@@ -3264,7 +3878,10 @@ func _build_arena() -> void:
 		"boxes": [],
 	}
 
-	# Bake 512x512 seamless weathered ashlar basalt PBR ImageTexture pair ONCE
+	var is_web := OS.has_feature("web")
+	var web_far_shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	# Bake seamless weathered ashlar basalt PBR ImageTexture pair ONCE
 	var stone_tex := _bake_stone_pbr_textures()
 
 	# 1. Baked PBR + normal-mapped weathered Leyndell basalt & inlaid tarnished-gold sanctuary floor
@@ -3274,20 +3891,34 @@ func _build_arena() -> void:
 	cyl.top_radius = 32.0
 	cyl.bottom_radius = 33.8
 	cyl.height = 1.6
-	cyl.radial_segments = 72
+	cyl.radial_segments = 48 if is_web else 72
 	floor_mi.mesh = cyl
 	floor_mi.position = Vector3(0.0, -0.8, 0.0)
 	floor_mi.material_override = _make_arena_floor_material(stone_tex)
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena.add_child(floor_mi)
 
 	var stone_dark_mat := _make_gothic_stone_material(Color(0.092, 0.088, 0.088), 0.38, stone_tex)
 	var stone_trim_mat := _make_gothic_stone_material(Color(0.130, 0.118, 0.106), 0.26, stone_tex)
 	var stone_rubble_mat := _make_gothic_stone_material(Color(0.080, 0.076, 0.074), 0.44, stone_tex)
+	var trim_vcol := Color(0.130, 0.118, 0.106, 0.26)
+	var rubble_vcol := Color(0.080, 0.076, 0.074, 0.44)
+
+	var stone_dark_batch := _MeshBatcher.new()
+	var stone_trim_batch := _MeshBatcher.new()
+	var rubble_batch: _MeshBatcher = stone_trim_batch if is_web else _MeshBatcher.new()
+	if is_web:
+		stone_trim_mat.set_shader_parameter("use_vcol", 1.0)
+		_web_stone_detail_batch = stone_trim_batch
+		_web_stone_detail_mat = stone_trim_mat
+	else:
+		_web_stone_detail_batch = null
+		_web_stone_detail_mat = null
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 421973
 
-	# 2. Weathered perimeter balustrade curb with ruined broken gaps around r = 30.3m
+	# 2. Weathered perimeter balustrade curb with ruined broken gaps around r = 30.3m (batched!)
 	var curb_count := 24
 	var curb_mesh := BoxMesh.new()
 	curb_mesh.size = Vector3(1.15, 0.72, 6.2)
@@ -3295,29 +3926,14 @@ func _build_arena() -> void:
 	curb_cap_mesh.size = Vector3(1.38, 0.18, 6.35)
 	for ci in curb_count:
 		var ang := float(ci) / float(curb_count) * TAU + 0.06
-		# Keep a clean broken sanctuary threshold & occasional collapsed gaps
 		if ci == 18 or ci == 19 or ci == 7 or ci == 13:
 			continue
-		var c_root := Node3D.new()
-		c_root.position = Vector3(cos(ang) * 30.4, 0.0, sin(ang) * 30.4)
-		c_root.rotation.y = -ang
-		arena.add_child(c_root)
-
-		var c_body := MeshInstance3D.new()
-		c_body.mesh = curb_mesh
+		var c_xf := Transform3D(Basis(Vector3.UP, -ang), Vector3(cos(ang) * 30.4, 0.0, sin(ang) * 30.4))
 		var h_sc := rng.randf_range(0.68, 1.12)
 		var z_sc := rng.randf_range(0.84, 1.0)
-		c_body.scale = Vector3(1.0, h_sc, z_sc)
-		c_body.position = Vector3(0.0, 0.36 * h_sc, 0.0)
-		c_body.material_override = stone_dark_mat
-		c_root.add_child(c_body)
-
+		stone_dark_batch.add_mesh(curb_mesh, c_xf * Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, h_sc, z_sc)), Vector3(0.0, 0.36 * h_sc, 0.0)))
 		if h_sc > 0.86:
-			var c_cap := MeshInstance3D.new()
-			c_cap.mesh = curb_cap_mesh
-			c_cap.position = Vector3(0.0, 0.72 * h_sc + 0.08, 0.0)
-			c_cap.material_override = stone_trim_mat
-			c_root.add_child(c_cap)
+			stone_trim_batch.add_mesh(curb_cap_mesh, c_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.72 * h_sc + 0.08, 0.0)), trim_vcol, is_web)
 
 		var c_world := Vector3(cos(ang) * 30.4, 0.42 * h_sc, sin(ang) * 30.4)
 		(_arena_colliders["boxes"] as Array).append({
@@ -3326,14 +3942,13 @@ func _build_arena() -> void:
 			"yaw": -ang,
 		})
 
-	# 3. Fluted broken Gothic stone colonnade pillars & broken overhead arch ribs
+	# 3. Fluted broken Gothic stone colonnade pillars & broken overhead arch ribs (batched!)
 	var pillar_count := 16
 	var pillar_data: Array[Dictionary] = []
 	var ring_r := 23.2
 
 	for i in pillar_count:
 		var ang := float(i) / float(pillar_count) * TAU + 0.19
-		# Leave a grand open vista corridor directly toward the Erdtree (~ -1.48 rad)
 		var d_erd := absf(wrapf(ang - ERDTREE_ANG, -PI, PI))
 		if d_erd < 0.24:
 			pillar_data.append({"present": false})
@@ -3347,100 +3962,68 @@ func _build_arena() -> void:
 		var r := rng.randf_range(0.68, 0.86)
 		var broken := (not is_tall) or (i % 4 == 0)
 
-		var p_root := Node3D.new()
-		p_root.name = "GothicPillar_%d" % i
-		p_root.position = Vector3(px, 0.0, pz)
-		p_root.rotation.y = -ang
-		arena.add_child(p_root)
+		var p_xf := Transform3D(Basis(Vector3.UP, -ang), Vector3(px, 0.0, pz))
 
 		# 2-tier stepped carved Gothic plinth
-		var plinth1 := MeshInstance3D.new()
 		var p1_box := BoxMesh.new()
 		p1_box.size = Vector3(r * 2.85, 0.46, r * 2.85)
-		plinth1.mesh = p1_box
-		plinth1.position = Vector3(0.0, 0.23, 0.0)
-		plinth1.material_override = stone_dark_mat
-		p_root.add_child(plinth1)
+		stone_dark_batch.add_mesh(p1_box, p_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.23, 0.0)))
 
-		var plinth2 := MeshInstance3D.new()
 		var p2_box := BoxMesh.new()
 		p2_box.size = Vector3(r * 2.30, 0.42, r * 2.30)
-		plinth2.mesh = p2_box
-		plinth2.position = Vector3(0.0, 0.67, 0.0)
-		plinth2.material_override = stone_trim_mat
-		p_root.add_child(plinth2)
+		stone_trim_batch.add_mesh(p2_box, p_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.67, 0.0)), trim_vcol, is_web)
 
-		var base_collar := MeshInstance3D.new()
 		var bc_torus := TorusMesh.new()
 		bc_torus.inner_radius = r * 0.78
 		bc_torus.outer_radius = r * 1.12
-		bc_torus.rings = 18
-		bc_torus.ring_segments = 8
-		base_collar.mesh = bc_torus
-		base_collar.position = Vector3(0.0, 0.92, 0.0)
-		base_collar.material_override = stone_trim_mat
-		p_root.add_child(base_collar)
+		bc_torus.rings = 14 if is_web else 18
+		bc_torus.ring_segments = 6 if is_web else 8
+		stone_trim_batch.add_mesh(bc_torus, p_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.92, 0.0)), trim_vcol, is_web)
 
 		# Custom fluted Gothic column shaft
-		var shaft := MeshInstance3D.new()
-		shaft.mesh = _build_fluted_pillar_mesh(r, r * 0.86, h, broken, 9100 + i * 37)
-		shaft.position = Vector3(0.0, 0.88, 0.0)
-		shaft.rotation.z = rng.randf_range(-0.025, 0.025)
-		shaft.material_override = stone_dark_mat
-		p_root.add_child(shaft)
+		var shaft_mesh := _build_fluted_pillar_mesh(r, r * 0.86, h, broken, 9100 + i * 37)
+		var shaft_rz := rng.randf_range(-0.025, 0.025)
+		stone_dark_batch.add_mesh(shaft_mesh, p_xf * Transform3D(Basis(Vector3.BACK, shaft_rz), Vector3(0.0, 0.88, 0.0)))
 
 		# Carved Gothic capital atop intact tall columns
 		if not broken:
-			var cap1 := MeshInstance3D.new()
 			var c1_box := BoxMesh.new()
 			c1_box.size = Vector3(r * 2.15, 0.34, r * 2.15)
-			cap1.mesh = c1_box
-			cap1.position = Vector3(0.0, 0.88 + h + 0.17, 0.0)
-			cap1.material_override = stone_trim_mat
-			p_root.add_child(cap1)
+			stone_trim_batch.add_mesh(c1_box, p_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.88 + h + 0.17, 0.0)), trim_vcol, is_web)
 
-			var cap2 := MeshInstance3D.new()
 			var c2_box := BoxMesh.new()
 			c2_box.size = Vector3(r * 2.55, 0.24, r * 2.55)
-			cap2.mesh = c2_box
-			cap2.position = Vector3(0.0, 0.88 + h + 0.44, 0.0)
-			cap2.material_override = stone_trim_mat
-			p_root.add_child(cap2)
+			stone_trim_batch.add_mesh(c2_box, p_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.88 + h + 0.44, 0.0)), trim_vcol, is_web)
 
 		# Scattered fractured masonry slabs & fallen column drums near broken pillars
 		if broken or i % 2 == 0:
-			var slab := MeshInstance3D.new()
 			var slab_box := BoxMesh.new()
 			var slab_size := Vector3(r * 2.4, 0.48, r * 1.35)
 			slab_box.size = slab_size
-			slab.mesh = slab_box
-			slab.position = Vector3(rng.randf_range(-2.2, -1.2), 0.22, rng.randf_range(-1.8, 2.2))
-			slab.rotation = Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.0, TAU), rng.randf_range(-0.14, 0.14))
-			slab.material_override = stone_rubble_mat
-			p_root.add_child(slab)
-			var slab_world_pos: Vector3 = p_root.transform * slab.position
+			var slab_pos := Vector3(rng.randf_range(-2.2, -1.2), 0.22, rng.randf_range(-1.8, 2.2))
+			var slab_rot := Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.0, TAU), rng.randf_range(-0.14, 0.14))
+			rubble_batch.add_mesh(slab_box, p_xf * Transform3D(Basis.from_euler(slab_rot), slab_pos), rubble_vcol, is_web)
+			var slab_world_pos: Vector3 = p_xf * slab_pos
 			(_arena_colliders["boxes"] as Array).append({
 				"pos": slab_world_pos,
 				"half": slab_size * 0.5,
-				"yaw": -ang + slab.rotation.y,
+				"yaw": -ang + slab_rot.y,
 			})
 
 		if broken:
-			var drum := MeshInstance3D.new()
 			var drum_cyl := CylinderMesh.new()
 			drum_cyl.top_radius = r * 0.86
 			drum_cyl.bottom_radius = r * 0.90
 			var drum_h := rng.randf_range(1.2, 2.1)
 			drum_cyl.height = drum_h
 			drum_cyl.radial_segments = 12
-			drum.mesh = drum_cyl
-			drum.position = Vector3(rng.randf_range(-2.8, -1.5), r * 0.72, rng.randf_range(-1.6, 1.6))
-			drum.rotation = Vector3(PI * 0.5 + rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), 0.0)
-			drum.material_override = stone_rubble_mat
-			p_root.add_child(drum)
+			var drum_pos := Vector3(rng.randf_range(-2.8, -1.5), r * 0.72, rng.randf_range(-1.6, 1.6))
+			var drum_rot := Vector3(PI * 0.5 + rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), 0.0)
+			var drum_local_xf := Transform3D(Basis.from_euler(drum_rot), drum_pos)
+			var drum_xf: Transform3D = p_xf * drum_local_xf
+			rubble_batch.add_mesh(drum_cyl, drum_xf, rubble_vcol, is_web)
 			var drum_r := r * 0.88
 			var drum_half_seg := maxf(0.10, drum_h * 0.5 - drum_r * 0.45)
-			var drum_xf: Transform3D = p_root.transform * drum.transform
 			var p_start: Vector3 = drum_xf * Vector3(0.0, -drum_half_seg, 0.0)
 			var p_end: Vector3 = drum_xf * Vector3(0.0, drum_half_seg, 0.0)
 			(_arena_colliders["drums"] as Array).append({
@@ -3481,15 +4064,20 @@ func _build_arena() -> void:
 		var both_tall := bool(b_d.get("tall", false)) and (not bool(a_d.get("broken", false))) and (not bool(b_d.get("broken", false)))
 		var arch_frac := 1.0 if both_tall else rng.randf_range(0.42, 0.64)
 		var rise := rng.randf_range(2.2, 3.0)
-
-		var arch_mi := MeshInstance3D.new()
-		arch_mi.name = "ColonnadeArch_%d" % i
-		arch_mi.mesh = _build_arch_rib_mesh(span, rise, 0.78, 0.62, arch_frac)
-		arch_mi.position = Vector3(pa.x, spring_y, pa.z)
 		var dir_ab := (pb - pa).normalized()
-		arch_mi.rotation.y = atan2(-dir_ab.z, dir_ab.x)
-		arch_mi.material_override = stone_trim_mat
-		arena.add_child(arch_mi)
+		var arch_xf := Transform3D(Basis(Vector3.UP, atan2(-dir_ab.z, dir_ab.x)), Vector3(pa.x, spring_y, pa.z))
+		stone_trim_batch.add_mesh(_build_arch_rib_mesh(span, rise, 0.78, 0.62, arch_frac), arch_xf, trim_vcol, is_web)
+
+	var stone_dark_mi := stone_dark_batch.build("ArenaStoneDark", stone_dark_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	if stone_dark_mi != null:
+		arena.add_child(stone_dark_mi)
+	if not is_web:
+		var stone_trim_mi := stone_trim_batch.build("ArenaStoneTrim", stone_trim_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		if stone_trim_mi != null:
+			arena.add_child(stone_trim_mi)
+		var rubble_mi := rubble_batch.build("ArenaStoneRubble", stone_rubble_mat, web_far_shadow)
+		if rubble_mi != null:
+			arena.add_child(rubble_mi)
 
 	# 5. Four wrought-iron standing braziers with vivid flames, embers & dancing firelight
 	_build_iron_braziers(arena, stone_tex)
@@ -3500,6 +4088,15 @@ func _build_arena() -> void:
 	# 7. Colossal Cathedral Erdtree & flanking Farum Azula crags + citadel spires + broken viaducts
 	_build_erdtree(arena)
 	_build_distant_silhouettes(arena, stone_tex)
+	if is_web and _web_stone_detail_batch != null:
+		var detail_mi := _web_stone_detail_batch.build("ArenaStoneDetail", _web_stone_detail_mat, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		if detail_mi != null:
+			arena.add_child(detail_mi)
+		_web_stone_detail_batch = null
+		_web_stone_detail_mat = null
+
+	# Pre-pack static arena colliders once so _sync_manager_colliders avoids per-frame arena loops
+	_bake_static_arena_colliders()
 
 
 func _build_tarnished_fallback(parent: Node3D, is_enemy: bool) -> void:
@@ -3690,10 +4287,9 @@ func _make_ghost_echo_material() -> Material:
 	return mat
 
 
-func _build_ghost_pool() -> void:
-	_ghost_nodes.clear()
-	_ghost_mats.clear()
-
+func _ensure_ghost_meshes() -> void:
+	if _ghost_mesh_caster != null and _ghost_mesh_enemy != null:
+		return
 	if _meshes_lib != null and _meshes_lib.has_method("build_ghost_silhouette_mesh"):
 		_ghost_mesh_caster = _meshes_lib.build_ghost_silhouette_mesh(false)
 		_ghost_mesh_enemy = _meshes_lib.build_ghost_silhouette_mesh(true)
@@ -3707,11 +4303,22 @@ func _build_ghost_pool() -> void:
 		_ghost_mesh_caster = cap
 		_ghost_mesh_enemy = cap
 
+
+func _build_ghost_pool() -> void:
+	_ghost_nodes.clear()
+	_ghost_mats.clear()
+	_any_ghost_visible = false
+
+	# On Web, defer building the 2 extra full-knight ghost meshes until an effect actually spawns ghosts!
+	if not OS.has_feature("web"):
+		_ensure_ghost_meshes()
+
 	for i in GHOST_POOL_SIZE:
 		var mat := _make_ghost_echo_material()
 		var mi := MeshInstance3D.new()
 		mi.name = "GhostEcho_%d" % i
-		mi.mesh = _ghost_mesh_caster
+		if _ghost_mesh_caster != null:
+			mi.mesh = _ghost_mesh_caster
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
@@ -3721,8 +4328,11 @@ func _build_ghost_pool() -> void:
 
 
 func _hide_all_ghosts() -> void:
+	if not _any_ghost_visible:
+		return
+	_any_ghost_visible = false
 	for mi in _ghost_nodes:
-		if is_instance_valid(mi):
+		if is_instance_valid(mi) and mi.visible:
 			mi.visible = false
 
 
@@ -3734,7 +4344,9 @@ func _update_ghosts(ghosts_raw) -> void:
 	if arr.is_empty():
 		_hide_all_ghosts()
 		return
+	_ensure_ghost_meshes()
 	var pool_n := _ghost_nodes.size()
+	var any_vis := false
 	for i in pool_n:
 		var mi: MeshInstance3D = _ghost_nodes[i]
 		var mat: Material = _ghost_mats[i]
@@ -3780,6 +4392,8 @@ func _update_ghosts(ghosts_raw) -> void:
 		elif mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, alpha)
 		mi.visible = true
+		any_vis = true
+	_any_ghost_visible = any_vis
 
 
 func _get_blade_world_endpoints(wrapper: Node3D, knight: Node3D) -> bool:
@@ -3854,7 +4468,12 @@ func _update_single_weapon_trail(
 	if tr == null or tr.mesh == null or not is_instance_valid(tr.mi):
 		return
 	if not _web_knights or _stress_mode:
-		tr.mi.visible = false
+		if tr.mi.visible:
+			tr.mi.visible = false
+		return
+	if not is_on and tr.count == 0 and tr.fade <= 0.005:
+		if tr.mi.visible:
+			tr.mi.visible = false
 		return
 
 	if dt_step > 0.0 and tr.count > 0:
@@ -4000,7 +4619,8 @@ func _build_knight_phys_info(
 	dt: float,
 	is_active: bool,
 	has_prev: bool,
-	is_enemy: bool = false
+	is_enemy: bool = false,
+	out_dict: Dictionary = {}
 ) -> Dictionary:
 	var pos := wrapper.global_position if is_instance_valid(wrapper) else prev_pos
 	if not pos.is_finite():
@@ -4056,26 +4676,84 @@ func _build_knight_phys_info(
 						shield_up = up_ortho.normalized() if up_ortho.length_squared() > 1e-6 else Vector3.UP
 						shield_right = shield_up.cross(shield_normal).normalized()
 
-	return {
-		"pos": pos,
-		"vel": vel,
-		"yaw": yaw,
-		"radius": 0.45,
-		"height": 1.85,
-		"blade_base": b_base,
-		"blade_tip": b_tip,
-		"prev_blade_base": pb_base,
-		"prev_blade_tip": pb_tip,
-		"helm_pos": helm_pos,
-		"helm_rad": 0.24,
-		"shield_active": shield_active,
-		"shield_pos": shield_pos,
-		"shield_normal": shield_normal,
-		"shield_right": shield_right,
-		"shield_up": shield_up,
-		"shield_half": SHIELD_HALF_EXTENTS,
-		"active": is_active,
-	}
+	var d := out_dict
+	d["pos"] = pos
+	d["vel"] = vel
+	d["yaw"] = yaw
+	d["radius"] = 0.45
+	d["height"] = 1.85
+	d["blade_base"] = b_base
+	d["blade_tip"] = b_tip
+	d["prev_blade_base"] = pb_base
+	d["prev_blade_tip"] = pb_tip
+	d["helm_pos"] = helm_pos
+	d["helm_rad"] = 0.24
+	d["shield_active"] = shield_active
+	d["shield_pos"] = shield_pos
+	d["shield_normal"] = shield_normal
+	d["shield_right"] = shield_right
+	d["shield_up"] = shield_up
+	d["shield_half"] = SHIELD_HALF_EXTENTS
+	d["active"] = is_active
+	return d
+
+
+func _bake_static_arena_colliders() -> void:
+	var braziers_raw = _arena_colliders.get("braziers")
+	var braziers: Array = braziers_raw if braziers_raw is Array else []
+	var pillars_raw = _arena_colliders.get("pillars")
+	var pillars: Array = pillars_raw if pillars_raw is Array else []
+	var count := braziers.size() + pillars.size() + 1
+	_static_arena_colliders.resize(count * COLLIDER_STRIDE)
+	var off := 0
+	for item in braziers:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var bp_raw = d.get("pos", Vector3.ZERO)
+		var bp: Vector3 = bp_raw if (bp_raw is Vector3 and (bp_raw as Vector3).is_finite()) else Vector3.ZERO
+		var br := clampf(float(d.get("radius", 0.52)), 0.05, 8.0)
+		var bh := clampf(float(d.get("height", 1.65)), 0.2, 20.0)
+		_static_arena_colliders[off + 0] = 1.0
+		_static_arena_colliders[off + 1] = bp.x
+		_static_arena_colliders[off + 2] = bp.y
+		_static_arena_colliders[off + 3] = bp.z
+		_static_arena_colliders[off + 4] = bp.y + bh
+		_static_arena_colliders[off + 5] = br
+		_static_arena_colliders[off + 6] = 0.55
+		_static_arena_colliders[off + 7] = 2.0
+		off += COLLIDER_STRIDE
+	for item in pillars:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var pp_raw = d.get("pos", Vector3.ZERO)
+		var pp: Vector3 = pp_raw if (pp_raw is Vector3 and (pp_raw as Vector3).is_finite()) else Vector3.ZERO
+		var pr := clampf(float(d.get("radius", 0.80)), 0.05, 8.0)
+		var ph := clampf(float(d.get("height", 5.0)), 0.2, 20.0)
+		_static_arena_colliders[off + 0] = 1.0
+		_static_arena_colliders[off + 1] = pp.x
+		_static_arena_colliders[off + 2] = pp.y
+		_static_arena_colliders[off + 3] = pp.z
+		_static_arena_colliders[off + 4] = pp.y + ph
+		_static_arena_colliders[off + 5] = pr
+		_static_arena_colliders[off + 6] = 0.50
+		_static_arena_colliders[off + 7] = 0.0
+		off += COLLIDER_STRIDE
+	var fy := float(_arena_colliders.get("floor_y", 0.0))
+	if is_nan(fy) or is_inf(fy):
+		fy = 0.0
+	_static_arena_colliders[off + 0] = 3.0
+	_static_arena_colliders[off + 1] = 0.0
+	_static_arena_colliders[off + 2] = fy
+	_static_arena_colliders[off + 3] = 0.0
+	_static_arena_colliders[off + 4] = 2.5
+	_static_arena_colliders[off + 5] = 28.8
+	_static_arena_colliders[off + 6] = 0.45
+	_static_arena_colliders[off + 7] = 0.0
+	off += COLLIDER_STRIDE
+	if off < _static_arena_colliders.size():
+		_static_arena_colliders.resize(off)
 
 
 func _write_collider_rec(
@@ -4104,98 +4782,62 @@ func _sync_manager_colliders(caster_info: Dictionary, enemy_info: Dictionary) ->
 	if _manager == null:
 		return
 	if _stress_mode or not _phys_enabled:
-		if _manager.has_method("clear_arena_colliders"):
-			_manager.clear_arena_colliders()
+		if not _colliders_cleared:
+			_colliders_cleared = true
+			if _manager.has_method("clear_arena_colliders"):
+				_manager.clear_arena_colliders()
 		return
 	if not _manager.has_method("set_arena_colliders"):
 		return
+	_colliders_cleared = false
 
 	var e_active := bool(enemy_info.get("active", false))
 	var e_shield := e_active and bool(enemy_info.get("shield_active", false))
 	var c_active := bool(caster_info.get("active", false))
 	var c_shield := c_active and bool(caster_info.get("shield_active", false))
-	var braziers_raw = _arena_colliders.get("braziers")
-	var braziers: Array = braziers_raw if braziers_raw is Array else []
-	var pillars_raw = _arena_colliders.get("pillars")
-	var pillars: Array = pillars_raw if pillars_raw is Array else []
 
-	var count := 0
+	var dyn_count := 0
 	if e_active:
-		count += 1
-		if e_shield:
-			count += 1
+		dyn_count += 1 + (1 if e_shield else 0)
 	if c_active:
-		count += 1
-		if c_shield:
-			count += 1
-	count += braziers.size() + pillars.size() + 1
-	count = mini(count, MAX_SCENE_COLLIDERS)
-
+		dyn_count += 1 + (1 if c_shield else 0)
+	var static_count := _static_arena_colliders.size() / COLLIDER_STRIDE
+	var count := mini(dyn_count + static_count, MAX_SCENE_COLLIDERS)
 	var needed := count * COLLIDER_STRIDE
+	var resized := false
 	if _packed_scene_colliders.size() != needed:
 		_packed_scene_colliders.resize(needed)
+		resized = true
 
 	var off := 0
 	var cap_off := needed
 
 	if e_active and off < cap_off:
-		var ep_raw = enemy_info.get("pos", Vector3.ZERO)
-		var ep: Vector3 = ep_raw if (ep_raw is Vector3 and (ep_raw as Vector3).is_finite()) else Vector3.ZERO
-		var er := clampf(float(enemy_info.get("radius", 0.45)), 0.05, 8.0)
-		var eh := clampf(float(enemy_info.get("height", 1.85)), 0.2, 8.0)
-		off = _write_collider_rec(off, 1.0, ep.x, ep.y, ep.z, ep.y + eh, er, 0.62, 1.0)
+		var ep: Vector3 = enemy_info["pos"]
+		off = _write_collider_rec(off, 1.0, ep.x, ep.y, ep.z, ep.y + 1.85, 0.45, 0.62, 1.0)
 		if e_shield and off < cap_off:
-			var sp_raw = enemy_info.get("shield_pos", Vector3.ZERO)
-			var sn_raw = enemy_info.get("shield_normal", Vector3(-1.0, 0.0, 0.0))
-			var sp: Vector3 = sp_raw if (sp_raw is Vector3 and (sp_raw as Vector3).is_finite()) else ep + Vector3(0.0, 1.1, 0.0)
-			var sn: Vector3 = (sn_raw as Vector3).normalized() if (sn_raw is Vector3 and (sn_raw as Vector3).is_finite() and (sn_raw as Vector3).length_squared() > 1e-6) else Vector3(-1.0, 0.0, 0.0)
+			var sp: Vector3 = enemy_info["shield_pos"]
+			var sn: Vector3 = enemy_info["shield_normal"]
 			off = _write_collider_rec(off, 2.0, sp.x, sp.y, sp.z, sn.x, sn.y, sn.z, SHIELD_DISC_RADIUS)
 
 	if c_active and off < cap_off:
-		var cp_raw = caster_info.get("pos", Vector3.ZERO)
-		var cp: Vector3 = cp_raw if (cp_raw is Vector3 and (cp_raw as Vector3).is_finite()) else Vector3.ZERO
-		var cr := clampf(float(caster_info.get("radius", 0.45)), 0.05, 8.0)
-		var ch := clampf(float(caster_info.get("height", 1.85)), 0.2, 8.0)
-		off = _write_collider_rec(off, 1.0, cp.x, cp.y, cp.z, cp.y + ch, cr, 0.58, 1.0)
+		var cp: Vector3 = caster_info["pos"]
+		off = _write_collider_rec(off, 1.0, cp.x, cp.y, cp.z, cp.y + 1.85, 0.45, 0.58, 1.0)
 		if c_shield and off < cap_off:
-			var csp_raw = caster_info.get("shield_pos", Vector3.ZERO)
-			var csn_raw = caster_info.get("shield_normal", Vector3(1.0, 0.0, 0.0))
-			var csp: Vector3 = csp_raw if (csp_raw is Vector3 and (csp_raw as Vector3).is_finite()) else cp + Vector3(0.0, 1.1, 0.0)
-			var csn: Vector3 = (csn_raw as Vector3).normalized() if (csn_raw is Vector3 and (csn_raw as Vector3).is_finite() and (csn_raw as Vector3).length_squared() > 1e-6) else Vector3(1.0, 0.0, 0.0)
+			var csp: Vector3 = caster_info["shield_pos"]
+			var csn: Vector3 = caster_info["shield_normal"]
 			off = _write_collider_rec(off, 2.0, csp.x, csp.y, csp.z, csn.x, csn.y, csn.z, SHIELD_DISC_RADIUS)
 
-	for item in braziers:
-		if off >= cap_off:
-			break
-		if not (item is Dictionary):
-			continue
-		var d: Dictionary = item
-		var bp_raw = d.get("pos", Vector3.ZERO)
-		var bp: Vector3 = bp_raw if (bp_raw is Vector3 and (bp_raw as Vector3).is_finite()) else Vector3.ZERO
-		var br := clampf(float(d.get("radius", 0.52)), 0.05, 8.0)
-		var bh := clampf(float(d.get("height", 1.65)), 0.2, 20.0)
-		off = _write_collider_rec(off, 1.0, bp.x, bp.y, bp.z, bp.y + bh, br, 0.55, 2.0)
-
-	for item in pillars:
-		if off >= cap_off:
-			break
-		if not (item is Dictionary):
-			continue
-		var d: Dictionary = item
-		var pp_raw = d.get("pos", Vector3.ZERO)
-		var pp: Vector3 = pp_raw if (pp_raw is Vector3 and (pp_raw as Vector3).is_finite()) else Vector3.ZERO
-		var pr := clampf(float(d.get("radius", 0.80)), 0.05, 8.0)
-		var ph := clampf(float(d.get("height", 5.0)), 0.2, 20.0)
-		off = _write_collider_rec(off, 1.0, pp.x, pp.y, pp.z, pp.y + ph, pr, 0.50, 0.0)
-
-	if off < cap_off:
-		var fy := float(_arena_colliders.get("floor_y", 0.0))
-		if is_nan(fy) or is_inf(fy):
-			fy = 0.0
-		off = _write_collider_rec(off, 3.0, 0.0, fy, 0.0, 2.5, 28.8, 0.45, 0.0)
+	var copy_n := mini(_static_arena_colliders.size(), cap_off - off)
+	if resized or off != _last_static_collider_off:
+		for k in copy_n:
+			_packed_scene_colliders[off + k] = _static_arena_colliders[k]
+		_last_static_collider_off = off
+	off += copy_n
 
 	if off < _packed_scene_colliders.size():
 		_packed_scene_colliders.resize(off)
+		_last_static_collider_off = -1
 	_manager.set_arena_colliders(_packed_scene_colliders)
 
 
@@ -4203,11 +4845,14 @@ func _sync_manager_intel(caster_info: Dictionary, enemy_info: Dictionary, t_fx: 
 	if _manager == null:
 		return
 	if _stress_mode or not _intel_enabled or _intel3d == null or _intel3d_script == null:
-		if _manager.has_method("clear_intel_state"):
-			_manager.clear_intel_state()
+		if not _intel_cleared:
+			_intel_cleared = true
+			if _manager.has_method("clear_intel_state"):
+				_manager.clear_intel_state()
 		return
 	if not _manager.has_method("set_intel_state"):
 		return
+	_intel_cleared = false
 	var dur := maxf(0.1, _cur_duration)
 	var fx_phase := fposmod(maxf(0.0, t_fx), dur) / dur if _cur_loop else clampf(t_fx / dur, 0.0, 1.0)
 	var buf: PackedFloat32Array = _intel3d_script.pack_intel_state(
@@ -4252,6 +4897,10 @@ func _add_knight_cloak_impulse(wrapper: Node3D, knight: Node3D, gust_add: float,
 			cur_w = 0.0
 		cm.set_shader_parameter("wind_gust", clampf(cur_g + ga, 0.0, 2.2))
 		cm.set_shader_parameter("cloak_whip", clampf(cur_w + wa, -2.0, 2.0))
+		if is_instance_valid(knight) and knight.has_meta("rig"):
+			var rig_d = knight.get_meta("rig")
+			if rig_d is Dictionary:
+				rig_d["_cloak_dirty"] = true
 
 
 func _apply_phys_outputs(phys_res: Dictionary) -> void:
@@ -4375,6 +5024,12 @@ func _build_camera() -> void:
 	_update_camera_transform(0.0)
 
 
+var _last_cam_pos: Vector3 = Vector3(1e9, 1e9, 1e9)
+var _last_cam_tgt: Vector3 = Vector3(1e9, 1e9, 1e9)
+var _last_cam_roll: float = 1e9
+var _last_cam_fov: float = -1.0
+var _is_web_cached: bool = false
+
 func _update_camera_transform(shake_amp: float) -> void:
 	var cp := cos(_cam_pitch)
 	var sp := sin(_cam_pitch)
@@ -4382,17 +5037,11 @@ func _update_camera_transform(shake_amp: float) -> void:
 	var sy := sin(_cam_yaw)
 	var eff_dist := _cam_dist if _stress_mode else clampf(_cam_dist + _act_cam_dolly, 2.2, 62.0)
 	var eff_target := _cam_target if _stress_mode else (_cam_target + _act_cam_target_off)
-	if not _capture_mode:
-		var vp := get_viewport()
-		if vp != null:
-			var vp_sz := vp.get_visible_rect().size
-			if vp_sz.x > 1.0 and vp_sz.y > 1.0:
-				var aspect := vp_sz.x / vp_sz.y
-				if aspect < 0.95:
-					var p_scale := clampf(1.06 / maxf(aspect, 0.42), 1.0, 1.92)
-					eff_dist = minf(72.0, eff_dist * p_scale)
-					if not _stress_mode and _web_knights:
-						eff_target.x = lerpf(eff_target.x, 1.55, clampf((0.95 - aspect) * 1.4, 0.0, 0.65))
+	if not _capture_mode and _vp_aspect < 0.95:
+		var p_scale := clampf(1.06 / maxf(_vp_aspect, 0.42), 1.0, 1.92)
+		eff_dist = minf(72.0, eff_dist * p_scale)
+		if not _stress_mode and _web_knights:
+			eff_target.x = lerpf(eff_target.x, 1.55, clampf((0.95 - _vp_aspect) * 1.4, 0.0, 0.65))
 	var eff_kick := Vector3.ZERO if _stress_mode else _act_cam_kick
 	var offset := Vector3(sy * cp, sp, cy * cp) * eff_dist
 	var shake_v := Vector3.ZERO
@@ -4417,11 +5066,18 @@ func _update_camera_transform(shake_amp: float) -> void:
 	var cam_pos := eff_target + offset + eff_kick + shake_v + phys_pos_off
 	var look_tgt := eff_target + eff_kick * 0.25 + shake_v * 0.35 + phys_look_off
 	if cam_pos.is_finite() and look_tgt.is_finite() and cam_pos.distance_squared_to(look_tgt) > 1e-4:
-		_cam.global_position = cam_pos
-		_cam.look_at(look_tgt, Vector3.UP)
-		if absf(phys_roll) > 0.0001:
-			_cam.rotate_object_local(Vector3.BACK, phys_roll)
-	_cam.fov = STRESS_CAM_FOV if _stress_mode else clampf(BASE_CAM_FOV + _act_cam_fov_delta + phys_fov_kick, 34.0, 50.0)
+		if _last_cam_pos.distance_squared_to(cam_pos) > 1e-10 or _last_cam_tgt.distance_squared_to(look_tgt) > 1e-10 or absf(_last_cam_roll - phys_roll) > 1e-6:
+			_last_cam_pos = cam_pos
+			_last_cam_tgt = look_tgt
+			_last_cam_roll = phys_roll
+			_cam.global_position = cam_pos
+			_cam.look_at(look_tgt, Vector3.UP)
+			if absf(phys_roll) > 0.0001:
+				_cam.rotate_object_local(Vector3.BACK, phys_roll)
+	var target_fov := STRESS_CAM_FOV if _stress_mode else clampf(BASE_CAM_FOV + _act_cam_fov_delta + phys_fov_kick, 34.0, 50.0)
+	if absf(_last_cam_fov - target_fov) > 1e-4:
+		_last_cam_fov = target_fov
+		_cam.fov = target_fov
 
 
 func _build_manager() -> void:
@@ -4431,7 +5087,7 @@ func _build_manager() -> void:
 	var mgr_script = load(MANAGER_PATH)
 	_manager = mgr_script.new()
 	_manager.name = "Pixelfx3DManager"
-	_manager.use_native = not OS.has_feature("web")
+	_manager.use_native = true
 	_manager.auto_process = false
 	add_child(_manager)
 
@@ -4609,10 +5265,16 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 	_cur_idx = posmod(idx, _ids.size())
 	var id := _ids[_cur_idx]
 	var meta: Dictionary = _lib.meta_of(id)
+	var sp: Dictionary = _lib.spec_of(id)
 	_cur_fx_id = id
 	_cur_fx_cat = id.get_slice("/", 0)
 	_cur_meta = meta
+	_cur_pal_name = str(meta.get("theme", ""))
+	if _cur_pal_name.is_empty():
+		_cur_pal_name = str(sp.get("palette", "custom")) if sp.get("palette") is String else "custom"
 	_cur_act_name = ""
+	_colliders_cleared = false
+	_intel_cleared = false
 	_cur_duration = maxf(0.1, float(meta.get("duration", 1.0)))
 	_cur_hit_time = float(meta.get("hit_time", -1.0))
 	_cur_loop = bool(meta.get("loop", false))
@@ -4897,8 +5559,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cam_target.y = clampf(_cam_target.y + event.relative.y * 0.012, 0.2, 8.0)
 
 
-func _update_brazier_lights(dt: float) -> void:
+func _update_brazier_lights(dt: float, force: bool = false) -> void:
 	_env_time += dt
+	if not force and OS.has_feature("web") and dt > 0.0:
+		_brazier_accum += dt
+		if _brazier_accum < 0.016:
+			return
+		_brazier_accum = 0.0
 	for entry in _brazier_lights:
 		var l: OmniLight3D = entry["light"]
 		if not is_instance_valid(l):
@@ -5052,11 +5719,16 @@ func _update_knight_life(t_fx: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_poll_web_cmd()
+	var t_cpu0_us := Time.get_ticks_usec()
+	var raw_dt := minf(delta, 0.05)
+	if _is_web_cached:
+		_web_poll_accum += raw_dt
+		if _web_poll_accum >= 0.033:
+			_web_poll_accum = 0.0
+			_poll_web_cmd()
 	if _capture_mode or _manager == null:
 		return
 
-	var raw_dt := minf(delta, 0.05)
 	if _share_toast_timer > 0.0:
 		_share_toast_timer = maxf(0.0, _share_toast_timer - raw_dt)
 		if _share_toast_timer <= 0.0:
@@ -5131,34 +5803,46 @@ func _process(delta: float) -> void:
 		_hide_all_ghosts()
 		_update_action_camera_offsets(null, raw_dt, false)
 
-	var knights_active := _web_knights and (not _stress_mode)
-	var caster_info := _build_knight_phys_info(
-		_caster_root, _caster_knight, _prev_caster_pos,
-		_prev_caster_blade_base, _prev_caster_blade_tip,
-		fx_dt, knights_active, _has_prev_knight_pos, false
-	)
-	var enemy_info := _build_knight_phys_info(
-		_enemy_root, _enemy_knight, _prev_enemy_pos,
-		_prev_enemy_blade_base, _prev_enemy_blade_tip,
-		fx_dt, knights_active, _has_prev_knight_pos, true
-	)
-	_prev_caster_pos = caster_info["pos"]
-	_prev_caster_blade_base = caster_info["blade_base"]
-	_prev_caster_blade_tip = caster_info["blade_tip"]
-	_prev_enemy_pos = enemy_info["pos"]
-	_prev_enemy_blade_base = enemy_info["blade_base"]
-	_prev_enemy_blade_tip = enemy_info["blade_tip"]
-	_has_prev_knight_pos = true
+	var need_phys_step := _phys3d != null and _phys_enabled
+	var need_intel_step := _intel3d != null and _intel_enabled
+	var need_knight_info := (not _stress_mode) and (need_phys_step or need_intel_step)
+	var caster_info: Dictionary = _caster_phys_info
+	var enemy_info: Dictionary = _enemy_phys_info
+	if need_knight_info:
+		var knights_active := _web_knights and (not _stress_mode)
+		caster_info = _build_knight_phys_info(
+			_caster_root, _caster_knight, _prev_caster_pos,
+			_prev_caster_blade_base, _prev_caster_blade_tip,
+			fx_dt, knights_active, _has_prev_knight_pos, false, _caster_phys_info
+		)
+		enemy_info = _build_knight_phys_info(
+			_enemy_root, _enemy_knight, _prev_enemy_pos,
+			_prev_enemy_blade_base, _prev_enemy_blade_tip,
+			fx_dt, knights_active, _has_prev_knight_pos, true, _enemy_phys_info
+		)
+		_prev_caster_pos = caster_info["pos"]
+		_prev_caster_blade_base = caster_info["blade_base"]
+		_prev_caster_blade_tip = caster_info["blade_tip"]
+		_prev_enemy_pos = enemy_info["pos"]
+		_prev_enemy_blade_base = enemy_info["blade_base"]
+		_prev_enemy_blade_tip = enemy_info["blade_tip"]
+		_has_prev_knight_pos = true
 
-	if _phys3d != null:
+	var phys_ms := 0.0
+	if need_phys_step:
+		var t_phys0_us := Time.get_ticks_usec()
 		var phys_res: Dictionary = _phys3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
 		_apply_phys_outputs(phys_res)
+		phys_ms = float(Time.get_ticks_usec() - t_phys0_us) / 1000.0
 
-	if _intel3d != null:
+	var intel_ms := 0.0
+	if need_intel_step:
+		var t_intel0_us := Time.get_ticks_usec()
 		var intel_res: Dictionary = _intel3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
 		if not intel_res.is_empty():
 			_intel_last_stats = intel_res
 			_intel_profile_id = int(intel_res.get("profile_id", _intel_profile_id))
+		intel_ms = float(Time.get_ticks_usec() - t_intel0_us) / 1000.0
 
 	_sync_manager_colliders(caster_info, enemy_info)
 	_sync_manager_intel(caster_info, enemy_info, _cur_fx_elapsed)
@@ -5171,13 +5855,21 @@ func _process(delta: float) -> void:
 	var combined_shake := minf(1.8, maxf(fx_shake, act_shake) + 0.45 * minf(fx_shake, act_shake))
 	_update_camera_transform(combined_shake)
 
+	var cpu_ms := float(Time.get_ticks_usec() - t_cpu0_us) / 1000.0
 	var inst_fps := 1.0 / maxf(0.0001, delta)
 	_fps_smooth = lerpf(_fps_smooth, inst_fps, 0.12)
 	_frame_ms_smooth = lerpf(_frame_ms_smooth, delta * 1000.0, 0.12)
 	_sim_ms_smooth = lerpf(_sim_ms_smooth, sim_ms, 0.15)
+	_phys_ms_smooth = lerpf(_phys_ms_smooth, phys_ms, 0.15)
+	_intel_ms_smooth = lerpf(_intel_ms_smooth, intel_ms, 0.15)
+	_cpu_ms_smooth = lerpf(_cpu_ms_smooth, cpu_ms, 0.15)
 	_hud_prims_last = total_prims
-	_update_hud(total_prims)
-	if OS.has_feature("web") and not _web_embed:
+
+	_hud_timer += raw_dt
+	if _hud_timer >= 0.10:
+		_hud_timer = 0.0
+		_update_hud(total_prims)
+	if _is_web_cached and not _web_embed:
 		_web_state_push_timer += raw_dt
 		if _web_state_push_timer >= 0.20:
 			_web_state_push_timer = 0.0
@@ -5187,6 +5879,8 @@ func _process(delta: float) -> void:
 func _update_hud(total_prims: int) -> void:
 	if _hud_title == null or _manager == null:
 		return
+	if _hud_layer != null and not _hud_layer.visible:
+		return
 	var backend := "C++17 Native" if _manager.is_using_native() else "GDScript Fallback"
 	if _stress_mode:
 		if OS.has_feature("web"):
@@ -5195,16 +5889,12 @@ func _update_hud(total_prims: int) -> void:
 			_hud_title.text = "ELDEN RING BOSS ARENA — ALL-%d STRESS MODE" % _ids.size()
 		_hud_meta.text = "Active Effects: %d   |   Backend: %s" % [_manager.active_count(), backend]
 	elif not _ids.is_empty():
-		var id := _ids[_cur_idx]
-		var meta: Dictionary = _lib.meta_of(id)
-		var sp: Dictionary = _lib.spec_of(id)
-		var pal_name := str(meta.get("theme", ""))
-		if pal_name.is_empty():
-			pal_name = str(sp.get("palette", "custom")) if sp.get("palette") is String else "custom"
-		var cat := id.get_slice("/", 0)
-		var loop_str := "LOOP" if bool(meta.get("loop", false)) else "ONE-SHOT"
+		var id := _cur_fx_id if not _cur_fx_id.is_empty() else _ids[_cur_idx]
+		var pal_name := _cur_pal_name if not _cur_pal_name.is_empty() else str(_cur_meta.get("theme", "custom"))
+		var cat := _cur_fx_cat if not _cur_fx_cat.is_empty() else id.get_slice("/", 0)
+		var loop_str := "LOOP" if _cur_loop else "ONE-SHOT"
 		_hud_title.text = "[%d/%d]  %s" % [_cur_idx + 1, _ids.size(), id]
-		var meta_text := "Category: %s   |   Theme: %s   |   %.2fs %s   |   Backend: %s" % [cat, pal_name, float(meta.get("duration", 1.0)), loop_str, backend]
+		var meta_text := "Category: %s   |   Theme: %s   |   %.2fs %s   |   Backend: %s" % [cat, pal_name, _cur_duration, loop_str, backend]
 		if not _cur_act_name.is_empty():
 			meta_text += "   |   Act: %s" % _cur_act_name
 		_hud_meta.text = meta_text

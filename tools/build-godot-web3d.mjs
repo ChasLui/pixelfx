@@ -1,15 +1,39 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./lib/fxlib.mjs";
 import { injectWeb3dMobileShell } from "./web3d-mobile-shell.mjs";
 
+const NATIVE_DIR = join(ROOT, "godot", "addons", "pixelfx3d", "native");
+const NATIVE_SRC = join(NATIVE_DIR, "pixelfx3d_native.cpp");
+const WEB_WASM = join(NATIVE_DIR, "libpixelfx3d_native.web.wasm32.nothreads.wasm");
+const GDEXT_CFG = join(NATIVE_DIR, "pixelfx3d.gdextension");
+const disableNativeWeb = process.env.PFX3D_NO_NATIVE === "1" || process.env.GODOT_WEB3D_NATIVE === "0";
+
+if (
+  !disableNativeWeb &&
+  existsSync(NATIVE_SRC) &&
+  (!existsSync(WEB_WASM) || statSync(NATIVE_SRC).mtimeMs > statSync(WEB_WASM).mtimeMs)
+) {
+  spawnSync(process.execPath, [join(ROOT, "tools", "build-native3d.mjs"), "--web-only"], {
+    stdio: "inherit",
+  });
+}
+
+const hasWebNative =
+  !disableNativeWeb &&
+  existsSync(WEB_WASM) &&
+  existsSync(GDEXT_CFG) &&
+  readFileSync(GDEXT_CFG, "utf8").includes("web.release.wasm32");
+const preset = hasWebNative ? "Web3DNative" : "Web3D";
+
 const OUT = join(ROOT, "dist", "gallery", "godot3d");
+rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const godot = process.env.GODOT ?? "godot";
 const target = join(OUT, "index.html");
-const r = spawnSync(godot, ["--headless", "--path", join(ROOT, "godot"), "--export-release", "Web3D", target], {
+const r = spawnSync(godot, ["--headless", "--path", join(ROOT, "godot"), "--export-release", preset, target], {
   encoding: "utf8",
   maxBuffer: 1 << 26,
 });
@@ -21,4 +45,4 @@ if (r.status !== 0 || !existsSync(target)) {
 }
 for (const line of log.split("\n")) if (/ERROR|WARNING/i.test(line)) console.error(line);
 injectWeb3dMobileShell(target);
-console.log(`dist/gallery/godot3d built from ${target}`);
+console.log(`dist/gallery/godot3d built from ${target} (preset=${preset})`);

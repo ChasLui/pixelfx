@@ -19,43 +19,123 @@ static func get_noise_atlas() -> ImageTexture:
 
 
 static func _build_noise_atlas() -> ImageTexture:
-	# Pre-bake a cached, mipmapped, 100% seamless 256x256 RGBA8 procedural VFX noise atlas ONCE:
-	#   R: seamless 5-octave billowing FBM cloud/smoke density (smooth gradients for 3D normals)
-	#   G: seamless exact periodic 8x8 toroidal Voronoi distance-to-edge (fissures, facets, caustics)
+	# Pre-bake a cached, mipmapped, 100% seamless RGBA8 procedural VFX noise atlas ONCE:
+	#   R: seamless billowing FBM cloud/smoke density (smooth gradients for 3D normals)
+	#   G: seamless periodic Voronoi distance-to-edge (fissures, facets, caustics)
 	#   B: seamless 4:1 anisotropic domain-warped curl / calligraphic flame-tongue streak
 	#   A: seamless fine ridged grit / micro-spark / Damascus & rune micro-detail
-	var sz := _ATLAS_SIZE
+	var is_web := OS.has_feature("web")
+	var sz := 64 if is_web else _ATLAS_SIZE
+	var freq_scale := float(_ATLAS_SIZE) / float(sz)
+
+	if is_web:
+		# Fast WebGL2/WASM seamless 64x64 RGBA8 noise atlas (no domain-warp overhead, 10x faster startup)
+		var fn_r := FastNoiseLite.new()
+		fn_r.seed = 1337
+		fn_r.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		fn_r.fractal_type = FastNoiseLite.FRACTAL_FBM
+		fn_r.fractal_octaves = 3
+		fn_r.fractal_lacunarity = 2.04
+		fn_r.fractal_gain = 0.52
+		fn_r.frequency = 0.024 * freq_scale
+		var data_r := fn_r.get_seamless_image(sz, sz, false, false, 0.25, true).get_data()
+
+		var b1_w := sz >> 2
+		var b1_mask := b1_w - 1
+		var fn_b1 := FastNoiseLite.new()
+		fn_b1.seed = 4201
+		fn_b1.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		fn_b1.fractal_type = FastNoiseLite.FRACTAL_FBM
+		fn_b1.fractal_octaves = 2
+		fn_b1.fractal_lacunarity = 2.12
+		fn_b1.fractal_gain = 0.54
+		fn_b1.frequency = 0.046 * freq_scale
+		var data_b1 := fn_b1.get_seamless_image(b1_w, sz, false, false, 0.25, true).get_data()
+
+		var fn_g := FastNoiseLite.new()
+		fn_g.seed = 42077
+		fn_g.noise_type = FastNoiseLite.TYPE_CELLULAR
+		fn_g.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED
+		fn_g.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		fn_g.cellular_jitter = 0.72
+		fn_g.frequency = float(_VORONOI_GRID) / float(sz)
+		var data_g := fn_g.get_seamless_image(sz, sz, false, false, 0.25, true).get_data()
+
+		var fn_a := FastNoiseLite.new()
+		fn_a.seed = 9001
+		fn_a.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		fn_a.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		fn_a.fractal_octaves = 2
+		fn_a.fractal_lacunarity = 2.18
+		fn_a.fractal_gain = 0.56
+		fn_a.frequency = 0.135 * freq_scale
+		var data_a := fn_a.get_seamless_image(sz, sz, false, false, 0.25, true).get_data()
+
+		var bytes_w := PackedByteArray()
+		bytes_w.resize(sz * sz * 4)
+		var idx_bw := 0
+		var idx_1w := 0
+		const INV255_W := 1.0 / 255.0
+		for y in sz:
+			var row_b1 := y * b1_w
+			for x in sz:
+				var rv := float(data_r[idx_1w]) * INV255_W
+				var billow := 1.0 - absf(rv * 2.0 - 1.0)
+				var r_final := clampf(((rv * 0.84 + billow * 0.16) - 0.12) * 1.30, 0.0, 1.0)
+				var g_final := clampf(float(data_g[idx_1w]) * INV255_W * 1.45, 0.0, 1.0)
+
+				var x1_0 := x >> 2
+				var x1_1 := (x1_0 + 1) & b1_mask
+				var t1 := float(x & 3) * 0.25
+				var b_final := clampf(lerpf(float(data_b1[row_b1 + x1_0]), float(data_b1[row_b1 + x1_1]), t1) * INV255_W * 0.80 + rv * 0.20, 0.0, 1.0)
+
+				var av := float(data_a[idx_1w]) * INV255_W
+				var h_sp := ((x * 73856093) ^ (y * 19349663)) & 1023
+				var spark_imp := 1.0 if h_sp > 996 else (0.78 if h_sp > 974 else 0.0)
+				var a_final := clampf(av * 0.78 + spark_imp * 0.42, 0.0, 1.0)
+
+				bytes_w[idx_bw] = clampi(int(r_final * 255.0 + 0.5), 0, 255)
+				bytes_w[idx_bw + 1] = clampi(int(g_final * 255.0 + 0.5), 0, 255)
+				bytes_w[idx_bw + 2] = clampi(int(b_final * 255.0 + 0.5), 0, 255)
+				bytes_w[idx_bw + 3] = clampi(int(a_final * 255.0 + 0.5), 0, 255)
+				idx_bw += 4
+				idx_1w += 1
+		var img_w := Image.create_from_data(sz, sz, false, Image.FORMAT_RGBA8, bytes_w)
+		img_w.generate_mipmaps()
+		return ImageTexture.create_from_image(img_w)
 
 	# Channel R: billowing multi-octave seamless FBM
 	var fn_r := FastNoiseLite.new()
 	fn_r.seed = 1337
 	fn_r.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	fn_r.fractal_type = FastNoiseLite.FRACTAL_FBM
-	fn_r.fractal_octaves = 5
+	fn_r.fractal_octaves = 4 if is_web else 5
 	fn_r.fractal_lacunarity = 2.04
 	fn_r.fractal_gain = 0.52
-	fn_r.frequency = 0.024
+	fn_r.frequency = 0.024 * freq_scale
 	fn_r.domain_warp_enabled = true
 	fn_r.domain_warp_type = FastNoiseLite.DOMAIN_WARP_SIMPLEX
-	fn_r.domain_warp_amplitude = 16.0
-	fn_r.domain_warp_frequency = 0.018
+	fn_r.domain_warp_amplitude = 16.0 / freq_scale
+	fn_r.domain_warp_frequency = 0.018 * freq_scale
 	var img_r := fn_r.get_seamless_image(sz, sz, false, false, 0.25, true)
 	var data_r := img_r.get_data()
 
-	# Channel B: 4:1 anisotropic wispy curl / calligraphic flame-tongue streak (64x256 + 128x256 periodic)
+	# Channel B: 4:1 anisotropic wispy curl / calligraphic flame-tongue streak
+	var b1_w := sz >> 2
+	var b2_w := sz >> 1
 	var fn_b1 := FastNoiseLite.new()
 	fn_b1.seed = 4201
 	fn_b1.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	fn_b1.fractal_type = FastNoiseLite.FRACTAL_FBM
-	fn_b1.fractal_octaves = 4
+	fn_b1.fractal_octaves = 3 if is_web else 4
 	fn_b1.fractal_lacunarity = 2.12
 	fn_b1.fractal_gain = 0.54
-	fn_b1.frequency = 0.042
+	fn_b1.frequency = 0.042 * freq_scale
 	fn_b1.domain_warp_enabled = true
 	fn_b1.domain_warp_type = FastNoiseLite.DOMAIN_WARP_SIMPLEX
-	fn_b1.domain_warp_amplitude = 34.0
-	fn_b1.domain_warp_frequency = 0.028
-	var img_b1 := fn_b1.get_seamless_image(64, sz, false, false, 0.25, true)
+	fn_b1.domain_warp_amplitude = 34.0 / freq_scale
+	fn_b1.domain_warp_frequency = 0.028 * freq_scale
+	var img_b1 := fn_b1.get_seamless_image(b1_w, sz, false, false, 0.25, true)
 	var data_b1 := img_b1.get_data()
 
 	var fn_b2 := FastNoiseLite.new()
@@ -65,12 +145,12 @@ static func _build_noise_atlas() -> ImageTexture:
 	fn_b2.fractal_octaves = 3
 	fn_b2.fractal_lacunarity = 2.10
 	fn_b2.fractal_gain = 0.50
-	fn_b2.frequency = 0.056
+	fn_b2.frequency = 0.056 * freq_scale
 	fn_b2.domain_warp_enabled = true
 	fn_b2.domain_warp_type = FastNoiseLite.DOMAIN_WARP_SIMPLEX
-	fn_b2.domain_warp_amplitude = 20.0
-	fn_b2.domain_warp_frequency = 0.036
-	var img_b2 := fn_b2.get_seamless_image(128, sz, false, false, 0.25, true)
+	fn_b2.domain_warp_amplitude = 20.0 / freq_scale
+	fn_b2.domain_warp_frequency = 0.036 * freq_scale
+	var img_b2 := fn_b2.get_seamless_image(b2_w, sz, false, false, 0.25, true)
 	var data_b2 := img_b2.get_data()
 
 	# Channel A: seamless fine ridged grit / micro-spark / Damascus detail
@@ -78,115 +158,157 @@ static func _build_noise_atlas() -> ImageTexture:
 	fn_a.seed = 9001
 	fn_a.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	fn_a.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	fn_a.fractal_octaves = 4
+	fn_a.fractal_octaves = 3 if is_web else 4
 	fn_a.fractal_lacunarity = 2.18
 	fn_a.fractal_gain = 0.56
-	fn_a.frequency = 0.135
+	fn_a.frequency = 0.135 * freq_scale
 	var img_a := fn_a.get_seamless_image(sz, sz, false, false, 0.25, true)
 	var data_a := img_a.get_data()
 
-	# Channel G: exact periodic 8x8 toroidal Voronoi bisector distance-to-edge (zero seam, constant crack width)
-	var grid := _VORONOI_GRID
-	var grid_mask := grid - 1
-	var pts_x := PackedFloat32Array()
-	var pts_y := PackedFloat32Array()
-	pts_x.resize(grid * grid)
-	pts_y.resize(grid * grid)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42077
-	for i in grid * grid:
-		pts_x[i] = 0.14 + rng.randf() * 0.72
-		pts_y[i] = 0.14 + rng.randf() * 0.72
-
 	var bytes := PackedByteArray()
 	bytes.resize(sz * sz * 4)
-	var inv_cell := float(grid) / float(sz)
 	var idx_b := 0
 	var idx_1 := 0
+	var b1_mask := b1_w - 1
+	var b2_mask := b2_w - 1
 
-	for y in sz:
-		var fy := (float(y) + 0.5) * inv_cell
-		var cy := y >> 5
-		var row_b1 := y << 6
-		var row_b2 := y << 7
-		for x in sz:
-			# --- R: Full-dynamic-range billowing volumetric FBM for 3D finite-difference normals ---
-			var rv := float(data_r[idx_1]) * (1.0 / 255.0)
-			var billow := 1.0 - absf(rv * 2.0 - 1.0)
-			var r_mix := rv * 0.84 + billow * 0.16
-			var r_final := clampf((r_mix - 0.12) * 1.30, 0.0, 1.0)
+	if is_web:
+		# On Web WASM, compute seamless Voronoi distance-to-edge in native C++ FastNoiseLite
+		# (avoids 589k-iteration pure-GDScript 3x3 Voronoi loop during startup!)
+		var fn_g := FastNoiseLite.new()
+		fn_g.seed = 42077
+		fn_g.noise_type = FastNoiseLite.TYPE_CELLULAR
+		fn_g.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+		fn_g.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		fn_g.cellular_jitter = 0.72
+		fn_g.frequency = float(_VORONOI_GRID) / float(sz)
+		var img_g := fn_g.get_seamless_image(sz, sz, false, false, 0.25, true)
+		var data_g := img_g.get_data()
+		const INV255 := 1.0 / 255.0
+		for y in sz:
+			var row_b1 := y * b1_w
+			var row_b2 := y * b2_w
+			for x in sz:
+				var rv := float(data_r[idx_1]) * INV255
+				var billow := 1.0 - absf(rv * 2.0 - 1.0)
+				var r_final := clampf(((rv * 0.84 + billow * 0.16) - 0.12) * 1.30, 0.0, 1.0)
+				var g_final := clampf(float(data_g[idx_1]) * INV255 * 1.35, 0.0, 1.0)
 
-			# --- G: Exact periodic toroidal Voronoi edge distance (top-3 bisector) ---
-			var fx := (float(x) + 0.5) * inv_cell
-			var cx := x >> 5
-			var f1 := 10.0
-			var f2 := 10.0
-			var f3 := 10.0
-			var mr_x := 0.0
-			var mr_y := 0.0
-			var r2_x := 0.0
-			var r2_y := 0.0
-			var r3_x := 0.0
-			var r3_y := 0.0
-			for dy in range(-1, 2):
-				var ny := (cy + dy) & grid_mask
-				var gy := float(cy + dy)
-				var row_off := ny << 3
-				for dx in range(-1, 2):
-					var nx := (cx + dx) & grid_mask
-					var ci := row_off | nx
-					var rx := float(cx + dx) + pts_x[ci] - fx
-					var ry := gy + pts_y[ci] - fy
-					var d2 := rx * rx + ry * ry
-					if d2 < f1:
-						f3 = f2; r3_x = r2_x; r3_y = r2_y
-						f2 = f1; r2_x = mr_x; r2_y = mr_y
-						f1 = d2; mr_x = rx; mr_y = ry
-					elif d2 < f2:
-						f3 = f2; r3_x = r2_x; r3_y = r2_y
-						f2 = d2; r2_x = rx; r2_y = ry
-					elif d2 < f3:
-						f3 = d2; r3_x = rx; r3_y = ry
-			var ed := 1.0
-			var d2x := r2_x - mr_x
-			var d2y := r2_y - mr_y
-			var dl2 := sqrt(d2x * d2x + d2y * d2y)
-			if dl2 > 0.0001:
-				var e2 := ((mr_x + r2_x) * 0.5 * d2x + (mr_y + r2_y) * 0.5 * d2y) / dl2
-				if e2 < ed:
-					ed = e2
-			var d3x := r3_x - mr_x
-			var d3y := r3_y - mr_y
-			var dl3 := sqrt(d3x * d3x + d3y * d3y)
-			if dl3 > 0.0001:
-				var e3 := ((mr_x + r3_x) * 0.5 * d3x + (mr_y + r3_y) * 0.5 * d3y) / dl3
-				if e3 < ed:
-					ed = e3
-			var g_final := clampf(ed * 1.45, 0.0, 1.0)
+				var x1_0 := x >> 2
+				var x1_1 := (x1_0 + 1) & b1_mask
+				var t1 := float(x & 3) * 0.25
+				var b1_v := lerpf(float(data_b1[row_b1 + x1_0]), float(data_b1[row_b1 + x1_1]), t1) * INV255
+				var x2_0 := x >> 1
+				var x2_1 := (x2_0 + 1) & b2_mask
+				var t2 := float(x & 1) * 0.5
+				var b2_v := lerpf(float(data_b2[row_b2 + x2_0]), float(data_b2[row_b2 + x2_1]), t2) * INV255
+				var b_final := clampf(b1_v * 0.68 + b2_v * 0.32, 0.0, 1.0)
 
-			# --- B: 4:1 + 2:1 seamless periodic anisotropic curl streak ---
-			var x1_0 := x >> 2
-			var x1_1 := (x1_0 + 1) & 63
-			var t1 := float(x & 3) * 0.25
-			var b1_v := lerpf(float(data_b1[row_b1 + x1_0]), float(data_b1[row_b1 + x1_1]), t1) * (1.0 / 255.0)
-			var x2_0 := x >> 1
-			var x2_1 := (x2_0 + 1) & 127
-			var t2 := float(x & 1) * 0.5
-			var b2_v := lerpf(float(data_b2[row_b2 + x2_0]), float(data_b2[row_b2 + x2_1]), t2) * (1.0 / 255.0)
-			var b_final := clampf(b1_v * 0.68 + b2_v * 0.32, 0.0, 1.0)
+				var av := float(data_a[idx_1]) * INV255
+				var h_sp := ((x * 73856093) ^ (y * 19349663)) & 1023
+				var spark_imp := 1.0 if h_sp > 998 else (0.78 if h_sp > 978 else 0.0)
+				var a_final := clampf(av * 0.78 + spark_imp * 0.42, 0.0, 1.0)
 
-			# --- A: Fine ridged grit + micro-spark impulses ---
-			var av := float(data_a[idx_1]) * (1.0 / 255.0)
-			var h_sp := ((x * 73856093) ^ (y * 19349663)) & 1023
-			var spark_imp := 1.0 if h_sp > 998 else (0.78 if h_sp > 978 else 0.0)
-			var a_final := clampf(av * 0.78 + spark_imp * 0.42, 0.0, 1.0)
+				bytes[idx_b] = clampi(int(r_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 1] = clampi(int(g_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 2] = clampi(int(b_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 3] = clampi(int(a_final * 255.0 + 0.5), 0, 255)
+				idx_b += 4
+				idx_1 += 1
+	else:
+		# Desktop: exact periodic 8x8 toroidal Voronoi bisector distance-to-edge (zero seam, constant crack width)
+		var grid := _VORONOI_GRID
+		var grid_mask := grid - 1
+		var pts_x := PackedFloat32Array()
+		var pts_y := PackedFloat32Array()
+		pts_x.resize(grid * grid)
+		pts_y.resize(grid * grid)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 42077
+		for i in grid * grid:
+			pts_x[i] = 0.14 + rng.randf() * 0.72
+			pts_y[i] = 0.14 + rng.randf() * 0.72
 
-			bytes[idx_b] = clampi(int(r_final * 255.0 + 0.5), 0, 255)
-			bytes[idx_b + 1] = clampi(int(g_final * 255.0 + 0.5), 0, 255)
-			bytes[idx_b + 2] = clampi(int(b_final * 255.0 + 0.5), 0, 255)
-			bytes[idx_b + 3] = clampi(int(a_final * 255.0 + 0.5), 0, 255)
-			idx_b += 4
-			idx_1 += 1
+		var inv_cell := float(grid) / float(sz)
+		for y in sz:
+			var fy := (float(y) + 0.5) * inv_cell
+			var cy := y >> 5
+			var row_b1 := y << 6
+			var row_b2 := y << 7
+			for x in sz:
+				var rv := float(data_r[idx_1]) * (1.0 / 255.0)
+				var billow := 1.0 - absf(rv * 2.0 - 1.0)
+				var r_mix := rv * 0.84 + billow * 0.16
+				var r_final := clampf((r_mix - 0.12) * 1.30, 0.0, 1.0)
+
+				var fx := (float(x) + 0.5) * inv_cell
+				var cx := x >> 5
+				var f1 := 10.0
+				var f2 := 10.0
+				var f3 := 10.0
+				var mr_x := 0.0
+				var mr_y := 0.0
+				var r2_x := 0.0
+				var r2_y := 0.0
+				var r3_x := 0.0
+				var r3_y := 0.0
+				for dy in range(-1, 2):
+					var ny := (cy + dy) & grid_mask
+					var gy := float(cy + dy)
+					var row_off := ny << 3
+					for dx in range(-1, 2):
+						var nx := (cx + dx) & grid_mask
+						var ci := row_off | nx
+						var rx := float(cx + dx) + pts_x[ci] - fx
+						var ry := gy + pts_y[ci] - fy
+						var d2 := rx * rx + ry * ry
+						if d2 < f1:
+							f3 = f2; r3_x = r2_x; r3_y = r2_y
+							f2 = f1; r2_x = mr_x; r2_y = mr_y
+							f1 = d2; mr_x = rx; mr_y = ry
+						elif d2 < f2:
+							f3 = f2; r3_x = r2_x; r3_y = r2_y
+							f2 = d2; r2_x = rx; r2_y = ry
+						elif d2 < f3:
+							f3 = d2; r3_x = rx; r3_y = ry
+				var ed := 1.0
+				var d2x := r2_x - mr_x
+				var d2y := r2_y - mr_y
+				var dl2 := sqrt(d2x * d2x + d2y * d2y)
+				if dl2 > 0.0001:
+					var e2 := ((mr_x + r2_x) * 0.5 * d2x + (mr_y + r2_y) * 0.5 * d2y) / dl2
+					if e2 < ed:
+						ed = e2
+				var d3x := r3_x - mr_x
+				var d3y := r3_y - mr_y
+				var dl3 := sqrt(d3x * d3x + d3y * d3y)
+				if dl3 > 0.0001:
+					var e3 := ((mr_x + r3_x) * 0.5 * d3x + (mr_y + r3_y) * 0.5 * d3y) / dl3
+					if e3 < ed:
+						ed = e3
+				var g_final := clampf(ed * 1.45, 0.0, 1.0)
+
+				var x1_0 := x >> 2
+				var x1_1 := (x1_0 + 1) & 63
+				var t1 := float(x & 3) * 0.25
+				var b1_v := lerpf(float(data_b1[row_b1 + x1_0]), float(data_b1[row_b1 + x1_1]), t1) * (1.0 / 255.0)
+				var x2_0 := x >> 1
+				var x2_1 := (x2_0 + 1) & 127
+				var t2 := float(x & 1) * 0.5
+				var b2_v := lerpf(float(data_b2[row_b2 + x2_0]), float(data_b2[row_b2 + x2_1]), t2) * (1.0 / 255.0)
+				var b_final := clampf(b1_v * 0.68 + b2_v * 0.32, 0.0, 1.0)
+
+				var av := float(data_a[idx_1]) * (1.0 / 255.0)
+				var h_sp := ((x * 73856093) ^ (y * 19349663)) & 1023
+				var spark_imp := 1.0 if h_sp > 998 else (0.78 if h_sp > 978 else 0.0)
+				var a_final := clampf(av * 0.78 + spark_imp * 0.42, 0.0, 1.0)
+
+				bytes[idx_b] = clampi(int(r_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 1] = clampi(int(g_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 2] = clampi(int(b_final * 255.0 + 0.5), 0, 255)
+				bytes[idx_b + 3] = clampi(int(a_final * 255.0 + 0.5), 0, 255)
+				idx_b += 4
+				idx_1 += 1
 
 	var img := Image.create_from_data(sz, sz, false, Image.FORMAT_RGBA8, bytes)
 	img.generate_mipmaps()
@@ -195,14 +317,15 @@ static func _build_noise_atlas() -> ImageTexture:
 
 static func create_all() -> Array[ShaderMaterial]:
 	var atlas := get_noise_atlas()
+	var is_web := OS.has_feature("web")
 	var mats: Array[ShaderMaterial] = []
 	mats.resize(SCHEMA.BATCH_COUNT)
-	mats[SCHEMA.BATCH_SHELL_SOLID] = _make(_SHADER_SHELL_SOLID, 0, atlas)
-	mats[SCHEMA.BATCH_SHELL_ADD] = _make(_SHADER_SHELL_ADD, 1, atlas)
-	mats[SCHEMA.BATCH_GROUND_DECAL] = _make(_SHADER_GROUND_DECAL, 2, atlas)
-	mats[SCHEMA.BATCH_PARTICLE_ALPHA] = _make(_SHADER_PARTICLE_ALPHA, 3, atlas)
-	mats[SCHEMA.BATCH_SLASH_RIBBON] = _make(_SHADER_SLASH_RIBBON, 4, atlas)
-	mats[SCHEMA.BATCH_BEAM_CYL] = _make(_SHADER_BEAM_CYL, 5, atlas)
+	mats[SCHEMA.BATCH_SHELL_SOLID] = _make(_SHADER_SHELL_SOLID_WEB if is_web else _SHADER_SHELL_SOLID, 0, atlas)
+	mats[SCHEMA.BATCH_SHELL_ADD] = _make(_SHADER_SHELL_ADD_WEB if is_web else _SHADER_SHELL_ADD, 1, atlas)
+	mats[SCHEMA.BATCH_GROUND_DECAL] = _make(_SHADER_GROUND_DECAL_WEB if is_web else _SHADER_GROUND_DECAL, 2, atlas)
+	mats[SCHEMA.BATCH_PARTICLE_ALPHA] = _make(_SHADER_PARTICLE_ALPHA_WEB if is_web else _SHADER_PARTICLE_ALPHA, 3, atlas)
+	mats[SCHEMA.BATCH_SLASH_RIBBON] = _make(_SHADER_SLASH_RIBBON_WEB if is_web else _SHADER_SLASH_RIBBON, 4, atlas)
+	mats[SCHEMA.BATCH_BEAM_CYL] = _make(_SHADER_BEAM_CYL_WEB if is_web else _SHADER_BEAM_CYL, 5, atlas)
 	mats[SCHEMA.BATCH_PARTICLE_ADD] = _make(_SHADER_PARTICLE_ADD, 6, atlas)
 	return mats
 
@@ -305,6 +428,9 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
+	if (r > 1.0) {
+		discard;
+	}
 	int style = int(floor(v_custom.y + 0.5));
 	float age = clamp(v_custom.x, 0.0, 1.0);
 	float hdr = max(v_custom.z, 0.25);
@@ -1566,6 +1692,689 @@ void fragment() {
 	vec3 incand = mix(vec3(1.0, 0.96, 0.86), vec3(0.92, 0.98, 1.0), smoothstep(0.10, 0.50, lin_rgb.b - lin_rgb.r));
 	vec3 col = mix(lin_rgb, incand, pow(clamp(hot, 0.0, 1.0), 3.0) * 0.36);
 	ALBEDO = col * gain;
+	ALPHA = a;
+}
+"""
+
+
+# WebGL2-optimized Batch 1: PARTICLE_ALPHA (eliminates hint_depth_texture FBO copy & cuts smoke taps 11->2)
+const _SHADER_PARTICLE_ALPHA_WEB := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec2 v_light2;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	vec3 bx = MODEL_MATRIX[0].xyz;
+	vec3 by = MODEL_MATRIX[1].xyz;
+	vec3 bz = MODEL_MATRIX[2].xyz;
+	float sx = length(bx);
+	float sy = length(by);
+	float sz = max(length(bz), 0.001);
+
+	vec2 right2 = vec2(1.0, 0.0);
+	vec2 up2 = vec2(0.0, 1.0);
+	if (abs(bx.z) < 0.0005 && abs(by.z) < 0.0005) {
+		if (sx > 0.0001) { right2 = bx.xy / sx; }
+		if (sy > 0.0001) { up2 = by.xy / sy; }
+	} else {
+		vec2 vy = (VIEW_MATRIX * vec4(by, 0.0)).xy;
+		float lvy = length(vy);
+		if (lvy > 0.0005) {
+			up2 = vy / lvy;
+			right2 = vec2(up2.y, -up2.x);
+		}
+	}
+
+	vec2 key2 = vec2(0.6, 0.8);
+	v_light2 = vec2(dot(key2, right2), dot(key2, -up2));
+
+	vec3 cam_r = INV_VIEW_MATRIX[0].xyz;
+	vec3 cam_u = INV_VIEW_MATRIX[1].xyz;
+	vec3 cam_f = INV_VIEW_MATRIX[2].xyz;
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4((cam_r * right2.x + cam_u * right2.y) * sx, 0.0),
+		vec4((cam_r * up2.x + cam_u * up2.y) * sy, 0.0),
+		vec4(cam_f * sz, 0.0),
+		MODEL_MATRIX[3]
+	);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	if (r > 1.0) { discard; }
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	int style = int(floor(v_custom.y + 0.5));
+	float hdr = max(v_custom.z, 0.5);
+
+	// WebGL2 gl_compatibility renders directly in sRGB; avoid double-gamma crushing smoke/dust midtones to black
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(1.15));
+	vec3 col = lin_rgb;
+	float mask = 0.0;
+	vec3 key_l = normalize(vec3(v_light2.x, -v_light2.y, 0.64));
+
+	if (style == 5) {
+		vec4 nl = texture(noise_atlas, p * 0.55 + vec2(age * 0.12, -age * 0.10));
+		float lx = p.x - sin(p.y * 2.65) * 0.12;
+		float ly = p.y;
+		float tip_env = pow(max(0.0, 1.0 - ly * ly * 1.24), 0.68) * (0.49 - 0.11 * ly);
+		float leaf_sdf = abs(lx) - (tip_env + (nl.a - 0.5) * 0.095);
+		float base_mask = smoothstep(0.055, -0.018, leaf_sdf) * smoothstep(0.93, 0.80, abs(ly));
+		float midrib = smoothstep(0.036, 0.006, abs(lx)) * smoothstep(0.86, 0.08, abs(ly));
+		vec3 leaf_n = normalize(vec3(lx * 1.35, -ly * 0.45, 0.82));
+		float ndl_l = clamp(dot(leaf_n, key_l) * 0.6 + 0.48, 0.18, 1.25);
+		float burn_val = nl.r * 0.58 + nl.a * 0.14 + (ly * 0.5 + 0.5) * 0.32;
+		float burn_line = clamp(age * 0.88 - 0.06, 0.0, 0.88);
+		float burn_clip = smoothstep(burn_line - 0.035, burn_line + 0.055, burn_val);
+		float scorch_front = smoothstep(burn_line + 0.10, burn_line + 0.01, burn_val) * burn_clip;
+		mask = base_mask * mix(1.0, burn_clip, smoothstep(0.30, 0.95, age));
+		col = lin_rgb * (0.58 + 0.56 * ndl_l + midrib * 0.42) + vec3(1.15, 0.52, 0.14) * scorch_front * 1.2;
+	} else if (style == 6) {
+		vec4 nb = texture(noise_atlas, p * 0.48 + vec2(age * 0.14, -age * 0.22));
+		float d_main = length(p * vec2(1.22, 0.82) + vec2(0.0, 0.05)) + (nb.r - 0.5) * 0.26;
+		float d_s1 = length(p - vec2(0.46, -0.32)) * 2.50;
+		float d_s2 = length(p - vec2(-0.42, -0.44)) * 3.00;
+		float shape = min(d_main, min(d_s1, d_s2));
+		mask = smoothstep(0.64, 0.40, shape) * smoothstep(1.0, 0.84, r);
+		vec3 bn = normalize(vec3(p.x * 1.3, -p.y * 1.3, sqrt(max(0.08, 1.0 - min(r * r * 1.5, 0.92)))));
+		vec3 h_dir = normalize(key_l + vec3(0.0, 0.0, 1.0));
+		float wet_spec = pow(max(0.0, dot(bn, h_dir)), 48.0);
+		col = lin_rgb * (0.24 + 0.56 * max(0.0, dot(bn, key_l))) + vec3(1.0, 0.88, 0.84) * wet_spec * 0.72;
+	} else if (style == 7) {
+		vec2 drift = vec2(age * 0.24, -age * 0.36);
+		vec4 n1 = texture(noise_atlas, p * 0.44 + drift);
+		vec4 n2 = texture(noise_atlas, p * 0.96 - drift * 1.2 + vec2(0.37, 0.61));
+		float d0 = clamp(n1.r * 0.70 + n2.r * 0.30, 0.0, 1.0);
+		float cloud = smoothstep(1.0, 0.14, r) * (0.34 + 0.74 * d0 + 0.22 * n1.b);
+		float thresh = 0.10 + age * 0.48;
+		mask = smoothstep(thresh, thresh + 0.34, cloud) * smoothstep(1.0, 0.76, r);
+		vec3 n_vap = normalize(vec3(p.x * 0.65 + (n1.r - n2.r) * 1.2, -p.y * 0.65 + (n1.b - 0.5) * 1.2, 0.78));
+		float ndl_v = clamp(dot(n_vap, key_l) * 0.55 + 0.48, 0.0, 1.0);
+		float rim_ice = smoothstep(thresh + 0.24, thresh + 0.02, cloud) * mask;
+		float sparkle = smoothstep(0.80, 0.96, n2.a) * pow(max(0.0, 0.5 + 0.5 * sin(TIME * 8.5 + n2.a * 28.0)), 4.0);
+		col = mix(lin_rgb * vec3(0.36, 0.48, 0.70), lin_rgb * vec3(1.06, 1.16, 1.26), ndl_v)
+			+ vec3(0.76, 0.94, 1.0) * (rim_ice * 0.28 + sparkle * (1.1 + hdr * 0.65));
+	} else {
+		vec2 drift = vec2(age * 0.24, -age * 0.36);
+		vec4 n1 = texture(noise_atlas, p * 0.36 + drift);
+		vec2 warp = vec2(n1.r - 0.5, n1.b - 0.5) * 0.22;
+		vec4 n2 = texture(noise_atlas, p * 0.78 + warp + drift * 1.35 + vec2(0.37, 0.61));
+		float d0 = clamp(n1.r * 0.66 + n2.r * 0.26 + n2.b * 0.08, 0.0, 1.0);
+		float edge_erode = smoothstep(1.0, 0.10, r) * (0.30 + 1.02 * d0);
+		float thresh = 0.14 + age * 0.50;
+		mask = smoothstep(thresh, thresh + 0.30, edge_erode) * smoothstep(1.0, 0.80, r);
+		float sphere_z = sqrt(max(0.12, 1.0 - clamp(r * r * 0.80, 0.0, 0.88)));
+		vec3 n_smoke = normalize(vec3(p.x * 0.68 + (n1.r - n2.r) * 1.35, -p.y * 0.68 + (n1.b - 0.5) * 1.35, sphere_z * 0.92));
+		float ndl = dot(n_smoke, key_l);
+		float sun_key = smoothstep(-0.38, 0.86, ndl);
+		vec3 twilight_belly = lin_rgb * vec3(0.22, 0.26, 0.38);
+		vec3 erdtree_sun = lin_rgb * vec3(1.32, 1.14, 0.88);
+		vec3 shaded = mix(twilight_belly, erdtree_sun, sun_key);
+		shaded = mix(shaded, lin_rgb * vec3(0.13, 0.12, 0.15), smoothstep(0.44, 0.90, d0) * smoothstep(0.88, 0.14, r) * 0.42 * (1.0 - sun_key * 0.56));
+		float thin_rim = smoothstep(thresh + 0.26, thresh + 0.02, edge_erode) * mask;
+		float ember_amt = clamp(hdr - 0.55, 0.0, 2.8);
+		col = shaded + erdtree_sun * thin_rim * (0.24 + ember_amt * 0.72);
+	}
+
+	float a = clamp(mask * v_color.a, 0.0, 0.96);
+	if (a < 0.004) { discard; }
+	ALBEDO = col;
+	ALPHA = a;
+}
+"""
+
+
+# WebGL2-optimized Batch 3: SHELL_ADD (pure blend_add Fresnel + Voronoi caustic energy shell;
+# eliminates hint_screen_texture mipmap pyramid copy & depth copy FBO passes!)
+const _SHADER_SHELL_ADD_WEB := """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_local;
+
+float sd_hex_grid(vec2 p) {
+	vec2 r = vec2(1.0, 1.73205);
+	vec2 h = r * 0.5;
+	vec2 a = mod(p, r) - h;
+	vec2 b = mod(p - h, r) - h;
+	vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+	float d = max(abs(gv.x), abs(gv.x) * 0.5 + abs(gv.y) * 0.866025);
+	return 0.5 - d;
+}
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+	v_local = VERTEX;
+	float age = v_custom.x;
+	float turb = clamp(v_custom.w, 0.0, 1.6);
+	float phase = age * 9.0 + TIME * 3.5;
+	float wave = sin(VERTEX.x * 5.0 + phase) * cos(VERTEX.y * 5.0 - phase * 0.8) * sin(VERTEX.z * 5.0 + phase * 0.6);
+	VERTEX += NORMAL * (wave * turb * 0.14);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	int style = int(floor(v_custom.y + 0.5));
+	float hdr = max(v_custom.z, 0.5);
+
+	vec3 n_v = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_v = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_v, v_v)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.5);
+
+	vec2 suv = vec2(UV.x * 2.0, UV.y * 1.5 - age * 0.55 - TIME * 0.14);
+	vec4 c_tap = texture(noise_atlas, suv);
+	vec2 warp = vec2(c_tap.r - 0.5, c_tap.b - 0.5) * 0.16;
+	vec4 c_tap2 = texture(noise_atlas, suv * 1.45 + warp + vec2(0.31, age * 0.30));
+	float caustic = clamp(smoothstep(0.22, 0.03, c_tap.g) * 0.78 + smoothstep(0.18, 0.02, c_tap2.g) * 0.45, 0.0, 1.25);
+	float plasma = c_tap.b * 0.62 + c_tap.r * 0.38;
+
+	float flash = smoothstep(0.16, 0.0, age) * 0.16;
+	float pattern = fresnel * 1.18 + caustic * (0.16 + 0.52 * fresnel) + flash * (0.14 + 0.86 * fresnel);
+
+	if (style == 1) {
+		float hd = sd_hex_grid(vec2(UV.x * 16.0, UV.y * 10.0));
+		float hex_line = smoothstep(0.072, 0.012, hd);
+		float bands = smoothstep(0.80, 0.98, abs(sin(v_local.y * 14.0 - age * 10.0 - TIME * 2.5)));
+		pattern += (hex_line * 0.58 + bands * 0.32) * (0.24 + 0.76 * fresnel);
+	}
+
+	float erode = smoothstep(age * 0.70, age * 0.70 + 0.32, plasma + fresnel * 0.72);
+	float face_scale = FRONT_FACING ? 1.0 : 0.55;
+	float a = clamp(pattern * erode * v_color.a * 0.64 * face_scale, 0.0, 0.88);
+	if (a < 0.003) { discard; }
+
+	float gain = 0.46 + log2(1.0 + hdr) * 0.52;
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
+	float hot = clamp(fresnel * 0.72 + caustic * 0.38 + flash * 0.45, 0.0, 1.0);
+	vec3 incand = mix(vec3(1.0, 0.96, 0.88), vec3(0.92, 0.98, 1.0), smoothstep(0.10, 0.50, lin_rgb.b - lin_rgb.r));
+	ALBEDO = mix(lin_rgb, incand, pow(hot, 2.8) * 0.42) * gain;
+	ALPHA = a;
+}
+"""
+
+
+# WebGL2-optimized Batch 5: BEAM_CYL (eliminates hint_depth_texture FBO copy)
+const _SHADER_BEAM_CYL_WEB := """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	float age = v_custom.x;
+	int style = int(floor(v_custom.y + 0.5));
+	float swirl = v_custom.w;
+	float h = UV.y;
+	float t = age * 8.0 + TIME * 4.0;
+
+	vec3 pos = VERTEX;
+	if (style == 1) {
+		float taper = mix(1.18, 0.56, h);
+		pos.xz = pos.xz * taper + vec2(sin(h * 9.0 - t * 1.8) * 0.14 * h, cos(h * 7.5 - t * 1.5) * 0.12 * h);
+	} else if (style == 2) {
+		float funnel = mix(0.45, 1.65, pow(max(0.0, h), 0.85));
+		float ang = h * (3.2 + swirl * 1.2) - t;
+		float ca = cos(ang); float sa = sin(ang);
+		pos.xz = vec2(pos.x * ca - pos.z * sa, pos.x * sa + pos.z * ca) * funnel
+			+ vec2(sin(h * 5.0 - t), cos(h * 5.0 - t)) * 0.18 * h;
+	} else if (style == 3) {
+		float s_h = sin(h * 3.14159);
+		float ft = floor(t * 4.0);
+		pos.x += sin(h * 18.0 + ft * 13.7) * 0.22 * s_h;
+		pos.z += cos(h * 15.0 + ft * 9.1) * 0.22 * s_h;
+	} else if (style == 4) {
+		float inv_h = max(0.0, 1.0 - h);
+		pos.xz *= 1.0 + 0.28 * (inv_h * inv_h) + 0.12 * sin(h * 12.0 - t * 2.2);
+	} else if (style == 5) {
+		pos.xz *= 1.0 + 0.06 * sin(h * 24.0 - t * 6.0);
+	} else {
+		pos.xz *= 1.0 + 0.22 * pow(max(0.0, 1.0 - h), 2.5);
+	}
+	VERTEX = pos;
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	int style = int(floor(v_custom.y + 0.5));
+	float hdr = max(v_custom.z, 0.5);
+	float swirl = v_custom.w;
+
+	vec3 n_v = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_v = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_v, v_v)), 0.0, 1.0);
+	float edge_soft = pow(ndv, 1.85);
+	float core_axis = pow(ndv, 2.50);
+
+	float scroll = age * 1.65 + TIME * 0.78;
+	float tau_u = UV.x * 6.2831853;
+	vec4 s_main = texture(noise_atlas, vec2(UV.y * 1.15 - scroll, UV.x * 2.0 + UV.y * swirl * 0.25));
+	vec4 s_fine = texture(noise_atlas, vec2(UV.y * 2.40 - scroll * 1.65, UV.x * 3.0 + UV.y * swirl * 0.35));
+
+	float h1 = pow(max(0.0, 0.5 + 0.5 * cos(tau_u * 2.0 + UV.y * (7.5 + swirl * 2.5) - scroll * 7.2 + s_main.b * 2.6)), 4.6);
+	float h2 = pow(max(0.0, 0.5 + 0.5 * cos(tau_u * 2.0 - UV.y * (6.2 + swirl * 1.8) - scroll * 5.8 - s_fine.b * 2.2)), 4.6);
+	float helix = clamp(h1 + h2 * 0.82, 0.0, 1.38);
+
+	float v_fade = smoothstep(0.0, 0.24, UV.y) * smoothstep(1.0, 0.72, UV.y);
+	float mask = 0.0;
+	float hot = core_axis;
+	float alpha_mul = 0.52;
+
+	if (style == 3) {
+		v_fade = smoothstep(0.0, 0.04, UV.y) * smoothstep(1.0, 0.96, UV.y);
+		float jag_fil = smoothstep(0.14, 0.018, s_fine.g) * pow(ndv, 0.88);
+		float crackle = smoothstep(0.42, 0.88, s_fine.b) * pow(ndv, 0.95);
+		mask = (pow(ndv, 1.32) * 1.08 + jag_fil * 1.12 + crackle * 0.48 + smoothstep(0.38, 0.92, helix) * ndv * 0.65) * v_fade;
+		hot = clamp(pow(ndv, 2.1) * (0.72 + 0.28 * s_fine.b) + jag_fil * 0.85, 0.0, 1.0);
+		alpha_mul = 0.76;
+	} else if (style == 5) {
+		v_fade = smoothstep(0.0, 0.05, UV.y) * smoothstep(1.0, 0.94, UV.y);
+		float rings = pow(max(0.0, 0.5 + 0.5 * sin(UV.y * 36.0 - scroll * 22.0)), 4.2) * edge_soft;
+		mask = (pow(ndv, 2.6) * 1.28 + edge_soft * 0.44 + helix * 0.52 * edge_soft + rings * 0.38) * v_fade;
+		hot = clamp(pow(ndv, 3.0) * 1.15 + rings * 0.48 + helix * 0.35, 0.0, 1.0);
+		alpha_mul = 0.66;
+	} else if (style == 1) {
+		float flame_b = s_main.b * 0.64 + s_fine.b * 0.24 + s_main.r * 0.12;
+		float tongues = smoothstep(0.22 + UV.y * 0.34, 0.80, flame_b + helix * 0.40 + core_axis * 0.44);
+		float embers = smoothstep(0.74, 0.95, s_fine.a) * edge_soft * 0.72;
+		mask = (tongues * edge_soft * 1.20 + helix * 0.42 * core_axis + embers) * v_fade;
+		hot = clamp(core_axis * smoothstep(0.28, 0.88, flame_b + helix * 0.38) + embers * 0.5, 0.0, 1.0);
+		alpha_mul = 0.60;
+	} else if (style == 2) {
+		v_fade = smoothstep(0.0, 0.16, UV.y) * smoothstep(1.0, 0.74, UV.y);
+		float wind_sheet = smoothstep(0.26, 0.82, s_main.b * 0.68 + s_main.r * 0.32);
+		float debris = smoothstep(0.72, 0.93, s_fine.a) * ndv * 0.55;
+		mask = (edge_soft * 0.30 + wind_sheet * 0.68 * edge_soft + helix * 0.56 * edge_soft + debris) * v_fade;
+		hot = clamp(core_axis * 0.42 + helix * 0.48, 0.0, 1.0);
+		alpha_mul = 0.56;
+	} else if (style == 4) {
+		float foam_web = smoothstep(0.22, 0.03, s_main.g) * 0.65 + smoothstep(0.20, 0.03, s_fine.g) * 0.32;
+		float cascade = s_main.b * 0.62 + s_fine.r * 0.38;
+		mask = (edge_soft * 0.38 + cascade * 0.56 * edge_soft + foam_web * ndv * 0.62) * v_fade;
+		hot = clamp(foam_web * 0.78, 0.0, 1.0);
+		alpha_mul = 0.56;
+	} else {
+		float stria = 0.50 + 0.50 * sin(tau_u * 6.0 + s_main.b * 2.8) * cos(tau_u * 3.0 - UV.y * 2.2);
+		float curtain = s_main.b * 0.55 + stria * 0.45;
+		float dust = smoothstep(0.76, 0.94, s_fine.a) * edge_soft;
+		mask = (core_axis * 0.44 + curtain * 0.50 * edge_soft + helix * 0.36 * edge_soft + dust * 0.72) * v_fade;
+		hot = clamp(core_axis * 0.48 + helix * 0.38 + dust * 0.78, 0.0, 1.0);
+		alpha_mul = 0.50;
+	}
+
+	float a = clamp(mask * v_color.a * alpha_mul, 0.0, 0.78);
+	if (a < 0.003) { discard; }
+	float gain = (style == 3) ? (0.54 + log2(1.0 + hdr) * 0.64) : (0.42 + log2(1.0 + hdr) * 0.50);
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
+	vec3 incand = mix(vec3(1.0, 0.96, 0.86), vec3(0.92, 0.98, 1.0), smoothstep(0.10, 0.50, lin_rgb.b - lin_rgb.r));
+	ALBEDO = mix(lin_rgb, incand, pow(clamp(hot, 0.0, 1.0), 3.4) * 0.32) * gain;
+	ALPHA = a;
+}
+"""
+
+
+# WebGL2-optimized Batch 2: SLASH_RIBBON (2 texture taps vs 4, identical calligraphic silhouette & dark core)
+const _SHADER_SLASH_RIBBON_WEB := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+}
+
+void fragment() {
+	float u = UV.x;
+	float v = UV.y;
+	float sweep = clamp(v_custom.x, 0.0, 1.0);
+	float tail_param = v_custom.y > 0.02 ? v_custom.y : 0.48;
+	float hdr = max(v_custom.z, 1.0);
+	bool dark_core = v_custom.w < -0.5;
+	float turb = dark_core ? 0.45 : clamp(v_custom.w, 0.0, 1.5);
+
+	float tail_len = clamp(tail_param * 1.45 + 0.22, 0.35, 1.25);
+	float head = sweep * (1.0 + tail_len * 0.55) + 0.10;
+	float along = (u - (head - tail_len)) / max(tail_len, 0.05);
+
+	vec4 brush_lo = texture(noise_atlas, vec2(u * 2.15 - sweep * 1.65, v * 1.35));
+	vec2 warp = vec2(brush_lo.r - 0.5, brush_lo.b - 0.5) * (0.20 + turb * 0.12);
+	vec4 brush_hi = texture(noise_atlas, vec2(u * 4.20 - sweep * 2.75 + warp.y * 0.8, v * 2.60 - warp.x * 0.5));
+	float calligraphy = brush_lo.b * 0.62 + brush_hi.b * 0.26 + brush_lo.r * 0.12;
+
+	float speed_lines = pow(max(0.0, 0.5 + 0.5 * sin((v + (brush_lo.r - 0.5) * 0.12) * 34.0 + brush_lo.b * 3.8)), 4.0)
+		* smoothstep(0.14, 0.88, v) * smoothstep(0.99, 0.74, v);
+	float streak = calligraphy * 0.70 + speed_lines * 0.34;
+
+	float lead_mask = smoothstep(1.03, 0.89, along);
+	float trail_mask = smoothstep(-0.08, 0.52, along - (1.0 - v) * 0.25 - (calligraphy - 0.5) * (0.36 + turb * 0.24));
+	float tip_fade = smoothstep(0.0, 0.065, u) * smoothstep(1.0, 0.935, u);
+
+	float outer_razor = smoothstep(0.87, 0.952, v) * smoothstep(1.0, 0.978, v);
+	float outer_bevel = smoothstep(0.76, 0.91, v) * smoothstep(0.96, 0.86, v) * (0.65 + 0.55 * brush_hi.b);
+	float outer_glow = smoothstep(0.64, 0.94, v) * smoothstep(1.0, 0.955, v);
+	float body = smoothstep(0.05 + (1.0 - clamp(along, 0.0, 1.0)) * 0.32, 0.84, v + (calligraphy - 0.46) * 0.40);
+
+	float wake_zone = smoothstep(0.01, 0.44, v) * smoothstep(0.86, 0.22, v) * smoothstep(0.88, 0.08, along);
+	float wake_sparks = smoothstep(0.70, 0.94, brush_hi.a) * wake_zone * 1.15;
+	float wake_embers = clamp(smoothstep(0.54, 0.86, brush_hi.b * 0.65 + brush_lo.r * 0.35) * wake_zone * 0.85 + wake_sparks, 0.0, 1.35);
+
+	float shape = (body * 0.72 + outer_glow * 0.84 + outer_bevel * 0.55 + outer_razor * 1.24 + speed_lines * 0.38 + wake_embers * 0.88)
+		* lead_mask * trail_mask * tip_fade;
+	float a = clamp(shape * v_color.a, 0.0, 1.0);
+	if (a < 0.004) { discard; }
+
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
+	float gain = 0.60 + log2(1.0 + hdr) * 0.72;
+	vec3 col;
+	if (dark_core) {
+		float teeth_n = brush_hi.b * 0.58 + (1.0 - brush_hi.g) * 0.42;
+		float v_jagged = v + (teeth_n - 0.5) * 0.28;
+		float core_solid = smoothstep(0.16, 0.66, smoothstep(0.15, 0.34, v_jagged) * smoothstep(0.87, 0.65, v_jagged) * smoothstep(0.04, 0.26, along));
+		float inner_teeth = smoothstep(0.32, 0.07, v_jagged) * smoothstep(0.02, 0.16, v) * smoothstep(0.34, 0.78, teeth_n);
+		float outer_teeth = smoothstep(0.68, 0.93, v_jagged) * smoothstep(1.0, 0.96, v);
+		float crack_vein = smoothstep(0.14, 0.025, brush_hi.g) * core_solid * (0.55 + 0.55 * brush_hi.b);
+		float rim_fire = clamp(outer_razor * 1.65 + outer_teeth * 1.22 + inner_teeth * 1.22 + wake_embers * 1.30 + crack_vein * 1.35, 0.0, 2.0);
+		vec3 blaze = mix(lin_rgb, vec3(1.0, 0.93, 0.86), pow(clamp(outer_razor + crack_vein * 0.6, 0.0, 1.0), 2.4) * 0.48) * gain * 1.42;
+		col = mix(blaze * rim_fire, vec3(0.002, 0.001, 0.004), clamp(core_solid * (1.0 - clamp(outer_razor * 1.18 + crack_vein * 1.05, 0.0, 1.0)), 0.0, 1.0));
+		a = clamp(max(a, (core_solid * 0.98 + inner_teeth * 0.85) * lead_mask * trail_mask * tip_fade * v_color.a), 0.0, 0.98);
+	} else {
+		float hot = clamp(outer_razor * 1.05 + outer_bevel * 0.48 + outer_glow * 0.34 + speed_lines * 0.34 + wake_sparks * 0.65, 0.0, 1.0);
+		float cool_bias = smoothstep(0.08, 0.48, lin_rgb.b - lin_rgb.r);
+		vec3 chroma_edge = mix(lin_rgb * vec3(0.86, 0.94, 1.14), mix(lin_rgb * vec3(1.18, 1.02, 0.86), lin_rgb * vec3(0.98, 1.12, 1.16), cool_bias), smoothstep(0.30, 0.92, v));
+		vec3 incand = mix(vec3(1.0, 0.97, 0.88), vec3(0.92, 0.99, 1.0), cool_bias);
+		col = mix(chroma_edge * (0.64 + 0.62 * streak), incand, pow(hot, 2.6) * 0.54) * gain * (0.68 + outer_razor * 1.05 + outer_bevel * 0.52 + outer_glow * 0.42 + wake_embers * 0.52);
+	}
+	ALBEDO = col;
+	ALPHA = a;
+}
+"""
+
+
+# WebGL2-optimized Batch 4: SHELL_SOLID (2 texture taps vs 7-8, crisp magma basalt / glintstone / Damascus / abyss)
+const _SHADER_SHELL_SOLID_WEB := """
+shader_type spatial;
+render_mode cull_back, unshaded, depth_draw_opaque;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_world_n;
+varying vec3 v_local_p;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+	v_local_p = VERTEX;
+	vec3 wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_n = length(wn) > 1e-4 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	int style = int(floor(v_custom.y + 0.5));
+	float hdr = max(v_custom.z, 0.5);
+	bool dark_core = v_custom.w > 0.5 || style == 1;
+
+	vec2 vor_uv = (style == 3)
+		? (UV * vec2(1.6, 2.0) + vec2(v_local_p.x * 0.65, v_local_p.z * 0.65))
+		: (UV * vec2(1.4, 1.9) + vec2(0.0, dark_core ? -age * 0.45 : 0.0));
+	vec4 vor0 = texture(noise_atlas, vor_uv);
+
+	float dissolve_edge = 0.0;
+	if (v_color.a < 0.96) {
+		float d_noise = vor0.r * 0.72 + vor0.a * 0.28;
+		float cut = 1.0 - v_color.a;
+		if (d_noise < cut) { discard; }
+		dissolve_edge = smoothstep(cut + 0.16, cut, d_noise);
+	}
+
+	vec3 nrm = length(v_world_n) > 1e-4 ? normalize(v_world_n) : vec3(0.0, 1.0, 0.0);
+	vec3 n_view = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_view = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_view, v_view)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.55);
+
+	vec3 key_dir = normalize(vec3(0.45, 0.82, 0.35));
+	vec3 fill_dir = normalize(vec3(-0.62, 0.22, -0.75));
+	float ndl = max(dot(nrm, key_dir), 0.0);
+	float fill = max(dot(nrm, fill_dir), 0.0);
+	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(v_view, 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
+	vec3 half_v = normalize(key_dir + view_w);
+	float spec = pow(max(dot(nrm, half_v), 0.0), 38.0);
+	float facet_glint = pow(max(0.0, dot(nrm, half_v)), 64.0) * (0.55 + 0.95 * vor0.r);
+
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
+	float rim_gain = 0.55 + log2(1.0 + hdr) * 0.68;
+	vec3 col;
+
+	if (dark_core) {
+		vec4 s1 = texture(noise_atlas, vor_uv * 1.25 + vec2(0.11, -age * 0.35));
+		float seams = smoothstep(0.14, 0.018, vor0.g) * (0.65 + 0.55 * s1.b) + smoothstep(0.12, 0.014, s1.g) * 0.80;
+		vec3 obsidian = vec3(0.004, 0.002, 0.009) + vec3(0.025, 0.015, 0.045) * spec;
+		vec3 seam_col = mix(lin_rgb, vec3(1.0, 0.92, 0.86), smoothstep(0.055, 0.010, min(vor0.g, s1.g)) * 0.52);
+		vec3 horizon_rim = mix(lin_rgb, vec3(1.0, 0.94, 0.88), pow(max(0.0, 1.0 - ndv), 5.0) * 0.42)
+			* rim_gain * (pow(max(0.0, 1.0 - ndv), 2.75) * 2.45 + dissolve_edge * 1.9);
+		col = obsidian + horizon_rim + seam_col * rim_gain * seams;
+	} else if (style == 3) {
+		vec4 v_deep = texture(noise_atlas, vor_uv * 1.35 + vec2(age * 0.22, -age * 0.28));
+		float basalt_shade = (0.14 + 0.48 * ndl + 0.14 * fill) * (0.64 + 0.46 * vor0.r) * (0.76 + 0.34 * vor0.a);
+		vec3 stone = mix(vec3(0.045, 0.040, 0.042), lin_rgb * 0.65, 0.62) * basalt_shade + vec3(0.18, 0.16, 0.15) * spec * 0.38;
+		float crack_lip = smoothstep(0.18, 0.04, vor0.g);
+		float crack_core = smoothstep(0.095, 0.014, v_deep.g) * (0.72 + 0.48 * v_deep.b);
+		vec3 magma_deep = mix(lin_rgb * vec3(1.30, 0.52, 0.18), vec3(1.0, 0.92, 0.58), crack_core * 0.78);
+		col = stone + lin_rgb * vec3(1.15, 0.45, 0.16) * rim_gain * (crack_lip * 0.75 + fresnel * 0.32)
+			+ magma_deep * rim_gain * (crack_lip * 0.55 + crack_core * 1.25 + dissolve_edge * 1.55);
+	} else if (style == 2) {
+		float damascus = mix(sin(UV.x * 28.0 + vor0.b * 8.5 + vor0.r * 5.0) * 0.5 + 0.5, vor0.a, 0.45);
+		float blade_spec = pow(max(dot(nrm, half_v), 0.0), 62.0);
+		float rune_band = smoothstep(0.14, 0.028, abs(fract(UV.x * 2.0) - 0.5));
+		float runes = rune_band * smoothstep(0.075, 0.012, abs(abs(fract(UV.x * 2.0) - 0.5) * 2.2 - fract(UV.y * 8.0) * 0.45)) * (0.72 + 0.28 * sin(TIME * 5.2 - UV.y * 12.0));
+		vec3 metal = mix(lin_rgb * vec3(0.72, 0.76, 0.84), lin_rgb * vec3(1.16, 1.18, 1.24), damascus) * (0.28 + 0.62 * ndl + 0.24 * fill)
+			+ vec3(1.0, 0.98, 0.95) * (blade_spec * 1.32 + facet_glint * 0.55);
+		col = metal + mix(lin_rgb, vec3(1.0, 0.96, 0.86), 0.50) * rim_gain * runes * 1.28
+			+ lin_rgb * rim_gain * (fresnel * 1.18 + smoothstep(0.42, 1.0, UV.y) * 0.58 + dissolve_edge * 1.65);
+	} else {
+		vec4 inner2 = texture(noise_atlas, vor_uv * 1.35 + vec2(0.57, 0.19));
+		float planes = smoothstep(0.24, 0.025, vor0.g) * 0.65 + smoothstep(0.20, 0.020, inner2.g) * 0.70;
+		float inclusions = smoothstep(0.74, 0.94, inner2.a) * (0.65 + 0.35 * sin(TIME * 4.5 + inner2.r * 16.0));
+		float sss = pow(max(0.0, dot(view_w, -key_dir)), 2.8) * (0.45 + 0.55 * (1.0 - ndl));
+		vec3 facet = lin_rgb * (0.24 + 0.56 * ndl + 0.22 * fill) * (0.78 + 0.34 * vor0.r)
+			+ vec3(1.0, 0.98, 0.97) * (spec * 0.92 + facet_glint * 1.15);
+		col = facet + (lin_rgb * vec3(0.45, 0.78, 1.18) * planes + vec3(0.86, 0.96, 1.0) * inclusions * 0.85
+			+ lin_rgb * vec3(0.92, 1.06, 1.18) * fresnel * 1.32 + lin_rgb * (sss * 0.88 + smoothstep(0.48, 1.0, UV.y) * 0.48)
+			+ mix(lin_rgb, vec3(1.0, 0.93, 0.80), 0.52) * dissolve_edge * 1.75) * rim_gain;
+	}
+	ALBEDO = col;
+}
+"""
+
+
+# WebGL2-optimized Batch 6: GROUND_DECAL (2 taps vs 7 in DECAL_CRACKS, crisp lava/runes/frost/shockwaves)
+const _SHADER_GROUND_DECAL_WEB := """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_view_ts;
+
+vec2 rot2(vec2 p, float a) {
+	float c = cos(a); float s = sin(a);
+	return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+float sd_seg(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a; vec2 ba = b - a;
+	float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+	return length(pa - ba * h);
+}
+
+float sd_hex_grid(vec2 p) {
+	vec2 r = vec2(1.0, 1.73205);
+	vec2 h = r * 0.5;
+	vec2 a = mod(p, r) - h;
+	vec2 b = mod(p - h, r) - h;
+	vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+	return 0.5 - max(abs(gv.x), abs(gv.x) * 0.5 + abs(gv.y) * 0.866025);
+}
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - world_pos;
+	vec3 lx = normalize(MODEL_MATRIX[0].xyz + vec3(1e-5, 0.0, 0.0));
+	vec3 ly = normalize(MODEL_MATRIX[1].xyz + vec3(0.0, 1e-5, 0.0));
+	vec3 lz = normalize(MODEL_MATRIX[2].xyz + vec3(0.0, 0.0, 1e-5));
+	v_view_ts = vec3(dot(to_cam, lx), dot(to_cam, lz), dot(to_cam, ly));
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	if (r > 1.0) { discard; }
+	float ang = r > 1e-5 ? atan(p.y, p.x) : 0.0;
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	int style = int(floor(v_custom.y + 0.5));
+	float hdr = max(v_custom.z, 0.5);
+	float outer_clip = smoothstep(1.0, 0.90, r);
+
+	vec3 v_ts = normalize(v_view_ts + vec3(0.0, 0.0, 1e-5));
+	vec2 p_off = clamp(v_ts.xy / max(abs(v_ts.z), 0.34), vec2(-1.6), vec2(1.6));
+
+	float mask = 0.0;
+	float hot = 0.0;
+	vec3 tint_mod = vec3(1.0);
+
+	if (style == 0) {
+		float shim = texture(noise_atlas, p * 0.65 + vec2(age * 0.32, -age * 0.26)).r;
+		float rw = r + (shim - 0.5) * 0.08;
+		mask = exp(-rw * rw * 4.8) * (0.32 + 0.07 * shim) * outer_clip;
+		hot = exp(-r * r * 14.0) * 0.24;
+	} else if (style == 1) {
+		vec4 rs = texture(noise_atlas, p * 1.45 + vec2(age * 0.08, -age * 0.06));
+		float etch = 0.84 + 0.28 * rs.a;
+		float rings = smoothstep(0.022, 0.004, abs(r - 0.93)) * 1.22 + smoothstep(0.018, 0.004, abs(r - 0.83)) * 0.98
+			+ smoothstep(0.020, 0.004, abs(r - 0.65)) * 1.04 + smoothstep(0.016, 0.0035, abs(r - 0.38)) * 0.88;
+		float tick_band = smoothstep(0.835, 0.852, r) * smoothstep(0.925, 0.908, r);
+		float ticks = smoothstep(0.90, 0.992, cos((ang + age * 1.1) * 24.0)) * tick_band * 1.02;
+		float glyph_band = smoothstep(0.66, 0.688, r) * smoothstep(0.82, 0.792, r);
+		float glyphs = smoothstep(0.45, 0.85, cos((ang - age * 1.5) * 24.0) * cos(r * 90.0)) * glyph_band * 1.10;
+		vec2 q1 = rot2(p, age * 0.75);
+		vec2 q2 = rot2(p, age * 0.75 + 0.785398);
+		float star8 = (smoothstep(0.018, 0.0035, abs(max(abs(q1.x), abs(q1.y)) - 0.44)) + smoothstep(0.018, 0.0035, abs(max(abs(q2.x), abs(q2.y)) - 0.44))) * 0.98;
+		vec2 gp = rot2(p, -age * 0.35);
+		float great_rune = clamp(
+			smoothstep(0.020, 0.004, abs(length(gp - vec2(0.0, 0.16)) - 0.30))
+			+ smoothstep(0.020, 0.004, abs(length(gp - vec2(0.0, -0.16)) - 0.30))
+			+ smoothstep(0.016, 0.0035, sd_seg(gp, vec2(0.0, -0.57), vec2(0.0, 0.57))) * 1.22,
+			0.0, 1.58) * smoothstep(0.66, 0.56, r);
+		mask = ((rings + ticks + glyphs + star8 + great_rune) * etch + exp(-r * r * 5.6) * (0.24 + 0.14 * rs.b)) * outer_clip;
+		hot = clamp((rings * 0.4 + great_rune + star8 * 0.62) * 0.58, 0.0, 1.0);
+	} else if (style == 2) {
+		float dr_front = r - 0.85;
+		float mach = exp(-max(0.0, dr_front) * 68.0) * exp(-max(0.0, -dr_front) * 14.0) * smoothstep(0.95, 0.87, r);
+		float echo = smoothstep(0.046, 0.008, abs(r - 0.58)) * 0.65;
+		vec4 blast_s = texture(noise_atlas, vec2(r * 0.85 - age * 0.75, ang * 0.63662));
+		float streaks = smoothstep(0.46, 0.88, blast_s.b) * smoothstep(0.24, 0.84, r) * smoothstep(0.93, 0.78, r);
+		float scorch_cracks = smoothstep(0.14, 0.02, blast_s.g) * smoothstep(0.86, 0.30, r) * 0.48;
+		float dust_sparks = smoothstep(0.72, 0.94, blast_s.a) * smoothstep(0.38, 0.85, r) * smoothstep(0.95, 0.82, r) * 0.92;
+		mask = (mach * 1.42 + echo + streaks * 0.76 + scorch_cracks + dust_sparks) * outer_clip;
+		hot = clamp(mach * 0.98 + echo * 0.48 + dust_sparks * 0.5, 0.0, 1.0);
+	} else if (style == 3) {
+		float radial_fade = smoothstep(0.96, 0.24, r);
+		vec4 s0 = texture(noise_atlas, p * 0.58 + vec2(0.17, 0.31));
+		vec4 s_deep = texture(noise_atlas, p * 0.58 - p_off * 0.065 + vec2(0.17 + age * 0.14, 0.31 - age * 0.12));
+		float lip0 = smoothstep(0.15, 0.032, s0.g) * radial_fade;
+		float floor3 = smoothstep(0.088, 0.012, s_deep.g) * radial_fade * (0.72 + 0.52 * s_deep.b);
+		float r_deep = length(p - p_off * 0.055);
+		float crater = exp(-r_deep * r_deep * 10.5) * (0.78 + 0.48 * smoothstep(0.16, 0.02, s_deep.g));
+		float crater_rim = smoothstep(0.062, 0.010, abs(r - 0.34 + (s0.r - 0.5) * 0.14)) * 0.68;
+		float magma_depth = clamp(floor3 * 1.25 + lip0 * 0.45 + crater * 0.85, 0.0, 1.0);
+		mask = (lip0 * 1.15 + floor3 * 1.55 + crater + crater_rim) * outer_clip;
+		hot = clamp(floor3 * 1.18 + crater * 0.88 + lip0 * 0.42, 0.0, 1.0);
+		tint_mod = mix(vec3(1.24, 0.56, 0.26), vec3(1.04, 0.96, 0.80), magma_depth);
+	} else if (style == 4) {
+		float a6 = abs(mod(ang + 3.1415926, 1.0471975) - 0.5235987);
+		vec2 fp = vec2(cos(a6), sin(a6)) * r;
+		float spine = smoothstep(0.024, 0.0045, fp.y) * smoothstep(0.94, 0.06, fp.x);
+		float b1_d = abs((fp.x - 0.24) * 0.866025 - fp.y * 0.5);
+		float b1_l = (fp.x - 0.24) * 0.5 + fp.y * 0.866025;
+		float barb1 = smoothstep(0.020, 0.0038, b1_d) * smoothstep(0.0, 0.03, b1_l) * smoothstep(0.37, 0.26, b1_l);
+		float b2_d = abs((fp.x - 0.52) * 0.866025 - fp.y * 0.5);
+		float b2_l = (fp.x - 0.52) * 0.5 + fp.y * 0.866025;
+		float barb2 = smoothstep(0.018, 0.0038, b2_d) * smoothstep(0.0, 0.03, b2_l) * smoothstep(0.28, 0.18, b2_l);
+		float hex_d = max(abs(p.x), abs(p.x) * 0.5 + abs(p.y) * 0.866025);
+		float hex_in = smoothstep(0.022, 0.0045, abs(hex_d - 0.36)) * 0.98 + smoothstep(0.018, 0.0045, abs(hex_d - 0.72)) * 0.82;
+		vec4 frost_s = texture(noise_atlas, p * 0.95 + vec2(0.19, 0.43));
+		float glaze = smoothstep(0.12, 0.018, frost_s.g) * smoothstep(0.92, 0.18, r) * 0.65;
+		float sparkle = smoothstep(0.75, 0.94, frost_s.a) * (0.45 + 0.55 * sin(TIME * 7.5 + frost_s.a * 36.0)) * smoothstep(0.92, 0.14, r);
+		mask = (spine * 1.28 + barb1 * 0.98 + barb2 * 0.90 + hex_in + glaze + sparkle * 1.05) * outer_clip;
+		hot = clamp((spine + hex_in + sparkle) * 0.74, 0.0, 1.0);
+	} else if (style == 5) {
+		float w1 = 0.5 + 0.5 * sin(r * 26.0 - age * 13.0);
+		float crests = pow(max(0.0, w1), 3.2) * 0.88 * smoothstep(0.04, 0.16, r) * smoothstep(0.98, 0.22, r);
+		vec2 c_drift = vec2(cos(age * 3.0), sin(age * 3.0)) * 0.09;
+		float c1 = texture(noise_atlas, p * 0.95 + c_drift).g;
+		float caustics = smoothstep(0.15, 0.018, c1) * 1.05 * smoothstep(0.94, 0.16, r) * (0.48 + 0.52 * w1);
+		float ring_out = smoothstep(0.034, 0.007, abs(r - 0.86)) * 0.72;
+		mask = (crests * 1.08 + caustics * 0.88 + ring_out) * outer_clip;
+		hot = clamp(crests * 0.64 + caustics * 0.82, 0.0, 1.0);
+	} else if (style == 6) {
+		vec4 q_s = texture(noise_atlas, p * 0.62 + vec2(age * 0.14, -age * 0.11));
+		float warp_r = r + (q_s.r - 0.5) * 0.26;
+		float t1 = smoothstep(0.082, 0.014, abs(sin((ang + q_s.b * 2.5) * 4.0))) * smoothstep(0.96, 0.14, r);
+		float scorch_fiss = smoothstep(0.12, 0.018, q_s.g) * smoothstep(0.84, 0.16, r) * 0.72;
+		float halo = smoothstep(0.044, 0.008, abs(warp_r - 0.68)) * (0.46 + 0.78 * smoothstep(0.26, 0.64, q_s.b));
+		float spores = smoothstep(0.72, 0.94, q_s.a) * (0.55 + 0.45 * sin(age * 9.0 + q_s.r * 24.0)) * smoothstep(0.92, 0.10, r);
+		mask = (t1 * 0.95 + scorch_fiss + halo * 1.15 + spores * 1.25 + exp(-r * r * 5.0) * 0.42) * outer_clip;
+		hot = clamp(halo * 0.58 + spores * 0.90 + scorch_fiss * 0.55, 0.0, 1.0);
+	} else {
+		float hd = sd_hex_grid(p * 5.4);
+		float grid = smoothstep(0.056, 0.011, hd) * smoothstep(0.90, 0.28, r);
+		float circuit_pulse = texture(noise_atlas, p * 1.1 + vec2(age * 0.28, -age * 0.20)).a;
+		float scan_r = fract(age * 1.45) * 0.90;
+		float scan = smoothstep(0.052, 0.008, abs(r - scan_r));
+		float cell_lit = smoothstep(0.15, 0.0, abs(r - scan_r)) * grid * (0.75 + 0.55 * circuit_pulse);
+		float outer_r = smoothstep(0.022, 0.0045, abs(r - 0.92)) * 1.18 + smoothstep(0.017, 0.0038, abs(r - 0.82)) * 0.88;
+		float inner_orb = smoothstep(0.019, 0.0045, abs(r - 0.34)) * 0.84;
+		mask = (grid * (0.74 + 0.36 * circuit_pulse) + cell_lit + scan * 1.28 + outer_r + inner_orb) * outer_clip;
+		hot = clamp(scan * 0.92 + outer_r * 0.45 + cell_lit * 0.45, 0.0, 1.0);
+	}
+
+	float a = clamp(mask * v_color.a * 0.84, 0.0, 0.92);
+	if (a < 0.003) { discard; }
+	float gain = 0.58 + log2(1.0 + hdr) * 0.70;
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2)) * tint_mod;
+	vec3 incand = mix(vec3(1.0, 0.96, 0.86), vec3(0.92, 0.98, 1.0), smoothstep(0.10, 0.50, lin_rgb.b - lin_rgb.r));
+	ALBEDO = mix(lin_rgb, incand, pow(clamp(hot, 0.0, 1.0), 3.0) * 0.36) * gain;
 	ALPHA = a;
 }
 """

@@ -7,6 +7,9 @@ const MESHES = preload("res://addons/pixelfx3d/core/meshes_3d.gd")
 const SHADERS = preload("res://addons/pixelfx3d/core/shaders_3d.gd")
 const SIM_GD = preload("res://addons/pixelfx3d/core/sim_gd.gd")
 
+const _DESKTOP_DEFAULT_CAPS := [9216, 5120, 512, 512, 1536, 1536, 1024]
+const _WEB_DEFAULT_CAPS := [256, 256, 64, 64, 128, 128, 64]
+
 @export var use_native := true:
 	set(value):
 		if use_native == value:
@@ -21,20 +24,27 @@ const SIM_GD = preload("res://addons/pixelfx3d/core/sim_gd.gd")
 
 var _initialized := false
 var _using_native := false
+var _use_compact_caps := false
 var _native: Object = null
-var _sim_gd = null
-var _uploaded_native := false
-var _uploaded_gd := false
+var _sim_gd: SIM_GD = null
+var _uploaded_native_flags := PackedByteArray()
+var _uploaded_gd_flags := PackedByteArray()
 
 var _mm_nodes: Array[MultiMeshInstance3D] = []
 var _mm_res: Array[MultiMesh] = []
 var _mm_rids: Array[RID] = []
 var _buffers: Array[PackedFloat32Array] = []
+var _v4_buffers: Array[PackedVector4Array] = []
 var _caps := PackedInt32Array()
+var _initial_caps := PackedInt32Array()
 var _lights_buf := PackedFloat32Array()
 var _counts := PackedInt32Array()
 var _last_counts := PackedInt32Array()
 var _last_shake := 0.0
+var _last_total := 0
+var _last_cam_pos := Vector3(INF, INF, INF)
+var _state_dirty := true
+var _has_visible_state := false
 var _light_nodes: Array[OmniLight3D] = []
 var _arena_colliders_buf := PackedFloat32Array()
 var _intel_state_buf := PackedFloat32Array()
@@ -72,8 +82,8 @@ func _exit_tree() -> void:
 		_sim_gd = null
 	_initialized = false
 	_using_native = false
-	_uploaded_native = false
-	_uploaded_gd = false
+	_uploaded_native_flags.clear()
+	_uploaded_gd_flags.clear()
 	_arena_colliders_buf = PackedFloat32Array()
 	_intel_state_buf = PackedFloat32Array()
 
@@ -83,6 +93,9 @@ func _clear_backends_and_visuals() -> void:
 	if _sim_gd != null:
 		_sim_gd.clear_instances()
 	_last_shake = 0.0
+	_last_total = 0
+	_state_dirty = true
+	_has_visible_state = false
 	if _last_counts.size() == SCHEMA.BATCH_COUNT:
 		_last_counts.fill(0)
 	for bi in _mm_res.size():
@@ -90,27 +103,77 @@ func _clear_backends_and_visuals() -> void:
 		if mm != null:
 			mm.visible_instance_count = 0
 	for ol in _light_nodes:
-		if is_instance_valid(ol):
+		if is_instance_valid(ol) and ol.visible:
 			ol.visible = false
+	# On Web / compact mode, reclaim oversized GPU buffers when clearing all effects
+	# so returning from stress mode to single-FX mode drops upload bandwidth back to ~76 KB/frame.
+	if _use_compact_caps and _initial_caps.size() == SCHEMA.BATCH_COUNT and _caps.size() == SCHEMA.BATCH_COUNT:
+		for bi in SCHEMA.BATCH_COUNT:
+			var init_c: int = _initial_caps[bi]
+			if _caps[bi] > init_c * 2:
+				_resize_batch(bi, init_c)
+
+func _is_default_desktop_caps() -> bool:
+	if batch_capacities.is_empty():
+		return true
+	if batch_capacities.size() != SCHEMA.BATCH_COUNT:
+		return false
+	for bi in SCHEMA.BATCH_COUNT:
+		if batch_capacities[bi] != _DESKTOP_DEFAULT_CAPS[bi]:
+			return false
+	return true
+
+func _resize_batch(bi: int, new_cap: int) -> void:
+	_caps[bi] = new_cap
+	var new_buf := PackedFloat32Array()
+	new_buf.resize(new_cap * SCHEMA.INSTANCE_STRIDE)
+	_buffers[bi] = new_buf
+	if bi < _v4_buffers.size():
+		var new_v4 := PackedVector4Array()
+		new_v4.resize(new_cap * 5)
+		_v4_buffers[bi] = new_v4
+	if bi < _mm_res.size() and _mm_res[bi] != null:
+		_mm_res[bi].instance_count = new_cap
+		_mm_res[bi].visible_instance_count = 0
+		_mm_rids[bi] = _mm_res[bi].get_rid()
+	_state_dirty = true
+
+static func _next_pow2_cap(needed: int, cur_cap: int) -> int:
+	var cap := maxi(cur_cap * 2, 16)
+	while cap < needed and cap < 65536:
+		cap *= 2
+	return mini(65536, cap)
 
 func _ensure_init() -> void:
 	if _initialized:
 		return
 	_initialized = true
 
+	var will_use_native := use_native and OS.get_environment("PFX3D_NO_NATIVE").is_empty() and ClassDB.class_exists(&"Pixelfx3DNative")
+	_use_compact_caps = OS.has_feature("web") or not OS.get_environment("PFX3D_COMPACT_CAPS").is_empty() or not will_use_native
 	_caps.resize(SCHEMA.BATCH_COUNT)
-	var default_caps := PackedInt32Array([9216, 5120, 512, 512, 1536, 1536, 1024])
+	_initial_caps.resize(SCHEMA.BATCH_COUNT)
+	var use_web_defaults := _use_compact_caps and _is_default_desktop_caps()
 	for bi in SCHEMA.BATCH_COUNT:
-		var c: int = default_caps[bi]
-		if bi < batch_capacities.size() and batch_capacities[bi] > 0:
+		var c: int
+		if use_web_defaults:
+			c = _WEB_DEFAULT_CAPS[bi]
+		elif bi < batch_capacities.size() and batch_capacities[bi] > 0:
 			c = batch_capacities[bi]
+		else:
+			c = _DESKTOP_DEFAULT_CAPS[bi]
 		_caps[bi] = c
+		_initial_caps[bi] = c
 
 	_buffers.resize(SCHEMA.BATCH_COUNT)
+	_v4_buffers.resize(SCHEMA.BATCH_COUNT)
 	for bi in SCHEMA.BATCH_COUNT:
 		var buf := PackedFloat32Array()
 		buf.resize(_caps[bi] * SCHEMA.INSTANCE_STRIDE)
 		_buffers[bi] = buf
+		var v4b := PackedVector4Array()
+		v4b.resize(_caps[bi] * 5)
+		_v4_buffers[bi] = v4b
 
 	_lights_buf.resize(SCHEMA.MAX_LIGHTS * SCHEMA.LIGHT_STRIDE + 1)
 	_lights_buf.fill(0.0)
@@ -118,6 +181,7 @@ func _ensure_init() -> void:
 	_counts.fill(0)
 	_last_counts.resize(SCHEMA.BATCH_COUNT)
 	_last_counts.fill(0)
+	_has_visible_state = false
 
 	var can_reuse_mm := _mm_nodes.size() == SCHEMA.BATCH_COUNT and _mm_res.size() == SCHEMA.BATCH_COUNT
 	if can_reuse_mm:
@@ -219,11 +283,11 @@ func _select_backend() -> void:
 	if allow_native and ClassDB.class_exists(&"Pixelfx3DNative"):
 		if _native == null:
 			_native = ClassDB.instantiate(&"Pixelfx3DNative")
+			if _native != null:
+				_native.call("clear_recipes")
+				_uploaded_native_flags.clear()
 		if _native != null:
 			_using_native = true
-			if not _uploaded_native:
-				_upload_recipes_to(_native)
-				_uploaded_native = true
 			if _native.has_method("set_colliders"):
 				if _arena_colliders_buf.is_empty():
 					_native.call("clear_colliders")
@@ -239,9 +303,7 @@ func _select_backend() -> void:
 	_using_native = false
 	if _sim_gd == null:
 		_sim_gd = SIM_GD.new()
-	if not _uploaded_gd:
-		_upload_recipes_to(_sim_gd)
-		_uploaded_gd = true
+		_uploaded_gd_flags.clear()
 	if _arena_colliders_buf.is_empty():
 		_sim_gd.clear_colliders()
 	else:
@@ -251,13 +313,29 @@ func _select_backend() -> void:
 	else:
 		_sim_gd.set_intel_state(_intel_state_buf)
 
-func _upload_recipes_to(backend: Object) -> void:
-	backend.call("clear_recipes")
-	var all_ids := LIB.ids()
-	for i in all_ids.size():
-		var bc := LIB.bytecode_of(all_ids[i])
-		if not bc.is_empty():
-			backend.call("register_recipe", i, bc)
+func _ensure_recipe_uploaded(idx: int, effect_id: String) -> bool:
+	if _using_native:
+		if idx < _uploaded_native_flags.size() and _uploaded_native_flags[idx] != 0:
+			return true
+		var bc := LIB.bytecode_of(effect_id)
+		if bc.is_empty():
+			return false
+		_native.call("register_recipe", idx, bc)
+		if idx >= _uploaded_native_flags.size():
+			_uploaded_native_flags.resize(maxi(idx + 1, LIB.ids().size()))
+		_uploaded_native_flags[idx] = 1
+		return true
+
+	if idx < _uploaded_gd_flags.size() and _uploaded_gd_flags[idx] != 0:
+		return true
+	var bc_gd := LIB.bytecode_of(effect_id)
+	if bc_gd.is_empty():
+		return false
+	_sim_gd.register_recipe(idx, bc_gd)
+	if idx >= _uploaded_gd_flags.size():
+		_uploaded_gd_flags.resize(maxi(idx + 1, LIB.ids().size()))
+	_uploaded_gd_flags[idx] = 1
+	return true
 
 func _backend() -> Object:
 	_ensure_init()
@@ -266,21 +344,22 @@ func _backend() -> Object:
 func reload_recipes() -> void:
 	_ensure_init()
 	LIB.reload()
-	_uploaded_native = false
-	_uploaded_gd = false
+	_uploaded_native_flags.clear()
+	_uploaded_gd_flags.clear()
 	if _native != null:
-		_upload_recipes_to(_native)
-		_uploaded_native = true
+		_native.call("clear_recipes")
 	if _sim_gd != null:
-		_upload_recipes_to(_sim_gd)
-		_uploaded_gd = true
+		_sim_gd.clear_recipes()
 
 func is_using_native() -> bool:
 	_ensure_init()
 	return _using_native
 
 func active_count() -> int:
-	return int(_backend().call("active_count"))
+	_ensure_init()
+	if _using_native:
+		return int(_native.call("active_count"))
+	return _sim_gd.active_count()
 
 func get_last_counts() -> PackedInt32Array:
 	_ensure_init()
@@ -295,18 +374,16 @@ func get_batch_buffer(batch_idx: int) -> PackedFloat32Array:
 		return PackedFloat32Array()
 	return _buffers[batch_idx]
 
-func _active_backend_if_ready() -> Object:
-	if not _initialized:
-		return null
-	return _native if _using_native else _sim_gd
+func get_batch_capacities() -> PackedInt32Array:
+	_ensure_init()
+	return _caps.duplicate()
 
 func is_fx_done(handle: int) -> bool:
 	if handle < 0 or not _initialized:
 		return true
-	var b := _active_backend_if_ready()
-	if b == null:
-		return true
-	return bool(b.call("is_instance_done", handle))
+	if _using_native:
+		return true if _native == null else bool(_native.call("is_instance_done", handle))
+	return true if _sim_gd == null else _sim_gd.is_instance_done(handle)
 
 func spawn(
 	effect_id: String,
@@ -317,23 +394,39 @@ func spawn(
 	fx_seed := 0,
 	palette: Array = []
 ) -> int:
-	var b := _backend()
+	_ensure_init()
 	var idx := LIB.recipe_index_of(effect_id)
 	if idx < 0:
 		LIB.reload()
+		_uploaded_native_flags.clear()
+		_uploaded_gd_flags.clear()
+		if _native != null:
+			_native.call("clear_recipes")
+		if _sim_gd != null:
+			_sim_gd.clear_recipes()
 		idx = LIB.recipe_index_of(effect_id)
 		if idx < 0:
 			push_warning("Pixelfx3DManager: unknown effect_id '%s'" % effect_id)
 			return -1
-		_upload_recipes_to(b)
-		if _using_native:
-			_uploaded_native = true
-		else:
-			_uploaded_gd = true
+	if not _ensure_recipe_uploaded(idx, effect_id):
+		return -1
 
+	_state_dirty = true
 	var pal_buf := _pack_palette(palette)
-	return int(b.call(
-		"spawn_instance",
+	if _using_native:
+		return int(_native.call(
+			"spawn_instance",
+			idx,
+			pos.x,
+			pos.y,
+			pos.z,
+			yaw,
+			fx_scale,
+			speed,
+			fx_seed,
+			pal_buf
+		))
+	return _sim_gd.spawn_instance(
 		idx,
 		pos.x,
 		pos.y,
@@ -343,34 +436,44 @@ func spawn(
 		speed,
 		fx_seed,
 		pal_buf
-	))
+	)
 
 func set_fx_transform(handle: int, pos: Vector3, yaw: float, fx_scale := 1.0) -> void:
 	if handle < 0 or not _initialized:
 		return
-	var b := _active_backend_if_ready()
-	if b != null:
-		b.call("set_instance_transform", handle, pos.x, pos.y, pos.z, yaw, fx_scale)
+	_state_dirty = true
+	if _using_native:
+		if _native != null:
+			_native.call("set_instance_transform", handle, pos.x, pos.y, pos.z, yaw, fx_scale)
+	elif _sim_gd != null:
+		_sim_gd.set_instance_transform(handle, pos.x, pos.y, pos.z, yaw, fx_scale)
 
 func set_fx_time(handle: int, t: float, playing := true) -> void:
 	if handle < 0 or not _initialized:
 		return
-	var b := _active_backend_if_ready()
-	if b != null:
-		b.call("set_instance_time", handle, t, playing)
+	_state_dirty = true
+	if _using_native:
+		if _native != null:
+			_native.call("set_instance_time", handle, t, playing)
+	elif _sim_gd != null:
+		_sim_gd.set_instance_time(handle, t, playing)
 
 func despawn(handle: int) -> void:
 	if handle < 0 or not _initialized:
 		return
-	var b := _active_backend_if_ready()
-	if b != null:
-		b.call("despawn_instance", handle)
+	_state_dirty = true
+	if _using_native:
+		if _native != null:
+			_native.call("despawn_instance", handle)
+	elif _sim_gd != null:
+		_sim_gd.despawn_instance(handle)
 
 func clear_all() -> void:
 	_ensure_init()
 	_clear_backends_and_visuals()
 
 func set_arena_colliders(data: PackedFloat32Array) -> void:
+	_state_dirty = true
 	_arena_colliders_buf = data.duplicate() if not data.is_empty() else PackedFloat32Array()
 	if _native != null and _native.has_method("set_colliders"):
 		if _arena_colliders_buf.is_empty():
@@ -384,6 +487,7 @@ func set_arena_colliders(data: PackedFloat32Array) -> void:
 			_sim_gd.set_colliders(_arena_colliders_buf)
 
 func clear_arena_colliders() -> void:
+	_state_dirty = true
 	_arena_colliders_buf = PackedFloat32Array()
 	if _native != null and _native.has_method("clear_colliders"):
 		_native.call("clear_colliders")
@@ -391,6 +495,7 @@ func clear_arena_colliders() -> void:
 		_sim_gd.clear_colliders()
 
 func set_intel_state(data: PackedFloat32Array) -> void:
+	_state_dirty = true
 	_intel_state_buf = data.duplicate() if not data.is_empty() else PackedFloat32Array()
 	if _native != null and _native.has_method("set_intel_state"):
 		if _intel_state_buf.is_empty():
@@ -404,6 +509,7 @@ func set_intel_state(data: PackedFloat32Array) -> void:
 			_sim_gd.set_intel_state(_intel_state_buf)
 
 func clear_intel_state() -> void:
+	_state_dirty = true
 	_intel_state_buf = PackedFloat32Array()
 	if _native != null and _native.has_method("clear_intel_state"):
 		_native.call("clear_intel_state")
@@ -411,52 +517,72 @@ func clear_intel_state() -> void:
 		_sim_gd.clear_intel_state()
 
 func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
-	var b := _backend()
-	_counts.fill(0)
-	_lights_buf[64] = 0.0
+	_ensure_init()
 
-	var total := int(b.call(
-		"step_and_pack",
-		dt,
-		cam_pos.x,
-		cam_pos.y,
-		cam_pos.z,
-		_buffers[0],
-		_buffers[1],
-		_buffers[2],
-		_buffers[3],
-		_buffers[4],
-		_buffers[5],
-		_buffers[6],
-		_lights_buf,
-		_counts
-	))
+	if dt == 0.0 and not _state_dirty and cam_pos == _last_cam_pos:
+		return _last_total
 
-	# Dynamic growth BEFORE GPU upload: grow any saturated batch and re-pack with dt=0.0
-	# so grown buffers are immediately populated with zero dropped prims and zero blank frames.
-	var grow_iters := 0
-	while grow_iters < 14:
-		var grew := false
-		for bi in SCHEMA.BATCH_COUNT:
-			var raw_count: int = _counts[bi]
-			var cap: int = _caps[bi]
-			if raw_count >= cap and cap < 65536:
-				var new_cap := mini(65536, cap * 2)
-				_caps[bi] = new_cap
-				var new_buf := PackedFloat32Array()
-				new_buf.resize(new_cap * SCHEMA.INSTANCE_STRIDE)
-				_buffers[bi] = new_buf
-				_mm_res[bi].instance_count = new_cap
-				_mm_rids[bi] = _mm_res[bi].get_rid()
-				grew = true
-		if not grew:
-			break
-		grow_iters += 1
+	var total := 0
+	var used_v4 := false
+	if not _using_native:
+		if _sim_gd.active_count() == 0 and not _has_visible_state:
+			_state_dirty = false
+			_last_cam_pos = cam_pos
+			_last_total = 0
+			return 0
+		used_v4 = true
 		_counts.fill(0)
 		_lights_buf[64] = 0.0
-		total = int(b.call(
+		total = _sim_gd.step_and_pack_v4(
+			dt,
+			cam_pos.x,
+			cam_pos.y,
+			cam_pos.z,
+			_v4_buffers[0],
+			_v4_buffers[1],
+			_v4_buffers[2],
+			_v4_buffers[3],
+			_v4_buffers[4],
+			_v4_buffers[5],
+			_v4_buffers[6],
+			_lights_buf,
+			_counts
+		)
+		# One-shot dynamic growth BEFORE GPU upload using exact needed counts from sim_gd:
+		# grows directly to next power-of-2 in a single allocation + single dt=0.0 re-pack.
+		if _sim_gd.has_overflow():
+			var needed := _sim_gd.get_needed_counts()
+			var grew := false
+			for bi in SCHEMA.BATCH_COUNT:
+				var need_c: int = needed[bi]
+				var cap: int = _caps[bi]
+				if need_c > cap and cap < 65536:
+					_resize_batch(bi, _next_pow2_cap(need_c, cap))
+					grew = true
+			if grew:
+				_counts.fill(0)
+				_lights_buf[64] = 0.0
+				total = _sim_gd.step_and_pack_v4(
+					0.0,
+					cam_pos.x,
+					cam_pos.y,
+					cam_pos.z,
+					_v4_buffers[0],
+					_v4_buffers[1],
+					_v4_buffers[2],
+					_v4_buffers[3],
+					_v4_buffers[4],
+					_v4_buffers[5],
+					_v4_buffers[6],
+					_lights_buf,
+					_counts
+				)
+	else:
+		_counts.fill(0)
+		_lights_buf[64] = 0.0
+		total = int(_native.call(
 			"step_and_pack",
-			0.0,
+			dt,
 			cam_pos.x,
 			cam_pos.y,
 			cam_pos.z,
@@ -470,20 +596,55 @@ func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
 			_lights_buf,
 			_counts
 		))
+		var grow_iters := 0
+		while grow_iters < 14:
+			var grew := false
+			for bi in SCHEMA.BATCH_COUNT:
+				var raw_count: int = _counts[bi]
+				var cap: int = _caps[bi]
+				if raw_count >= cap and cap < 65536:
+					_resize_batch(bi, mini(65536, cap * 2))
+					grew = true
+			if not grew:
+				break
+			grow_iters += 1
+			_counts.fill(0)
+			_lights_buf[64] = 0.0
+			total = int(_native.call(
+				"step_and_pack",
+				0.0,
+				cam_pos.x,
+				cam_pos.y,
+				cam_pos.z,
+				_buffers[0],
+				_buffers[1],
+				_buffers[2],
+				_buffers[3],
+				_buffers[4],
+				_buffers[5],
+				_buffers[6],
+				_lights_buf,
+				_counts
+			))
 
 	for bi in SCHEMA.BATCH_COUNT:
 		var raw_count: int = _counts[bi]
 		var cap: int = _caps[bi]
 		var count := mini(maxi(0, raw_count), cap)
+		var prev_count: int = _last_counts[bi]
 		_last_counts[bi] = count
 		var rid: RID = _mm_rids[bi]
 		if not rid.is_valid():
 			continue
 		if count > 0:
+			if used_v4:
+				_buffers[bi] = _v4_buffers[bi].to_byte_array().to_float32_array()
 			RenderingServer.multimesh_set_buffer(rid, _buffers[bi])
-		_mm_res[bi].visible_instance_count = count
+		if count != prev_count:
+			_mm_res[bi].visible_instance_count = count
 
 	var active_lights := clampi(_counts[7], 0, SCHEMA.MAX_LIGHTS) if _counts.size() >= 8 else SCHEMA.MAX_LIGHTS
+	var any_light := false
 	for li in SCHEMA.MAX_LIGHTS:
 		var ol := _light_nodes[li]
 		var o := li * SCHEMA.LIGHT_STRIDE
@@ -493,11 +654,17 @@ func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
 			ol.light_color = Color(_lights_buf[o + 3], _lights_buf[o + 4], _lights_buf[o + 5], 1.0)
 			ol.light_energy = energy
 			ol.omni_range = maxf(0.5, _lights_buf[o + 7])
-			ol.visible = true
-		else:
+			if not ol.visible:
+				ol.visible = true
+			any_light = true
+		elif ol.visible:
 			ol.visible = false
 
 	_last_shake = _lights_buf[64] if _lights_buf.size() >= 65 else 0.0
+	_has_visible_state = (total > 0 or any_light or _last_shake > 0.0)
+	_last_total = total
+	_last_cam_pos = cam_pos
+	_state_dirty = false
 	return total
 
 static func _pack_palette(palette: Array) -> PackedFloat32Array:
