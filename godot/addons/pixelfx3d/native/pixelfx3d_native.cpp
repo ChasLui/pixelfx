@@ -26,6 +26,7 @@ constexpr int LIGHT_STRIDE = 8;
 constexpr int BATCH_COUNT = 7;
 constexpr int COLLIDER_STRIDE = 8;
 constexpr int MAX_SCENE_COLLIDERS = 32;
+constexpr int INTEL_STRIDE = 24;
 
 constexpr int KIND_RIBBON = 0;
 constexpr int KIND_SHELL = 1;
@@ -1442,6 +1443,427 @@ static inline bool apply_scene_colliders(
 }
 
 // =========================================================================
+// Analytical 3D Particle Intelligence Steering (exact 1:1 parity with sim_gd.gd)
+// =========================================================================
+
+struct IntelState {
+    bool enabled = false;
+    int profile_id = 0;
+    Vec3 caster_pos = {0.0f, 0.0f, 0.0f};
+    Vec3 enemy_pos = {0.0f, 0.0f, 0.0f};
+    Vec3 enemy_vel = {0.0f, 0.0f, 0.0f};
+    Vec3 blade_tip = {0.0f, 0.0f, 0.0f};
+    Vec3 blade_vel = {0.0f, 0.0f, 0.0f};
+    Vec3 shield_pos = {0.0f, 0.0f, 0.0f};
+    bool shield_active = false;
+    float intensity = 1.0f;
+    float fx_phase = 0.0f;
+    int flags = 15;
+};
+
+static inline bool apply_particle_intel(
+    const IntelState *intel,
+    const SceneCollider *colliders,
+    int collider_count,
+    Vec3 &wp,
+    Vec3 &wv,
+    float pu,
+    float age_s,
+    int idx,
+    int count,
+    float r1,
+    float r2,
+    float r3,
+    float r4,
+    bool is_soft,
+    float layer_weight,
+    float &out_energy_boost) {
+    out_energy_boost = 1.0f;
+    if (!intel || !intel->enabled) return false;
+
+    const float w_eff = intel->intensity * layer_weight;
+    if (w_eff <= 1e-4f) return false;
+
+    const Vec3 orig_wp = wp;
+    const Vec3 orig_wv = wv;
+    const float floor_clamp = std::min(orig_wp.y, 0.03f);
+    const float soft_mul = is_soft ? 0.65f : 1.0f;
+    const float u = clamp01(pu);
+    const float ramp = u * u * (3.0f - 2.0f * u);
+    const float engage = clamp01(0.18f * u + 0.82f * ramp);
+
+    const bool use_lead = (intel->flags & 1) != 0;
+    const bool use_avoid = (intel->flags & 2) != 0;
+    const bool use_wave = (intel->flags & 4) != 0;
+    const bool use_hdr = (intel->flags & 8) != 0;
+
+    Vec3 p_target = intel->enemy_pos;
+    if (use_lead) {
+        const float dist_e = v3_len(v3_sub(intel->enemy_pos, wp));
+        const float speed_est = std::max(4.5f, v3_len(wv));
+        const float t_lead = clampf_fast(dist_e / speed_est, 0.0f, 0.55f);
+        p_target = v3_add(intel->enemy_pos, v3_mul(intel->enemy_vel, t_lead));
+    }
+
+    Vec3 disp = {0.0f, 0.0f, 0.0f};
+    Vec3 vel_add = {0.0f, 0.0f, 0.0f};
+    float activity = 0.0f;
+    const int pid = intel->profile_id;
+    const float frac = (float)idx / (float)std::max(1, count);
+
+    if (pid == 0) {
+        // 0 = passive: gentle target curiosity
+        const Vec3 d_tgt = v3_sub(p_target, wp);
+        const float len_t = v3_len(d_tgt);
+        if (len_t > 0.08f) {
+            const Vec3 dir_t = v3_mul(d_tgt, 1.0f / len_t);
+            const float pull = std::min(0.55f, len_t * 0.16f) * engage * w_eff * soft_mul;
+            disp = v3_add(disp, v3_mul(dir_t, pull));
+            vel_add = v3_add(vel_add, v3_mul(dir_t, pull * 2.2f));
+            activity = std::max(activity, clampf_fast(pull * 0.9f, 0.0f, 0.45f));
+        }
+    } else if (pid == 1) {
+        // 1 = homing_intercept: analytical predictive lead-pursuit curve
+        const Vec3 to_t = v3_sub(p_target, wp);
+        const float dist_t = v3_len(to_t);
+        if (dist_t > 0.05f) {
+            const Vec3 dir_t = v3_mul(to_t, 1.0f / dist_t);
+            Vec3 tx, tz;
+            build_perp_frame(dir_t, tx, tz);
+            const float arc_ang = r1 * TAU_F + (float)idx * 2.3999632f;
+            const float ca = std::cos(arc_ang);
+            const float sa = std::sin(arc_ang);
+            const float arc_env = std::sin(u * PI_F) * (1.0f - 0.45f * u);
+            const float arc_amp = std::min(1.35f, dist_t * 0.28f) * (0.45f + 0.55f * r2) * arc_env;
+            const float homing_k = clampf_fast(0.12f + 0.72f * ramp, 0.0f, 0.88f) * clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+            const Vec3 lat_dir = v3_add(v3_mul(tx, ca), v3_mul(tz, sa));
+            const float lat_s = arc_amp * clampf_fast(w_eff, 0.0f, 1.5f) * soft_mul;
+            disp = v3_add(disp, v3_add(v3_mul(to_t, homing_k), v3_mul(lat_dir, lat_s)));
+            const float chase_spd = (3.8f + 4.2f * ramp) * clampf_fast(w_eff, 0.0f, 1.6f) * soft_mul;
+            vel_add = v3_add(vel_add, v3_add(v3_mul(dir_t, chase_spd), v3_mul(lat_dir, arc_amp * 2.1f)));
+            activity = std::max(activity, clampf_fast(homing_k * 1.35f, 0.0f, 1.0f));
+        }
+    } else if (pid == 2) {
+        // 2 = orbit_lock_swarm: golden-angle 3D helical orbital convergence
+        Vec3 mid = v3_mul(v3_add(intel->caster_pos, p_target), 0.5f);
+        if (mid.y < 0.9f) mid.y = 0.9f;
+        const Vec3 axis = v3_norm(v3_sub(p_target, intel->caster_pos), Vec3{1.0f, 0.0f, 0.0f});
+        Vec3 tx, tz;
+        build_perp_frame(axis, tx, tz);
+        const float phi = (float)idx * 2.3999632f + age_s * (3.8f + 1.6f * r3) + intel->fx_phase * TAU_F;
+        const float cp = std::cos(phi);
+        const float sp = std::sin(phi);
+        const float rad = (0.55f + 1.15f * r2) * (1.15f - 0.55f * ramp);
+        const float along = (r1 - 0.5f) * 1.6f * (1.0f - 0.5f * ramp);
+        const Vec3 orbit_pt = v3_add(mid, v3_add(v3_mul(axis, along), v3_mul(v3_add(v3_mul(tx, cp), v3_mul(tz, sp)), rad)));
+        const float blend = clampf_fast(0.18f + 0.62f * ramp, 0.0f, 0.82f) * clampf_fast(w_eff * 0.62f, 0.0f, 1.0f) * soft_mul;
+        const Vec3 diff = v3_sub(orbit_pt, wp);
+        disp = v3_add(disp, v3_mul(diff, blend));
+        const Vec3 tang = v3_add(v3_mul(tx, -sp), v3_mul(tz, cp));
+        vel_add = v3_add(vel_add, v3_add(v3_mul(tang, rad * 4.2f * blend), v3_mul(diff, 2.0f * blend)));
+        activity = std::max(activity, clampf_fast(blend * 1.25f, 0.0f, 1.0f));
+    } else if (pid == 3) {
+        // 3 = blade_slipstream: entrainment toward blade_tip + swept blade_vel vortex wake
+        const Vec3 to_blade = v3_sub(intel->blade_tip, wp);
+        const float dist_b = v3_len(to_blade);
+        const float bv_len = v3_len(intel->blade_vel);
+        const Vec3 bv_dir = (bv_len > 0.15f)
+            ? v3_mul(intel->blade_vel, 1.0f / bv_len)
+            : v3_norm(v3_sub(p_target, intel->caster_pos), Vec3{1.0f, 0.0f, 0.0f});
+        const float prox = 1.0f / (1.0f + dist_b * dist_b * 0.14f);
+        const float entrain = clampf_fast((0.28f + 0.72f * prox) * engage * clampf_fast(w_eff * 0.70f, 0.0f, 1.1f) * soft_mul, 0.0f, 0.88f);
+        Vec3 tx, tz;
+        build_perp_frame(bv_dir, tx, tz);
+        const float sw_ang = r1 * TAU_F + age_s * 7.5f + (float)idx * 1.618034f;
+        const float cs = std::cos(sw_ang);
+        const float ss = std::sin(sw_ang);
+        const float sw_rad = (0.12f + 0.34f * r2) * (1.0f - 0.35f * u);
+        const Vec3 wake_trail = v3_mul(bv_dir, -0.35f * u * (0.5f + 0.5f * r3) * clampf_fast(bv_len * 0.12f, 0.4f, 2.2f));
+        const Vec3 swirl_off = v3_mul(v3_add(v3_mul(tx, cs), v3_mul(tz, ss)), sw_rad);
+        const Vec3 target_pt = v3_add(intel->blade_tip, v3_add(wake_trail, swirl_off));
+        disp = v3_add(disp, v3_add(
+            v3_mul(v3_sub(target_pt, wp), entrain * 0.68f),
+            v3_mul(intel->blade_vel, 0.045f * engage * clampf_fast(w_eff, 0.0f, 1.5f) * soft_mul)));
+        const Vec3 sw_tang = v3_add(v3_mul(tx, -ss), v3_mul(tz, cs));
+        vel_add = v3_add(vel_add, v3_add(v3_mul(intel->blade_vel, 0.48f * entrain), v3_mul(sw_tang, 3.2f * entrain)));
+        activity = std::max(activity, clampf_fast(entrain * 1.2f + bv_len * 0.03f, 0.0f, 1.0f));
+    } else if (pid == 4) {
+        // 4 = vortex_converge: spiral capture well then outward slingshot
+        Vec3 center = v3_add(v3_mul(intel->caster_pos, 0.35f), v3_mul(p_target, 0.65f));
+        if (center.y < 0.85f) center.y = 0.85f;
+        const float rx = wp.x - center.x;
+        const float rz = wp.z - center.z;
+        const float r_xz = std::sqrt(rx * rx + rz * rz);
+        const float base_ang = (r_xz > 1e-4f) ? std::atan2(rz, rx) : (r1 * TAU_F);
+        const float spin_ang = (2.6f + 3.4f * r2) * u * clampf_fast(w_eff, 0.0f, 1.5f);
+        const float new_ang = base_ang + spin_ang;
+        const float cn = std::cos(new_ang);
+        const float sn = std::sin(new_ang);
+        const float w_vor = clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+        if (u < 0.62f) {
+            const float s_in = u / 0.62f;
+            const float rad_scale = 1.0f - 0.72f * (s_in * s_in) * w_vor;
+            const float target_r = std::max(0.12f, r_xz * rad_scale);
+            const float target_y = lerpf_fast(wp.y, center.y + (r3 - 0.5f) * 0.45f, 0.55f * s_in * w_vor);
+            const Vec3 new_p = {center.x + cn * target_r, target_y, center.z + sn * target_r};
+            disp = v3_add(disp, v3_sub(new_p, wp));
+            const float v_s = s_in * clampf_fast(w_eff * 0.6f, 0.0f, 1.0f) * soft_mul;
+            vel_add.x += (-sn * 4.5f - cn * 2.4f) * v_s;
+            vel_add.y += (center.y - wp.y) * 2.0f * v_s;
+            vel_add.z += (cn * 4.5f - sn * 2.4f) * v_s;
+            activity = std::max(activity, clampf_fast(s_in * 0.9f, 0.0f, 1.0f));
+        } else {
+            const float s_out = (u - 0.62f) / 0.38f;
+            const float collapse_r = std::max(0.14f, r_xz * (1.0f - 0.72f * w_vor));
+            const float sling_r = collapse_r + s_out * s_out * (1.8f + 1.4f * r4) * clampf_fast(w_eff * 0.75f, 0.0f, 1.4f) * soft_mul;
+            const Vec3 new_p = {center.x + cn * sling_r, lerpf_fast(center.y + 0.15f, wp.y + 0.45f * s_out, s_out), center.z + sn * sling_r};
+            disp = v3_add(disp, v3_sub(new_p, wp));
+            const float v_s = clampf_fast(w_eff * 0.65f, 0.0f, 1.2f) * soft_mul;
+            vel_add.x += (cn * 6.5f - sn * 3.5f) * v_s;
+            vel_add.y += 1.4f * s_out * v_s;
+            vel_add.z += (sn * 6.5f + cn * 3.5f) * v_s;
+            activity = 1.0f;
+        }
+    } else if (pid == 5) {
+        // 5 = shield_flow_avoid: amplified potential-field parting around shield_pos + pillars
+        if (intel->shield_active) {
+            const Vec3 to_s = v3_sub(wp, intel->shield_pos);
+            const float d_s = v3_len(to_s);
+            constexpr float AVOID_R = 2.15f;
+            if (d_s < AVOID_R) {
+                const float falloff = 1.0f - d_s / AVOID_R;
+                const float falloff2 = falloff * falloff;
+                const Vec3 n_out = (d_s > 1e-4f) ? v3_mul(to_s, 1.0f / d_s) : Vec3{0.0f, 1.0f, 0.0f};
+                const float flank_sign = (r1 >= 0.5f) ? 1.0f : -1.0f;
+                const Vec3 fwd_s = v3_norm(v3_sub(intel->enemy_pos, intel->caster_pos), Vec3{1.0f, 0.0f, 0.0f});
+                const Vec3 side_s = v3_norm(Vec3{-fwd_s.z, 0.0f, fwd_s.x}, Vec3{0.0f, 0.0f, 1.0f});
+                const float p_scale = falloff2 * 1.45f * clampf_fast(w_eff, 0.0f, 1.6f) * soft_mul;
+                const Vec3 push = {
+                    (n_out.x * 0.55f + side_s.x * flank_sign * 0.85f) * p_scale,
+                    (n_out.y * 0.55f + 0.35f + 0.25f * r2) * p_scale,
+                    (n_out.z * 0.55f + side_s.z * flank_sign * 0.85f) * p_scale
+                };
+                disp = v3_add(disp, push);
+                vel_add = v3_add(vel_add, v3_mul(push, 4.5f));
+                activity = std::max(activity, clampf_fast(falloff * 1.35f, 0.0f, 1.0f));
+            }
+        }
+        const Vec3 to_t = v3_sub(p_target, wp);
+        const float dist_t = v3_len(to_t);
+        if (dist_t > 0.1f) {
+            const Vec3 dir_t = v3_mul(to_t, 1.0f / dist_t);
+            const float pull = std::min(0.85f, dist_t * 0.25f) * engage * clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+            disp = v3_add(disp, v3_mul(dir_t, pull));
+            vel_add = v3_add(vel_add, v3_mul(dir_t, pull * 2.5f));
+        }
+    } else if (pid == 6) {
+        // 6 = chain_arc_seek: multi-hop stepped magnetic arc caster/blade -> enemy -> nearest pillar
+        Vec3 relay_pos = {p_target.x + 1.4f, std::max(1.1f, p_target.y + 0.4f), p_target.z + 1.8f};
+        float best_d2 = 1e9f;
+        for (int ci = 0; ci < collider_count; ++ci) {
+            if (colliders[ci].type != 1) continue;
+            const float ay = clampf_fast(0.5f * (colliders[ci].b + colliders[ci].d), 0.6f, 2.2f);
+            const Vec3 anchor_c = {colliders[ci].a, ay, colliders[ci].c};
+            const Vec3 d_a = v3_sub(anchor_c, p_target);
+            const float d2 = v3_dot(d_a, d_a);
+            if (d2 > 0.64f && d2 < best_d2) {
+                best_d2 = d2;
+                relay_pos = anchor_c;
+            }
+        }
+        const Vec3 hop0 = intel->blade_tip;
+        const Vec3 hop1 = p_target;
+        const Vec3 hop2 = relay_pos;
+        float s_leg;
+        Vec3 p_arc, leg_dir;
+        if (u < 0.58f) {
+            s_leg = u / 0.58f;
+            p_arc = v3_lerp(hop0, hop1, s_leg);
+            leg_dir = v3_norm(v3_sub(hop1, hop0), Vec3{1.0f, 0.0f, 0.0f});
+        } else {
+            s_leg = (u - 0.58f) / 0.42f;
+            p_arc = v3_lerp(hop1, hop2, s_leg);
+            leg_dir = v3_norm(v3_sub(hop2, hop1), Vec3{0.0f, 0.0f, 1.0f});
+        }
+        Vec3 tx, tz;
+        build_perp_frame(leg_dir, tx, tz);
+        const float step_phase = std::floor(s_leg * 6.0f) + (float)(idx & 7);
+        const float zig_ang = step_phase * 1.91f + r1 * TAU_F;
+        const float cz_a = std::cos(zig_ang);
+        const float sz_a = std::sin(zig_ang);
+        const float zig_amp = std::sin(s_leg * PI_F) * (0.22f + 0.32f * r2);
+        const Vec3 zig_dir = v3_add(v3_mul(tx, cz_a), v3_mul(tz, sz_a));
+        p_arc = v3_add(p_arc, v3_mul(zig_dir, zig_amp));
+        const float blend = clampf_fast(0.22f + 0.64f * ramp, 0.0f, 0.86f) * clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+        disp = v3_add(disp, v3_mul(v3_sub(p_arc, wp), blend));
+        vel_add = v3_add(vel_add, v3_add(v3_mul(leg_dir, 5.2f * blend), v3_mul(zig_dir, 2.2f * blend)));
+        activity = std::max(activity, clampf_fast(blend * 1.3f, 0.0f, 1.0f));
+    } else if (pid == 7) {
+        // 7 = flock_murmuration: analytical phase-coupled 3D coherent flocking wave
+        const Vec3 to_t = v3_sub(p_target, wp);
+        const float dist_t = v3_len(to_t);
+        const Vec3 heading = (dist_t > 0.1f)
+            ? v3_mul(to_t, 1.0f / dist_t)
+            : v3_norm(v3_sub(p_target, intel->caster_pos), Vec3{1.0f, 0.0f, 0.0f});
+        Vec3 tx, tz;
+        build_perp_frame(heading, tx, tz);
+        const float wave_p = intel->fx_phase * TAU_F + age_s * 3.1f - frac * 2.4f;
+        const float sw_x = std::sin(wave_p) * 0.72f + 0.28f * std::cos(wave_p * 1.7f + r1 * 1.2f);
+        const float sw_y = std::cos(wave_p * 0.85f) * 0.48f + 0.22f * std::sin(wave_p * 1.9f + r2 * 1.2f);
+        const float sw_z = std::sin(wave_p * 1.15f + HALF_PI_F) * 0.72f;
+        const float sep_ang = (float)idx * 2.3999632f + r3 * 0.6f;
+        const float sep_r = 0.28f + 0.48f * std::sqrt(r4);
+        const float coh_pull = std::min(1.8f, dist_t * 0.48f) * engage;
+        const float w_flock = clampf_fast(w_eff * 0.68f, 0.0f, 1.2f) * soft_mul;
+        const float lat_x = sw_x * 0.75f + std::cos(sep_ang) * sep_r * 0.45f;
+        const float lat_z = sw_z * 0.75f + std::sin(sep_ang) * sep_r * 0.45f;
+        disp.x += (heading.x * coh_pull + tx.x * lat_x + tz.x * lat_z) * w_flock;
+        disp.y += (heading.y * coh_pull + tx.y * lat_x + tz.y * lat_z + sw_y * 0.55f) * w_flock;
+        disp.z += (heading.z * coh_pull + tx.z * lat_x + tz.z * lat_z) * w_flock;
+        const float cw1 = std::cos(wave_p) * 2.4f;
+        const float cw2 = std::cos(wave_p * 1.15f + HALF_PI_F) * 2.4f;
+        const float v_s = engage * w_flock;
+        vel_add.x += (heading.x * 4.4f + tx.x * cw1 + tz.x * cw2) * v_s;
+        vel_add.y += (heading.y * 4.4f + tx.y * cw1 + tz.y * cw2) * v_s;
+        vel_add.z += (heading.z * 4.4f + tx.z * cw1 + tz.z * cw2) * v_s;
+        activity = std::max(activity, clampf_fast(engage * w_flock * 1.15f, 0.0f, 1.0f));
+    } else {
+        // 8 = tactical_guard_aura: sentinel formation orbiting caster_pos, shifting density toward threat
+        const Vec3 threat_h = {p_target.x - intel->caster_pos.x, 0.0f, p_target.z - intel->caster_pos.z};
+        const Vec3 threat_dir = v3_norm(threat_h, Vec3{1.0f, 0.0f, 0.0f});
+        const float threat_ang = std::atan2(threat_dir.z, threat_dir.x);
+        const float base_a = frac * TAU_F + age_s * 2.1f + intel->fx_phase * TAU_F;
+        const float biased_a = base_a - 0.58f * std::sin(base_a - threat_ang);
+        const float cb = std::cos(biased_a);
+        const float sb = std::sin(biased_a);
+        const float guard_r = 0.85f + 0.55f * r2;
+        const float guard_y = std::max(0.25f, intel->caster_pos.y + 0.45f + (r3 - 0.35f) * 1.15f + 0.18f * std::sin(biased_a * 2.0f + age_s * 3.0f));
+        const Vec3 sentinel_pt = {
+            intel->caster_pos.x + cb * guard_r + threat_dir.x * 0.38f,
+            guard_y,
+            intel->caster_pos.z + sb * guard_r + threat_dir.z * 0.38f
+        };
+        const float blend = clampf_fast(0.20f + 0.62f * ramp, 0.0f, 0.82f) * clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+        disp = v3_add(disp, v3_mul(v3_sub(sentinel_pt, wp), blend));
+        vel_add.x += (-sb * 3.0f + threat_dir.x * 1.2f) * blend;
+        vel_add.z += (cb * 3.0f + threat_dir.z * 1.2f) * blend;
+        activity = std::max(activity, clampf_fast(blend * 1.15f, 0.0f, 1.0f));
+    }
+
+    // Bit 2: Coherent boids/swarm wave modulation across layer
+    if (use_wave) {
+        const float w_ang = intel->fx_phase * TAU_F + age_s * 3.6f + frac * 1.85f;
+        const float w_scale = ((pid == 7) ? 0.10f : 0.20f) * engage * clampf_fast(w_eff * 0.65f, 0.0f, 1.0f) * soft_mul;
+        const float sw = std::sin(w_ang);
+        const float cw = std::cos(w_ang);
+        disp.x += sw * w_scale;
+        disp.y += std::sin(w_ang * 1.3f + r1 * 1.5f) * (w_scale * 0.55f);
+        disp.z += cw * w_scale;
+        vel_add.x += cw * 3.6f * w_scale;
+        vel_add.z += -sw * 3.6f * w_scale;
+    }
+
+    wp = v3_add(wp, disp);
+    wv = v3_add(wv, vel_add);
+
+    // Bit 1: Proactive potential-field obstacle avoidance around loaded scene colliders
+    if (use_avoid && collider_count > 0) {
+        const float avoid_gain = (pid == 5) ? 1.85f : 1.0f;
+        const float avoid_w = clampf_fast(w_eff * 0.75f, 0.0f, 1.4f) * soft_mul * avoid_gain;
+        if (avoid_w > 1e-4f) {
+            for (int ci = 0; ci < collider_count; ++ci) {
+                const SceneCollider &col = colliders[ci];
+                if (col.type == 2) {
+                    const Vec3 center = {col.a, col.b, col.c};
+                    const Vec3 n = {col.d, col.e, col.f};
+                    const float infl_r = col.g + 0.75f;
+                    const Vec3 off = v3_sub(wp, center);
+                    const float dn = v3_dot(off, n);
+                    const float adn = std::fabs(dn);
+                    if (adn < 1.15f) {
+                        const Vec3 tang = v3_sub(off, v3_mul(n, dn));
+                        const float t2 = v3_dot(tang, tang);
+                        if (t2 < infl_r * infl_r) {
+                            const float t_len = std::sqrt(t2);
+                            const float pot = (1.0f - adn / 1.15f) * (1.0f - t_len / infl_r);
+                            const Vec3 t_dir = (t_len > 1e-4f) ? v3_mul(tang, 1.0f / t_len) : Vec3{0.0f, 1.0f, 0.0f};
+                            const float n_sign = (dn >= 0.0f) ? 0.65f : -0.65f;
+                            const Vec3 side_push = v3_mul(v3_add(v3_mul(t_dir, 0.75f), v3_mul(n, n_sign)), pot * 0.85f * avoid_w);
+                            wp = v3_add(wp, side_push);
+                            wv = v3_add(wv, v3_mul(side_push, 3.8f));
+                            activity = std::max(activity, clampf_fast(pot * 1.4f, 0.0f, 1.0f));
+                        }
+                    }
+                } else if (col.type == 1) {
+                    const float cx = col.a;
+                    const float y_lo = col.b;
+                    const float cz = col.c;
+                    const float y_hi = col.d;
+                    const float rad = col.e;
+                    if (pid == 1 || pid == 6) {
+                        const float ex = cx - intel->enemy_pos.x;
+                        const float ez = cz - intel->enemy_pos.z;
+                        if (ex * ex + ez * ez < 0.36f) continue;
+                    }
+                    if (wp.y >= y_lo - 0.35f && wp.y <= y_hi + 0.35f) {
+                        const float dx = wp.x - cx;
+                        const float dz = wp.z - cz;
+                        const float d2 = dx * dx + dz * dz;
+                        const float infl_r = rad + 0.85f;
+                        if (d2 < infl_r * infl_r) {
+                            const float d_len = std::sqrt(d2);
+                            float nx, nz;
+                            if (d_len > 1e-4f) {
+                                nx = dx / d_len;
+                                nz = dz / d_len;
+                            } else {
+                                nx = (r1 >= 0.5f) ? 1.0f : -1.0f;
+                                nz = 0.0f;
+                            }
+                            const float pot = 1.0f - d_len / infl_r;
+                            const float pot2 = pot * pot;
+                            const float tx = -nz;
+                            const float tz = nx;
+                            const float vt = wv.x * tx + wv.z * tz;
+                            const float slip_sign = (std::fabs(vt) > 1e-4f)
+                                ? ((vt >= 0.0f) ? 1.0f : -1.0f)
+                                : ((r2 >= 0.5f) ? 1.0f : -1.0f);
+                            const float push_r = pot2 * 0.72f * avoid_w;
+                            const float push_t = pot * 0.42f * avoid_w * slip_sign;
+                            const float px_add = nx * push_r + tx * push_t;
+                            const float pz_add = nz * push_r + tz * push_t;
+                            wp.x += px_add;
+                            wp.z += pz_add;
+                            wv.x += px_add * 3.5f;
+                            wv.z += pz_add * 3.5f;
+                            activity = std::max(activity, clampf_fast(pot * 1.25f, 0.0f, 1.0f));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (wp.y < floor_clamp) {
+        wp.y = floor_clamp;
+        if (wv.y < 0.0f) wv.y = 0.0f;
+    }
+
+    if (!std::isfinite(wp.x) || !std::isfinite(wp.y) || !std::isfinite(wp.z)) {
+        wp = orig_wp;
+        wv = orig_wv;
+        out_energy_boost = 1.0f;
+        return false;
+    }
+    if (!std::isfinite(wv.x) || !std::isfinite(wv.y) || !std::isfinite(wv.z)) {
+        wv = orig_wv;
+    }
+
+    out_energy_boost = use_hdr ? clampf_fast(1.0f + 0.38f * activity, 1.0f, 1.38f) : 1.0f;
+    return true;
+}
+
+// =========================================================================
 // Per-Instance Evaluation Kernel (runs in parallel with ZERO locks)
 // =========================================================================
 
@@ -1450,6 +1872,7 @@ struct EvalContext {
     Vec3 cam_pos;
     const SceneCollider *colliders;
     int collider_count;
+    const IntelState *intel;
 };
 
 struct ActiveInstances {
@@ -1678,6 +2101,7 @@ static void evaluate_range(
                         float layer_dur_s = (L.t1 - L.t0) * R.duration;
                         Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
                         Vec3 base_w = to_world(base_p);
+                        bool use_intel = (ctx.intel != nullptr) && ctx.intel->enabled;
                         bool use_scene_col = (ctx.collider_count > 0) &&
                                              (L.emit_mode != EMIT_ORBIT) &&
                                              (L.emit_mode != EMIT_IMPLODE);
@@ -1724,9 +2148,29 @@ static void evaluate_range(
 
                             Vec3 wp = to_world(lp);
                             Vec3 wv_def = {0.0f, 0.0f, 0.0f};
+                            bool has_wv = false;
+                            bool steered = false;
                             bool deflected = false;
-                            if (use_scene_col) {
+                            float hdr_eval = L.hdr;
+                            if (use_intel) {
                                 wv_def = dir_to_world(lv);
+                                has_wv = true;
+                                float solid_w = (L.style == SOLID_ROCK) ? 0.20f : 0.35f;
+                                float eboost = 1.0f;
+                                steered = apply_particle_intel(
+                                    ctx.intel, ctx.colliders, ctx.collider_count,
+                                    wp, wv_def, pu, age_s, i, L.count, r1, r2, r3, r4,
+                                    false, solid_w, eboost);
+                                if (steered) {
+                                    hdr_eval = L.hdr * eboost;
+                                    if (wv_def.y > 0.45f) grounded = false;
+                                }
+                            }
+                            if (use_scene_col) {
+                                if (!has_wv) {
+                                    wv_def = dir_to_world(lv);
+                                    has_wv = true;
+                                }
                                 Vec3 launch_w = (L.emit_mode == EMIT_BOX_RAIN) ? Vec3{wp.x, wp.y + 0.5f, wp.z} : base_w;
                                 deflected = apply_scene_colliders(ctx.colliders, ctx.collider_count, launch_w, wp, wv_def, false, r1, r2, r3);
                                 if (deflected) {
@@ -1736,7 +2180,7 @@ static void evaluate_range(
                             }
                             if (grounded) {
                                 Vec3 wdir;
-                                if (deflected) {
+                                if (deflected || steered) {
                                     float vh2 = wv_def.x * wv_def.x + wv_def.z * wv_def.z;
                                     float ax, az;
                                     if (vh2 > 0.0064f) {
@@ -1763,7 +2207,7 @@ static void evaluate_range(
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) * 0.25f + r2 * TAU_F + (float)bounce_count * 1.37f;
                                 emit_aligned_solid(sink, wp, wdir, spin, ws,
                                                    pr, pg, pb, pa,
-                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                                                   pu, (float)L.style, hdr_eval, L.dark_core);
                             } else if ((L.gravity < -0.05f && (L.style == SOLID_ROCK || L.style == SOLID_SHARD)) || bounce_count > 0) {
                                 float omega_t = (3.2f + 4.8f * r3) * ((r1 > 0.5f) ? 1.0f : -1.0f);
                                 float kick_rate = omega_t * (1.0f + 0.35f * (float)bounce_count);
@@ -1776,20 +2220,20 @@ static void evaluate_range(
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F + age_s * (2.6f + 3.4f * r4) * (1.0f + 0.25f * (float)bounce_count);
                                 emit_aligned_solid(sink, wp, wdir, spin, ws,
                                                    pr, pg, pb, pa,
-                                                   pu, (float)L.style, L.hdr, L.dark_core);
-                            } else if (has_motion && v3_len(lv) > 0.05f) {
-                                Vec3 wv = deflected ? wv_def : dir_to_world(lv);
+                                                   pu, (float)L.style, hdr_eval, L.dark_core);
+                            } else if (has_motion && (steered || v3_len(lv) > 0.05f)) {
+                                Vec3 wv = (deflected || steered) ? wv_def : dir_to_world(lv);
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F;
                                 emit_aligned_solid(sink, wp, wv, spin, ws,
                                                    pr, pg, pb, pa,
-                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                                                   pu, (float)L.style, hdr_eval, L.dark_core);
                             } else {
                                 Vec3 radial = {lp.x - L.pos0.x, 0.7f + 0.5f * r3, lp.z - L.pos0.z};
                                 Vec3 wdir = dir_to_world(radial);
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r1 * TAU_F;
                                 emit_aligned_solid(sink, wp, wdir, spin, ws,
                                                    pr, pg, pb, pa,
-                                                   pu, (float)L.style, L.hdr, L.dark_core);
+                                                   pu, (float)L.style, hdr_eval, L.dark_core);
                             }
                         }
                     }
@@ -1904,6 +2348,7 @@ static void evaluate_range(
                     float inv_count = 1.0f / (float)std::max(1, L.count);
                     Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
                     Vec3 base_w = to_world(base_p);
+                    bool use_intel = (ctx.intel != nullptr) && ctx.intel->enabled;
                     bool use_scene_col = (ctx.collider_count > 0) &&
                                          (L.emit_mode != EMIT_ORBIT) &&
                                          (L.emit_mode != EMIT_IMPLODE);
@@ -1972,9 +2417,23 @@ static void evaluate_range(
                         Vec3 wp = to_world(lp);
                         Vec3 wv = {0.0f, 0.0f, 0.0f};
                         bool has_wv = false;
-                        if (use_scene_col) {
+                        float hdr_eval = L.hdr;
+                        if (use_intel) {
                             wv = dir_to_world(lv);
                             has_wv = true;
+                            float eboost = 1.0f;
+                            if (apply_particle_intel(
+                                    ctx.intel, ctx.colliders, ctx.collider_count,
+                                    wp, wv, pu, age_s, i, L.count, r1, r2, r3, r4,
+                                    is_soft, 1.0f, eboost)) {
+                                hdr_eval = L.hdr * eboost;
+                            }
+                        }
+                        if (use_scene_col) {
+                            if (!has_wv) {
+                                wv = dir_to_world(lv);
+                                has_wv = true;
+                            }
                             Vec3 launch_w = (L.emit_mode == EMIT_BOX_RAIN) ? Vec3{wp.x, wp.y + 0.5f, wp.z} : base_w;
                             apply_scene_colliders(ctx.colliders, ctx.collider_count, launch_w, wp, wv, is_soft, r1, r2, r3);
                         }
@@ -2018,7 +2477,7 @@ static void evaluate_range(
                                   sx * sr,  sy * cr, 0.0f, wp.y,
                                   0.0f,     0.0f,    sz,   wp.z,
                                   pr, pg, pb, pa,
-                                  pu, (float)L.style, L.hdr, L.stretch);
+                                  pu, (float)L.style, hdr_eval, L.stretch);
                     }
                     break;
                 }
@@ -2550,6 +3009,38 @@ struct Pixelfx3DState {
     std::vector<uint32_t> free_slots;
     SceneCollider colliders[MAX_SCENE_COLLIDERS] = {};
     int collider_count = 0;
+    IntelState intel = {};
+
+    void clear_intel_state() {
+        intel.enabled = false;
+    }
+
+    void set_intel_state(const float *buf, int64_t len) {
+        if (!buf || len < INTEL_STRIDE || !std::isfinite(buf[0]) || buf[0] <= 0.5f) {
+            intel.enabled = false;
+            return;
+        }
+        intel.enabled = true;
+        intel.profile_id = safe_lround_int(buf[1], 0, 8, 0);
+        intel.caster_pos = {finite_or(buf[2], 0.0f), finite_or(buf[3], 0.0f), finite_or(buf[4], 0.0f)};
+        intel.enemy_pos = {finite_or(buf[5], 0.0f), finite_or(buf[6], 0.0f), finite_or(buf[7], 0.0f)};
+        intel.enemy_vel = {
+            clampf_fast(finite_or(buf[8], 0.0f), -40.0f, 40.0f),
+            clampf_fast(finite_or(buf[9], 0.0f), -40.0f, 40.0f),
+            clampf_fast(finite_or(buf[10], 0.0f), -40.0f, 40.0f)
+        };
+        intel.blade_tip = {finite_or(buf[11], 0.0f), finite_or(buf[12], 0.0f), finite_or(buf[13], 0.0f)};
+        intel.blade_vel = {
+            clampf_fast(finite_or(buf[14], 0.0f), -40.0f, 40.0f),
+            clampf_fast(finite_or(buf[15], 0.0f), -40.0f, 40.0f),
+            clampf_fast(finite_or(buf[16], 0.0f), -40.0f, 40.0f)
+        };
+        intel.shield_pos = {finite_or(buf[17], 0.0f), finite_or(buf[18], 0.0f), finite_or(buf[19], 0.0f)};
+        intel.shield_active = std::isfinite(buf[20]) && (buf[20] > 0.5f);
+        intel.intensity = clampf_fast(finite_or(buf[21], 1.0f), 0.0f, 2.0f);
+        intel.fx_phase = clampf_fast(finite_or(buf[22], 0.0f), 0.0f, 1.0f);
+        intel.flags = safe_lround_int(buf[23], 0, 65535, 15);
+    }
 
     void clear_colliders() {
         collider_count = 0;
@@ -2916,6 +3407,23 @@ static void fn_clear_colliders(void *, GDExtensionClassInstancePtr p_inst,
     st->clear_colliders();
 }
 
+static void fn_set_intel_state(void *, GDExtensionClassInstancePtr p_inst,
+                               const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                               GDExtensionVariantPtr, GDExtensionCallError *err) {
+    if (argc < 1) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int64_t len = 0;
+    const float *buf = arg_pf32_const(args[0], len);
+    st->set_intel_state(buf, len);
+}
+
+static void fn_clear_intel_state(void *, GDExtensionClassInstancePtr p_inst,
+                                 const GDExtensionConstVariantPtr *, GDExtensionInt,
+                                 GDExtensionVariantPtr, GDExtensionCallError *) {
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    st->clear_intel_state();
+}
+
 static void fn_active_count(void *, GDExtensionClassInstancePtr p_inst,
                             const GDExtensionConstVariantPtr *, GDExtensionInt,
                             GDExtensionVariantPtr r_return, GDExtensionCallError *) {
@@ -3015,7 +3523,7 @@ static void fn_step_and_pack(void *, GDExtensionClassInstancePtr p_inst,
 
     const size_t n_active = st->insts.size();
     if (n_active > 0) {
-        EvalContext ctx = {&st->recipes, cam_pos, st->colliders, st->collider_count};
+        EvalContext ctx = {&st->recipes, cam_pos, st->colliders, st->collider_count, &st->intel};
         if (n_active >= 48u) {
             g_pool.run_parallel(ctx, st->insts, bcaps, bptrs, out_counts, top_lights, max_shake);
         } else {
@@ -3182,6 +3690,11 @@ static void initialize(void *, GDExtensionInitializationLevel level) {
         reg_method(G.sn_class, "set_colliders", fn_set_colliders, 1, a, false, T_NIL);
     }
     reg_method(G.sn_class, "clear_colliders", fn_clear_colliders, 0, nullptr, false, T_NIL);
+    {
+        const VT a[] = {T_PF32};
+        reg_method(G.sn_class, "set_intel_state", fn_set_intel_state, 1, a, false, T_NIL);
+    }
+    reg_method(G.sn_class, "clear_intel_state", fn_clear_intel_state, 0, nullptr, false, T_NIL);
     reg_method(G.sn_class, "active_count", fn_active_count, 0, nullptr, true, T_I);
     {
         const VT a[] = {T_I};

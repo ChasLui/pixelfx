@@ -5,6 +5,7 @@ const SCHEMA = preload("res://addons/pixelfx3d/core/schema.gd")
 const _TWO_PI := TAU
 const COLLIDER_STRIDE := 8
 const MAX_SCENE_COLLIDERS := 32
+const INTEL_STRIDE := 24
 
 var _recipes: Dictionary = {} # recipe_id: int -> PackedFloat32Array
 var _instances: Dictionary = {} # handle: int -> Dictionary
@@ -28,6 +29,20 @@ var _tmp_col_d := PackedFloat32Array()
 var _tmp_col_e := PackedFloat32Array()
 var _tmp_col_f := PackedFloat32Array()
 var _tmp_col_g := PackedFloat32Array()
+
+# Analytical particle intelligence steering state (1:1 parity with pixelfx3d_native.cpp)
+var _intel_enabled := false
+var _intel_profile_id := 0
+var _intel_caster_pos := Vector3.ZERO
+var _intel_enemy_pos := Vector3.ZERO
+var _intel_enemy_vel := Vector3.ZERO
+var _intel_blade_tip := Vector3.ZERO
+var _intel_blade_vel := Vector3.ZERO
+var _intel_shield_pos := Vector3.ZERO
+var _intel_shield_active := false
+var _intel_intensity := 1.0
+var _intel_fx_phase := 0.0
+var _intel_flags := 15
 
 # Reusable light scratch (top 8)
 var _l_wx := PackedFloat32Array()
@@ -146,6 +161,34 @@ func clear_instances() -> void:
 
 func clear_colliders() -> void:
 	_collider_count = 0
+
+func clear_intel_state() -> void:
+	_intel_enabled = false
+
+func set_intel_state(data: PackedFloat32Array) -> void:
+	if data.size() < INTEL_STRIDE or not _is_fin(data[0]) or data[0] <= 0.5:
+		_intel_enabled = false
+		return
+	_intel_enabled = true
+	_intel_profile_id = clampi(int(round(_sanf(data[1], 0.0))), 0, 8)
+	_intel_caster_pos = Vector3(_sanf(data[2], 0.0), _sanf(data[3], 0.0), _sanf(data[4], 0.0))
+	_intel_enemy_pos = Vector3(_sanf(data[5], 0.0), _sanf(data[6], 0.0), _sanf(data[7], 0.0))
+	_intel_enemy_vel = Vector3(
+		clampf(_sanf(data[8], 0.0), -40.0, 40.0),
+		clampf(_sanf(data[9], 0.0), -40.0, 40.0),
+		clampf(_sanf(data[10], 0.0), -40.0, 40.0)
+	)
+	_intel_blade_tip = Vector3(_sanf(data[11], 0.0), _sanf(data[12], 0.0), _sanf(data[13], 0.0))
+	_intel_blade_vel = Vector3(
+		clampf(_sanf(data[14], 0.0), -40.0, 40.0),
+		clampf(_sanf(data[15], 0.0), -40.0, 40.0),
+		clampf(_sanf(data[16], 0.0), -40.0, 40.0)
+	)
+	_intel_shield_pos = Vector3(_sanf(data[17], 0.0), _sanf(data[18], 0.0), _sanf(data[19], 0.0))
+	_intel_shield_active = _is_fin(data[20]) and data[20] > 0.5
+	_intel_intensity = clampf(_sanf(data[21], 1.0), 0.0, 2.0)
+	_intel_fx_phase = clampf(_sanf(data[22], 0.0), 0.0, 1.0)
+	_intel_flags = clampi(int(round(_sanf(data[23], 15.0))), 0, 65535)
 
 func set_colliders(data: PackedFloat32Array) -> void:
 	_collider_count = 0
@@ -489,6 +532,7 @@ func step_and_pack(
 				else:
 					var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
 					var base_w := _to_world(ipos, cy, sy, total_scale, base_p)
+					var use_intel := _intel_enabled
 					var use_scene_col := (_collider_count > 0
 						and emit_mode != SCHEMA.EMIT_ORBIT
 						and emit_mode != SCHEMA.EMIT_IMPLODE)
@@ -542,9 +586,29 @@ func step_and_pack(
 
 						var wp := _to_world(ipos, cy, sy, total_scale, lp)
 						var wv_def := Vector3.ZERO
+						var has_wv := false
+						var steered := false
 						var deflected := false
-						if use_scene_col:
+						var hdr_eval := hdr
+						if use_intel:
 							wv_def = _rot_y(lv, cy, sy)
+							has_wv = true
+							var solid_w := 0.20 if style == SCHEMA.SOLID_ROCK else 0.35
+							var intel_res := _apply_particle_intel(
+								wp, wv_def, pu, age_s, i, count, r1_v, r2_v, r3_v, r4_v,
+								false, solid_w
+							)
+							if intel_res[2]:
+								wp = intel_res[0]
+								wv_def = intel_res[1]
+								steered = true
+								hdr_eval = hdr * float(intel_res[3])
+								if wv_def.y > 0.45:
+									grounded = false
+						if use_scene_col:
+							if not has_wv:
+								wv_def = _rot_y(lv, cy, sy)
+								has_wv = true
 							var launch_w := Vector3(wp.x, wp.y + 0.5, wp.z) if emit_mode == SCHEMA.EMIT_BOX_RAIN else base_w
 							var col_res := _apply_scene_colliders(launch_w, wp, wv_def, false, r1_v, r2_v, r3_v)
 							wp = col_res[0]
@@ -557,7 +621,7 @@ func step_and_pack(
 
 						if grounded:
 							var wdir: Vector3
-							if deflected:
+							if deflected or steered:
 								var vh2 := wv_def.x * wv_def.x + wv_def.z * wv_def.z
 								var ax := 1.0
 								var az := 0.0
@@ -586,7 +650,7 @@ func step_and_pack(
 								wdir = _rot_y(rest_dir, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) * 0.25 + r2_v * _TWO_PI + float(bounce_count) * 1.37
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
-								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr_eval, dark_core)
 						elif (grav < -0.05 and (style == SCHEMA.SOLID_ROCK or style == SCHEMA.SOLID_SHARD)) or bounce_count > 0:
 							var omega_t := (3.2 + 4.8 * r3_v) * (1.0 if r1_v > 0.5 else -1.0)
 							var kick_rate := omega_t * (1.0 + 0.35 * float(bounce_count))
@@ -600,18 +664,18 @@ func step_and_pack(
 							var wdir := _rot_y(tumble_dir, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI + age_s * (2.6 + 3.4 * r4_v) * (1.0 + 0.25 * float(bounce_count))
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
-								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
-						elif has_motion and lv.length() > 0.05:
-							var wv := wv_def if deflected else _rot_y(lv, cy, sy)
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr_eval, dark_core)
+						elif has_motion and (steered or lv.length() > 0.05):
+							var wv := wv_def if (deflected or steered) else _rot_y(lv, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
-								wp, wv, spin, ws, pcol, pu, float(style), hdr, dark_core)
+								wp, wv, spin, ws, pcol, pu, float(style), hdr_eval, dark_core)
 						else:
 							var radial := Vector3(lp.x - p0.x, 0.7 + 0.5 * r3_v, lp.z - p0.z)
 							var wdir := _rot_y(radial, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) + r1_v * _TWO_PI
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
-								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
+								wp, wdir, spin, ws, pcol, pu, float(style), hdr_eval, dark_core)
 
 			elif kind == SCHEMA.KIND_BEAM:
 				var env := _alpha_env(u, alpha_in, alpha_out)
@@ -712,6 +776,7 @@ func step_and_pack(
 				var inv_count := 1.0 / float(maxi(1, count))
 				var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
 				var base_w := _to_world(ipos, cy, sy, total_scale, base_p)
+				var use_intel := _intel_enabled
 				var use_scene_col := (_collider_count > 0
 					and emit_mode != SCHEMA.EMIT_ORBIT
 					and emit_mode != SCHEMA.EMIT_IMPLODE)
@@ -787,9 +852,22 @@ func step_and_pack(
 					var wp := _to_world(ipos, cy, sy, total_scale, lp)
 					var wv := Vector3.ZERO
 					var has_wv := false
-					if use_scene_col:
+					var hdr_eval := hdr
+					if use_intel:
 						wv = _rot_y(lv, cy, sy)
 						has_wv = true
+						var intel_res := _apply_particle_intel(
+							wp, wv, pu, age_s, i, count, r1_v, r2_v, r3_v, r4_v,
+							is_soft, 1.0
+						)
+						if intel_res[2]:
+							wp = intel_res[0]
+							wv = intel_res[1]
+							hdr_eval = hdr * float(intel_res[3])
+					if use_scene_col:
+						if not has_wv:
+							wv = _rot_y(lv, cy, sy)
+							has_wv = true
 						var launch_w := Vector3(wp.x, wp.y + 0.5, wp.z) if emit_mode == SCHEMA.EMIT_BOX_RAIN else base_w
 						var col_res := _apply_scene_colliders(launch_w, wp, wv, is_soft, r1_v, r2_v, r3_v)
 						wp = col_res[0]
@@ -833,7 +911,7 @@ func step_and_pack(
 						sx * sr,  sy_p * cr, 0.0, wp.y,
 						0.0,      0.0,       sz,  wp.z,
 						pcol.r, pcol.g, pcol.b, pcol.a,
-						pu, float(style), hdr, stretch)
+						pu, float(style), hdr_eval, stretch)
 
 			elif kind == SCHEMA.KIND_BOLTS:
 				var env := _alpha_env(u, alpha_in, alpha_out)
@@ -1999,3 +2077,395 @@ func _apply_scene_colliders(
 	if not (_is_fin(wv.x) and _is_fin(wv.y) and _is_fin(wv.z)):
 		wv = orig_wv
 	return [wp, wv, deflected]
+
+func _apply_particle_intel(
+	wp_in: Vector3,
+	wv_in: Vector3,
+	pu: float,
+	age_s: float,
+	idx: int,
+	count: int,
+	r1: float,
+	r2: float,
+	r3: float,
+	r4: float,
+	is_soft: bool,
+	layer_weight: float
+) -> Array:
+	if not _intel_enabled:
+		return [wp_in, wv_in, false, 1.0]
+
+	var w_eff := _intel_intensity * layer_weight
+	if w_eff <= 1e-4:
+		return [wp_in, wv_in, false, 1.0]
+
+	var orig_wp := wp_in
+	var orig_wv := wv_in
+	var wp := wp_in
+	var wv := wv_in
+	var floor_clamp := minf(orig_wp.y, 0.03)
+	var soft_mul := 0.65 if is_soft else 1.0
+	var u := clampf(_sanf(pu, 0.0), 0.0, 1.0)
+	var ramp := u * u * (3.0 - 2.0 * u)
+	var engage := clampf(0.18 * u + 0.82 * ramp, 0.0, 1.0)
+
+	var use_lead := (_intel_flags & 1) != 0
+	var use_avoid := (_intel_flags & 2) != 0
+	var use_wave := (_intel_flags & 4) != 0
+	var use_hdr := (_intel_flags & 8) != 0
+
+	var p_target := _intel_enemy_pos
+	if use_lead:
+		var dist_e := (_intel_enemy_pos - wp).length()
+		var speed_est := maxf(4.5, wv.length())
+		var t_lead := clampf(dist_e / speed_est, 0.0, 0.55)
+		p_target = _intel_enemy_pos + _intel_enemy_vel * t_lead
+
+	var disp := Vector3.ZERO
+	var vel_add := Vector3.ZERO
+	var activity := 0.0
+	var pid := _intel_profile_id
+	var frac := float(idx) / float(maxi(1, count))
+
+	if pid == 0:
+		# 0 = passive: gentle target curiosity
+		var d_tgt := p_target - wp
+		var len_t := d_tgt.length()
+		if len_t > 0.08:
+			var dir_t := d_tgt / len_t
+			var pull := minf(0.55, len_t * 0.16) * engage * w_eff * soft_mul
+			disp += dir_t * pull
+			vel_add += dir_t * (pull * 2.2)
+			activity = maxf(activity, clampf(pull * 0.9, 0.0, 0.45))
+	elif pid == 1:
+		# 1 = homing_intercept: analytical predictive lead-pursuit curve
+		var to_t := p_target - wp
+		var dist_t := to_t.length()
+		if dist_t > 0.05:
+			var dir_t := to_t / dist_t
+			var frame := _build_perp_frame(dir_t)
+			var tx: Vector3 = frame[0]
+			var tz: Vector3 = frame[1]
+			var arc_ang := r1 * _TWO_PI + float(idx) * 2.3999632
+			var ca := cos(arc_ang)
+			var sa := sin(arc_ang)
+			var arc_env := sin(u * PI) * (1.0 - 0.45 * u)
+			var arc_amp := minf(1.35, dist_t * 0.28) * (0.45 + 0.55 * r2) * arc_env
+			var homing_k := clampf(0.12 + 0.72 * ramp, 0.0, 0.88) * clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+			var lat_dir := tx * ca + tz * sa
+			var lat_s := arc_amp * clampf(w_eff, 0.0, 1.5) * soft_mul
+			disp += to_t * homing_k + lat_dir * lat_s
+			var chase_spd := (3.8 + 4.2 * ramp) * clampf(w_eff, 0.0, 1.6) * soft_mul
+			vel_add += dir_t * chase_spd + lat_dir * (arc_amp * 2.1)
+			activity = maxf(activity, clampf(homing_k * 1.35, 0.0, 1.0))
+	elif pid == 2:
+		# 2 = orbit_lock_swarm: golden-angle 3D helical orbital convergence
+		var mid := (_intel_caster_pos + p_target) * 0.5
+		if mid.y < 0.9:
+			mid.y = 0.9
+		var ax_raw := p_target - _intel_caster_pos
+		var axis := ax_raw.normalized() if ax_raw.length_squared() > 1e-10 else Vector3.RIGHT
+		var frame := _build_perp_frame(axis)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var phi := float(idx) * 2.3999632 + age_s * (3.8 + 1.6 * r3) + _intel_fx_phase * _TWO_PI
+		var cp := cos(phi)
+		var sp := sin(phi)
+		var rad := (0.55 + 1.15 * r2) * (1.15 - 0.55 * ramp)
+		var along := (r1 - 0.5) * 1.6 * (1.0 - 0.5 * ramp)
+		var orbit_pt := mid + axis * along + (tx * cp + tz * sp) * rad
+		var blend := clampf(0.18 + 0.62 * ramp, 0.0, 0.82) * clampf(w_eff * 0.62, 0.0, 1.0) * soft_mul
+		var diff := orbit_pt - wp
+		disp += diff * blend
+		var tang := tx * (-sp) + tz * cp
+		vel_add += tang * (rad * 4.2 * blend) + diff * (2.0 * blend)
+		activity = maxf(activity, clampf(blend * 1.25, 0.0, 1.0))
+	elif pid == 3:
+		# 3 = blade_slipstream: entrainment toward blade_tip + swept blade_vel vortex wake
+		var to_blade := _intel_blade_tip - wp
+		var dist_b := to_blade.length()
+		var bv_len := _intel_blade_vel.length()
+		var bv_dir: Vector3
+		if bv_len > 0.15:
+			bv_dir = _intel_blade_vel / bv_len
+		else:
+			var fb := p_target - _intel_caster_pos
+			bv_dir = fb.normalized() if fb.length_squared() > 1e-10 else Vector3.RIGHT
+		var prox := 1.0 / (1.0 + dist_b * dist_b * 0.14)
+		var entrain := clampf((0.28 + 0.72 * prox) * engage * clampf(w_eff * 0.70, 0.0, 1.1) * soft_mul, 0.0, 0.88)
+		var frame := _build_perp_frame(bv_dir)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var sw_ang := r1 * _TWO_PI + age_s * 7.5 + float(idx) * 1.618034
+		var cs := cos(sw_ang)
+		var ss := sin(sw_ang)
+		var sw_rad := (0.12 + 0.34 * r2) * (1.0 - 0.35 * u)
+		var wake_trail := bv_dir * (-0.35 * u * (0.5 + 0.5 * r3) * clampf(bv_len * 0.12, 0.4, 2.2))
+		var swirl_off := (tx * cs + tz * ss) * sw_rad
+		var target_pt := _intel_blade_tip + wake_trail + swirl_off
+		disp += (target_pt - wp) * (entrain * 0.68) + _intel_blade_vel * (0.045 * engage * clampf(w_eff, 0.0, 1.5) * soft_mul)
+		var sw_tang := tx * (-ss) + tz * cs
+		vel_add += _intel_blade_vel * (0.48 * entrain) + sw_tang * (3.2 * entrain)
+		activity = maxf(activity, clampf(entrain * 1.2 + bv_len * 0.03, 0.0, 1.0))
+	elif pid == 4:
+		# 4 = vortex_converge: spiral capture well then outward slingshot
+		var center := _intel_caster_pos * 0.35 + p_target * 0.65
+		if center.y < 0.85:
+			center.y = 0.85
+		var rx := wp.x - center.x
+		var rz := wp.z - center.z
+		var r_xz := sqrt(rx * rx + rz * rz)
+		var base_ang := atan2(rz, rx) if r_xz > 1e-4 else (r1 * _TWO_PI)
+		var spin_ang := (2.6 + 3.4 * r2) * u * clampf(w_eff, 0.0, 1.5)
+		var new_ang := base_ang + spin_ang
+		var cn := cos(new_ang)
+		var sn := sin(new_ang)
+		var w_vor := clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+		if u < 0.62:
+			var s_in := u / 0.62
+			var rad_scale := 1.0 - 0.72 * (s_in * s_in) * w_vor
+			var target_r := maxf(0.12, r_xz * rad_scale)
+			var target_y := lerpf(wp.y, center.y + (r3 - 0.5) * 0.45, 0.55 * s_in * w_vor)
+			var new_p := Vector3(center.x + cn * target_r, target_y, center.z + sn * target_r)
+			disp += new_p - wp
+			var v_s := s_in * clampf(w_eff * 0.6, 0.0, 1.0) * soft_mul
+			vel_add.x += (-sn * 4.5 - cn * 2.4) * v_s
+			vel_add.y += (center.y - wp.y) * 2.0 * v_s
+			vel_add.z += (cn * 4.5 - sn * 2.4) * v_s
+			activity = maxf(activity, clampf(s_in * 0.9, 0.0, 1.0))
+		else:
+			var s_out := (u - 0.62) / 0.38
+			var collapse_r := maxf(0.14, r_xz * (1.0 - 0.72 * w_vor))
+			var sling_r := collapse_r + s_out * s_out * (1.8 + 1.4 * r4) * clampf(w_eff * 0.75, 0.0, 1.4) * soft_mul
+			var new_p := Vector3(center.x + cn * sling_r, lerpf(center.y + 0.15, wp.y + 0.45 * s_out, s_out), center.z + sn * sling_r)
+			disp += new_p - wp
+			var v_s := clampf(w_eff * 0.65, 0.0, 1.2) * soft_mul
+			vel_add.x += (cn * 6.5 - sn * 3.5) * v_s
+			vel_add.y += 1.4 * s_out * v_s
+			vel_add.z += (sn * 6.5 + cn * 3.5) * v_s
+			activity = 1.0
+	elif pid == 5:
+		# 5 = shield_flow_avoid: amplified potential-field parting around shield_pos + pillars
+		if _intel_shield_active:
+			var to_s := wp - _intel_shield_pos
+			var d_s := to_s.length()
+			var avoid_r := 2.15
+			if d_s < avoid_r:
+				var falloff := 1.0 - d_s / avoid_r
+				var falloff2 := falloff * falloff
+				var n_out := (to_s / d_s) if d_s > 1e-4 else Vector3.UP
+				var flank_sign := 1.0 if r1 >= 0.5 else -1.0
+				var f_raw := _intel_enemy_pos - _intel_caster_pos
+				var fwd_s := f_raw.normalized() if f_raw.length_squared() > 1e-10 else Vector3.RIGHT
+				var s_raw := Vector3(-fwd_s.z, 0.0, fwd_s.x)
+				var side_s := s_raw.normalized() if s_raw.length_squared() > 1e-10 else Vector3.BACK
+				var p_scale := falloff2 * 1.45 * clampf(w_eff, 0.0, 1.6) * soft_mul
+				var push := Vector3(
+					(n_out.x * 0.55 + side_s.x * flank_sign * 0.85) * p_scale,
+					(n_out.y * 0.55 + 0.35 + 0.25 * r2) * p_scale,
+					(n_out.z * 0.55 + side_s.z * flank_sign * 0.85) * p_scale
+				)
+				disp += push
+				vel_add += push * 4.5
+				activity = maxf(activity, clampf(falloff * 1.35, 0.0, 1.0))
+		var to_t := p_target - wp
+		var dist_t := to_t.length()
+		if dist_t > 0.1:
+			var dir_t := to_t / dist_t
+			var pull := minf(0.85, dist_t * 0.25) * engage * clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+			disp += dir_t * pull
+			vel_add += dir_t * (pull * 2.5)
+	elif pid == 6:
+		# 6 = chain_arc_seek: multi-hop stepped magnetic arc caster/blade -> enemy -> nearest pillar
+		var relay_pos := Vector3(p_target.x + 1.4, maxf(1.1, p_target.y + 0.4), p_target.z + 1.8)
+		var best_d2 := 1e9
+		for ci in _collider_count:
+			if _col_type[ci] != 1:
+				continue
+			var ay := clampf(0.5 * (_col_b[ci] + _col_d[ci]), 0.6, 2.2)
+			var anchor_c := Vector3(_col_a[ci], ay, _col_c[ci])
+			var d_a := anchor_c - p_target
+			var d2 := d_a.length_squared()
+			if d2 > 0.64 and d2 < best_d2:
+				best_d2 = d2
+				relay_pos = anchor_c
+		var hop0 := _intel_blade_tip
+		var hop1 := p_target
+		var hop2 := relay_pos
+		var s_leg := 0.0
+		var p_arc := wp
+		var leg_dir := Vector3.RIGHT
+		if u < 0.58:
+			s_leg = u / 0.58
+			p_arc = hop0.lerp(hop1, s_leg)
+			var d01 := hop1 - hop0
+			leg_dir = d01.normalized() if d01.length_squared() > 1e-10 else Vector3.RIGHT
+		else:
+			s_leg = (u - 0.58) / 0.42
+			p_arc = hop1.lerp(hop2, s_leg)
+			var d12 := hop2 - hop1
+			leg_dir = d12.normalized() if d12.length_squared() > 1e-10 else Vector3.BACK
+		var frame := _build_perp_frame(leg_dir)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var step_phase := floorf(s_leg * 6.0) + float(idx & 7)
+		var zig_ang := step_phase * 1.91 + r1 * _TWO_PI
+		var cz_a := cos(zig_ang)
+		var sz_a := sin(zig_ang)
+		var zig_amp := sin(s_leg * PI) * (0.22 + 0.32 * r2)
+		var zig_dir := tx * cz_a + tz * sz_a
+		p_arc += zig_dir * zig_amp
+		var blend := clampf(0.22 + 0.64 * ramp, 0.0, 0.86) * clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+		disp += (p_arc - wp) * blend
+		vel_add += leg_dir * (5.2 * blend) + zig_dir * (2.2 * blend)
+		activity = maxf(activity, clampf(blend * 1.3, 0.0, 1.0))
+	elif pid == 7:
+		# 7 = flock_murmuration: analytical phase-coupled 3D coherent flocking wave
+		var to_t := p_target - wp
+		var dist_t := to_t.length()
+		var heading: Vector3
+		if dist_t > 0.1:
+			heading = to_t / dist_t
+		else:
+			var fb := p_target - _intel_caster_pos
+			heading = fb.normalized() if fb.length_squared() > 1e-10 else Vector3.RIGHT
+		var frame := _build_perp_frame(heading)
+		var tx: Vector3 = frame[0]
+		var tz: Vector3 = frame[1]
+		var wave_p := _intel_fx_phase * _TWO_PI + age_s * 3.1 - frac * 2.4
+		var sw_x := sin(wave_p) * 0.72 + 0.28 * cos(wave_p * 1.7 + r1 * 1.2)
+		var sw_y := cos(wave_p * 0.85) * 0.48 + 0.22 * sin(wave_p * 1.9 + r2 * 1.2)
+		var sw_z := sin(wave_p * 1.15 + PI * 0.5) * 0.72
+		var sep_ang := float(idx) * 2.3999632 + r3 * 0.6
+		var sep_r := 0.28 + 0.48 * sqrt(r4)
+		var coh_pull := minf(1.8, dist_t * 0.48) * engage
+		var w_flock := clampf(w_eff * 0.68, 0.0, 1.2) * soft_mul
+		var lat_x := sw_x * 0.75 + cos(sep_ang) * sep_r * 0.45
+		var lat_z := sw_z * 0.75 + sin(sep_ang) * sep_r * 0.45
+		disp.x += (heading.x * coh_pull + tx.x * lat_x + tz.x * lat_z) * w_flock
+		disp.y += (heading.y * coh_pull + tx.y * lat_x + tz.y * lat_z + sw_y * 0.55) * w_flock
+		disp.z += (heading.z * coh_pull + tx.z * lat_x + tz.z * lat_z) * w_flock
+		var cw1 := cos(wave_p) * 2.4
+		var cw2 := cos(wave_p * 1.15 + PI * 0.5) * 2.4
+		var v_s := engage * w_flock
+		vel_add.x += (heading.x * 4.4 + tx.x * cw1 + tz.x * cw2) * v_s
+		vel_add.y += (heading.y * 4.4 + tx.y * cw1 + tz.y * cw2) * v_s
+		vel_add.z += (heading.z * 4.4 + tx.z * cw1 + tz.z * cw2) * v_s
+		activity = maxf(activity, clampf(engage * w_flock * 1.15, 0.0, 1.0))
+	else:
+		# 8 = tactical_guard_aura: sentinel formation orbiting caster_pos, shifting density toward threat
+		var threat_h := Vector3(p_target.x - _intel_caster_pos.x, 0.0, p_target.z - _intel_caster_pos.z)
+		var threat_dir := threat_h.normalized() if threat_h.length_squared() > 1e-10 else Vector3.RIGHT
+		var threat_ang := atan2(threat_dir.z, threat_dir.x)
+		var base_a := frac * _TWO_PI + age_s * 2.1 + _intel_fx_phase * _TWO_PI
+		var biased_a := base_a - 0.58 * sin(base_a - threat_ang)
+		var cb := cos(biased_a)
+		var sb := sin(biased_a)
+		var guard_r := 0.85 + 0.55 * r2
+		var guard_y := maxf(0.25, _intel_caster_pos.y + 0.45 + (r3 - 0.35) * 1.15 + 0.18 * sin(biased_a * 2.0 + age_s * 3.0))
+		var sentinel_pt := Vector3(
+			_intel_caster_pos.x + cb * guard_r + threat_dir.x * 0.38,
+			guard_y,
+			_intel_caster_pos.z + sb * guard_r + threat_dir.z * 0.38
+		)
+		var blend := clampf(0.20 + 0.62 * ramp, 0.0, 0.82) * clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+		disp += (sentinel_pt - wp) * blend
+		vel_add.x += (-sb * 3.0 + threat_dir.x * 1.2) * blend
+		vel_add.z += (cb * 3.0 + threat_dir.z * 1.2) * blend
+		activity = maxf(activity, clampf(blend * 1.15, 0.0, 1.0))
+
+	# Bit 2: Coherent boids/swarm wave modulation across layer
+	if use_wave:
+		var w_ang := _intel_fx_phase * _TWO_PI + age_s * 3.6 + frac * 1.85
+		var w_scale := (0.10 if pid == 7 else 0.20) * engage * clampf(w_eff * 0.65, 0.0, 1.0) * soft_mul
+		var sw := sin(w_ang)
+		var cw := cos(w_ang)
+		disp.x += sw * w_scale
+		disp.y += sin(w_ang * 1.3 + r1 * 1.5) * (w_scale * 0.55)
+		disp.z += cw * w_scale
+		vel_add.x += cw * 3.6 * w_scale
+		vel_add.z += -sw * 3.6 * w_scale
+
+	wp += disp
+	wv += vel_add
+
+	# Bit 1: Proactive potential-field obstacle avoidance around loaded scene colliders
+	if use_avoid and _collider_count > 0:
+		var avoid_gain := 1.85 if pid == 5 else 1.0
+		var avoid_w := clampf(w_eff * 0.75, 0.0, 1.4) * soft_mul * avoid_gain
+		if avoid_w > 1e-4:
+			for ci in _collider_count:
+				var ctype := _col_type[ci]
+				if ctype == 2:
+					var center := Vector3(_col_a[ci], _col_b[ci], _col_c[ci])
+					var n := Vector3(_col_d[ci], _col_e[ci], _col_f[ci])
+					var infl_r := _col_g[ci] + 0.75
+					var off := wp - center
+					var dn := off.dot(n)
+					var adn := absf(dn)
+					if adn < 1.15:
+						var tang := off - n * dn
+						var t2 := tang.length_squared()
+						if t2 < infl_r * infl_r:
+							var t_len := sqrt(t2)
+							var pot := (1.0 - adn / 1.15) * (1.0 - t_len / infl_r)
+							var t_dir := (tang / t_len) if t_len > 1e-4 else Vector3.UP
+							var n_sign := 0.65 if dn >= 0.0 else -0.65
+							var side_push := (t_dir * 0.75 + n * n_sign) * (pot * 0.85 * avoid_w)
+							wp += side_push
+							wv += side_push * 3.8
+							activity = maxf(activity, clampf(pot * 1.4, 0.0, 1.0))
+				elif ctype == 1:
+					var cx := _col_a[ci]
+					var y_lo := _col_b[ci]
+					var cz := _col_c[ci]
+					var y_hi := _col_d[ci]
+					var rad := _col_e[ci]
+					if pid == 1 or pid == 6:
+						var ex := cx - _intel_enemy_pos.x
+						var ez := cz - _intel_enemy_pos.z
+						if ex * ex + ez * ez < 0.36:
+							continue
+					if wp.y >= y_lo - 0.35 and wp.y <= y_hi + 0.35:
+						var dx := wp.x - cx
+						var dz := wp.z - cz
+						var d2 := dx * dx + dz * dz
+						var infl_r := rad + 0.85
+						if d2 < infl_r * infl_r:
+							var d_len := sqrt(d2)
+							var nx := 1.0
+							var nz := 0.0
+							if d_len > 1e-4:
+								nx = dx / d_len
+								nz = dz / d_len
+							else:
+								nx = 1.0 if r1 >= 0.5 else -1.0
+								nz = 0.0
+							var pot := 1.0 - d_len / infl_r
+							var pot2 := pot * pot
+							var tx := -nz
+							var tz := nx
+							var vt := wv.x * tx + wv.z * tz
+							var slip_sign := (1.0 if vt >= 0.0 else -1.0) if absf(vt) > 1e-4 else (1.0 if r2 >= 0.5 else -1.0)
+							var push_r := pot2 * 0.72 * avoid_w
+							var push_t := pot * 0.42 * avoid_w * slip_sign
+							var px_add := nx * push_r + tx * push_t
+							var pz_add := nz * push_r + tz * push_t
+							wp.x += px_add
+							wp.z += pz_add
+							wv.x += px_add * 3.5
+							wv.z += pz_add * 3.5
+							activity = maxf(activity, clampf(pot * 1.25, 0.0, 1.0))
+
+	if wp.y < floor_clamp:
+		wp.y = floor_clamp
+		if wv.y < 0.0:
+			wv.y = 0.0
+
+	if not (_is_fin(wp.x) and _is_fin(wp.y) and _is_fin(wp.z)):
+		return [orig_wp, orig_wv, false, 1.0]
+	if not (_is_fin(wv.x) and _is_fin(wv.y) and _is_fin(wv.z)):
+		wv = orig_wv
+
+	var energy_boost := clampf(1.0 + 0.38 * activity, 1.0, 1.38) if use_hdr else 1.0
+	return [wp, wv, true, energy_boost]

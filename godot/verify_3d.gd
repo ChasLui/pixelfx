@@ -4,6 +4,7 @@ const S = preload("res://addons/pixelfx3d/core/schema.gd")
 
 const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
 const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
+const INTEL3D_PATH := "res://addons/pixelfx3d/core/particle_intel_3d.gd"
 
 const RIG_PIVOT_KEYS := [
 	"pelvis", "torso", "head", "cloak",
@@ -105,6 +106,17 @@ func _run_verify() -> void:
 			errors.append("failed to load core script: %s" % PHYSICS3D_PATH)
 		else:
 			loaded_core[PHYSICS3D_PATH] = phys3d_script
+
+	var intel3d_present := ResourceLoader.exists(INTEL3D_PATH)
+	var intel3d_script = null
+	if intel3d_present:
+		intel3d_script = load(INTEL3D_PATH)
+		if intel3d_script == null:
+			errors.append("failed to load core script: %s" % INTEL3D_PATH)
+		else:
+			loaded_core[INTEL3D_PATH] = intel3d_script
+	else:
+		errors.append("missing core script: %s" % INTEL3D_PATH)
 
 	if lib == null or mgr_script == null:
 		_finish(errors, {}, 0)
@@ -331,6 +343,9 @@ func _run_verify() -> void:
 	# 8. 3D Collision Subsystem & GD<->Native Analytical Deflection Parity verification
 	var col3d_info := _verify_collision3d(root, lib, sim_gd, sim_native, compiled_map, durations, errors)
 
+	# 9. 3D Autonomous Particle Intelligence & Boids Swarm + GD<->Native Steering Parity verification
+	var intel3d_info := _verify_intel3d(root, intel3d_script, lib, sim_gd, sim_native, compiled_map, durations, errors)
+
 	var summary := {
 		"checked": target_ids.size(),
 		"compiled": compiled_map.size(),
@@ -359,6 +374,9 @@ func _run_verify() -> void:
 		"collision3d_nat_deflected": int(col3d_info.get("nat_deflected", 0)),
 		"collision3d_parity_prim_pct": float(col3d_info.get("parity_prim_pct", 0.0)),
 		"collision3d_parity_median_m": float(col3d_info.get("parity_median_m", 0.0)),
+		"intel3d_present": intel3d_present,
+		"intel3d_ok": bool(intel3d_info.get("ok", false)),
+		"intel3d": intel3d_info,
 		"floor_bounce_ok": floor_bounce_ok,
 		"gd_zero_count": gd_zero_ids.size(),
 		"native_zero_count": native_zero_ids.size(),
@@ -1448,6 +1466,576 @@ func _verify_collision3d(scene_root, lib, sim_gd, sim_native, compiled_map: Dict
 		"shatters_total": shatters_total,
 		"gd_deflected": gd_deflected,
 		"nat_deflected": nat_deflected,
+		"parity_prim_pct": parity_prim_pct,
+		"parity_median_m": parity_median_m,
+		"max_restore_err": max_restore_err,
+	}
+
+
+func _verify_intel3d(scene_root, intel3d_script, lib, sim_gd, sim_native, compiled_map: Dictionary, durations: Dictionary, errors: Array[String]) -> Dictionary:
+	var errs_before := errors.size()
+	var checked := 0
+	var profiles := 0
+	var math_checks := 0
+	var max_agents := 0
+	var total_neighbors := 0
+	var total_evasions := 0
+	var total_hits := 0
+	var gd_steered := 0
+	var nat_steered := 0
+	var gd_max_disp := 0.0
+	var nat_max_disp := 0.0
+	var parity_prim_pct := 0.0
+	var parity_median_m := 0.0
+	var max_restore_err := 0.0
+	var live_profiles_seen: Dictionary = {}
+
+	# ------------------------------------------------------------------
+	# Check A — ParticleIntel3D Static & Math Unit Tests
+	# ------------------------------------------------------------------
+	if intel3d_script == null:
+		errors.append("Intel3D[A]: particle_intel_3d.gd script is null")
+	else:
+		if not intel3d_script.has_method("verify_all"):
+			errors.append("Intel3D[A]: missing static func verify_all(lib)")
+		else:
+			var vres = intel3d_script.verify_all(lib)
+			if not (vres is Dictionary):
+				errors.append("Intel3D[A]: verify_all(lib) did not return Dictionary")
+			else:
+				var vd: Dictionary = vres
+				checked = int(vd.get("checked", 0))
+				profiles = int(vd.get("profiles", 0))
+				if not bool(vd.get("ok", false)):
+					var verrs = vd.get("errors", [])
+					if verrs is Array and not (verrs as Array).is_empty():
+						for ve in (verrs as Array).slice(0, 20):
+							errors.append("Intel3D[A]: %s" % str(ve))
+					else:
+						errors.append("Intel3D[A]: verify_all(lib) returned ok=false")
+				var all_n: int = lib.ids().size()
+				if checked < maxi(244, all_n):
+					errors.append("Intel3D[A]: verify_all(lib) checked %d < %d" % [checked, maxi(244, all_n)])
+				if profiles < 9:
+					errors.append("Intel3D[A]: verify_all(lib) covered %d < 9 profiles" % profiles)
+
+		if not intel3d_script.has_method("verify_intel_math"):
+			errors.append("Intel3D[A]: missing static func verify_intel_math()")
+		else:
+			var mres = intel3d_script.verify_intel_math()
+			if not (mres is Dictionary):
+				errors.append("Intel3D[A]: verify_intel_math() did not return Dictionary")
+			else:
+				var md: Dictionary = mres
+				math_checks = int(md.get("checks", 0))
+				if math_checks < 9:
+					errors.append("Intel3D[A]: verify_intel_math() ran only %d < 9 checks" % math_checks)
+				if not bool(md.get("ok", false)):
+					var merrs = md.get("errors", [])
+					if merrs is Array and not (merrs as Array).is_empty():
+						for me in (merrs as Array).slice(0, 20):
+							errors.append("Intel3D[A]: %s" % str(me))
+					else:
+						errors.append("Intel3D[A]: verify_intel_math() returned ok=false")
+
+		if not intel3d_script.has_method("pack_intel_state"):
+			errors.append("Intel3D[A]: missing static func pack_intel_state()")
+		else:
+			var empty_buf: PackedFloat32Array = intel3d_script.pack_intel_state(true, 1, {}, {}, 1.0, 0.5, 15)
+			if empty_buf.size() != 24:
+				errors.append("Intel3D[A]: pack_intel_state({}, {}) returned size %d != 24" % empty_buf.size())
+			else:
+				var bad_p := _check_buf_finite(empty_buf, 24)
+				if bad_p >= 0:
+					errors.append("Intel3D[A]: pack_intel_state({}, {}) produced NaN/Inf at float %d" % bad_p)
+
+	# ------------------------------------------------------------------
+	# Check B — Live Multi-Profile Swarm Arena Simulation (45 ticks x >=4 profiles)
+	# ------------------------------------------------------------------
+	if intel3d_script != null:
+		var test_arena := Node3D.new()
+		test_arena.name = "VerifyIntelArena"
+		scene_root.add_child(test_arena)
+
+		var full_colliders := {
+			"floor_y": 0.0,
+			"arena_radius": 30.0,
+			"pillars": [
+				{"pos": Vector3(2.1, 0.0, 1.3), "radius": 0.65, "height": 5.5, "plinth_half": Vector3(0.95, 0.44, 0.95), "yaw": 0.2},
+				{"pos": Vector3(-3.8, 0.0, 2.0), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": -0.25},
+				{"pos": Vector3(4.2, 0.0, -1.8), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": -0.25},
+				{"pos": Vector3(-4.2, 0.0, -2.0), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": 0.25},
+			],
+			"braziers": [
+				{"pos": Vector3(1.8, 0.0, -1.4), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(-2.6, 0.0, 1.8), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(3.4, 0.0, 2.2), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(-2.6, 0.0, -1.8), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+			],
+			"drums": [
+				{"a": Vector3(2.8, 0.45, -1.2), "b": Vector3(4.2, 0.45, -0.4), "radius": 0.45},
+				{"a": Vector3(-3.0, 0.45, -1.2), "b": Vector3(-4.4, 0.45, -0.4), "radius": 0.45},
+			],
+			"boxes": [
+				{"pos": Vector3(0.0, 0.35, 3.0), "half": Vector3(1.15, 0.35, 0.65), "yaw": 0.18},
+				{"pos": Vector3(0.0, 0.35, -3.0), "half": Vector3(1.15, 0.35, 0.65), "yaw": -0.18},
+				{"pos": Vector3(30.4, 0.42, 0.0), "half": Vector3(0.62, 0.42, 3.1), "yaw": 0.0},
+				{"pos": Vector3(-30.4, 0.42, 0.0), "half": Vector3(0.62, 0.42, 3.1), "yaw": PI},
+			],
+		}
+
+		var intel = intel3d_script.new()
+		if intel == null:
+			errors.append("Intel3D[B]: particle_intel_3d.new() returned null")
+		else:
+			intel.attach_to_arena(test_arena, full_colliders)
+
+			intel.set_enabled(false)
+			if intel.is_enabled():
+				errors.append("Intel3D[B]: set_enabled(false) did not update is_enabled()")
+			intel.set_enabled(true)
+			if not intel.is_enabled():
+				errors.append("Intel3D[B]: set_enabled(true) did not update is_enabled()")
+
+			var all_ids = lib.ids()
+			var live_fx: Array[String] = []
+			for cand in ["fire/fireball", "lightning/chain-lightning", "melee/sword-slash", "ice/frost-nova", "moves/earth-stomp"]:
+				if all_ids.has(cand):
+					live_fx.append(cand)
+			if live_fx.is_empty() and not all_ids.is_empty():
+				live_fx.append(str(all_ids[0]))
+
+			var dt := 1.0 / 60.0
+			var required_stat_keys := [
+				"profile_id", "profile_name", "active_agents", "active_links",
+				"flocking_neighbors", "intercept_hits", "evasions_total",
+				"state_gather", "state_hunt", "state_evade", "state_disperse",
+			]
+
+			for fx_idx in live_fx.size():
+				var fx_id: String = live_fx[fx_idx]
+				var fx_meta: Dictionary = lib.meta_of(fx_id)
+				intel.reset_for_effect(fx_id, fx_meta, 900 + fx_idx, Vector3.ZERO, false)
+
+				var prev_cb := Vector3(0.45, 1.05, 0.35)
+				var prev_ct := Vector3(1.55, 1.30, 0.35)
+				var prev_eb := Vector3(2.45, 1.05, -0.35)
+				var prev_et := Vector3(1.45, 1.25, -0.35)
+
+				for tick in 45:
+					var t_fx := float(tick + 1) * dt
+					var phase := float(tick) / 44.0
+					var swing_z := lerpf(0.65, -0.65, phase)
+					var c_pos := Vector3(0.20 * sin(t_fx * 4.5), 0.0, 0.0)
+					var c_vel := Vector3(0.90 * cos(t_fx * 4.5), 0.0, 0.0)
+					var c_bb := Vector3(0.55, 1.05, swing_z * 0.40)
+					var c_bt := Vector3(1.65 + 0.25 * sin(phase * PI), 1.15 + 0.10 * cos(phase * TAU), swing_z)
+
+					var e_pos := Vector3(2.75, 0.0, 0.35 * sin(t_fx * 3.0))
+					var e_vel := Vector3(0.0, 0.0, 1.05 * cos(t_fx * 3.0))
+					var e_bb := Vector3(2.35, 1.08, -swing_z * 0.35)
+					var e_bt := Vector3(1.55, 1.12, -swing_z * 0.70)
+
+					var caster_info := {
+						"pos": c_pos,
+						"vel": c_vel,
+						"yaw": 0.0,
+						"radius": 0.45,
+						"height": 1.85,
+						"blade_base": c_bb,
+						"blade_tip": c_bt,
+						"prev_blade_base": prev_cb if tick > 0 else c_bb,
+						"prev_blade_tip": prev_ct if tick > 0 else c_bt,
+						"shield_active": false,
+						"active": true,
+					}
+					var enemy_info := {
+						"pos": e_pos,
+						"vel": e_vel,
+						"yaw": PI,
+						"radius": 0.45,
+						"height": 1.85,
+						"blade_base": e_bb,
+						"blade_tip": e_bt,
+						"prev_blade_base": prev_eb if tick > 0 else e_bb,
+						"prev_blade_tip": prev_et if tick > 0 else e_bt,
+						"shield_active": true,
+						"shield_pos": Vector3(2.15, 1.10, e_pos.z),
+						"shield_normal": Vector3(-1.0, 0.0, 0.0),
+						"shield_right": Vector3(0.0, 0.0, 1.0),
+						"shield_up": Vector3(0.0, 1.0, 0.0),
+						"shield_half": Vector3(0.32, 0.44, 0.08),
+						"active": true,
+					}
+					prev_cb = c_bb
+					prev_ct = c_bt
+					prev_eb = e_bb
+					prev_et = e_bt
+
+					var sres = intel.step(dt, t_fx, caster_info, enemy_info, false)
+					if not (sres is Dictionary):
+						errors.append("Intel3D[B]: step() did not return Dictionary on %s:%d" % [fx_id, tick])
+						break
+					var sd: Dictionary = sres
+					for sk in required_stat_keys:
+						if not sd.has(sk):
+							errors.append("Intel3D[B]: step() missing key '%s' on %s" % [sk, fx_id])
+							break
+						if sk != "profile_name" and int(sd[sk]) < 0:
+							errors.append("Intel3D[B]: step() negative '%s'=%d on %s" % [sk, int(sd[sk]), fx_id])
+							break
+					var aa := int(sd.get("active_agents", 0))
+					if aa > max_agents:
+						max_agents = aa
+					total_neighbors += int(sd.get("flocking_neighbors", 0))
+
+				_verify_node_tree_transforms_finite("intelB:%s" % fx_id, test_arena, errors)
+				var st = intel.get_stats()
+				if not (st is Dictionary):
+					errors.append("Intel3D[B]: get_stats() did not return Dictionary for %s" % fx_id)
+				else:
+					var std: Dictionary = st
+					live_profiles_seen[int(std.get("profile_id", -1))] = true
+					total_evasions += int(std.get("evasions_total", 0))
+					total_hits += int(std.get("intercept_hits", 0))
+
+			if live_profiles_seen.size() < 4:
+				errors.append("Intel3D[B]: expected >= 4 distinct profiles in live swarm test, got %d" % live_profiles_seen.size())
+			if max_agents <= 0:
+				errors.append("Intel3D[B]: expected active_agents > 0 across live swarm sim, got %d" % max_agents)
+			if total_neighbors < 0:
+				errors.append("Intel3D[B]: expected flocking_neighbors >= 0, got %d" % total_neighbors)
+			if total_evasions <= 0 and total_hits <= 0:
+				errors.append("Intel3D[B]: expected evasions_total > 0 or intercept_hits > 0, got evasions=%d hits=%d" % [total_evasions, total_hits])
+
+			# Deterministic presample_to exact replay test
+			var replay_id: String = live_fx[0]
+			var replay_meta: Dictionary = lib.meta_of(replay_id)
+			var replay_pose_cb := func(t_s: float) -> Dictionary:
+				return {
+					"caster": {
+						"pos": Vector3(0.15 * sin(t_s * 4.0), 0.0, 0.0),
+						"vel": Vector3(0.60 * cos(t_s * 4.0), 0.0, 0.0),
+						"yaw": 0.0,
+						"radius": 0.45,
+						"height": 1.85,
+						"blade_base": Vector3(0.55, 1.05, 0.2 * sin(t_s * 6.0)),
+						"blade_tip": Vector3(1.55, 1.25, -0.3 * sin(t_s * 6.0)),
+						"shield_active": false,
+						"active": true,
+					},
+					"enemy": {
+						"pos": Vector3(2.8, 0.0, 0.25 * sin(t_s * 3.0)),
+						"vel": Vector3(0.0, 0.0, 0.75 * cos(t_s * 3.0)),
+						"yaw": PI,
+						"radius": 0.45,
+						"height": 1.85,
+						"blade_base": Vector3(2.4, 1.05, 0.0),
+						"blade_tip": Vector3(1.6, 1.15, 0.0),
+						"shield_active": true,
+						"shield_pos": Vector3(2.2, 1.1, 0.25 * sin(t_s * 3.0)),
+						"shield_normal": Vector3(-1.0, 0.0, 0.0),
+						"shield_right": Vector3(0.0, 0.0, 1.0),
+						"shield_up": Vector3(0.0, 1.0, 0.0),
+						"shield_half": Vector3(0.32, 0.44, 0.08),
+						"active": true,
+					},
+				}
+			var rep1 = intel.presample_to(replay_id, replay_meta, 1337, Vector3.ZERO, 0.45, replay_pose_cb)
+			var rep2 = intel.presample_to(replay_id, replay_meta, 1337, Vector3.ZERO, 0.45, replay_pose_cb)
+			if not (rep1 is Dictionary) or not (rep2 is Dictionary):
+				errors.append("Intel3D[B]: presample_to() did not return Dictionary")
+			else:
+				var r1: Dictionary = rep1
+				var r2: Dictionary = rep2
+				for sk in required_stat_keys:
+					if r1.get(sk) != r2.get(sk):
+						errors.append("Intel3D[B]: presample_to() non-deterministic on '%s' (%s != %s)" % [sk, str(r1.get(sk)), str(r2.get(sk))])
+						break
+			_verify_node_tree_transforms_finite("intelB:presample", test_arena, errors)
+
+			intel.detach_and_free()
+			if test_arena.get_child_count() != 0:
+				errors.append("Intel3D[B]: detach_and_free() leaked %d child node(s)" % test_arena.get_child_count())
+
+		scene_root.remove_child(test_arena)
+		test_arena.free()
+
+	# ------------------------------------------------------------------
+	# Check C — 1:1 GD<->Native Analytical Particle Intelligence Steering Parity
+	# ------------------------------------------------------------------
+	var intel_fx_profiles := [
+		["fire/fireball", 1],
+		["melee/sword-slash", 3],
+		["moves/earth-stomp", 5],
+		["explosions/small-explosion", 6],
+		["ice/frost-nova", 7],
+	]
+	var test_pairs: Array = []
+	for pair in intel_fx_profiles:
+		var cand: String = pair[0]
+		if compiled_map.has(cand):
+			test_pairs.append(pair)
+
+	if not test_pairs.is_empty():
+		var col_buf := PackedFloat32Array([
+			# Type 1: Enemy Knight capsule at (2.8, 0..1.85, 0)
+			1.0, 2.8, 0.0, 0.0, 1.85, 0.45, 0.62, 1.0,
+			# Type 2: Enemy Shield disc at (2.15, 1.1, 0) normal (-1, 0, 0) radius 0.52
+			2.0, 2.15, 1.1, 0.0, -1.0, 0.0, 0.0, 0.52,
+			# Type 1: Brazier near flank at (2.2, 0..1.65, 1.4)
+			1.0, 2.2, 0.0, 1.4, 1.65, 0.52, 0.55, 2.0,
+			# Type 1: Pillar at (4.5, 0..5.5, -1.6)
+			1.0, 4.5, 0.0, -1.6, 5.5, 0.85, 0.50, 0.0,
+			# Type 3: Arena outer curb r = 28.8
+			3.0, 0.0, 0.0, 0.0, 2.5, 28.8, 0.45, 0.0,
+		])
+
+		if sim_gd == null:
+			errors.append("Intel3D[C]: sim_gd is null")
+		elif not sim_gd.has_method("set_intel_state") or not sim_gd.has_method("clear_intel_state"):
+			errors.append("Intel3D[C]: sim_gd missing set_intel_state/clear_intel_state")
+		if sim_native != null and (not sim_native.has_method("set_intel_state") or not sim_native.has_method("clear_intel_state")):
+			errors.append("Intel3D[C]: sim_native missing set_intel_state/clear_intel_state")
+
+		if sim_gd != null and sim_gd.has_method("set_intel_state") and sim_gd.has_method("clear_intel_state"):
+			var has_nat_intel: bool = sim_native != null and sim_native.has_method("set_intel_state") and sim_native.has_method("clear_intel_state")
+			var cap := 512
+			var cam := Vector3(0.0, 3.0, 6.0)
+			var empty_pal := PackedFloat32Array()
+			var intel_fracs := [0.22, 0.42, 0.62, 0.82]
+			var check_batches := [S.BATCH_PARTICLE_ADD, S.BATCH_PARTICLE_ALPHA, S.BATCH_SHELL_SOLID]
+
+			sim_gd.clear_recipes()
+			sim_gd.clear_instances()
+			sim_gd.clear_intel_state()
+			if sim_gd.has_method("set_colliders"):
+				sim_gd.set_colliders(col_buf)
+			if has_nat_intel:
+				sim_native.clear_recipes()
+				sim_native.clear_instances()
+				sim_native.clear_intel_state()
+				if sim_native.has_method("set_colliders"):
+					sim_native.set_colliders(col_buf)
+
+			var gd_intel_total_prims := 0
+			var nat_intel_total_prims := 0
+			var parity_dists: Array[float] = []
+
+			var c_info_c := {
+				"pos": Vector3(0.0, 0.0, 0.0),
+				"vel": Vector3(0.4, 0.0, 0.0),
+				"blade_tip": Vector3(1.45, 1.25, 0.25),
+				"prev_blade_tip": Vector3(1.15, 1.35, 0.65),
+				"blade_vel": Vector3(4.5, -1.2, -6.0),
+				"active": true,
+			}
+			var e_info_c := {
+				"pos": Vector3(2.8, 0.0, 0.0),
+				"vel": Vector3(-0.3, 0.0, 1.6),
+				"shield_active": true,
+				"shield_pos": Vector3(2.15, 1.1, 0.0),
+				"active": true,
+			}
+
+			for rid in test_pairs.size():
+				var fx_id: String = test_pairs[rid][0]
+				var prof_id: int = int(test_pairs[rid][1])
+				var bc: PackedFloat32Array = compiled_map[fx_id]
+				var dur: float = float(durations[fx_id])
+
+				sim_gd.register_recipe(rid, bc)
+				var h_gd: int = sim_gd.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+				var h_nat := -1
+				if has_nat_intel:
+					sim_native.register_recipe(rid, bc)
+					h_nat = sim_native.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+
+				for frac in intel_fracs:
+					var f_val := float(frac)
+					var t_s := dur * f_val
+					var intel_buf: PackedFloat32Array
+					if intel3d_script != null and intel3d_script.has_method("pack_intel_state"):
+						intel_buf = intel3d_script.pack_intel_state(true, prof_id, c_info_c, e_info_c, 1.35, f_val, 15)
+					else:
+						intel_buf = PackedFloat32Array([
+							1.0, float(prof_id),
+							0.0, 1.1, 0.0,
+							2.8, 1.15, 0.0,
+							-0.3, 0.0, 1.6,
+							1.45, 1.25, 0.25,
+							4.5, -1.2, -6.0,
+							2.15, 1.1, 0.0,
+							1.0, 1.35, f_val, 15.0,
+						])
+
+					# 1) Unsteered baseline (clear_intel_state, colliders loaded)
+					sim_gd.clear_intel_state()
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_base := _col_sim_snapshot(sim_gd, cap, cam, "intel_gd_base:%s:%.2f" % [fx_id, f_val], errors)
+
+					var nat_base: Dictionary = {}
+					if has_nat_intel:
+						sim_native.clear_intel_state()
+						sim_native.set_instance_time(h_nat, t_s, true)
+						nat_base = _col_sim_snapshot(sim_native, cap, cam, "intel_nat_base:%s:%.2f" % [fx_id, f_val], errors)
+
+					# 2) With set_intel_state(buf) active
+					sim_gd.set_intel_state(intel_buf)
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_int := _col_sim_snapshot(sim_gd, cap, cam, "intel_gd_on:%s:p%d:%.2f" % [fx_id, prof_id, f_val], errors)
+					gd_intel_total_prims += int(gd_int["total"])
+
+					for bi in check_batches:
+						var c_b: int = gd_base["counts"][bi]
+						var c_i: int = gd_int["counts"][bi]
+						var buf_b: PackedFloat32Array = gd_base["bufs"][bi]
+						var buf_i: PackedFloat32Array = gd_int["bufs"][bi]
+						for si in mini(c_b, c_i):
+							var o := si * S.INSTANCE_STRIDE
+							var p_b := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+							var p_i := Vector3(buf_i[o + 3], buf_i[o + 7], buf_i[o + 11])
+							var d := p_b.distance_to(p_i)
+							if d > 0.005:
+								gd_steered += 1
+							if d > gd_max_disp:
+								gd_max_disp = d
+
+					var nat_int: Dictionary = {}
+					if has_nat_intel:
+						sim_native.set_intel_state(intel_buf)
+						sim_native.set_instance_time(h_nat, t_s, true)
+						nat_int = _col_sim_snapshot(sim_native, cap, cam, "intel_nat_on:%s:p%d:%.2f" % [fx_id, prof_id, f_val], errors)
+						nat_intel_total_prims += int(nat_int["total"])
+
+						for bi in check_batches:
+							var c_b: int = nat_base["counts"][bi]
+							var c_i: int = nat_int["counts"][bi]
+							var buf_b: PackedFloat32Array = nat_base["bufs"][bi]
+							var buf_i: PackedFloat32Array = nat_int["bufs"][bi]
+							for si in mini(c_b, c_i):
+								var o := si * S.INSTANCE_STRIDE
+								var p_b := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+								var p_i := Vector3(buf_i[o + 3], buf_i[o + 7], buf_i[o + 11])
+								var d := p_b.distance_to(p_i)
+								if d > 0.005:
+									nat_steered += 1
+								if d > nat_max_disp:
+									nat_max_disp = d
+
+						# Measure GD<->Native 3D position parity WITH intel active
+						for bi in S.BATCH_COUNT:
+							var cg: int = gd_int["counts"][bi]
+							var cn: int = nat_int["counts"][bi]
+							var bufg: PackedFloat32Array = gd_int["bufs"][bi]
+							var bufn: PackedFloat32Array = nat_int["bufs"][bi]
+							for si in mini(cg, cn):
+								var o := si * S.INSTANCE_STRIDE
+								var pg := Vector3(bufg[o + 3], bufg[o + 7], bufg[o + 11])
+								var pn := Vector3(bufn[o + 3], bufn[o + 7], bufn[o + 11])
+								parity_dists.append(pg.distance_to(pn))
+
+					# 3) Verify clear_intel_state() restores unsteered baseline identically
+					sim_gd.clear_intel_state()
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_rest := _col_sim_snapshot(sim_gd, cap, cam, "intel_gd_rest:%s:%.2f" % [fx_id, f_val], errors)
+					for bi in S.BATCH_COUNT:
+						var c_b: int = gd_base["counts"][bi]
+						var c_r: int = gd_rest["counts"][bi]
+						if c_b != c_r:
+							errors.append("Intel3D[C]: sim_gd clear_intel_state() count mismatch on %s b%d (%d != %d)" % [fx_id, bi, c_r, c_b])
+							break
+						var buf_b: PackedFloat32Array = gd_base["bufs"][bi]
+						var buf_r: PackedFloat32Array = gd_rest["bufs"][bi]
+						for si in c_b:
+							var o := si * S.INSTANCE_STRIDE
+							var pb := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+							var pr := Vector3(buf_r[o + 3], buf_r[o + 7], buf_r[o + 11])
+							var re := pb.distance_to(pr)
+							if re > max_restore_err:
+								max_restore_err = re
+
+					if has_nat_intel:
+						sim_native.clear_intel_state()
+						sim_native.set_instance_time(h_nat, t_s, true)
+						var nat_rest := _col_sim_snapshot(sim_native, cap, cam, "intel_nat_rest:%s:%.2f" % [fx_id, f_val], errors)
+						for bi in S.BATCH_COUNT:
+							var c_b: int = nat_base["counts"][bi]
+							var c_r: int = nat_rest["counts"][bi]
+							if c_b != c_r:
+								errors.append("Intel3D[C]: sim_native clear_intel_state() count mismatch on %s b%d (%d != %d)" % [fx_id, bi, c_r, c_b])
+								break
+							var buf_b: PackedFloat32Array = nat_base["bufs"][bi]
+							var buf_r: PackedFloat32Array = nat_rest["bufs"][bi]
+							for si in c_b:
+								var o := si * S.INSTANCE_STRIDE
+								var pb := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+								var pr := Vector3(buf_r[o + 3], buf_r[o + 7], buf_r[o + 11])
+								var re := pb.distance_to(pr)
+								if re > max_restore_err:
+									max_restore_err = re
+
+				sim_gd.despawn_instance(h_gd)
+				if has_nat_intel and h_nat >= 0:
+					sim_native.despawn_instance(h_nat)
+
+			sim_gd.clear_instances()
+			sim_gd.clear_intel_state()
+			if sim_gd.has_method("clear_colliders"):
+				sim_gd.clear_colliders()
+			if has_nat_intel:
+				sim_native.clear_instances()
+				sim_native.clear_intel_state()
+				if sim_native.has_method("clear_colliders"):
+					sim_native.clear_colliders()
+
+			if gd_steered <= 0 or gd_max_disp < 0.02:
+				errors.append("Intel3D[C]: sim_gd showed insufficient intel steering (count=%d max_disp=%.4fm < 0.02m)" % [gd_steered, gd_max_disp])
+			if has_nat_intel and (nat_steered <= 0 or nat_max_disp < 0.02):
+				errors.append("Intel3D[C]: sim_native showed insufficient intel steering (count=%d max_disp=%.4fm < 0.02m)" % [nat_steered, nat_max_disp])
+			if max_restore_err >= 0.001:
+				errors.append("Intel3D[C]: clear_intel_state() failed to restore baseline (max_err=%.5fm >= 0.001m)" % max_restore_err)
+
+			if has_nat_intel:
+				var denom := float(maxi(1, maxi(gd_intel_total_prims, nat_intel_total_prims)))
+				parity_prim_pct = absf(float(gd_intel_total_prims - nat_intel_total_prims)) / denom * 100.0
+				if parity_prim_pct >= 0.5:
+					errors.append("Intel3D[C]: GD<->Native intel prim count diff %.3f%% >= 0.5%% (gd=%d nat=%d)" % [parity_prim_pct, gd_intel_total_prims, nat_intel_total_prims])
+				if not parity_dists.is_empty():
+					parity_dists.sort()
+					parity_median_m = parity_dists[parity_dists.size() / 2]
+					if parity_median_m >= 0.01:
+						errors.append("Intel3D[C]: GD<->Native intel median 3D pos diff %.5fm >= 0.01m" % parity_median_m)
+
+	var ok := (errors.size() == errs_before)
+	if ok:
+		print("INTEL3D_OK checked=%d profiles=%d math_checks=%d agents=%d neighbors=%d evasions=%d hits=%d gd_steered=%d nat_steered=%d parity_prim=%.3f%% parity_med=%.5fm restore_err=%.5fm" % [
+			checked,
+			profiles,
+			math_checks,
+			max_agents,
+			total_neighbors,
+			total_evasions,
+			total_hits,
+			gd_steered,
+			nat_steered,
+			parity_prim_pct,
+			parity_median_m,
+			max_restore_err,
+		])
+	return {
+		"ok": ok,
+		"checked": checked,
+		"profiles": profiles,
+		"math_checks": math_checks,
+		"agents": max_agents,
+		"neighbors": total_neighbors,
+		"evasions": total_evasions,
+		"hits": total_hits,
+		"gd_steered": gd_steered,
+		"nat_steered": nat_steered,
+		"gd_max_disp_m": gd_max_disp,
+		"nat_max_disp_m": nat_max_disp,
 		"parity_prim_pct": parity_prim_pct,
 		"parity_median_m": parity_median_m,
 		"max_restore_err": max_restore_err,
