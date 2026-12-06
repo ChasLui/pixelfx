@@ -1,9 +1,10 @@
 # AGENTS.md
 
-Pixel art effects in `src/fx/<category>/<name>.js` with 1:1 Godot 4.7 ports in `godot/addons/pixelfx/fx/<category>/<name>.gd`.
+Pixel art effects in `src/fx/<category>/<name>.js` with 1:1 Godot 4.7 2D ports in `godot/addons/pixelfx/fx/<category>/<name>.gd` and 3D Elden Ring-style VFX in `godot/addons/pixelfx3d/fx/<category>/<name>.gd`.
 
 - Types & API signatures: `src/core/types.d.ts` and `src/core/index.js`
-- Scripts & checks: `package.json` (`npm run check:all`, `node tools/check.mjs <id>`, `node tools/check-godot.mjs --parse <id>`, `node tools/godot-diff.mjs [--act] <id>`, `node tools/index.mjs`, `node tools/render.mjs <id>`, `node tools/act.mjs <id>`)
+- Scripts & checks (2D): `package.json` (`npm run check:all`, `node tools/check.mjs <id>`, `node tools/check-godot.mjs --parse <id>`, `node tools/godot-diff.mjs [--act] <id>`, `node tools/index.mjs`, `node tools/render.mjs <id>`, `node tools/act.mjs <id>`)
+- Scripts & checks (Godot 3D): `docs/GODOT_3D.md`, `npm run build:native3d`, `npm run check:godot3d`, `npm run check:godot3d:native`, `npm run bench:godot3d`, `node tools/bench-godot3d.mjs --metal`
 - Godot JS↔GDScript semantic traps: `godot/PORTING.md`
 
 ## Visual craft bar
