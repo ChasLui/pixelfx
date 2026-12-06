@@ -63,6 +63,7 @@ The arena features a custom twilight skybox with cratered lunar shading, a Cathe
 - `C`: toggle non-intrusive Action Camera (`actcam`)
 - `P`: toggle real-time Arena Physics (`physics_3d.gd`: debris, ricochet sparks, force fields, Verlet banners, 6-DOF camera impulse)
 - `I`: toggle 100× 3D Particle Intelligence AI (`particle_intel_3d.gd` + `set_intel_state`: 256-agent Reynolds Boids swarm, predictive lead pursuit, obstacle/shield flanking, blade slipstream, chain-arc relays)
+- `K`: toggle 100× 3D Anti-Clipping Solver (`declip_3d.gd`: foot/blade/cloak/shield/camera/trail/ghost non-penetration)
 - `N`: toggle C++17 Native vs. pure GDScript fallback backend at runtime
 - `Left Drag`: orbit camera (`Right` / `Middle Drag`: vertical pan, `Wheel`: zoom)
 - `Esc`: quit
@@ -116,6 +117,7 @@ godot3d/?fx=shadow/dark-explosion&embed=1&seed=42&speed=0.5&playing=1&knights=1&
 | `actcam` | `1` to enable non-intrusive Action Camera framing during combat acts, `0` to disable |
 | `physics` | `1` to enable the real-time SOA Arena Physics engine (debris, sparks, Verlet cloth, 6-DOF camera impulse), `0` to disable |
 | `intel` | `1` to enable the 100× 3D Particle Intelligence & Boids Swarm engine + analytical tactical steering, `0` to disable |
+| `declip` | `1` to enable the 100× 3D Anti-Clipping solver (`declip_3d.gd`: articulated rig, cloak, camera, trail, and ghost non-penetration), `0` to disable |
 | `stress=1` | Starts directly in All-244 simultaneous stress mode |
 
 ### Zero-Reload Iframe Control Bridge (`window.pixelfx3dCmd`)
@@ -207,6 +209,7 @@ Zero-`RigidBody3D`, zero-hot-loop-alloc SOA swarm intelligence engine (WebGL 2.0
 | 3D combat choreography | `godot/addons/pixelfx3d/core/act_3d.gd` | Deterministic, time-scrubbable keyframe + easing + blade-lag engine mapping all 244 effects across 36 Elden Ring combat & ceremonial archetypes |
 | Real-time SOA arena physics & collision | `godot/addons/pixelfx3d/core/physics_3d.gd` | Zero-`RigidBody3D` SOA collision & physics engine (WebGL2 + Metal safe): 3D spatial-hash broadphase, 256-slot colliding/shattering debris + 28 ambient pebbles, 384-slot swept-CCD sparks/dust, articulated shield/blade/helm & combat contact solver, 56 static arena obstacles, cloth-vs-geometry (`108` verts), 64 surface-aligned contact marks, 9 force fields, and 6-DOF spring camera |
 | 100× 3D particle intelligence & Boids swarm | `godot/addons/pixelfx3d/core/particle_intel_3d.gd` | Zero-`RigidBody3D` SOA swarm-AI engine (WebGL2 + Metal safe): 256 autonomous agents + 128 tactical motion-ribbon trails/chain-arc relays, 256-bucket spatial-hash Reynolds Boids, 9 tactical profiles across all 244 effects, 4-state FSM, predictive lead-intercept, obstacle/shield flanking, blade slipstream, and deterministic `presample_to` |
+| 100× 3D anti-clipping solver | `godot/addons/pixelfx3d/core/declip_3d.gd` | Zero-`RigidBody3D` deterministic non-penetration engine (WebGL2 + Metal safe): foot/sabaton ground locking, damped-Jacobian blade-vs-floor / self-torso / opponent-shield solver, shield/limb/cloak clearance + GPU cloak capsule uniforms, knight-vs-knight & arena obstacle separation, spring-arm camera anti-clip, and weapon-trail/ghost clamping |
 | C++17 native kernel | `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` | Deterministic analytical multi-bounce ground collision, 1:1 analytical particle-vs-scene collider deflection (`set_colliders`), 1:1 analytical tactical particle intelligence steering (`set_intel_state`, 9 profiles), 3D solenoidal curl-noise turbulence (`∇ × ψ`), P-core worker pool with `seq_cst` wake & `dispatch_mu_` serialization, strict `std::isfinite` guards |
 | Pure GDScript fallback | `godot/addons/pixelfx3d/core/sim_gd.gd` | 1:1 analytical fallback (matching ground bounce, scene-collider deflection, tactical particle steering, fluid impingement, and curl-noise physics) automatically selected when no native library is built or when `use_native = false` / `PFX3D_NO_NATIVE=1` |
 | Scene manager & player | `godot/addons/pixelfx3d/manager_3d.gd`, `godot/addons/pixelfx3d/player_3d.gd` | Manages the 7 `MultiMeshInstance3D` batches (`top_level = true`, zero-wipe dynamic resize), `set_arena_colliders` / `set_intel_state`, Top-8 dynamic `OmniLight3D` pool, and per-node playback lifecycle |
@@ -233,8 +236,9 @@ Both scripts drive `godot/verify_3d.gd` via `tools/check-godot3d.mjs`, verifying
 - `ACT3D_OK checked=244 archetypes=36 rig_joints=17` (all 244 effects mapped to 36 archetypes on the 17-joint rig)
 - `PHYSICS3D_OK checked=244 fields=9 bounces=6984 cloth_verts=108` (`floor_bounce_ok=true`, 9 force field archetypes, 2 Verlet banners)
 - `COLLISION3D_OK math_checks=9 contacts=7055 pairs=92 weapon=25 shatters=7 gd_deflect=104 nat_deflect=104 parity_prim=0.000% parity_med=0.00170m restore_err=0.00000m` (spatial-hash equivalence, 2-rock momentum/separation, `35 m/s` swept CCD anti-tunneling, blade/shield/cloth contacts, and 1:1 GD↔Native analytical collider deflection parity)
-- `INTEL3D_OK checked=244 profiles=9 math_checks=10 agents=68 neighbors=278162 evasions=416 hits=31 gd_steered=1295 nat_steered=1295 parity_prim=0.000% parity_med=0.00121m restore_err=0.00000m` (244-FX 9-profile coverage, 10 swarm/Boids/intercept/flanking math tests, live multi-profile arena sim, and 1:1 GD↔Native analytical tactical steering parity)
-- GD↔Native primitive parity (`0.026%`), `0 NaN/Inf`, and `0` orphan leaks
+- `INTEL3D_OK checked=244 profiles=9 math_checks=10 agents=68 neighbors=281142 evasions=427 hits=29 gd_steered=1295 nat_steered=1295 parity_prim=0.000% parity_med=0.00125m restore_err=0.00000m` (244-FX 9-profile coverage, 10 swarm/Boids/intercept/flanking math tests, live multi-profile arena sim, and 1:1 GD↔Native analytical tactical steering parity)
+- `DECLIP3D_OK checked=244 math_checks=14 poses=2424 foot_clips=0 blade_floor=0 blade_self=0 cloak_floor=0 vfx_floor_gd=0 vfx_floor_nat=0` (14 rig/camera/cloak/shield/opponent unit checks, WebGL2 zero-FBO-copy shader guardrail, `EMIT_ORBIT`/`EMIT_IMPLODE` 2-pass collider parity, 2,424-pose full-catalog non-penetration audit, and 0 underground VFX primitives across both GDScript and C++17 native)
+- GD↔Native primitive parity (`0.000%`), `0 NaN/Inf`, and `0` orphan leaks
 
 ### Performance Benchmark (244 Simultaneous 3D Effects)
 

@@ -9,6 +9,7 @@ const MESHES_PATH := "res://addons/pixelfx3d/core/meshes_3d.gd"
 const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
 const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
 const INTEL3D_PATH := "res://addons/pixelfx3d/core/particle_intel_3d.gd"
+const DECLIP3D_PATH := "res://addons/pixelfx3d/core/declip_3d.gd"
 
 const ERDTREE_ANG := -1.46
 const ERDTREE_DIST := 114.0
@@ -145,6 +146,8 @@ var _intel3d = null
 var _intel_enabled: bool = true
 var _intel_last_stats: Dictionary = {}
 var _intel_profile_id: int = 0
+var _declip3d = null
+var _declip_enabled: bool = true
 var _arena_root: Node3D = null
 var _arena_colliders: Dictionary = {
 	"floor_y": 0.0,
@@ -310,6 +313,7 @@ func _ready() -> void:
 	_build_arena()
 	_load_phys3d()
 	_load_intel3d()
+	_load_declip3d()
 	_build_dummies()
 	_build_weapon_trails()
 	_build_ghost_pool()
@@ -382,6 +386,18 @@ func _load_intel3d() -> void:
 	else:
 		_intel3d_script = null
 		_intel3d = null
+
+
+func _load_declip3d() -> void:
+	if ResourceLoader.exists(DECLIP3D_PATH):
+		var script = load(DECLIP3D_PATH)
+		if script != null:
+			_declip3d = script.new()
+			if _declip3d != null:
+				_declip3d.configure_arena(_arena_colliders)
+				_declip3d.set_enabled(_declip_enabled)
+	else:
+		_declip3d = null
 
 
 func _exit_tree() -> void:
@@ -495,6 +511,10 @@ func _parse_cli_args() -> void:
 			_capture_no_hud = true
 			i += 1
 			continue
+		elif a == "--no-declip":
+			_declip_enabled = false
+			i += 1
+			continue
 		i += 1
 
 
@@ -595,6 +615,7 @@ func _parse_web_query() -> void:
 	_act_cam_enabled = _parse_bool_param(str(q.get("actcam", "1")), true)
 	_phys_enabled = _parse_bool_param(str(q.get("physics", "1")), true)
 	_intel_enabled = _parse_bool_param(str(q.get("intel", "1")), true)
+	_declip_enabled = _parse_bool_param(str(q.get("declip", "1")), true)
 	if q.has("palette"):
 		_web_palette = _normalize_palette_override(str(q["palette"]))
 	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
@@ -631,6 +652,8 @@ func _build_share_query() -> String:
 		parts.append("physics=0")
 	if not _intel_enabled:
 		parts.append("intel=0")
+	if not _declip_enabled:
+		parts.append("declip=0")
 	if not _act_cam_enabled:
 		parts.append("actcam=0")
 	if not _web_knights:
@@ -727,6 +750,7 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"act": _cur_act_name,
 		"phys": _phys_enabled,
 		"intel_enabled": _intel_enabled,
+		"declip": _declip_enabled,
 		"intel_profile": str(ist.get("profile_name", "")),
 		"intel_agents": int(ist.get("active_agents", 0)),
 		"intel_hits": int(ist.get("intercept_hits", 0)),
@@ -817,6 +841,8 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 		_update_controls_hud()
 	if cmd.has("intel"):
 		_set_intel_enabled(bool(cmd["intel"]))
+	if cmd.has("declip"):
+		_set_declip_enabled(bool(cmd["declip"]))
 	if cmd.has("seed"):
 		var new_seed := int(cmd["seed"])
 		if new_seed != _web_seed:
@@ -879,6 +905,9 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 				return
 			"toggle_intel":
 				_toggle_intel()
+				return
+			"toggle_declip":
+				_toggle_declip()
 				return
 
 	if cmd.has("n"):
@@ -4381,7 +4410,10 @@ func _update_ghosts(ghosts_raw) -> void:
 			yaw = 0.0
 		if is_nan(t_pitch) or is_inf(t_pitch):
 			t_pitch = 0.0
-		mi.position = base_pos + (rel_pos as Vector3)
+		var ghost_pos := base_pos + (rel_pos as Vector3)
+		if _declip3d != null and _declip_enabled:
+			ghost_pos = _declip3d.clamp_ghost_pos(ghost_pos)
+		mi.position = ghost_pos
 		mi.rotation = Vector3(0.0, base_yaw + yaw, t_pitch)
 		var col_raw = g.get("color", Color(0.55, 0.82, 1.0, 1.0))
 		var col: Color = col_raw if col_raw is Color else Color(0.55, 0.82, 1.0, 1.0)
@@ -4544,6 +4576,11 @@ func _update_single_weapon_trail(
 			continue
 		if t1.distance_squared_to(t2) > 16.0:
 			continue
+		if _declip3d != null and _declip_enabled:
+			b1 = _declip3d.clamp_trail_point(b1)
+			t1 = _declip3d.clamp_trail_point(t1)
+			b2 = _declip3d.clamp_trail_point(b2)
+			t2 = _declip3d.clamp_trail_point(t2)
 
 		if not started:
 			tr.mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -4559,6 +4596,9 @@ func _update_single_weapon_trail(
 		if tr.count >= 3:
 			var bm := (b1 * 9.0 + b2 * 9.0 - tr.base_pts[i0] - tr.base_pts[i3]) * 0.0625
 			var tm := (t1 * 9.0 + t2 * 9.0 - tr.tip_pts[i0] - tr.tip_pts[i3]) * 0.0625
+			if _declip3d != null and _declip_enabled:
+				bm = _declip3d.clamp_trail_point(bm)
+				tm = _declip3d.clamp_trail_point(tm)
 			var um := (u1 + u2) * 0.5
 			var am := (a1 + a2) * 0.5
 			_emit_trail_quad(tr.mesh, b1, t1, u1, a1, bm, tm, um, am)
@@ -4601,6 +4641,8 @@ func _apply_act3d_poses(ev: Dictionary) -> void:
 	var enemy_pose = ev.get("enemy")
 	if enemy_pose is Dictionary:
 		_act3d.apply_pose_to_rig(_enemy_root, _enemy_knight, _enemy_base_pos, PI, enemy_pose, true)
+	if _declip3d != null and _declip_enabled:
+		_declip3d.resolve_duel(_caster_root, _caster_knight, _enemy_root, _enemy_knight)
 
 
 func _reset_phys_cam_offsets() -> void:
@@ -5065,6 +5107,14 @@ func _update_camera_transform(shake_amp: float) -> void:
 
 	var cam_pos := eff_target + offset + eff_kick + shake_v + phys_pos_off
 	var look_tgt := eff_target + eff_kick * 0.25 + shake_v * 0.35 + phys_look_off
+	if _declip3d != null and _declip_enabled:
+		if _stress_mode:
+			if cam_pos.y < 0.35:
+				cam_pos.y = 0.35
+		else:
+			var c_wp := _caster_root.global_position if is_instance_valid(_caster_root) else _caster_base_pos
+			var e_wp := _enemy_root.global_position if is_instance_valid(_enemy_root) else _enemy_base_pos
+			cam_pos = _declip3d.resolve_camera(look_tgt, cam_pos, c_wp, e_wp, _web_knights)
 	if cam_pos.is_finite() and look_tgt.is_finite() and cam_pos.distance_squared_to(look_tgt) > 1e-4:
 		if _last_cam_pos.distance_squared_to(cam_pos) > 1e-10 or _last_cam_tgt.distance_squared_to(look_tgt) > 1e-10 or absf(_last_cam_roll - phys_roll) > 1e-6:
 			_last_cam_pos = cam_pos
@@ -5198,7 +5248,8 @@ func _update_controls_hud() -> void:
 	var cam_tag := "ON" if _act_cam_enabled else "OFF"
 	var phys_tag := "ON" if _phys_enabled else "OFF"
 	var intel_tag := "ON" if _intel_enabled else "OFF"
-	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [I] AI:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag, intel_tag]
+	var declip_tag := "ON" if _declip_enabled else "OFF"
+	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [I] AI:%s   [K] Declip:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag, intel_tag, declip_tag]
 	if _share_toast_timer > 0.0 and not _share_toast_text.is_empty():
 		txt += _share_toast_text
 	_hud_controls.text = txt
@@ -5416,6 +5467,26 @@ func _toggle_intel() -> void:
 	_set_intel_enabled(not _intel_enabled)
 
 
+func _set_declip_enabled(on: bool) -> void:
+	_declip_enabled = on
+	if _declip3d != null:
+		_declip3d.set_enabled(_declip_enabled)
+		if not _declip_enabled:
+			_declip3d.clear_cloak_declip(_caster_knight, _enemy_knight)
+	if not _stress_mode and _act3d != null and not _cur_fx_id.is_empty():
+		var ev_now: Dictionary = _act3d.evaluate(_cur_fx_id, _cur_meta, _cur_fx_elapsed, _env_time, false)
+		_apply_act3d_poses(ev_now)
+	_update_camera_transform(0.0)
+	_update_controls_hud()
+	_update_hud(_hud_prims_last)
+	_sync_web_url()
+	_push_web_state(false)
+
+
+func _toggle_declip() -> void:
+	_set_declip_enabled(not _declip_enabled)
+
+
 func _toggle_native() -> void:
 	if _manager == null:
 		return
@@ -5467,6 +5538,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_I:
 				if not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
 					_toggle_intel()
+			KEY_K:
+				if not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+					_toggle_declip()
 			KEY_L:
 				_copy_share_link()
 			KEY_N:

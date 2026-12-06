@@ -672,6 +672,30 @@ static inline void eval_emitted_motion(
 
     float spd = L.speed * (0.65f + 0.70f * r4);
 
+    // Physical material properties for ground plane collision (shared across ALL emit modes)
+    float floor_y = 0.03f;
+    float restitution = 0.58f;
+    float friction = 0.24f;
+    float yaw_scatter = 0.18f;
+    bool is_fluid = false;
+
+    if (L.kind == KIND_SOLID) {
+        float s_var = 0.70f + 0.60f * r4;
+        float min_xz = std::min(std::fabs(L.scale0.x), std::fabs(L.scale0.z));
+        floor_y = clampf_fast(std::max(0.08f, 0.22f * min_xz * s_var), 0.08f, 0.24f);
+        restitution = 0.42f;
+        friction = 0.50f;
+        yaw_scatter = 0.14f;
+    } else if (L.style == PARTICLE_BLOOD || L.style == PARTICLE_FROST) {
+        floor_y = 0.03f;
+        restitution = 0.22f;
+        friction = 0.62f;
+        yaw_scatter = 0.08f;
+    } else if (L.style == PARTICLE_SMOKE || L.style == PARTICLE_ASH || L.batch_mode == MODE_ALPHA) {
+        floor_y = 0.06f;
+        is_fluid = true;
+    }
+
     if (L.emit_mode == EMIT_ORBIT) {
         float rad = std::max(0.25f, L.spread) * (0.70f + 0.55f * r2);
         float omega = (std::fabs(L.swirl) > 1e-3f) ? L.swirl : std::max(1.5f, spd);
@@ -683,6 +707,10 @@ static inline void eval_emitted_motion(
         float y_off = sy * rad * incl + (r3 - 0.5f) * std::max(0.2f, span_len) * 0.5f;
         out_lp = {base_p.x + ca * rad, base_p.y + y_off, base_p.z + sa * rad};
         out_lv = {-sa * rad * omega, cy * rad * incl * omega, ca * rad * omega};
+        if (out_lp.y < floor_y) {
+            out_lp.y = floor_y;
+            if (out_lv.y < 0.0f) out_lv.y = 0.0f;
+        }
         return;
     }
 
@@ -705,6 +733,10 @@ static inline void eval_emitted_motion(
         Vec3 rd = {u_dir.x * cs - u_dir.z * ss, u_dir.y, u_dir.x * ss + u_dir.z * cs};
         out_lp = v3_add(base_p, v3_mul(rd, rad * rem));
         out_lv = v3_mul(rd, -rad * (0.6f + 2.0f * pu));
+        if (out_lp.y < floor_y) {
+            out_lp.y = floor_y;
+            if (out_lv.y < 0.0f) out_lv.y = 0.0f;
+        }
         return;
     }
 
@@ -805,30 +837,6 @@ static inline void eval_emitted_motion(
             v_init = v3_mul(u_dir, spd);
             break;
         }
-    }
-
-    // Physical material properties for ground plane collision
-    float floor_y = 0.03f;
-    float restitution = 0.58f;
-    float friction = 0.24f;
-    float yaw_scatter = 0.18f;
-    bool is_fluid = false;
-
-    if (L.kind == KIND_SOLID) {
-        float s_var = 0.70f + 0.60f * r4;
-        float min_xz = std::min(std::fabs(L.scale0.x), std::fabs(L.scale0.z));
-        floor_y = clampf_fast(std::max(0.08f, 0.22f * min_xz * s_var), 0.08f, 0.24f);
-        restitution = 0.42f;
-        friction = 0.50f;
-        yaw_scatter = 0.14f;
-    } else if (L.style == PARTICLE_BLOOD || L.style == PARTICLE_FROST) {
-        floor_y = 0.03f;
-        restitution = 0.22f;
-        friction = 0.62f;
-        yaw_scatter = 0.08f;
-    } else if (L.style == PARTICLE_SMOKE || L.style == PARTICLE_ASH || L.batch_mode == MODE_ALPHA) {
-        floor_y = 0.06f;
-        is_fluid = true;
     }
 
     // First evaluate unconstrained closed-form drag + gravity integration (fast path for airborne particles)
@@ -1437,6 +1445,47 @@ static inline bool apply_scene_colliders(
         }
     }
 
+    // 2nd-pass strict post-deflection non-penetration (cylinders then shields, 1:1 with sim_gd.gd)
+    if (deflected && collider_count > 1) {
+        for (int ci = 0; ci < collider_count; ++ci) {
+            const SceneCollider &col = colliders[ci];
+            if (col.type != 1) continue;
+            const float y_lo = col.b - 0.05f;
+            const float y_hi = col.d + 0.05f;
+            if (wp.y < y_lo || wp.y > y_hi) continue;
+            const float surf_r = col.e + 0.03f;
+            const float dx = wp.x - col.a;
+            const float dz = wp.z - col.c;
+            const float d2 = dx * dx + dz * dz;
+            if (d2 < surf_r * surf_r) {
+                if (d2 > 1e-10f) {
+                    const float inv_d = surf_r / std::sqrt(d2);
+                    wp.x = col.a + dx * inv_d;
+                    wp.z = col.c + dz * inv_d;
+                } else {
+                    wp.x = col.a + surf_r;
+                }
+            }
+        }
+        for (int ci = 0; ci < collider_count; ++ci) {
+            const SceneCollider &col = colliders[ci];
+            if (col.type != 2) continue;
+            const float d_sh = (wp.x - col.a) * col.d + (wp.y - col.b) * col.e + (wp.z - col.c) * col.f;
+            if (d_sh >= -0.10f && d_sh < 0.05f) {
+                const float tgx = (wp.x - col.a) - col.d * d_sh;
+                const float tgy = (wp.y - col.b) - col.e * d_sh;
+                const float tgz = (wp.z - col.c) - col.f * d_sh;
+                if (tgx * tgx + tgy * tgy + tgz * tgz <= col.g * col.g) {
+                    const float fix = 0.05f - d_sh;
+                    wp.x += col.d * fix;
+                    wp.y += col.e * fix;
+                    wp.z += col.f * fix;
+                }
+            }
+        }
+        if (wp.y < floor_clamp) wp.y = floor_clamp;
+    }
+
     if (!std::isfinite(wp.x) || !std::isfinite(wp.y) || !std::isfinite(wp.z)) {
         wp = orig_wp;
         deflected = false;
@@ -2014,8 +2063,10 @@ static void evaluate_range(
                     Vec3 lr_base = v3_lerp(L.rot0, L.rot1, ue);
                     float cw = (L.dark_core > 0.5f) ? -1.0f : L.turbulence;
 
+                    const float rib_floor = ipy + 0.06f * sc;
                     if (L.count <= 1) {
                         Vec3 wp = to_world(lp_base);
+                        if (wp.y < rib_floor) wp.y = rib_floor;
                         Vec3 ws = {ls_base.x * sc, ls_base.y * sc, ls_base.z * sc};
                         Vec3 wr = {lr_base.x, iyaw + lr_base.y, lr_base.z};
                         emit_euler(sink, BATCH_SLASH_RIBBON, wp, wr, ws,
@@ -2035,6 +2086,8 @@ static void evaluate_range(
                                 lp_base.y + frac * sp * 0.45f + (r2 - 0.5f) * sp * 0.15f,
                                 lp_base.z + (r3 - 0.5f) * sp * 0.35f
                             };
+                            Vec3 wp = to_world(lp);
+                            if (wp.y < rib_floor) wp.y = rib_floor;
                             float sc_mul = 0.84f + 0.32f * r3;
                             Vec3 ws = {ls_base.x * sc * sc_mul, ls_base.y * sc, ls_base.z * sc * sc_mul};
                             Vec3 wr = {
@@ -2042,7 +2095,7 @@ static void evaluate_range(
                                 iyaw + lr_base.y + frac * sp * 1.4f + (r1 - 0.5f) * 0.3f,
                                 lr_base.z + (r2 - 0.5f) * sp * 0.65f
                             };
-                            emit_euler(sink, BATCH_SLASH_RIBBON, to_world(lp), wr, ws,
+                            emit_euler(sink, BATCH_SLASH_RIBBON, wp, wr, ws,
                                        col_r, col_g, col_b, col_a * env,
                                        ue, L.stretch, L.hdr, cw);
                         }
@@ -2058,8 +2111,10 @@ static void evaluate_range(
                     Vec3 ls_base = v3_lerp(L.scale0, L.scale1, ue);
                     Vec3 lr_base = v3_lerp(L.rot0, L.rot1, ue);
 
+                    const float sh_floor = ipy + 0.04f * sc;
                     if (L.count <= 1) {
                         Vec3 wp = to_world(lp_base);
+                        if (wp.y < sh_floor) wp.y = sh_floor;
                         Vec3 ws = {ls_base.x * sc, ls_base.y * sc, ls_base.z * sc};
                         Vec3 wr = {lr_base.x, iyaw + lr_base.y, lr_base.z};
                         emit_euler(sink, BATCH_SHELL_ADD, wp, wr, ws,
@@ -2078,10 +2133,12 @@ static void evaluate_range(
                                 lp_base.y + (r3 - 0.5f) * L.spread * 0.6f,
                                 lp_base.z + std::sin(phi) * rad
                             };
+                            Vec3 wp = to_world(lp);
+                            if (wp.y < sh_floor) wp.y = sh_floor;
                             float sc_mul = 0.65f + 0.55f * ((float)(i + 1) / (float)L.count);
                             Vec3 ws = {ls_base.x * sc * sc_mul, ls_base.y * sc * sc_mul, ls_base.z * sc * sc_mul};
                             Vec3 wr = {lr_base.x + r2 * 0.6f, iyaw + lr_base.y + phi, lr_base.z + r3 * 0.6f};
-                            emit_euler(sink, BATCH_SHELL_ADD, to_world(lp), wr, ws,
+                            emit_euler(sink, BATCH_SHELL_ADD, wp, wr, ws,
                                        col_r, col_g, col_b, col_a * env,
                                        u, (float)L.style, L.hdr, L.turbulence);
                         }
@@ -2095,11 +2152,14 @@ static void evaluate_range(
                         if (env <= 1e-4f) break;
                         Vec3 lp = v3_lerp(L.pos0, L.pos1, ue);
                         lp.y += R.origin_y;
+                        Vec3 wp = to_world(lp);
+                        const float sol_floor = ipy + 0.05f * sc;
+                        if (wp.y < sol_floor) wp.y = sol_floor;
                         Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
                         Vec3 lr = v3_lerp(L.rot0, L.rot1, ue);
                         Vec3 ws = {ls.x * sc, ls.y * sc, ls.z * sc};
                         Vec3 wr = {lr.x, iyaw + lr.y, lr.z};
-                        emit_euler(sink, BATCH_SHELL_SOLID, to_world(lp), wr, ws,
+                        emit_euler(sink, BATCH_SHELL_SOLID, wp, wr, ws,
                                    col_r, col_g, col_b, col_a * env,
                                    u, (float)L.style, L.hdr, L.dark_core);
                     } else {
@@ -2107,9 +2167,7 @@ static void evaluate_range(
                         Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
                         Vec3 base_w = to_world(base_p);
                         bool use_intel = (ctx.intel != nullptr) && ctx.intel->enabled;
-                        bool use_scene_col = (ctx.collider_count > 0) &&
-                                             (L.emit_mode != EMIT_ORBIT) &&
-                                             (L.emit_mode != EMIT_IMPLODE);
+                        bool use_scene_col = (ctx.collider_count > 0);
                         Vec3 span = v3_sub(L.pos1, L.pos0);
                         float span_len = v3_len(span);
                         Vec3 dir_axis = (span_len > 1e-4f) ? v3_mul(span, 1.0f / span_len) : Vec3{0.0f, 1.0f, 0.0f};
@@ -2271,9 +2329,12 @@ static void evaluate_range(
                     }
                     b_local = v3_add(a_local, diff);
 
+                    const float beam_floor = ipy + 0.02f;
                     if (L.count <= 1) {
                         Vec3 wa = to_world(a_local);
                         Vec3 wb = to_world(b_local);
+                        if (wa.y < beam_floor) wa.y = beam_floor;
+                        if (wb.y < beam_floor) wb.y = beam_floor;
                         emit_beam_segment(sink, BATCH_BEAM_CYL, wa, wb,
                                           ls.x * sc, ls.z * sc, ls.y, lr.y,
                                           col_r, col_g, col_b, col_a * env,
@@ -2294,6 +2355,8 @@ static void evaluate_range(
                             Vec3 off = {tx.x * ox + tz.x * oz, tx.y * ox + tz.y * oz, tx.z * ox + tz.z * oz};
                             Vec3 wa = to_world(v3_add(a_local, off));
                             Vec3 wb = to_world(v3_add(b_local, v3_mul(off, 1.15f)));
+                            if (wa.y < beam_floor) wa.y = beam_floor;
+                            if (wb.y < beam_floor) wb.y = beam_floor;
                             float thick = 0.70f + 0.55f * r3;
                             emit_beam_segment(sink, BATCH_BEAM_CYL, wa, wb,
                                               ls.x * sc * thick, ls.z * sc * thick, ls.y, lr.y + phi,
@@ -2312,8 +2375,11 @@ static void evaluate_range(
                     Vec3 ls = v3_lerp(L.scale0, L.scale1, ue);
                     Vec3 lr = v3_lerp(L.rot0, L.rot1, ue);
 
+                    const float decal_floor = ipy + 0.014f;
+                    const float decal_bias = (float)(li & 15) * 0.0018f;
                     if (L.count <= 1) {
                         Vec3 wp = to_world(lp_base);
+                        wp.y = std::max(wp.y, decal_floor) + decal_bias;
                         Vec3 ws = {ls.x * sc, ls.y * sc, ls.z * sc};
                         Vec3 wr = {lr.x, iyaw + lr.y, lr.z};
                         emit_euler(sink, BATCH_GROUND_DECAL, wp, wr, ws,
@@ -2332,10 +2398,12 @@ static void evaluate_range(
                                 lp_base.y + (float)i * 0.002f,
                                 lp_base.z + std::sin(phi) * rad
                             };
+                            Vec3 wp = to_world(lp);
+                            wp.y = std::max(wp.y, decal_floor + (float)i * 0.002f * sc) + decal_bias;
                             float sc_mul = 0.72f + 0.56f * r3;
                             Vec3 ws = {ls.x * sc * sc_mul, ls.y * sc, ls.z * sc * sc_mul};
                             Vec3 wr = {lr.x, iyaw + lr.y + phi, lr.z};
-                            emit_euler(sink, BATCH_GROUND_DECAL, to_world(lp), wr, ws,
+                            emit_euler(sink, BATCH_GROUND_DECAL, wp, wr, ws,
                                        col_r, col_g, col_b, col_a * env,
                                        u, (float)L.style, L.hdr, L.arc_span);
                         }
@@ -2354,9 +2422,7 @@ static void evaluate_range(
                     Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
                     Vec3 base_w = to_world(base_p);
                     bool use_intel = (ctx.intel != nullptr) && ctx.intel->enabled;
-                    bool use_scene_col = (ctx.collider_count > 0) &&
-                                         (L.emit_mode != EMIT_ORBIT) &&
-                                         (L.emit_mode != EMIT_IMPLODE);
+                    bool use_scene_col = (ctx.collider_count > 0);
                     bool is_soft = (target_batch == BATCH_PARTICLE_ALPHA);
                     Vec3 span = v3_sub(L.pos1, L.pos0);
                     float span_len = v3_len(span);
@@ -2519,7 +2585,9 @@ static void evaluate_range(
                     float base_rad_z = ls.z * sc;
                     float inv_segs = 1.0f / (float)segs;
 
+                    const float bolt_floor = ipy + 0.02f;
                     Vec3 prev_w = to_world(a_local);
+                    if (prev_w.y < bolt_floor) prev_w.y = bolt_floor;
                     Vec3 fork_pts[2];
                     int fork_count = 0;
                     int fork_k0 = segs / 3;
@@ -2541,6 +2609,7 @@ static void evaluate_range(
                             p_local.z += tx.z * d1 + tz.z * d2;
                         }
                         Vec3 curr_w = to_world(p_local);
+                        if (curr_w.y < bolt_floor) curr_w.y = bolt_floor;
                         float mid_w = 0.85f + 0.30f * std::sin(frac * PI_F);
                         emit_beam_segment(sink, BATCH_BEAM_CYL, prev_w, curr_w,
                                           base_rad_x * mid_w, base_rad_z * mid_w, 1.04f, 0.0f,
@@ -2574,6 +2643,9 @@ static void evaluate_range(
                         Vec3 w0 = to_world(fp0);
                         Vec3 w1 = to_world(fp1);
                         Vec3 w2 = to_world(fp2);
+                        if (w0.y < bolt_floor) w0.y = bolt_floor;
+                        if (w1.y < bolt_floor) w1.y = bolt_floor;
+                        if (w2.y < bolt_floor) w2.y = bolt_floor;
                         emit_beam_segment(sink, BATCH_BEAM_CYL, w0, w1,
                                           base_rad_x * 0.58f, base_rad_z * 0.58f, 1.03f, 0.0f,
                                           col_r, col_g, col_b, col_a * env * 0.85f,
@@ -2602,7 +2674,7 @@ static void evaluate_range(
                     // Emit soft ground glow pool so EVERY active effect visibly lights the stone floor
                     float glow_rad = clampf_fast(L.light_range * 0.58f, 1.2f, 6.5f) * sc * (0.72f + 0.28f * ue);
                     float glow_hdr = std::min(L.hdr * 0.62f, 3.0f);
-                    Vec3 gp = {wp.x, ipy + 0.025f, wp.z};
+                    Vec3 gp = {wp.x, ipy + 0.024f + (float)(li & 15) * 0.0015f, wp.z};
                     sink.emit(BATCH_GROUND_DECAL,
                               glow_rad, 0.0f, 0.0f, gp.x,
                               0.0f,     1.0f, 0.0f, gp.y,

@@ -1354,6 +1354,8 @@ func _step_web_kinematic_extrap(dt: float) -> void:
 		return
 	var a_vel := _a_vel
 	var y_min := _floor_y + 0.06
+	var r_lim := maxf(4.0, _arena_radius - 0.85)
+	var r_lim2 := r_lim * r_lim
 	if _prev_agents_cnt > 0 and _agents_rid.is_valid():
 		var abuf := _agents_buf
 		var pidx := _agents_packed_idx
@@ -1362,10 +1364,16 @@ func _step_web_kinematic_extrap(dt: float) -> void:
 			var i := pidx[k]
 			var v: Vector3 = a_vel[i]
 			var o := k * INSTANCE_STRIDE
-			abuf[o + 3] += v.x * dt
+			var nx := abuf[o + 3] + v.x * dt
 			var ny := abuf[o + 7] + v.y * dt
+			var nz := abuf[o + 11] + v.z * dt
+			var hr2 := nx * nx + nz * nz
+			if hr2 > r_lim2:
+				var rs := r_lim / sqrt(hr2)
+				nx *= rs; nz *= rs
+			abuf[o + 3] = nx
 			abuf[o + 7] = ny if ny >= y_min else y_min
-			abuf[o + 11] += v.z * dt
+			abuf[o + 11] = nz
 		RenderingServer.multimesh_set_buffer(_agents_rid, abuf)
 	if _links_has_trails and _prev_links_cnt > 0 and _links_rid.is_valid():
 		var lbuf := _links_buf
@@ -1377,10 +1385,16 @@ func _step_web_kinematic_extrap(dt: float) -> void:
 				continue
 			var v: Vector3 = a_vel[ag]
 			var o := k * INSTANCE_STRIDE
-			lbuf[o + 3] += v.x * dt
+			var nx := lbuf[o + 3] + v.x * dt
 			var ny := lbuf[o + 7] + v.y * dt
+			var nz := lbuf[o + 11] + v.z * dt
+			var hr2 := nx * nx + nz * nz
+			if hr2 > r_lim2:
+				var rs := r_lim / sqrt(hr2)
+				nx *= rs; nz *= rs
+			lbuf[o + 3] = nx
 			lbuf[o + 7] = ny if ny >= y_min else y_min
-			lbuf[o + 11] += v.z * dt
+			lbuf[o + 11] = nz
 		RenderingServer.multimesh_set_buffer(_links_rid, lbuf)
 
 
@@ -2492,13 +2506,13 @@ func _enforce_hard_geometry_clearance(pi: Vector3) -> Vector3:
 			var dz := p.z - cp.z
 			var d2 := dx * dx + dz * dz
 			if d2 < cr * cr:
-				var dist := sqrt(maxf(d2, 1e-6))
-				var nx := dx / dist if dist > 1e-4 else 1.0
-				var nz := dz / dist if dist > 1e-4 else 0.0
+				var dist := sqrt(d2)
+				var nx := dx / dist if d2 > 1e-8 else 1.0
+				var nz := dz / dist if d2 > 1e-8 else 0.0
 				p.x = cp.x + nx * cr
 				p.z = cp.z + nz * cr
 
-	# 2. Hard enemy shield OBB clearance (fast radial reject first)
+	# 2. Hard enemy & caster shield OBB clearance (fast radial reject first)
 	if _ek_shield_active:
 		var d := p - _ek_shield_pos
 		if d.length_squared() < 1.0:
@@ -2511,6 +2525,83 @@ func _enforce_hard_geometry_clearance(pi: Vector3) -> Vector3:
 			if absf(lx) < hx and absf(ly) < hy and absf(lz) < hz:
 				var push_n := 1.0 if lz >= 0.0 else -1.0
 				p += _ek_shield_n * (push_n * (hz - absf(lz) + 0.04))
+
+	if _ck_shield_active:
+		var d := p - _ck_shield_pos
+		if d.length_squared() < 1.0:
+			var lx := d.dot(_ck_shield_r)
+			var ly := d.dot(_ck_shield_u)
+			var lz := d.dot(_ck_shield_n)
+			var hx: float = _ck_shield_half.x + 0.06
+			var hy: float = _ck_shield_half.y + 0.06
+			var hz: float = _ck_shield_half.z + 0.08
+			if absf(lx) < hx and absf(ly) < hy and absf(lz) < hz:
+				var push_n := 1.0 if lz >= 0.0 else -1.0
+				p += _ck_shield_n * (push_n * (hz - absf(lz) + 0.04))
+
+	# 3. Hard fallen column drum capsule clearance
+	var drum_n := _drum_a.size()
+	if drum_n > 0 and (absf(p.x) + absf(p.z) + 0.08) >= _drum_min_inner_r:
+		var p_r := sqrt(p.x * p.x + p.z * p.z) + 0.08
+		for di in drum_n:
+			if p_r < _drum_inner_r[di]:
+				break
+			var mid: Vector3 = _drum_mid[di]
+			var br: float = _drum_bound_r[di] + 0.08
+			if p.distance_squared_to(mid) > br * br:
+				continue
+			var da: Vector3 = _drum_a[di]
+			var db: Vector3 = _drum_b[di]
+			var ab := db - da
+			var ab2 := maxf(ab.length_squared(), 1e-6)
+			var t := clampf((p - da).dot(ab) / ab2, 0.0, 1.0)
+			var q := da + ab * t
+			var diff := p - q
+			var dr := _drum_rad[di] + 0.08
+			var d2 := diff.length_squared()
+			if d2 < dr * dr:
+				var dist := sqrt(d2)
+				var n := diff / dist if d2 > 1e-8 else Vector3.UP
+				p = q + n * dr
+
+	# 4. Hard plinth / masonry box OBB clearance
+	var box_n := _box_pos.size()
+	if box_n > 0 and (absf(p.x) + absf(p.z) + 0.08) >= _box_min_inner_r:
+		var p_r := sqrt(p.x * p.x + p.z * p.z) + 0.08
+		for bi in box_n:
+			if p_r < _box_inner_r[bi]:
+				break
+			var bp: Vector3 = _box_pos[bi]
+			var br: float = _box_bound_r[bi] + 0.08
+			if p.distance_squared_to(bp) > br * br:
+				continue
+			var bh: Vector3 = _box_half[bi]
+			var ca: float = _box_cos[bi]
+			var sa: float = _box_sin[bi]
+			var rel := p - bp
+			var lx := rel.x * ca - rel.z * sa
+			var ly := rel.y
+			var lz := rel.x * sa + rel.z * ca
+			var hx := bh.x + 0.08; var hy := bh.y + 0.08; var hz := bh.z + 0.08
+			if absf(lx) < hx and absf(ly) < hy and absf(lz) < hz:
+				var ox := hx - absf(lx); var oy := hy - absf(ly); var oz := hz - absf(lz)
+				if oy <= ox and oy <= oz:
+					ly = hy if ly >= 0.0 else -hy
+				elif ox <= oz:
+					lx = hx if lx >= 0.0 else -hx
+				else:
+					lz = hz if lz >= 0.0 else -hz
+				p = Vector3(bp.x + lx * ca + lz * sa, bp.y + ly, bp.z - lx * sa + lz * ca)
+
+	# 5. Floor & outer arena perimeter containment
+	var y_min := _floor_y + 0.06
+	if p.y < y_min:
+		p.y = y_min
+	var r_lim := maxf(4.0, _arena_radius - 0.85)
+	var hr2 := p.x * p.x + p.z * p.z
+	if hr2 > r_lim * r_lim:
+		var rs := r_lim / sqrt(hr2)
+		p.x *= rs; p.z *= rs
 
 	return p
 

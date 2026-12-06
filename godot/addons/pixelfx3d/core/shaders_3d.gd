@@ -326,7 +326,7 @@ static func create_all() -> Array[ShaderMaterial]:
 	mats[SCHEMA.BATCH_PARTICLE_ALPHA] = _make(_SHADER_PARTICLE_ALPHA_WEB if is_web else _SHADER_PARTICLE_ALPHA, 3, atlas)
 	mats[SCHEMA.BATCH_SLASH_RIBBON] = _make(_SHADER_SLASH_RIBBON_WEB if is_web else _SHADER_SLASH_RIBBON, 4, atlas)
 	mats[SCHEMA.BATCH_BEAM_CYL] = _make(_SHADER_BEAM_CYL_WEB if is_web else _SHADER_BEAM_CYL, 5, atlas)
-	mats[SCHEMA.BATCH_PARTICLE_ADD] = _make(_SHADER_PARTICLE_ADD, 6, atlas)
+	mats[SCHEMA.BATCH_PARTICLE_ADD] = _make(_SHADER_PARTICLE_ADD_WEB if is_web else _SHADER_PARTICLE_ADD, 6, atlas)
 	return mats
 
 
@@ -346,10 +346,25 @@ const _SHADER_PARTICLE_ADD := """
 shader_type spatial;
 render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
 
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 
 varying vec4 v_color;
 varying vec4 v_custom;
+varying float v_world_y;
+
+float linearize_depth(float raw_depth, vec2 screen_uv, mat4 inv_proj) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(screen_uv, raw_depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(screen_uv * 2.0 - 1.0, raw_depth);
+#endif
+	vec4 vp = inv_proj * vec4(ndc, 1.0);
+	if (abs(vp.w) < 1e-5) {
+		return 1000.0;
+	}
+	return clamp(-vp.z / vp.w, 0.0, 1000.0);
+}
 
 vec2 rot2(vec2 p, float a) {
 	float c = cos(a);
@@ -416,6 +431,7 @@ void vertex() {
 	vec3 wr = (cam_r * right2.x + cam_u * right2.y) * sx;
 	vec3 wu = (cam_r * up2.x + cam_u * up2.y) * sy;
 	vec3 wf = cam_f * sz;
+	v_world_y = (MODEL_MATRIX[3].xyz + wr * VERTEX.x + wu * VERTEX.y + wf * VERTEX.z).y;
 
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		vec4(wr, 0.0),
@@ -553,7 +569,12 @@ void fragment() {
 		chroma_mod = mix(vec3(1.0), vec3(1.12, 0.96, 0.86), smoothstep(0.24, 0.84, r) * 0.38);
 	}
 
-	float a = clamp(mask * v_color.a, 0.0, 1.0);
+	float raw_depth = textureLod(depth_tex, SCREEN_UV, 0.0).x;
+	float scene_z = linearize_depth(raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX);
+	float frag_z = max(0.0, -VERTEX.z);
+	float depth_soft = smoothstep(0.0, 0.24, scene_z - frag_z);
+	float floor_soft = smoothstep(-0.04, 0.10, v_world_y);
+	float a = clamp(mask * v_color.a * depth_soft * floor_soft, 0.0, 1.0);
 	if (a < 0.002) {
 		discard;
 	}
@@ -561,6 +582,186 @@ void fragment() {
 	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
 	vec3 col = blackbody_ramp(lin_rgb, heat, hot) * chroma_mod;
 	ALBEDO = col * gain;
+	ALPHA = a;
+}
+"""
+
+# WebGL2-optimized Batch 0: PARTICLE_ADD (zero hint_depth_texture FBO copy, analytical world-floor soft cushion)
+const _SHADER_PARTICLE_ADD_WEB := """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying float v_world_y;
+
+vec2 rot2(vec2 p, float a) {
+	float c = cos(a);
+	float s = sin(a);
+	return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+vec3 blackbody_ramp(vec3 lin_rgb, float heat, float hot) {
+	float h = clamp(heat, 0.0, 1.0);
+	float cool_bias = smoothstep(0.06, 0.44, lin_rgb.b - lin_rgb.r);
+	float luma = max(dot(lin_rgb, vec3(0.299, 0.587, 0.114)), 0.001);
+	vec3 warm_crimson = pow(max(lin_rgb, vec3(0.0)), vec3(1.42)) * vec3(1.18, 0.46, 0.24);
+	vec3 warm_ember = lin_rgb * vec3(1.24, 0.88, 0.52) + vec3(0.10, 0.025, 0.0) * luma;
+	vec3 warm_gold = mix(lin_rgb * vec3(1.22, 1.12, 0.78), vec3(1.0, 0.84, 0.46), 0.44);
+	vec3 cool_deep = pow(max(lin_rgb, vec3(0.0)), vec3(1.36)) * vec3(0.68, 0.86, 1.22);
+	vec3 cool_mid = lin_rgb * vec3(0.84, 1.08, 1.24) + vec3(0.0, 0.04, 0.10) * lin_rgb.b;
+	vec3 cool_bright = mix(lin_rgb * vec3(0.92, 1.14, 1.22), vec3(0.76, 0.95, 1.0), 0.40);
+	vec3 low_col = mix(warm_crimson, cool_deep, cool_bias);
+	vec3 mid_col = mix(warm_ember, cool_mid, cool_bias);
+	vec3 hi_col = mix(warm_gold, cool_bright, cool_bias);
+	vec3 body = mix(low_col, mid_col, smoothstep(0.05, 0.48, h));
+	body = mix(body, hi_col, smoothstep(0.45, 0.90, h));
+	vec3 incand = mix(vec3(1.0, 0.96, 0.84), vec3(0.92, 0.98, 1.0), cool_bias);
+	float cw = pow(clamp(hot, 0.0, 1.0), 2.35) * 0.72;
+	return mix(body, incand, cw);
+}
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+	vec3 bx = MODEL_MATRIX[0].xyz;
+	vec3 by = MODEL_MATRIX[1].xyz;
+	vec3 bz = MODEL_MATRIX[2].xyz;
+	float sx = length(bx);
+	float sy = length(by);
+	float sz = max(length(bz), 0.001);
+	vec2 right2 = vec2(1.0, 0.0);
+	vec2 up2 = vec2(0.0, 1.0);
+	if (abs(bx.z) < 0.0005 && abs(by.z) < 0.0005) {
+		if (sx > 0.0001) { right2 = bx.xy / sx; }
+		if (sy > 0.0001) { up2 = by.xy / sy; }
+	} else {
+		vec2 vy = (VIEW_MATRIX * vec4(by, 0.0)).xy;
+		float lvy = length(vy);
+		if (lvy > 0.0005) {
+			up2 = vy / lvy;
+			right2 = vec2(up2.y, -up2.x);
+		}
+	}
+	vec3 cam_r = INV_VIEW_MATRIX[0].xyz;
+	vec3 cam_u = INV_VIEW_MATRIX[1].xyz;
+	vec3 cam_f = INV_VIEW_MATRIX[2].xyz;
+	vec3 wr = (cam_r * right2.x + cam_u * right2.y) * sx;
+	vec3 wu = (cam_r * up2.x + cam_u * up2.y) * sy;
+	vec3 wf = cam_f * sz;
+	v_world_y = (MODEL_MATRIX[3].xyz + wr * VERTEX.x + wu * VERTEX.y + wf * VERTEX.z).y;
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(wr, 0.0), vec4(wu, 0.0), vec4(wf, 0.0), MODEL_MATRIX[3]);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	if (r > 1.0) { discard; }
+	int style = int(floor(v_custom.y + 0.5));
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float hdr = max(v_custom.z, 0.25);
+	float mask = 0.0;
+	float heat = 0.0;
+	float hot = 0.0;
+	vec3 chroma_mod = vec3(1.0);
+	if (style == 1) {
+		float tail_w = smoothstep(0.36, -0.88, p.y);
+		vec4 n_flow = texture(noise_atlas, vec2(p.y * 0.45 - age * 1.65, p.x * 0.65 + 0.23));
+		float px = p.x + (n_flow.b - 0.5) * 0.28 * tail_w;
+		float sharpness = mix(46.0, 16.0, smoothstep(-0.88, 0.44, p.y));
+		float core_x = exp(-px * px * sharpness);
+		float halo_x = exp(-px * px * 6.8);
+		vec4 n_tail = texture(noise_atlas, vec2(p.y * 0.85 - age * 2.4 + n_flow.r * 0.25, px * 1.35));
+		float wisp_erode = smoothstep(0.22, 0.78, n_tail.b * 0.75 + n_tail.r * 0.25 + smoothstep(-0.82, 0.22, p.y) * 0.50);
+		float sparks = smoothstep(0.70, 0.94, n_tail.a) * exp(-px * px * 10.0) * tail_w;
+		float taper = smoothstep(-1.0, -0.06, p.y) * smoothstep(1.0, 0.24, p.y);
+		float dy_head = p.y - 0.28;
+		float head = exp(-(p.x * p.x * 28.0 + dy_head * dy_head * 11.5));
+		mask = ((core_x * 1.32 + halo_x * 0.38) * mix(1.0, wisp_erode, tail_w * 0.86) + sparks * 0.85 + head * 1.05) * taper;
+		heat = clamp(core_x * 0.78 + head * 1.0 + n_tail.b * 0.32 + sparks * 0.5, 0.0, 1.0);
+		hot = clamp(head * 1.15 + core_x * exp(-dy_head * dy_head * 4.8) * 0.88 + sparks * 0.55, 0.0, 1.0);
+	} else if (style == 2) {
+		float grit = texture(noise_atlas, p * 0.65 + vec2(age * 0.35, -age * 0.25)).a;
+		float shimmer = 0.90 + 0.16 * sin(age * 16.0 + grit * 9.0);
+		float h_needle = exp(-abs(p.y) * 34.0) * exp(-abs(p.x) * 1.55) * 1.48;
+		float h_anam = exp(-abs(p.y) * 10.5) * exp(-abs(p.x) * 2.2) * 0.38;
+		float v_needle = exp(-abs(p.x) * 30.0) * exp(-abs(p.y) * 2.35) * 1.15;
+		vec2 dp = vec2(p.x + p.y, p.x - p.y) * 0.70710678;
+		float diag = (exp(-abs(dp.y) * 38.0) * exp(-abs(dp.x) * 4.5) + exp(-abs(dp.x) * 38.0) * exp(-abs(dp.y) * 4.5)) * 0.52;
+		float ring_out = smoothstep(0.028, 0.004, abs(r - 0.48)) * 0.62;
+		float ring_in = smoothstep(0.020, 0.003, abs(r - 0.23)) * 0.34;
+		float core = exp(-r * r * 28.0) * 1.42;
+		float halo = exp(-r * r * 4.2) * 0.26;
+		mask = (h_needle + h_anam + v_needle + diag + ring_out + ring_in + core + halo) * shimmer * smoothstep(1.0, 0.82, r);
+		heat = clamp(core + (h_needle + v_needle) * 0.68 + ring_out * 0.55, 0.0, 1.0);
+		hot = clamp(core * 1.18 + (h_needle + v_needle) * 0.58, 0.0, 1.0);
+		float edge_r = smoothstep(0.14, 0.78, r);
+		chroma_mod = mix(vec3(1.0), vec3(1.18, 0.98, 0.84), edge_r * 0.48);
+	} else if (style == 3) {
+		float rot_a = age * 2.4;
+		vec2 rp1 = rot2(p, rot_a);
+		vec2 rp2 = rot2(p, -rot_a * 1.4);
+		float ang1 = r > 1e-5 ? atan(rp1.y, rp1.x) : 0.0;
+		float ang2 = r > 1e-5 ? atan(rp2.y, rp2.x) : 0.0;
+		float etch = 0.82 + 0.32 * texture(noise_atlas, rp1 * 0.85 + vec2(0.17, 0.41)).a;
+		float ring_o = smoothstep(0.032, 0.006, abs(r - 0.80)) * 1.22;
+		float ring_m = smoothstep(0.024, 0.005, abs(r - 0.66)) * 0.72;
+		float ring_i = smoothstep(0.028, 0.006, abs(r - 0.50)) * 0.98;
+		float band = smoothstep(0.52, 0.56, r) * smoothstep(0.78, 0.74, r);
+		float seg_arcs = smoothstep(0.22, 0.80, sin(ang2 * 6.0)) * smoothstep(0.028, 0.006, abs(r - 0.65)) * 1.12;
+		float ticks = smoothstep(0.78, 0.96, cos(ang1 * 12.0)) * band * 0.88;
+		float sq1 = max(abs(rp1.x), abs(rp1.y));
+		vec2 rq45 = rot2(rp1, 0.785398);
+		float sq2 = max(abs(rq45.x), abs(rq45.y));
+		float star_sq = (smoothstep(0.028, 0.005, abs(sq1 - 0.35)) + smoothstep(0.028, 0.005, abs(sq2 - 0.35))) * 0.92;
+		float stave = smoothstep(0.024, 0.005, abs(rp2.x)) * smoothstep(0.46, 0.36, abs(rp2.y)) * 0.85;
+		float center_pip = exp(-r * r * 38.0) * 1.38;
+		float glow = exp(-r * r * 4.6) * 0.32;
+		mask = ((ring_o + ring_m + ring_i + seg_arcs + ticks + star_sq + stave) * etch + center_pip + glow) * smoothstep(1.0, 0.86, r);
+		heat = clamp(ring_o * 0.75 + star_sq * 0.72 + center_pip, 0.0, 1.0);
+		hot = clamp(center_pip * 1.10 + (ring_o + star_sq + stave) * 0.52, 0.0, 1.0);
+	} else if (style == 7) {
+		float ang = r > 1e-5 ? atan(p.y, p.x) : 0.0;
+		float a6 = abs(mod(ang + 3.1415926, 1.0471975) - 0.5235987);
+		vec2 fp = vec2(cos(a6), sin(a6)) * r;
+		float spine_w = mix(0.036, 0.012, clamp(fp.x, 0.0, 1.0));
+		float spine = smoothstep(spine_w, 0.004, fp.y) * smoothstep(0.94, 0.84, fp.x) * smoothstep(0.0, 0.05, fp.x);
+		float b1_d = abs((fp.x - 0.27) * 0.866025 - fp.y * 0.5);
+		float b1_l = (fp.x - 0.27) * 0.5 + fp.y * 0.866025;
+		float barb1 = smoothstep(0.024, 0.004, b1_d) * smoothstep(0.0, 0.035, b1_l) * smoothstep(0.34, 0.25, b1_l);
+		float b2_d = abs((fp.x - 0.50) * 0.866025 - fp.y * 0.5);
+		float b2_l = (fp.x - 0.50) * 0.5 + fp.y * 0.866025;
+		float barb2 = smoothstep(0.022, 0.004, b2_d) * smoothstep(0.0, 0.035, b2_l) * smoothstep(0.25, 0.18, b2_l);
+		float hex_r = max(abs(p.x), abs(p.x) * 0.5 + abs(p.y) * 0.866025);
+		float hex_rim = smoothstep(0.028, 0.005, abs(hex_r - 0.25)) * 1.10;
+		float core = exp(-r * r * 28.0) * 1.22;
+		float aura = exp(-r * r * 4.5) * 0.26;
+		mask = (spine * 1.26 + (barb1 + barb2 * 0.94) * 0.98 + hex_rim + core + aura) * smoothstep(1.0, 0.86, r);
+		heat = clamp(spine * 0.82 + hex_rim * 0.78 + core, 0.0, 1.0);
+		hot = clamp(core + spine * 0.58, 0.0, 1.0);
+	} else {
+		vec4 ns1 = texture(noise_atlas, vec2(p.y * 0.52 - age * 0.95, p.x * 0.52 + age * 0.35));
+		vec4 ns2 = texture(noise_atlas, p * 0.95 + vec2(ns1.b - 0.5, -age * 1.35) * 0.45);
+		float wisp = ns1.b * 0.62 + ns2.r * 0.38;
+		float rw = r + (wisp - 0.5) * 0.28 * smoothstep(0.05, 0.62, r);
+		float core = exp(-r * r * 30.0) * 1.36;
+		float plasma = exp(-rw * rw * 5.4) * (0.58 + 0.64 * wisp);
+		float aura = pow(max(0.0, 1.0 - r), 2.4) * 0.32;
+		float sparkle = (exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 4.4) + exp(-abs(p.x) * 28.0) * exp(-abs(p.y) * 4.4)) * 0.28;
+		float grit_flecks = smoothstep(0.76, 0.95, ns2.a) * exp(-r * r * 3.8) * 0.42;
+		mask = (core + plasma + aura + sparkle + grit_flecks) * (0.88 + 0.16 * sin(age * 18.0 + wisp * 9.0)) * smoothstep(1.0, 0.84, r);
+		heat = clamp(core * 1.0 + plasma * 0.88 + grit_flecks * 0.6, 0.0, 1.0);
+		hot = clamp(core * 1.12 + sparkle * 0.78 + grit_flecks * 0.65, 0.0, 1.0);
+		chroma_mod = mix(vec3(1.0), vec3(1.12, 0.96, 0.86), smoothstep(0.24, 0.84, r) * 0.38);
+	}
+	float floor_soft = smoothstep(-0.04, 0.10, v_world_y);
+	float a = clamp(mask * v_color.a * floor_soft, 0.0, 1.0);
+	if (a < 0.002) { discard; }
+	float gain = 0.55 + log2(1.0 + hdr) * 0.72;
+	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
+	ALBEDO = blackbody_ramp(lin_rgb, heat, hot) * chroma_mod * gain;
 	ALPHA = a;
 }
 """
@@ -815,14 +1016,35 @@ const _SHADER_SLASH_RIBBON := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
 
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 
 varying vec4 v_color;
 varying vec4 v_custom;
+varying float v_world_y;
+
+float linearize_depth(float raw_depth, vec2 screen_uv, mat4 inv_proj) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(screen_uv, raw_depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(screen_uv * 2.0 - 1.0, raw_depth);
+#endif
+	vec4 vp = inv_proj * vec4(ndc, 1.0);
+	if (abs(vp.w) < 1e-5) {
+		return 1000.0;
+	}
+	return clamp(-vp.z / vp.w, 0.0, 1000.0);
+}
 
 void vertex() {
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (wp.y < 0.028 && abs(determinant(MODEL_MATRIX)) > 1e-8) {
+		wp.y = 0.028;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+	}
+	v_world_y = wp.y;
 }
 
 void fragment() {
@@ -870,8 +1092,13 @@ void fragment() {
 	float wake_sparks = smoothstep(0.70, 0.94, brush_hi.a) * wake_zone * 1.15;
 	float wake_embers = clamp(wake_wisps * 0.85 + wake_sparks, 0.0, 1.35);
 
+	float raw_depth = textureLod(depth_tex, SCREEN_UV, 0.0).x;
+	float scene_z = linearize_depth(raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX);
+	float frag_z = max(0.0, -VERTEX.z);
+	float depth_soft = smoothstep(0.0, 0.20, scene_z - frag_z);
+	float floor_soft = smoothstep(0.02, 0.11, v_world_y);
 	float shape = (body * 0.72 + outer_glow * 0.84 + outer_bevel * 0.55 + outer_razor * 1.24 + speed_lines * 0.38 + wake_embers * 0.88)
-		* lead_mask * trail_mask * tip_fade;
+		* lead_mask * trail_mask * tip_fade * depth_soft * floor_soft;
 	float a = clamp(shape * v_color.a, 0.0, 1.0);
 	if (a < 0.004) {
 		discard;
@@ -897,7 +1124,7 @@ void fragment() {
 		vec3 blaze = mix(lin_rgb, vec3(1.0, 0.93, 0.86), pow(clamp(outer_razor + crack_vein * 0.6, 0.0, 1.0), 2.4) * 0.48) * gain * 1.42;
 		float void_mix = clamp(core_solid * (1.0 - clamp(outer_razor * 1.18 + crack_vein * 1.05, 0.0, 1.0)), 0.0, 1.0);
 		col = mix(blaze * rim_fire, obsidian, void_mix);
-		a = clamp(max(a, (core_solid * 0.98 + inner_teeth * 0.85) * lead_mask * trail_mask * tip_fade * v_color.a), 0.0, 0.98);
+		a = clamp(max(a, (core_solid * 0.98 + inner_teeth * 0.85) * lead_mask * trail_mask * tip_fade * depth_soft * floor_soft * v_color.a), 0.0, 0.98);
 	} else {
 		float hot = clamp(outer_razor * 1.05 + outer_bevel * 0.48 + outer_glow * 0.34 + speed_lines * 0.34 + wake_sparks * 0.65, 0.0, 1.0);
 		// Subtle chromatic blade fringe: cool-steel inner body -> warm-blazing outer bevel -> white-hot razor
@@ -1483,10 +1710,14 @@ void vertex() {
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
 
-	// Tangent-space view vector on the horizontal XZ decal plane for true parallax-occluded fissures
+	// Tangent-space view vector + world-space distance-adaptive anti-Z-fighting micro-lift
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 cam_pos = INV_VIEW_MATRIX[3].xyz;
 	vec3 to_cam = cam_pos - world_pos;
+	float lift = clamp(length(to_cam) * 0.00055, 0.0, 0.022);
+	if (abs(determinant(MODEL_MATRIX)) > 1e-8) {
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(world_pos + vec3(0.0, lift, 0.0), 1.0)).xyz;
+	}
 	vec3 lx = MODEL_MATRIX[0].xyz;
 	vec3 ly = MODEL_MATRIX[1].xyz;
 	vec3 lz = MODEL_MATRIX[2].xyz;
@@ -1707,6 +1938,7 @@ uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 varying vec4 v_color;
 varying vec4 v_custom;
 varying vec2 v_light2;
+varying float v_world_y;
 
 void vertex() {
 	v_color = COLOR;
@@ -1739,10 +1971,14 @@ void vertex() {
 	vec3 cam_r = INV_VIEW_MATRIX[0].xyz;
 	vec3 cam_u = INV_VIEW_MATRIX[1].xyz;
 	vec3 cam_f = INV_VIEW_MATRIX[2].xyz;
+	vec3 wr = (cam_r * right2.x + cam_u * right2.y) * sx;
+	vec3 wu = (cam_r * up2.x + cam_u * up2.y) * sy;
+	vec3 wf = cam_f * sz;
+	v_world_y = (MODEL_MATRIX[3].xyz + wr * VERTEX.x + wu * VERTEX.y + wf * VERTEX.z).y;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-		vec4((cam_r * right2.x + cam_u * right2.y) * sx, 0.0),
-		vec4((cam_r * up2.x + cam_u * up2.y) * sy, 0.0),
-		vec4(cam_f * sz, 0.0),
+		vec4(wr, 0.0),
+		vec4(wu, 0.0),
+		vec4(wf, 0.0),
 		MODEL_MATRIX[3]
 	);
 }
@@ -1824,7 +2060,7 @@ void fragment() {
 		col = shaded + erdtree_sun * thin_rim * (0.24 + ember_amt * 0.72);
 	}
 
-	float a = clamp(mask * v_color.a, 0.0, 0.96);
+	float a = clamp(mask * v_color.a * smoothstep(-0.04, 0.16, v_world_y), 0.0, 0.96);
 	if (a < 0.004) { discard; }
 	ALBEDO = col;
 	ALPHA = a;
@@ -1843,6 +2079,7 @@ uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 varying vec4 v_color;
 varying vec4 v_custom;
 varying vec3 v_local;
+varying float v_world_y;
 
 float sd_hex_grid(vec2 p) {
 	vec2 r = vec2(1.0, 1.73205);
@@ -1863,6 +2100,7 @@ void vertex() {
 	float phase = age * 9.0 + TIME * 3.5;
 	float wave = sin(VERTEX.x * 5.0 + phase) * cos(VERTEX.y * 5.0 - phase * 0.8) * sin(VERTEX.z * 5.0 + phase * 0.6);
 	VERTEX += NORMAL * (wave * turb * 0.14);
+	v_world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
 void fragment() {
@@ -1894,7 +2132,7 @@ void fragment() {
 
 	float erode = smoothstep(age * 0.70, age * 0.70 + 0.32, plasma + fresnel * 0.72);
 	float face_scale = FRONT_FACING ? 1.0 : 0.55;
-	float a = clamp(pattern * erode * v_color.a * 0.64 * face_scale, 0.0, 0.88);
+	float a = clamp(pattern * erode * v_color.a * 0.64 * face_scale * smoothstep(-0.04, 0.14, v_world_y), 0.0, 0.88);
 	if (a < 0.003) { discard; }
 
 	float gain = 0.46 + log2(1.0 + hdr) * 0.52;
@@ -1916,6 +2154,7 @@ uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 
 varying vec4 v_color;
 varying vec4 v_custom;
+varying float v_world_y;
 
 void vertex() {
 	v_color = COLOR;
@@ -1951,6 +2190,7 @@ void vertex() {
 		pos.xz *= 1.0 + 0.22 * pow(max(0.0, 1.0 - h), 2.5);
 	}
 	VERTEX = pos;
+	v_world_y = (MODEL_MATRIX * vec4(pos, 1.0)).y;
 }
 
 void fragment() {
@@ -2021,7 +2261,7 @@ void fragment() {
 		alpha_mul = 0.50;
 	}
 
-	float a = clamp(mask * v_color.a * alpha_mul, 0.0, 0.78);
+	float a = clamp(mask * v_color.a * alpha_mul * smoothstep(-0.03, 0.14, v_world_y), 0.0, 0.78);
 	if (a < 0.003) { discard; }
 	float gain = (style == 3) ? (0.54 + log2(1.0 + hdr) * 0.64) : (0.42 + log2(1.0 + hdr) * 0.50);
 	vec3 lin_rgb = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2));
@@ -2041,10 +2281,17 @@ uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
 
 varying vec4 v_color;
 varying vec4 v_custom;
+varying float v_world_y;
 
 void vertex() {
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (wp.y < 0.028 && abs(determinant(MODEL_MATRIX)) > 1e-8) {
+		wp.y = 0.028;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+	}
+	v_world_y = wp.y;
 }
 
 void fragment() {
@@ -2082,8 +2329,9 @@ void fragment() {
 	float wake_sparks = smoothstep(0.70, 0.94, brush_hi.a) * wake_zone * 1.15;
 	float wake_embers = clamp(smoothstep(0.54, 0.86, brush_hi.b * 0.65 + brush_lo.r * 0.35) * wake_zone * 0.85 + wake_sparks, 0.0, 1.35);
 
+	float floor_soft = smoothstep(0.02, 0.11, v_world_y);
 	float shape = (body * 0.72 + outer_glow * 0.84 + outer_bevel * 0.55 + outer_razor * 1.24 + speed_lines * 0.38 + wake_embers * 0.88)
-		* lead_mask * trail_mask * tip_fade;
+		* lead_mask * trail_mask * tip_fade * floor_soft;
 	float a = clamp(shape * v_color.a, 0.0, 1.0);
 	if (a < 0.004) { discard; }
 
@@ -2100,7 +2348,7 @@ void fragment() {
 		float rim_fire = clamp(outer_razor * 1.65 + outer_teeth * 1.22 + inner_teeth * 1.22 + wake_embers * 1.30 + crack_vein * 1.35, 0.0, 2.0);
 		vec3 blaze = mix(lin_rgb, vec3(1.0, 0.93, 0.86), pow(clamp(outer_razor + crack_vein * 0.6, 0.0, 1.0), 2.4) * 0.48) * gain * 1.42;
 		col = mix(blaze * rim_fire, vec3(0.002, 0.001, 0.004), clamp(core_solid * (1.0 - clamp(outer_razor * 1.18 + crack_vein * 1.05, 0.0, 1.0)), 0.0, 1.0));
-		a = clamp(max(a, (core_solid * 0.98 + inner_teeth * 0.85) * lead_mask * trail_mask * tip_fade * v_color.a), 0.0, 0.98);
+		a = clamp(max(a, (core_solid * 0.98 + inner_teeth * 0.85) * lead_mask * trail_mask * tip_fade * floor_soft * v_color.a), 0.0, 0.98);
 	} else {
 		float hot = clamp(outer_razor * 1.05 + outer_bevel * 0.48 + outer_glow * 0.34 + speed_lines * 0.34 + wake_sparks * 0.65, 0.0, 1.0);
 		float cool_bias = smoothstep(0.08, 0.48, lin_rgb.b - lin_rgb.r);
@@ -2250,6 +2498,10 @@ void vertex() {
 	v_custom = INSTANCE_CUSTOM;
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - world_pos;
+	float lift = clamp(length(to_cam) * 0.00055, 0.0, 0.022);
+	if (abs(determinant(MODEL_MATRIX)) > 1e-8) {
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(world_pos + vec3(0.0, lift, 0.0), 1.0)).xyz;
+	}
 	vec3 lx = normalize(MODEL_MATRIX[0].xyz + vec3(1e-5, 0.0, 0.0));
 	vec3 ly = normalize(MODEL_MATRIX[1].xyz + vec3(0.0, 1e-5, 0.0));
 	vec3 lz = normalize(MODEL_MATRIX[2].xyz + vec3(0.0, 0.0, 1e-5));

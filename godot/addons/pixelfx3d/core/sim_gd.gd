@@ -629,7 +629,7 @@ func register_recipe(recipe_id: int, bytecode: PackedFloat32Array) -> bool:
 		ld.seamless_loop = ld.is_stream and rec.is_loop and ld.t0 <= 0.001 and ld.t1 >= 0.999
 		ld.is_streak = (ld.style == SCHEMA.PARTICLE_STREAK) or (ld.stretch > 1.05)
 		ld.is_soft = (ld.target_batch == SCHEMA.BATCH_PARTICLE_ALPHA)
-		ld.can_scene_col = (ld.emit_mode != SCHEMA.EMIT_ORBIT and ld.emit_mode != SCHEMA.EMIT_IMPLODE)
+		ld.can_scene_col = true
 		ld.has_motion = (absf(ld.spd) > 1e-3 or absf(ld.grav) > 1e-3 or absf(ld.swirl) > 1e-3
 			or ld.emit_mode == SCHEMA.EMIT_ORBIT or ld.emit_mode == SCHEMA.EMIT_IMPLODE)
 		ld.solid_grav_tumble = (ld.grav < -0.05 and (ld.style == SCHEMA.SOLID_ROCK or ld.style == SCHEMA.SOLID_SHARD))
@@ -1997,12 +1997,17 @@ func step_and_pack_v4(
 						var sa := sin(ang); var ca := cos(ang)
 						var ang_y := ang + vi.z
 						var lpos := Vector3(p0_v3.x + ca * pi.x, p0_v3.y + sin(ang_y) * pi.y + pi.z, p0_v3.z + sa * pi.x)
+						var lvy := cos(ang_y) * pi.y * vi.x
+						if lpos.y < floor_y:
+							lpos.y = floor_y
+							if lvy < 0.0:
+								lvy = 0.0
 						var wpos := xform * lpos
 						var wvel := Vector3.ZERO
 						var hdr_eval := hdr
 
 						if need_vel:
-							wvel = rot_b * Vector3(-sa * pi.x * vi.x, cos(ang_y) * pi.y * vi.x, ca * pi.x * vi.x)
+							wvel = rot_b * Vector3(-sa * pi.x * vi.x, lvy, ca * pi.x * vi.x)
 							if use_intel:
 								var rp := cache.r_pack[i]
 								if _apply_particle_intel_fast(
@@ -2012,6 +2017,15 @@ func step_and_pack_v4(
 									wpos = Vector3(_out_px, _out_py, _out_pz)
 									wvel = Vector3(_out_vx, _out_vy, _out_vz)
 									hdr_eval = hdr * _out_energy_boost
+							if use_scene_col:
+								var rp := cache.r_pack[i]
+								_apply_scene_colliders_fast(
+									base_wpos.x, base_wpos.y, base_wpos.z,
+									wpos.x, wpos.y, wpos.z, wvel.x, wvel.y, wvel.z,
+									is_soft, rp.x, rp.y, rp.z
+								)
+								wpos = Vector3(_out_px, _out_py, _out_pz)
+								wvel = Vector3(_out_vx, _out_vy, _out_vz)
 							if not wpos.is_finite():
 								continue
 
@@ -2102,13 +2116,18 @@ func step_and_pack_v4(
 							rdz = uv.x * ss + uv.z * cs
 						var rem := 1.0 - pu * pu
 						var lpos := Vector3(p0_v3.x + rdx * rem, p0_v3.y + uv.y * rem, p0_v3.z + rdz * rem)
+						var vm := -(0.6 + 2.0 * pu)
+						var lvy := uv.y * vm
+						if lpos.y < floor_y:
+							lpos.y = floor_y
+							if lvy < 0.0:
+								lvy = 0.0
 						var wpos := xform * lpos
 						var wvel := Vector3.ZERO
 						var hdr_eval := hdr
 
 						if need_vel:
-							var vm := -(0.6 + 2.0 * pu)
-							wvel = rot_b * Vector3(rdx * vm, uv.y * vm, rdz * vm)
+							wvel = rot_b * Vector3(rdx * vm, lvy, rdz * vm)
 							if use_intel:
 								var rp := cache.r_pack[i]
 								if _apply_particle_intel_fast(
@@ -2118,6 +2137,15 @@ func step_and_pack_v4(
 									wpos = Vector3(_out_px, _out_py, _out_pz)
 									wvel = Vector3(_out_vx, _out_vy, _out_vz)
 									hdr_eval = hdr * _out_energy_boost
+							if use_scene_col:
+								var rp := cache.r_pack[i]
+								_apply_scene_colliders_fast(
+									base_wpos.x, base_wpos.y, base_wpos.z,
+									wpos.x, wpos.y, wpos.z, wvel.x, wvel.y, wvel.z,
+									is_soft, rp.x, rp.y, rp.z
+								)
+								wpos = Vector3(_out_px, _out_py, _out_pz)
+								wvel = Vector3(_out_vx, _out_vy, _out_vz)
 							if not wpos.is_finite():
 								continue
 
@@ -2997,6 +3025,9 @@ func step_and_pack_v4(
 					if not (pa > 1e-4):
 						continue
 					var wpos := xform * Vector3(ld.p0x + ld.dpx * ue, ld.base_py + ld.dpy * ue, ld.p0z + ld.dpz * ue)
+					var sol_floor := ipy + 0.05 * total_scale
+					if wpos.y < sol_floor:
+						wpos.y = sol_floor
 					if not wpos.is_finite():
 						continue
 					n4 += 1
@@ -3092,6 +3123,10 @@ func step_and_pack_v4(
 							var ang_y := ang + vi.z
 							lpos = Vector3(p0_v3.x + ca * pi.x, p0_v3.y + sin(ang_y) * pi.y + pi.z, p0_v3.z + sa * pi.x)
 							cvel = Vector3(-sa * pi.x * vi.x, cos(ang_y) * pi.y * vi.x, ca * pi.x * vi.x)
+							if lpos.y < floor_y:
+								lpos.y = floor_y
+								if cvel.y < 0.0:
+									cvel.y = 0.0
 						elif is_implode:
 							var uv := p_init[i]
 							var rdx := uv.x; var rdz := uv.z
@@ -3103,6 +3138,10 @@ func step_and_pack_v4(
 							lpos = Vector3(p0_v3.x + rdx * rem, p0_v3.y + uv.y * rem, p0_v3.z + rdz * rem)
 							var vm := -(0.6 + 2.0 * pu)
 							cvel = Vector3(rdx * vm, uv.y * vm, rdz * vm)
+							if lpos.y < floor_y:
+								lpos.y = floor_y
+								if cvel.y < 0.0:
+									cvel.y = 0.0
 						else:
 							var dint: float; var gdisp: float; var edrag: float
 							if has_drag:
@@ -3403,7 +3442,7 @@ func step_and_pack_v4(
 						var o5 := c6 * 5
 						c6 += 1
 						b6[o5]     = Vector4(glow_rad, 0.0, 0.0, wpos.x)
-						b6[o5 + 1] = Vector4(0.0, 1.0, 0.0, ipy + 0.025)
+						b6[o5 + 1] = Vector4(0.0, 1.0, 0.0, ipy + 0.024 + float(li & 15) * 0.0015)
 						b6[o5 + 2] = Vector4(0.0, 0.0, glow_rad, wpos.z)
 						b6[o5 + 3] = Vector4(col.x, col.y, col.z, ga)
 						b6[o5 + 4] = Vector4(u, float(SCHEMA.DECAL_GLOW), glow_hdr, 1.0)
@@ -3437,8 +3476,11 @@ func step_and_pack_v4(
 				var cust := Vector4(ue, ld.stretch, ld.hdr, ld.ribbon_cw)
 				var count := ld.count
 
+				var rib_floor := ipy + 0.06 * total_scale
 				if count <= 1:
 					var wpos := xform * lp_b
+					if wpos.y < rib_floor:
+						wpos.y = rib_floor
 					if wpos.is_finite():
 						n2 += 1
 						if c2 < cap2:
@@ -3460,6 +3502,8 @@ func step_and_pack_v4(
 							lp_b.z + (rv.z - 0.5) * sp * 0.35
 						)
 						var wpos := xform * lpos
+						if wpos.y < rib_floor:
+							wpos.y = rib_floor
 						if not wpos.is_finite():
 							continue
 						n2 += 1
@@ -3501,8 +3545,11 @@ func step_and_pack_v4(
 				var cust := Vector4(u, ld.style_f, ld.hdr, ld.turb)
 				var count := ld.count
 
+				var sh_floor := ipy + 0.04 * total_scale
 				if count <= 1:
 					var wpos := xform * lp_b
+					if wpos.y < sh_floor:
+						wpos.y = sh_floor
 					if wpos.is_finite():
 						n3 += 1
 						if c3 < cap3:
@@ -3517,6 +3564,8 @@ func step_and_pack_v4(
 					for i in count:
 						var off := va[i]; var meta_v := vb[i]
 						var wpos := xform * (lp_b + off)
+						if wpos.y < sh_floor:
+							wpos.y = sh_floor
 						if not wpos.is_finite():
 							continue
 						n3 += 1
@@ -3555,8 +3604,11 @@ func step_and_pack_v4(
 				var cust := Vector4(u, ld.style_f, ld.hdr, ld.arc_span)
 				var count := ld.count
 
+				var decal_floor := ipy + 0.014
+				var decal_bias := float(li & 15) * 0.0018
 				if count <= 1:
 					var wpos := xform * lp_b
+					wpos.y = maxf(wpos.y, decal_floor) + decal_bias
 					if wpos.is_finite():
 						n6 += 1
 						if c6 < cap6:
@@ -3570,6 +3622,7 @@ func step_and_pack_v4(
 					var va := sc.a; var vb := sc.b
 					for i in count:
 						var wpos := xform * (lp_b + va[i])
+						wpos.y = maxf(wpos.y, decal_floor + float(i) * 0.002 * total_scale) + decal_bias
 						if not wpos.is_finite():
 							continue
 						n6 += 1
@@ -3624,9 +3677,14 @@ func step_and_pack_v4(
 				var bv := av + dv
 				var count := ld.count
 
+				var beam_floor := ipy + 0.02
 				if count <= 1:
 					var wa := xform * av
 					var wb := xform * bv
+					if wa.y < beam_floor:
+						wa.y = beam_floor
+					if wb.y < beam_floor:
+						wb.y = beam_floor
 					if wa.is_finite() and (wb - wa).length_squared() >= 1e-10:
 						n5 += 1
 						if c5 < cap5:
@@ -3650,6 +3708,10 @@ func step_and_pack_v4(
 						var ofv := tx_v * ov.x + tz_v * ov.y
 						var wa := xform * (av + ofv)
 						var wb := xform * (bv + ofv * 1.15)
+						if wa.y < beam_floor:
+							wa.y = beam_floor
+						if wb.y < beam_floor:
+							wb.y = beam_floor
 						if wa.is_finite() and (wb - wa).length_squared() >= 1e-10:
 							n5 += 1
 							if c5 < cap5:
@@ -3754,9 +3816,14 @@ func step_and_pack_v4(
 				var cust_main := Vector4(u, bolt_style_f, ld.hdr, ld.swirl)
 				var b_pts := bc.pts
 				var b_mw := bc.mid_w
+				var bolt_floor := ipy + 0.02
 				var prev_w := xform * b_pts[0]
+				if prev_w.y < bolt_floor:
+					prev_w.y = bolt_floor
 				for sk in range(1, segs + 1):
 					var cw := xform * b_pts[sk]
+					if cw.y < bolt_floor:
+						cw.y = bolt_floor
 					var mid_w := b_mw[sk - 1]
 					if prev_w.is_finite() and (cw - prev_w).length_squared() >= 1e-10:
 						n5 += 1
@@ -3769,6 +3836,12 @@ func step_and_pack_v4(
 					var w0 := xform * bc.f0[fk]
 					var w1 := xform * bc.f1[fk]
 					var w2 := xform * bc.f2[fk]
+					if w0.y < bolt_floor:
+						w0.y = bolt_floor
+					if w1.y < bolt_floor:
+						w1.y = bolt_floor
+					if w2.y < bolt_floor:
+						w2.y = bolt_floor
 					var fa1 := pa * 0.85
 					if fa1 > 1e-4 and w0.is_finite() and (w1 - w0).length_squared() >= 1e-10:
 						n5 += 1
@@ -4262,6 +4335,36 @@ func _apply_scene_colliders_fast(
 					wpx = cx + rx * new_r; wpz = cz + rz * new_r
 				if wpy < floor_clamp:
 					wpy = floor_clamp
+
+	# 2nd-pass strict post-deflection non-penetration (cylinders then shields, 1:1 with pixelfx3d_native.cpp)
+	if deflected and _collider_count > 1:
+		for ci in range(_col_n_shields, _col_n_cyl_end):
+			if wpy < _col_ylo_p[ci] or wpy > _col_yhi_p[ci]:
+				continue
+			var cx := _col_a[ci]; var cz := _col_c[ci]
+			var surf_r := _col_surf_r[ci]
+			var dx := wpx - cx; var dz := wpz - cz
+			var d2 := dx * dx + dz * dz
+			if d2 < _col_surf_r2[ci]:
+				if d2 > 1e-10:
+					var inv_d := surf_r / sqrt(d2)
+					wpx = cx + dx * inv_d
+					wpz = cz + dz * inv_d
+				else:
+					wpx = cx + surf_r
+		for ci in _col_n_shields:
+			var cx := _col_a[ci]; var cy := _col_b[ci]; var cz := _col_c[ci]
+			var nx := _col_d[ci]; var ny := _col_e[ci]; var nz := _col_f[ci]
+			var d_sh := (wpx - cx) * nx + (wpy - cy) * ny + (wpz - cz) * nz
+			if d_sh >= -0.10 and d_sh < 0.05:
+				var tgx := (wpx - cx) - nx * d_sh
+				var tgy := (wpy - cy) - ny * d_sh
+				var tgz := (wpz - cz) - nz * d_sh
+				if tgx * tgx + tgy * tgy + tgz * tgz <= _col_rad2[ci]:
+					var fix := 0.05 - d_sh
+					wpx += nx * fix; wpy += ny * fix; wpz += nz * fix
+		if wpy < floor_clamp:
+			wpy = floor_clamp
 
 	if not is_finite(wpx + wpy + wpz):
 		wpx = wpx_in; wpy = wpy_in; wpz = wpz_in
