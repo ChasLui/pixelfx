@@ -36,6 +36,7 @@ var _counts := PackedInt32Array()
 var _last_counts := PackedInt32Array()
 var _last_shake := 0.0
 var _light_nodes: Array[OmniLight3D] = []
+var _arena_colliders_buf := PackedFloat32Array()
 
 func _enter_tree() -> void:
 	if not is_in_group("pixelfx3d_manager"):
@@ -69,6 +70,7 @@ func _exit_tree() -> void:
 	_using_native = false
 	_uploaded_native = false
 	_uploaded_gd = false
+	_arena_colliders_buf = PackedFloat32Array()
 
 func _clear_backends_and_visuals() -> void:
 	if _native != null:
@@ -217,6 +219,11 @@ func _select_backend() -> void:
 			if not _uploaded_native:
 				_upload_recipes_to(_native)
 				_uploaded_native = true
+			if _native.has_method("set_colliders"):
+				if _arena_colliders_buf.is_empty():
+					_native.call("clear_colliders")
+				else:
+					_native.call("set_colliders", _arena_colliders_buf)
 			return
 
 	_using_native = false
@@ -225,6 +232,10 @@ func _select_backend() -> void:
 	if not _uploaded_gd:
 		_upload_recipes_to(_sim_gd)
 		_uploaded_gd = true
+	if _arena_colliders_buf.is_empty():
+		_sim_gd.clear_colliders()
+	else:
+		_sim_gd.set_colliders(_arena_colliders_buf)
 
 func _upload_recipes_to(backend: Object) -> void:
 	backend.call("clear_recipes")
@@ -344,6 +355,26 @@ func despawn(handle: int) -> void:
 func clear_all() -> void:
 	_ensure_init()
 	_clear_backends_and_visuals()
+
+func set_arena_colliders(data: PackedFloat32Array) -> void:
+	_arena_colliders_buf = data.duplicate() if not data.is_empty() else PackedFloat32Array()
+	if _native != null and _native.has_method("set_colliders"):
+		if _arena_colliders_buf.is_empty():
+			_native.call("clear_colliders")
+		else:
+			_native.call("set_colliders", _arena_colliders_buf)
+	if _sim_gd != null:
+		if _arena_colliders_buf.is_empty():
+			_sim_gd.clear_colliders()
+		else:
+			_sim_gd.set_colliders(_arena_colliders_buf)
+
+func clear_arena_colliders() -> void:
+	_arena_colliders_buf = PackedFloat32Array()
+	if _native != null and _native.has_method("clear_colliders"):
+		_native.call("clear_colliders")
+	if _sim_gd != null:
+		_sim_gd.clear_colliders()
 
 func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
 	var b := _backend()

@@ -153,24 +153,30 @@ In `godot/demo3d.gd`, choreography couples directly with:
 - **Real hit-stop time dilation** (`0.04..1.0`, capped at `0.18s` wall-clock) aligned to impact contact
 - **Non-intrusive Action Camera** (`C` hotkey, `?actcam=0/1`, `window.pixelfx3dCmd.actcam`)
 
-## 100x 3D Physics Engine
+## 100x 3D Physics & Collision Engine
 
-### Core Analytic Particle, Fluid & Solid Physics (`pixelfx3d_native.cpp` & `sim_gd.gd`)
+### Core Analytic Particle, Fluid, Solid & Scene-Collider Physics (`pixelfx3d_native.cpp` & `sim_gd.gd`)
 
 Both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixelfx3d/core/sim_gd.gd` implement 1:1 identical deterministic analytical physics with **zero extra draw calls** and **100% time-scrubbability** (`set_fx_time`):
 
 - **Analytical Multi-Bounce Ground Plane Collision**: Closed-form / 2-iteration Newton solver resolving up to 3 ground bounces followed by Coulomb sliding deceleration to rest, with material-differentiated restitution and friction across `KIND_SOLID` tumbling rocks/crystals, rough-basalt ricocheting sparks, droplets, and fluid wall-jet radial ground impingement + Kelvin-Helmholtz roll-up for smoke and ash.
+- **1:1 Analytical Particle-vs-Scene Collider Deflection (`set_colliders` / `clear_colliders`)**: Cache-friendly 8-float packed collider buffer (up to 32 colliders, forwarded through `Pixelfx3DManager.set_arena_colliders`) with zero-overhead fast path when empty:
+  - **Type 1 (Vertical Capsule/Cylinder)**: Knight bodies, 15 Gothic pillars, and 4 standing braziers — swept entry chord + penetration normal reflection for hard sparks/shards, smooth tangential silhouette wrap-around for volumetric smoke/dust.
+  - **Type 2 (Oriented Shield Disc / Deflector Plane)**: Knight Gothic Heater Shield — swept segment-plane intersection + specular reflection (`e = 0.78`) spraying fireballs, sparks, and shards off the shield face.
+  - **Type 3 (Arena Outer Curb Containment)**: Inward cylindrical containment reflection keeping high-speed particles inside the sanctuary perimeter.
 - **Divergence-Free 3D Solenoidal Curl-Noise Turbulence**: Analytical `∇ × ψ` vector-potential turbulence (`max|∇·v| = 4.77e-4`) keeping volumetric smoke, embers, and arcane streams incompressible and swirl-coherent.
 
-### Real-Time Arena Physics Engine (`godot/addons/pixelfx3d/core/physics_3d.gd`)
+### Real-Time Arena Physics & 100x Collision Engine (`godot/addons/pixelfx3d/core/physics_3d.gd`)
 
-`godot/addons/pixelfx3d/core/physics_3d.gd` runs a zero-`RigidBody3D` Structure-of-Arrays (SOA) physics engine safe across both **WebGL 2.0** and **Metal 4.0** (toggled via `P`, `?physics=0/1`, or `window.pixelfx3dCmd.physics`):
+`godot/addons/pixelfx3d/core/physics_3d.gd` runs a zero-`RigidBody3D`, zero-hot-loop-allocation Structure-of-Arrays (SOA) collision & physics engine safe across both **WebGL 2.0** and **Metal 4.0** (toggled via `P`, `?physics=0/1`, or `window.pixelfx3dCmd.physics`):
 
-- **160-Slot Rigid-Body Debris `MultiMesh` + 28 Persistent Ambient Floor Pebbles**: Sculpted 20-face fractured basalt/ice/magma shards colliding against the arena floor, outer curb, 15 stone pillars, 4 iron braziers, and both knight capsules.
-- **240-Slot Velocity-Stretched Ricochet Spark & Impact-Dust `MultiMesh`**: Spawns secondary bounce sparks on heavy impacts.
-- **9 Dynamic 3D Force Field Archetypes**: Mapped across all 244 effects (expanding spherical blast wavefront, vortex suction, directional wind/slash cone, crater upheaval, and more).
-- **Verlet Cloth Banners & Cloak Coupling**: 2 Gothic Verlet Cloth Sanctuary War Banners (`6x9` each = `108` Verlet vertices with live smooth normals) plus 2-chain knight cloak coupling.
-- **6-DOF Second-Order Spring-Damper Camera Rig**: Physical recoil, shockwave shake, and damped recovery layered cleanly over orbit controls.
+- **256-Slot Rigid-Body Debris `MultiMesh` + 3D Spatial-Hash Broadphase + Secondary Shattering**: Zero-alloc flat SOA spatial grid (`0.65 m` cells, 512-entry power-of-2 bitmask) resolving true pairwise debris-vs-debris rigid-body collisions (Baumgarte positional separation, restitution, Coulomb tangential friction, real angular velocity torque coupling, and sleep-island wake-up for 28 persistent ambient floor pebbles). High-energy impacts (`vn > 6.5 m/s`) fracture large basalt/ice/magma chunks into 2–3 spinning secondary splinters + spark fans.
+- **Swept-Segment Continuous Collision Detection (CCD)**: Tracks `prev_pos -> pos` for both debris and `384`-slot ricochet sparks so `35+ m/s` fragments and sparks never tunnel through thin `0.08 m` Gothic shields, swinging blades, braziers, or pillars.
+- **Articulated Multi-Primitive Combat Colliders & Geometric Weapon Contact Solver**: Collides debris and sparks against each knight's Torso capsule, Helm sphere, world-aligned Gothic Heater Shield OBB, and linearly-interpolated Swept Greatsword Capsule (`prev_blade -> blade`, physically batting mid-air rocks with real blade velocity). Automatically detects `blade-vs-blade`, `blade-vs-shield`, `blade-vs-armor`, and `blade-vs-floor` contacts, erupting pinpoint spark fans and contact marks.
+- **Complete Static Arena Geometry**: Collides debris, sparks, and cloth against 15 fluted pillars + square plinth OBBs, 4 standing braziers + elevated fire bowls (impacts knock loose glowing golden embers), 7 fallen column drum capsules, and 30 masonry slab & ruined balustrade curb OBBs (preserving the 4 open sanctuary gaps).
+- **Verlet Cloth-vs-Geometry & Cloak Coupling**: 2 Gothic Verlet Cloth Sanctuary War Banners (`6x9` each = `108` vertices with live smooth normals) colliding against their own iron flagpoles, stone plinths, knights, and fast flying debris, plus 2-chain knight cloak coupling.
+- **64-Slot Surface-Aligned Contact Impact Marks `MultiMesh`**: Lightweight additive contact rings, shield parry flares, blade clash stars, and stone chip flashes stamped directly onto the exact 3D collision plane normal.
+- **9 Dynamic 3D Force Field Archetypes & 6-DOF Spring-Damper Camera Rig**: Mapped across all 244 effects with damped recoil, look lag, roll tilt, and FOV impulse.
 
 ## Architecture
 
@@ -181,10 +187,10 @@ Both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixe
 | 7-batch HDR shaders + noise atlas | `godot/addons/pixelfx3d/core/shaders_3d.gd` | `WeakRef`-cached seamless mipmapped 256x256 RGBA8 noise atlas (FBM / toroidal Voronoi / curl streak / grit) driving 7 spatial shaders: `PARTICLE_ADD`, `PARTICLE_ALPHA` (3D normal-mapped smoke + depth fade), `SLASH_RIBBON` (calligraphic crescent + `dark_core`), `SHELL_ADD` (`hint_screen_texture` refraction + contact rim), `SHELL_SOLID` (crystal & magma parallax), `BEAM_CYL` (double-helix + soft floor fade), `GROUND_DECAL` (4-layer parallax cracks, 24-glyph Great Rune, frost, ripples, hex) |
 | Procedural meshes & 17-joint knights | `godot/addons/pixelfx3d/core/meshes_3d.gd` | 100% CW outward procedural meshes (`quad`, 504-tri beveled `ribbon`, 1656-tri `shell`, 196-tri 5-shard `solid`, 784-tri `beam`, `decal`) + 17-joint articulated Damascus-steel PBR knights (`build_tarnished_dummy`) with Gothic Heater Shield, cloned Fresnel `hit_flash`/`status_tint` shader materials, `_SHADER_CLOAK_WIND`, and trail/ghost helpers |
 | 3D combat choreography | `godot/addons/pixelfx3d/core/act_3d.gd` | Deterministic, time-scrubbable keyframe + easing + blade-lag engine mapping all 244 effects across 36 Elden Ring combat & ceremonial archetypes |
-| Real-time SOA arena physics | `godot/addons/pixelfx3d/core/physics_3d.gd` | Zero-`RigidBody3D` SOA engine (WebGL2 + Metal safe): 160-slot fractured debris + 28 ambient pebbles, 240-slot ricochet sparks/dust, 9 force field archetypes, 2 Gothic Verlet cloth banners (`108` verts), knight cloak coupling, and 6-DOF spring-damper camera rig |
-| C++17 native kernel | `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` | Deterministic analytical multi-bounce ground collision (up to 3 bounces + Coulomb slide + fluid wall-jet/Kelvin-Helmholtz roll-up), 3D solenoidal curl-noise turbulence (`∇ × ψ`), 4th-order Taylor small-drag expansion, P-core worker pool with `seq_cst` wake & `dispatch_mu_` serialization, strict type & `std::isfinite` guards, writes 20-float/instance `MultiMesh` buffers directly |
-| Pure GDScript fallback | `godot/addons/pixelfx3d/core/sim_gd.gd` | 1:1 analytical fallback (matching bounce, fluid impingement, and curl-noise physics) automatically selected when no native library is built or when `use_native = false` / `PFX3D_NO_NATIVE=1` |
-| Scene manager & player | `godot/addons/pixelfx3d/manager_3d.gd`, `godot/addons/pixelfx3d/player_3d.gd` | Manages the 7 `MultiMeshInstance3D` batches (`top_level = true`, zero-wipe dynamic resize), Top-8 dynamic `OmniLight3D` pool, and per-node playback lifecycle |
+| Real-time SOA arena physics & collision | `godot/addons/pixelfx3d/core/physics_3d.gd` | Zero-`RigidBody3D` SOA collision & physics engine (WebGL2 + Metal safe): 3D spatial-hash broadphase, 256-slot colliding/shattering debris + 28 ambient pebbles, 384-slot swept-CCD sparks/dust, articulated shield/blade/helm & combat contact solver, 56 static arena obstacles, cloth-vs-geometry (`108` verts), 64 surface-aligned contact marks, 9 force fields, and 6-DOF spring camera |
+| C++17 native kernel | `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` | Deterministic analytical multi-bounce ground collision (up to 3 bounces + Coulomb slide + fluid wall-jet/Kelvin-Helmholtz roll-up), 1:1 analytical particle-vs-scene collider deflection (`set_colliders` / `clear_colliders`, Type 1/2/3), 3D solenoidal curl-noise turbulence (`∇ × ψ`), P-core worker pool with `seq_cst` wake & `dispatch_mu_` serialization, strict `std::isfinite` guards |
+| Pure GDScript fallback | `godot/addons/pixelfx3d/core/sim_gd.gd` | 1:1 analytical fallback (matching ground bounce, scene-collider deflection, fluid impingement, and curl-noise physics) automatically selected when no native library is built or when `use_native = false` / `PFX3D_NO_NATIVE=1` |
+| Scene manager & player | `godot/addons/pixelfx3d/manager_3d.gd`, `godot/addons/pixelfx3d/player_3d.gd` | Manages the 7 `MultiMeshInstance3D` batches (`top_level = true`, zero-wipe dynamic resize), `set_arena_colliders` / `clear_arena_colliders`, Top-8 dynamic `OmniLight3D` pool, and per-node playback lifecycle |
 
 ## Building, Verification & Benchmarks
 
@@ -199,14 +205,15 @@ npm run build:native3d
 ### Verify All 244 3D Effects
 
 ```bash
-PFX3D_NO_NATIVE=1 npm run check:godot3d    # GDScript fallback: 244/244 parse + sim + choreography + physics
-npm run check:godot3d:native               # C++17 native + GDScript parity + worker pool + lifecycle
+PFX3D_NO_NATIVE=1 npm run check:godot3d    # GDScript fallback: 244/244 parse + sim + choreography + physics + collision
+npm run check:godot3d:native               # C++17 native + GDScript parity + collision + worker pool + lifecycle
 ```
 
 Both scripts drive `godot/verify_3d.gd` via `tools/check-godot3d.mjs`, verifying:
 
 - `ACT3D_OK checked=244 archetypes=36 rig_joints=17` (all 244 effects mapped to 36 archetypes on the 17-joint rig)
-- `PHYSICS3D_OK checked=244 fields=9 bounces=1342 cloth_verts=108` (`floor_bounce_ok=true`, 9 force field archetypes, 2 Verlet banners)
+- `PHYSICS3D_OK checked=244 fields=9 bounces=6984 cloth_verts=108` (`floor_bounce_ok=true`, 9 force field archetypes, 2 Verlet banners)
+- `COLLISION3D_OK math_checks=9 contacts=7055 pairs=92 weapon=25 shatters=7 gd_deflect=104 nat_deflect=104 parity_prim=0.000% parity_med=0.00170m restore_err=0.00000m` (spatial-hash equivalence, 2-rock momentum/separation, `35 m/s` swept CCD anti-tunneling, blade/shield/cloth contacts, and 1:1 GD↔Native analytical collider deflection parity)
 - GD↔Native primitive parity (`0.026%`), `0 NaN/Inf`, and `0` orphan leaks
 
 ### Performance Benchmark (244 Simultaneous 3D Effects)
@@ -216,16 +223,16 @@ npm run bench:godot3d                      # Headless ABC-CBA benchmark
 node tools/bench-godot3d.mjs --metal       # Real Metal GPU MultiMesh buffer upload benchmark
 ```
 
-Measured on Apple M1 Max (10 cores, macOS arm64, Metal 4.0, commit `1aa0d59`), ABC-CBA interleaved, 5 warmup + 30 measured ticks/mode (`dt = 1/60s`), measuring CPU simulation + `MultiMesh` upload across all 244 simultaneous effects with full analytical multi-bounce and solenoidal curl-noise physics active (`0.23%` instance parity vs. Naive):
+Measured on Apple M1 Max (10 cores, macOS arm64, Metal 4.0), ABC-CBA interleaved, 5 warmup + 30 measured ticks/mode (`dt = 1/60s`), measuring CPU simulation + `MultiMesh` upload across all 244 simultaneous effects with full analytical multi-bounce, scene-collider fast path, and solenoidal curl-noise physics active (`0.23%` instance parity vs. Naive):
 
 | Mode | Metal 4.0 Median (ms) | Scene Nodes | Draw Calls | Speedup vs. C++17 Native |
 | --- | ---: | ---: | ---: | ---: |
-| A. Naive `Node3D` (GDScript) | 95.441 | 21,401 | 15,296 | **86.65×** |
-| B. `MultiMesh` (GDScript) | 161.952 | 16 | 7 | **147.03×** |
-| C. `MultiMesh` (C++17 Native) | **1.101** | **16** | **7** | **1.00×** |
+| A. Naive `Node3D` (GDScript) | 126.578 | 21,401 | 15,296 | **81.11×** |
+| B. `MultiMesh` (GDScript) | 287.418 | 16 | 7 | **184.18×** |
+| C. `MultiMesh` (C++17 Native) | **1.560** | **16** | **7** | **1.00×** |
 
-- **Speedup (GD-MultiMesh / C++17 Native)**: **147.03×** (Metal 4.0, analytical bounce + solenoidal curl active)
-- **Speedup (Naive / C++17 Native)**: **86.65×** (Metal 4.0, `0.23%` instance parity)
+- **Speedup (GD-MultiMesh / C++17 Native)**: **184.18×** (Metal 4.0, analytical bounce + solenoidal curl active)
+- **Speedup (Naive / C++17 Native)**: **81.11×** (Metal 4.0, `0.23%` instance parity)
 - **Scene Node Reduction**: `21,401 -> 16` (**1,337.6×**)
 - **Draw Call Reduction**: `15,296 -> 7` (**2,185.1×**)
 

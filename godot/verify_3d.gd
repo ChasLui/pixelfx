@@ -231,6 +231,8 @@ func _run_verify() -> void:
 	var worker_pool_ok := false
 	var parity_diff_pct := 0.0
 	var floor_bounce_ok := true
+	var sim_native = null
+	var sim_gd = null
 	if native_available:
 		var nat_mgr = mgr_script.new()
 		nat_mgr.use_native = true
@@ -279,6 +281,7 @@ func _run_verify() -> void:
 		# 3. Direct buffer NaN/Inf inspection + floor-bounce check on Pixelfx3DNative
 		var nat = ClassDB.instantiate(&"Pixelfx3DNative")
 		if nat != null:
+			sim_native = nat
 			_verify_direct_sim("native", nat, compiled_map, durations, sample_fracs, cam, errors)
 			if not _verify_floor_bounce("native", nat, compiled_map, durations, cam, errors):
 				floor_bounce_ok = false
@@ -290,6 +293,7 @@ func _run_verify() -> void:
 	if sim_gd_script != null:
 		var sgd = sim_gd_script.new()
 		if sgd != null and sgd.has_method("step_and_pack") and sgd.has_method("register_recipe") and sgd.has_method("spawn_instance"):
+			sim_gd = sgd
 			_verify_direct_sim("sim_gd", sgd, compiled_map, durations, sample_fracs, cam, errors)
 			if not _verify_floor_bounce("sim_gd", sgd, compiled_map, durations, cam, errors):
 				floor_bounce_ok = false
@@ -324,6 +328,9 @@ func _run_verify() -> void:
 	if phys3d_script != null:
 		phys3d_info = _verify_physics3d(phys3d_script, lib, errors)
 
+	# 8. 3D Collision Subsystem & GD<->Native Analytical Deflection Parity verification
+	var col3d_info := _verify_collision3d(root, lib, sim_gd, sim_native, compiled_map, durations, errors)
+
 	var summary := {
 		"checked": target_ids.size(),
 		"compiled": compiled_map.size(),
@@ -342,6 +349,16 @@ func _run_verify() -> void:
 		"physics3d_ok": bool(phys3d_info.get("ok", false)),
 		"physics3d_checked": int(phys3d_info.get("checked", 0)),
 		"physics3d_bounces": int(phys3d_info.get("bounces", 0)),
+		"collision3d_ok": bool(col3d_info.get("ok", false)),
+		"collision3d_math_checks": int(col3d_info.get("math_checks", 0)),
+		"collision3d_contacts": int(col3d_info.get("contacts_total", 0)),
+		"collision3d_debris_pairs": int(col3d_info.get("debris_pairs_total", 0)),
+		"collision3d_weapon_contacts": int(col3d_info.get("weapon_contacts_total", 0)),
+		"collision3d_shatters": int(col3d_info.get("shatters_total", 0)),
+		"collision3d_gd_deflected": int(col3d_info.get("gd_deflected", 0)),
+		"collision3d_nat_deflected": int(col3d_info.get("nat_deflected", 0)),
+		"collision3d_parity_prim_pct": float(col3d_info.get("parity_prim_pct", 0.0)),
+		"collision3d_parity_median_m": float(col3d_info.get("parity_median_m", 0.0)),
 		"floor_bounce_ok": floor_bounce_ok,
 		"gd_zero_count": gd_zero_ids.size(),
 		"native_zero_count": native_zero_ids.size(),
@@ -988,6 +1005,453 @@ func _verify_floor_bounce(tag: String, sim, compiled_map: Dictionary, durations:
 	if total_checked_prims <= 0:
 		errors.append("[%s floor_bounce]: checked 0 particle/solid primitives across %d effects" % [tag, bounce_ids.size()])
 	return errors.size() == errs_before
+
+
+func _col_sim_snapshot(sim, cap: int, cam: Vector3, tag: String, errors: Array[String]) -> Dictionary:
+	var b0 := PackedFloat32Array(); b0.resize(cap * S.INSTANCE_STRIDE)
+	var b1 := PackedFloat32Array(); b1.resize(cap * S.INSTANCE_STRIDE)
+	var b2 := PackedFloat32Array(); b2.resize(cap * S.INSTANCE_STRIDE)
+	var b3 := PackedFloat32Array(); b3.resize(cap * S.INSTANCE_STRIDE)
+	var b4 := PackedFloat32Array(); b4.resize(cap * S.INSTANCE_STRIDE)
+	var b5 := PackedFloat32Array(); b5.resize(cap * S.INSTANCE_STRIDE)
+	var b6 := PackedFloat32Array(); b6.resize(cap * S.INSTANCE_STRIDE)
+	var lights := PackedFloat32Array(); lights.resize(S.MAX_LIGHTS * S.LIGHT_STRIDE + 1)
+	var counts := PackedInt32Array(); counts.resize(S.BATCH_COUNT + 1)
+	var bufs := [b0, b1, b2, b3, b4, b5, b6]
+	sim.step_and_pack(0.0, cam.x, cam.y, cam.z, b0, b1, b2, b3, b4, b5, b6, lights, counts)
+	var total := 0
+	for bi in S.BATCH_COUNT:
+		var c := counts[bi]
+		if c < 0 or c > cap:
+			errors.append("Collision3D[%s]: invalid batch %d count %d" % [tag, bi, c])
+			continue
+		total += c
+		var bad := _check_buf_finite(bufs[bi], c * S.INSTANCE_STRIDE)
+		if bad >= 0:
+			errors.append("Collision3D[%s]: NaN/Inf in batch %d float %d" % [tag, bi, bad])
+	var lbad := _check_buf_finite(lights, lights.size())
+	if lbad >= 0:
+		errors.append("Collision3D[%s]: NaN/Inf in lights float %d" % [tag, lbad])
+	return {"bufs": bufs, "counts": counts, "total": total}
+
+
+func _verify_collision3d(scene_root, lib, sim_gd, sim_native, compiled_map: Dictionary, durations: Dictionary, errors: Array[String]) -> Dictionary:
+	var errs_before := errors.size()
+	var math_checks := 0
+	var contacts_total := 0
+	var debris_pairs_total := 0
+	var weapon_contacts_total := 0
+	var shatters_total := 0
+	var gd_deflected := 0
+	var nat_deflected := 0
+	var gd_max_deflect := 0.0
+	var nat_max_deflect := 0.0
+	var parity_prim_pct := 0.0
+	var parity_median_m := 0.0
+	var max_restore_err := 0.0
+
+	# ------------------------------------------------------------------
+	# Check A — Physics3D Collision Math Unit Tests
+	# ------------------------------------------------------------------
+	var phys3d_script = load(PHYSICS3D_PATH) if ResourceLoader.exists(PHYSICS3D_PATH) else null
+	if phys3d_script == null:
+		errors.append("Collision3D[A]: failed to load %s" % PHYSICS3D_PATH)
+	elif not phys3d_script.has_method("verify_collision_math"):
+		errors.append("Collision3D[A]: missing static func verify_collision_math()")
+	else:
+		var mres = phys3d_script.verify_collision_math()
+		if not (mres is Dictionary):
+			errors.append("Collision3D[A]: verify_collision_math() did not return Dictionary")
+		else:
+			var md: Dictionary = mres
+			math_checks = int(md.get("checks", 0))
+			if math_checks < 5:
+				errors.append("Collision3D[A]: verify_collision_math() ran only %d < 5 checks" % math_checks)
+			if not bool(md.get("ok", false)):
+				var merrs = md.get("errors", [])
+				if merrs is Array and not (merrs as Array).is_empty():
+					for me in (merrs as Array).slice(0, 20):
+						errors.append("Collision3D[A]: %s" % str(me))
+				else:
+					errors.append("Collision3D[A]: verify_collision_math() returned ok=false")
+
+	# ------------------------------------------------------------------
+	# Check B — Live Multi-Collider Arena Simulation (45 ticks x 3 FX)
+	# ------------------------------------------------------------------
+	if phys3d_script != null:
+		var test_arena := Node3D.new()
+		test_arena.name = "VerifyCollisionArena"
+		scene_root.add_child(test_arena)
+
+		var full_colliders := {
+			"floor_y": 0.0,
+			"arena_radius": 30.0,
+			"pillars": [
+				{"pos": Vector3(5.2, 0.0, 2.2), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": 0.25},
+				{"pos": Vector3(-5.2, 0.0, 2.2), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": -0.25},
+				{"pos": Vector3(5.2, 0.0, -2.2), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": -0.25},
+				{"pos": Vector3(-5.2, 0.0, -2.2), "radius": 0.85, "height": 5.5, "plinth_half": Vector3(1.22, 0.44, 1.22), "yaw": 0.25},
+			],
+			"braziers": [
+				{"pos": Vector3(3.1, 0.0, 2.1), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(-3.1, 0.0, 2.1), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(3.1, 0.0, -2.1), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+				{"pos": Vector3(-3.1, 0.0, -2.1), "radius": 0.52, "height": 1.65, "bowl_y": 1.38, "bowl_radius": 0.72, "is_brazier": true},
+			],
+			"drums": [
+				{"a": Vector3(3.4, 0.45, -1.2), "b": Vector3(4.8, 0.45, -0.4), "radius": 0.45},
+				{"a": Vector3(-3.4, 0.45, -1.2), "b": Vector3(-4.8, 0.45, -0.4), "radius": 0.45},
+			],
+			"boxes": [
+				{"pos": Vector3(0.0, 0.35, 3.2), "half": Vector3(1.15, 0.35, 0.65), "yaw": 0.18},
+				{"pos": Vector3(0.0, 0.35, -3.2), "half": Vector3(1.15, 0.35, 0.65), "yaw": -0.18},
+				{"pos": Vector3(30.4, 0.42, 0.0), "half": Vector3(0.62, 0.42, 3.1), "yaw": 0.0},
+				{"pos": Vector3(-30.4, 0.42, 0.0), "half": Vector3(0.62, 0.42, 3.1), "yaw": PI},
+			],
+		}
+
+		var phys = phys3d_script.new()
+		if phys == null:
+			errors.append("Collision3D[B]: physics_3d.new() returned null")
+		else:
+			phys.attach_to_arena(test_arena, full_colliders)
+			var all_ids = lib.ids()
+			var live_fx: Array[String] = []
+			for cand in ["explosions/small-explosion", "moves/earth-stomp", "impacts/parry"]:
+				if all_ids.has(cand):
+					live_fx.append(cand)
+			if live_fx.is_empty() and not all_ids.is_empty():
+				live_fx.append(str(all_ids[0]))
+
+			var dt := 1.0 / 60.0
+			for fx_idx in live_fx.size():
+				var fx_id: String = live_fx[fx_idx]
+				var fx_meta: Dictionary = lib.meta_of(fx_id)
+				phys.reset_for_effect(fx_id, fx_meta, 700 + fx_idx, Vector3.ZERO, false)
+
+				var prev_cb := Vector3(0.55, 1.05, 0.35)
+				var prev_ct := Vector3(1.65, 1.35, 0.35)
+				var prev_eb := Vector3(2.35, 1.05, -0.35)
+				var prev_et := Vector3(1.25, 1.25, -0.35)
+
+				for tick in 45:
+					var t_fx := float(tick + 1) * dt
+					var phase := float(tick) / 44.0
+					# Sweep caster blade across enemy blade and Gothic Heater Shield for real geometric contacts
+					var swing_z := lerpf(0.65, -0.65, phase)
+					var clash_x := 1.85 if fx_id == "impacts/parry" else 1.55
+					var c_pos := Vector3(0.25 * sin(t_fx * 5.0), 0.0, 0.0)
+					var c_vel := Vector3(1.25 * cos(t_fx * 5.0), 0.0, 0.0)
+					var c_bb := Vector3(0.65, 1.05, swing_z * 0.45)
+					var c_bt := Vector3(clash_x + 0.30 * sin(phase * PI), 1.12 + 0.12 * cos(phase * TAU), swing_z)
+
+					var e_pos := Vector3(2.55, 0.0, 0.0)
+					var e_vel := Vector3(-0.35 * sin(t_fx * 4.0), 0.0, 0.0)
+					var e_swing_z := lerpf(-0.55, 0.55, phase)
+					var e_bb := Vector3(2.25, 1.08, e_swing_z * 0.40)
+					var e_bt := Vector3(1.42, 1.12, e_swing_z)
+
+					var caster_info := {
+						"pos": c_pos,
+						"vel": c_vel,
+						"yaw": 0.0,
+						"radius": 0.45,
+						"height": 1.85,
+						"helm_pos": c_pos + Vector3(0.0, 1.66, 0.0),
+						"helm_rad": 0.24,
+						"blade_base": c_bb,
+						"blade_tip": c_bt,
+						"prev_blade_base": prev_cb if tick > 0 else c_bb,
+						"prev_blade_tip": prev_ct if tick > 0 else c_bt,
+						"shield_active": false,
+						"active": true,
+					}
+					var enemy_info := {
+						"pos": e_pos,
+						"vel": e_vel,
+						"yaw": PI,
+						"radius": 0.45,
+						"height": 1.85,
+						"helm_pos": e_pos + Vector3(0.0, 1.66, 0.0),
+						"helm_rad": 0.24,
+						"blade_base": e_bb,
+						"blade_tip": e_bt,
+						"prev_blade_base": prev_eb if tick > 0 else e_bb,
+						"prev_blade_tip": prev_et if tick > 0 else e_bt,
+						"shield_active": true,
+						"shield_pos": Vector3(1.98, 1.10, -0.08),
+						"shield_normal": Vector3(-1.0, 0.0, 0.0),
+						"shield_right": Vector3(0.0, 0.0, 1.0),
+						"shield_up": Vector3(0.0, 1.0, 0.0),
+						"shield_half": Vector3(0.32, 0.44, 0.08),
+						"active": true,
+					}
+					prev_cb = c_bb
+					prev_ct = c_bt
+					prev_eb = e_bb
+					prev_et = e_bt
+
+					var sres = phys.step(dt, t_fx, caster_info, enemy_info, false)
+					_verify_phys_step_dict_finite("colB:%s:%d" % [fx_id, tick], sres, errors)
+					if sres is Dictionary:
+						var sd: Dictionary = sres
+						for stat_k in ["contacts_total", "debris_pairs_total", "weapon_contacts_total", "shatters_total", "active_marks"]:
+							if not sd.has(stat_k):
+								errors.append("Collision3D[B]: step() missing key '%s'" % stat_k)
+								break
+							elif int(sd[stat_k]) < 0:
+								errors.append("Collision3D[B]: step() negative '%s'=%d" % [stat_k, int(sd[stat_k])])
+								break
+
+				_verify_node_tree_transforms_finite("colB:%s" % fx_id, test_arena, errors)
+				var st = phys.get_stats()
+				if not (st is Dictionary):
+					errors.append("Collision3D[B]: get_stats() did not return Dictionary for %s" % fx_id)
+				else:
+					var std: Dictionary = st
+					contacts_total += int(std.get("contacts_total", 0))
+					debris_pairs_total += int(std.get("debris_pairs_total", 0))
+					weapon_contacts_total += int(std.get("weapon_contacts_total", 0))
+					shatters_total += int(std.get("shatters_total", 0))
+
+			if contacts_total <= 0:
+				errors.append("Collision3D[B]: expected contacts_total > 0 across 45-tick multi-collider sim, got %d" % contacts_total)
+			if debris_pairs_total < 0:
+				errors.append("Collision3D[B]: expected debris_pairs_total >= 0, got %d" % debris_pairs_total)
+			if weapon_contacts_total <= 0:
+				errors.append("Collision3D[B]: expected weapon_contacts_total > 0 on clash/shield sweep, got %d" % weapon_contacts_total)
+
+			phys.detach_and_free()
+			if test_arena.get_child_count() != 0:
+				errors.append("Collision3D[B]: detach_and_free() leaked %d child node(s)" % test_arena.get_child_count())
+
+		scene_root.remove_child(test_arena)
+		test_arena.free()
+
+	# ------------------------------------------------------------------
+	# Check C — 1:1 GD<->Native Analytical Collider Deflection Parity
+	# ------------------------------------------------------------------
+	var col_fx_ids: Array[String] = []
+	for cand in ["fire/fireball", "explosions/small-explosion", "moves/earth-stomp", "ice/frost-nova", "melee/sword-slash"]:
+		if compiled_map.has(cand):
+			col_fx_ids.append(cand)
+
+	if not col_fx_ids.is_empty():
+		var col_buf := PackedFloat32Array([
+			# Type 1: Enemy Knight capsule at (2.4, 0..1.85, 0)
+			1.0, 2.4, 0.0, 0.0, 1.85, 0.45, 0.62, 1.0,
+			# Type 2: Enemy Shield disc at (1.95, 1.1, 0) normal (-1, 0, 0) radius 0.55
+			2.0, 1.95, 1.1, 0.0, -1.0, 0.0, 0.0, 0.55,
+			# Type 1: Brazier at (3.0, 0..1.6, 1.5)
+			1.0, 3.0, 0.0, 1.5, 1.6, 0.55, 0.55, 2.0,
+			# Type 3: Arena outer curb r = 28.8
+			3.0, 0.0, 0.0, 0.0, 2.5, 28.8, 0.45, 0.0,
+		])
+
+		if sim_gd == null:
+			errors.append("Collision3D[C]: sim_gd is null")
+		elif not sim_gd.has_method("set_colliders") or not sim_gd.has_method("clear_colliders"):
+			errors.append("Collision3D[C]: sim_gd missing set_colliders/clear_colliders")
+		if sim_native != null and (not sim_native.has_method("set_colliders") or not sim_native.has_method("clear_colliders")):
+			errors.append("Collision3D[C]: sim_native missing set_colliders/clear_colliders")
+
+		if sim_gd != null and sim_gd.has_method("set_colliders") and sim_gd.has_method("clear_colliders"):
+			var has_nat_col: bool = sim_native != null and sim_native.has_method("set_colliders") and sim_native.has_method("clear_colliders")
+			var cap := 512
+			var cam := Vector3(0.0, 3.0, 6.0)
+			var empty_pal := PackedFloat32Array()
+			var col_fracs := [0.22, 0.42, 0.62, 0.82]
+			var check_batches := [S.BATCH_PARTICLE_ADD, S.BATCH_PARTICLE_ALPHA, S.BATCH_SHELL_SOLID]
+
+			sim_gd.clear_recipes()
+			sim_gd.clear_instances()
+			sim_gd.clear_colliders()
+			if has_nat_col:
+				sim_native.clear_recipes()
+				sim_native.clear_instances()
+				sim_native.clear_colliders()
+
+			var gd_col_total_prims := 0
+			var nat_col_total_prims := 0
+			var parity_dists: Array[float] = []
+
+			for rid in col_fx_ids.size():
+				var fx_id: String = col_fx_ids[rid]
+				var bc: PackedFloat32Array = compiled_map[fx_id]
+				var dur: float = float(durations[fx_id])
+				sim_gd.register_recipe(rid, bc)
+				var h_gd: int = sim_gd.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+				var h_nat := -1
+				if has_nat_col:
+					sim_native.register_recipe(rid, bc)
+					h_nat = sim_native.spawn_instance(rid, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 42, empty_pal)
+
+				for frac in col_fracs:
+					var t_s := dur * float(frac)
+
+					# 1) Uncollided baseline
+					sim_gd.clear_colliders()
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_base := _col_sim_snapshot(sim_gd, cap, cam, "gd_base:%s:%.2f" % [fx_id, float(frac)], errors)
+
+					var nat_base: Dictionary = {}
+					if has_nat_col:
+						sim_native.clear_colliders()
+						sim_native.set_instance_time(h_nat, t_s, true)
+						nat_base = _col_sim_snapshot(sim_native, cap, cam, "nat_base:%s:%.2f" % [fx_id, float(frac)], errors)
+
+					# 2) With colliders active
+					sim_gd.set_colliders(col_buf)
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_col := _col_sim_snapshot(sim_gd, cap, cam, "gd_col:%s:%.2f" % [fx_id, float(frac)], errors)
+					gd_col_total_prims += int(gd_col["total"])
+
+					# Measure GD deflection delta vs baseline
+					for bi in check_batches:
+						var c_b: int = gd_base["counts"][bi]
+						var c_c: int = gd_col["counts"][bi]
+						var buf_b: PackedFloat32Array = gd_base["bufs"][bi]
+						var buf_c: PackedFloat32Array = gd_col["bufs"][bi]
+						for si in mini(c_b, c_c):
+							var o := si * S.INSTANCE_STRIDE
+							var p_b := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+							var p_c := Vector3(buf_c[o + 3], buf_c[o + 7], buf_c[o + 11])
+							var d := p_b.distance_to(p_c)
+							if d > 0.005:
+								gd_deflected += 1
+							if d > gd_max_deflect:
+								gd_max_deflect = d
+
+					var nat_col: Dictionary = {}
+					if has_nat_col:
+						sim_native.set_colliders(col_buf)
+						sim_native.set_instance_time(h_nat, t_s, true)
+						nat_col = _col_sim_snapshot(sim_native, cap, cam, "nat_col:%s:%.2f" % [fx_id, float(frac)], errors)
+						nat_col_total_prims += int(nat_col["total"])
+
+						# Measure Native deflection delta vs baseline
+						for bi in check_batches:
+							var c_b: int = nat_base["counts"][bi]
+							var c_c: int = nat_col["counts"][bi]
+							var buf_b: PackedFloat32Array = nat_base["bufs"][bi]
+							var buf_c: PackedFloat32Array = nat_col["bufs"][bi]
+							for si in mini(c_b, c_c):
+								var o := si * S.INSTANCE_STRIDE
+								var p_b := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+								var p_c := Vector3(buf_c[o + 3], buf_c[o + 7], buf_c[o + 11])
+								var d := p_b.distance_to(p_c)
+								if d > 0.005:
+									nat_deflected += 1
+								if d > nat_max_deflect:
+									nat_max_deflect = d
+
+						# Measure GD<->Native 3D position parity WITH colliders active
+						for bi in S.BATCH_COUNT:
+							var cg: int = gd_col["counts"][bi]
+							var cn: int = nat_col["counts"][bi]
+							var bufg: PackedFloat32Array = gd_col["bufs"][bi]
+							var bufn: PackedFloat32Array = nat_col["bufs"][bi]
+							for si in mini(cg, cn):
+								var o := si * S.INSTANCE_STRIDE
+								var pg := Vector3(bufg[o + 3], bufg[o + 7], bufg[o + 11])
+								var pn := Vector3(bufn[o + 3], bufn[o + 7], bufn[o + 11])
+								parity_dists.append(pg.distance_to(pn))
+
+					# 3) Verify clear_colliders() restores uncollided behavior cleanly
+					sim_gd.clear_colliders()
+					sim_gd.set_instance_time(h_gd, t_s, true)
+					var gd_rest := _col_sim_snapshot(sim_gd, cap, cam, "gd_rest:%s:%.2f" % [fx_id, float(frac)], errors)
+					for bi in S.BATCH_COUNT:
+						var c_b: int = gd_base["counts"][bi]
+						var c_r: int = gd_rest["counts"][bi]
+						if c_b != c_r:
+							errors.append("Collision3D[C]: sim_gd clear_colliders() count mismatch on %s b%d (%d != %d)" % [fx_id, bi, c_r, c_b])
+							break
+						var buf_b: PackedFloat32Array = gd_base["bufs"][bi]
+						var buf_r: PackedFloat32Array = gd_rest["bufs"][bi]
+						for si in c_b:
+							var o := si * S.INSTANCE_STRIDE
+							var pb := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+							var pr := Vector3(buf_r[o + 3], buf_r[o + 7], buf_r[o + 11])
+							var re := pb.distance_to(pr)
+							if re > max_restore_err:
+								max_restore_err = re
+
+					if has_nat_col:
+						sim_native.clear_colliders()
+						sim_native.set_instance_time(h_nat, t_s, true)
+						var nat_rest := _col_sim_snapshot(sim_native, cap, cam, "nat_rest:%s:%.2f" % [fx_id, float(frac)], errors)
+						for bi in S.BATCH_COUNT:
+							var c_b: int = nat_base["counts"][bi]
+							var c_r: int = nat_rest["counts"][bi]
+							if c_b != c_r:
+								errors.append("Collision3D[C]: sim_native clear_colliders() count mismatch on %s b%d (%d != %d)" % [fx_id, bi, c_r, c_b])
+								break
+							var buf_b: PackedFloat32Array = nat_base["bufs"][bi]
+							var buf_r: PackedFloat32Array = nat_rest["bufs"][bi]
+							for si in c_b:
+								var o := si * S.INSTANCE_STRIDE
+								var pb := Vector3(buf_b[o + 3], buf_b[o + 7], buf_b[o + 11])
+								var pr := Vector3(buf_r[o + 3], buf_r[o + 7], buf_r[o + 11])
+								var re := pb.distance_to(pr)
+								if re > max_restore_err:
+									max_restore_err = re
+
+				sim_gd.despawn_instance(h_gd)
+				if has_nat_col and h_nat >= 0:
+					sim_native.despawn_instance(h_nat)
+
+			sim_gd.clear_instances()
+			sim_gd.clear_colliders()
+			if has_nat_col:
+				sim_native.clear_instances()
+				sim_native.clear_colliders()
+
+			if gd_deflected <= 0 or gd_max_deflect < 0.01:
+				errors.append("Collision3D[C]: sim_gd showed no collider deflection (count=%d max=%.4fm)" % [gd_deflected, gd_max_deflect])
+			if has_nat_col and (nat_deflected <= 0 or nat_max_deflect < 0.01):
+				errors.append("Collision3D[C]: sim_native showed no collider deflection (count=%d max=%.4fm)" % [nat_deflected, nat_max_deflect])
+			if max_restore_err > 0.001:
+				errors.append("Collision3D[C]: clear_colliders() failed to restore baseline (max_err=%.5fm)" % max_restore_err)
+
+			if has_nat_col:
+				var denom := float(maxi(1, maxi(gd_col_total_prims, nat_col_total_prims)))
+				parity_prim_pct = absf(float(gd_col_total_prims - nat_col_total_prims)) / denom * 100.0
+				if parity_prim_pct >= 0.5:
+					errors.append("Collision3D[C]: GD<->Native collided prim count diff %.3f%% >= 0.5%% (gd=%d nat=%d)" % [parity_prim_pct, gd_col_total_prims, nat_col_total_prims])
+				if not parity_dists.is_empty():
+					parity_dists.sort()
+					parity_median_m = parity_dists[parity_dists.size() / 2]
+					if parity_median_m >= 0.01:
+						errors.append("Collision3D[C]: GD<->Native collided median 3D pos diff %.5fm >= 0.01m" % parity_median_m)
+
+	var ok := (errors.size() == errs_before)
+	if ok:
+		print("COLLISION3D_OK math_checks=%d contacts=%d pairs=%d weapon=%d shatters=%d gd_deflect=%d nat_deflect=%d parity_prim=%.3f%% parity_med=%.5fm restore_err=%.5fm" % [
+			math_checks,
+			contacts_total,
+			debris_pairs_total,
+			weapon_contacts_total,
+			shatters_total,
+			gd_deflected,
+			nat_deflected,
+			parity_prim_pct,
+			parity_median_m,
+			max_restore_err,
+		])
+	return {
+		"ok": ok,
+		"math_checks": math_checks,
+		"contacts_total": contacts_total,
+		"debris_pairs_total": debris_pairs_total,
+		"weapon_contacts_total": weapon_contacts_total,
+		"shatters_total": shatters_total,
+		"gd_deflected": gd_deflected,
+		"nat_deflected": nat_deflected,
+		"parity_prim_pct": parity_prim_pct,
+		"parity_median_m": parity_median_m,
+		"max_restore_err": max_restore_err,
+	}
 
 
 func _finish(errors: Array[String], summary: Dictionary, checked: int) -> void:
