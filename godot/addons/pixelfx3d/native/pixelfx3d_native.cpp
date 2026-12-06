@@ -24,6 +24,8 @@ constexpr int INSTANCE_STRIDE = 20;
 constexpr int MAX_LIGHTS = 8;
 constexpr int LIGHT_STRIDE = 8;
 constexpr int BATCH_COUNT = 7;
+constexpr int COLLIDER_STRIDE = 8;
+constexpr int MAX_SCENE_COLLIDERS = 32;
 
 constexpr int KIND_RIBBON = 0;
 constexpr int KIND_SHELL = 1;
@@ -1098,12 +1100,356 @@ static inline void eval_emitted_motion(
 }
 
 // =========================================================================
+// Analytical 3D Scene-Collider Deflection (exact 1:1 parity with sim_gd.gd)
+// =========================================================================
+
+struct SceneCollider {
+    int type;      // 1 = capsule/cyl, 2 = shield disc, 3 = outer curb
+    float a, b, c; // Type 1: cx, y_min, cz | Type 2: cx, cy, cz | Type 3: cx, floor_y, cz
+    float d, e, f; // Type 1: y_max, radius, restitution | Type 2: nx, ny, nz | Type 3: max_height, inner_radius, restitution
+    float g;       // Type 1: flags | Type 2: radius | Type 3: 0.0
+};
+
+static inline bool apply_scene_colliders(
+    const SceneCollider *colliders,
+    int collider_count,
+    Vec3 launch_p,
+    Vec3 &wp,
+    Vec3 &wv,
+    bool is_soft,
+    float r1,
+    float r2,
+    float r3) {
+    const Vec3 orig_wp = wp;
+    const Vec3 orig_wv = wv;
+    const float floor_clamp = std::min(orig_wp.y, 0.03f);
+    Vec3 seg_start = launch_p;
+    bool deflected = false;
+
+    for (int ci = 0; ci < collider_count; ++ci) {
+        const SceneCollider &col = colliders[ci];
+        if (col.type == 2) {
+            // Type 2: Oriented Shield Disc / Deflector Plane
+            const Vec3 center = {col.a, col.b, col.c};
+            const Vec3 n = {col.d, col.e, col.f};
+            const float rad = col.g;
+            const float rad2 = rad * rad;
+
+            const float d0 = v3_dot(v3_sub(seg_start, center), n);
+            const float d1 = v3_dot(v3_sub(wp, center), n);
+
+            bool hit = false;
+            Vec3 hit_p = wp;
+            Vec3 rem = {0.0f, 0.0f, 0.0f};
+
+            if (d0 >= -0.02f && d1 < 0.05f && (d0 - d1) > 1e-5f) {
+                const float t_hit = clamp01(d0 / (d0 - d1));
+                const Vec3 hp = v3_lerp(seg_start, wp, t_hit);
+                const Vec3 off = v3_sub(hp, center);
+                const float off_n = v3_dot(off, n);
+                const Vec3 tang = v3_sub(off, v3_mul(n, off_n));
+                if (v3_dot(tang, tang) <= rad2) {
+                    hit = true;
+                    hit_p = v3_add(center, tang);
+                    rem = v3_sub(wp, hit_p);
+                }
+            }
+
+            if (!hit) {
+                const float vn_chk = v3_dot(wv, n);
+                if (d1 >= -0.12f && d1 <= 0.12f && vn_chk < -1e-4f) {
+                    const Vec3 off = v3_sub(wp, center);
+                    const Vec3 tang = v3_sub(off, v3_mul(n, d1));
+                    if (v3_dot(tang, tang) <= rad2) {
+                        hit = true;
+                        hit_p = v3_add(center, tang);
+                        rem = v3_sub(wp, hit_p);
+                    }
+                }
+            }
+
+            if (hit) {
+                deflected = true;
+                Vec3 tx, tz;
+                build_perp_frame(n, tx, tz);
+                const Vec3 surf_p = v3_add(hit_p, v3_mul(n, 0.05f));
+                const float vn = v3_dot(wv, n);
+                const float rem_n = v3_dot(rem, n);
+                const Vec3 rem_t = v3_sub(rem, v3_mul(n, rem_n));
+                const float pen = (rem_n < 0.0f) ? (-rem_n) : 0.0f;
+
+                if (is_soft) {
+                    const Vec3 off_t = v3_sub(hit_p, center);
+                    const float ot_len = v3_len(off_t);
+                    const Vec3 rad_dir = (ot_len > 1e-5f) ? v3_mul(off_t, 1.0f / ot_len) : tx;
+                    wp = v3_add(surf_p, v3_add(v3_mul(rem_t, 0.75f),
+                                               v3_add(v3_mul(rad_dir, pen * 0.55f),
+                                                      v3_mul(n, pen * 0.18f + 0.03f * r3))));
+                    if (vn < 0.0f) {
+                        wv = v3_add(v3_sub(wv, v3_mul(n, vn)),
+                                    v3_add(v3_mul(rad_dir, (-vn) * 0.45f),
+                                           v3_mul(n, (-vn) * 0.15f)));
+                    }
+                } else {
+                    constexpr float E_SHIELD = 0.78f;
+                    if (vn < 0.0f) {
+                        const float imp = (1.0f + E_SHIELD) * vn;
+                        wv = v3_sub(wv, v3_mul(n, imp));
+                        const float scat = (-vn) * 0.24f;
+                        wv = v3_add(wv, v3_add(v3_mul(tx, (r1 - 0.5f) * scat),
+                                               v3_mul(tz, (r2 - 0.5f) * scat)));
+                    }
+                    if (pen > 1e-5f) {
+                        Vec3 ref_disp = v3_add(v3_mul(rem_t, 0.88f), v3_mul(n, pen * E_SHIELD));
+                        ref_disp = v3_add(ref_disp, v3_add(v3_mul(tx, (r1 - 0.5f) * pen * 0.22f),
+                                                           v3_mul(tz, (r2 - 0.5f) * pen * 0.22f)));
+                        wp = v3_add(surf_p, ref_disp);
+                    } else {
+                        const float pro_push = std::max(0.0f, 0.12f - d1) * E_SHIELD;
+                        wp = v3_add(surf_p, v3_add(v3_mul(n, pro_push),
+                                                   v3_add(v3_mul(tx, (r1 - 0.5f) * pro_push * 0.35f),
+                                                          v3_mul(tz, (r2 - 0.5f) * pro_push * 0.35f))));
+                    }
+                    const float d_after = v3_dot(v3_sub(wp, center), n);
+                    if (d_after < 0.05f) {
+                        wp = v3_add(wp, v3_mul(n, 0.05f - d_after));
+                    }
+                }
+                if (wp.y < floor_clamp) wp.y = floor_clamp;
+                seg_start = surf_p;
+            }
+        } else if (col.type == 1) {
+            // Type 1: Vertical Capsule/Cylinder
+            const float cx = col.a;
+            const float y_lo = col.b;
+            const float cz = col.c;
+            const float y_hi = col.d;
+            const float rad = col.e;
+            const float rest = col.f;
+            const float surf_r = rad + 0.03f;
+
+            bool hit = false;
+            float hit_py = wp.y;
+            float nx = 1.0f;
+            float nz = 0.0f;
+            float rem_x = 0.0f;
+            float rem_y = 0.0f;
+            float rem_z = 0.0f;
+
+            const float sx = seg_start.x - cx;
+            const float sz = seg_start.z - cz;
+            const float c_val = sx * sx + sz * sz - rad * rad;
+
+            if (c_val >= 0.0f) {
+                const float seg_x = wp.x - seg_start.x;
+                const float seg_y = wp.y - seg_start.y;
+                const float seg_z = wp.z - seg_start.z;
+                const float a_q = seg_x * seg_x + seg_z * seg_z;
+                if (a_q > 1e-5f) {
+                    const float b_q = 2.0f * (sx * seg_x + sz * seg_z);
+                    const float disc = b_q * b_q - 4.0f * a_q * c_val;
+                    if (disc >= 0.0f) {
+                        const float t_hit = (-b_q - std::sqrt(disc)) / (2.0f * a_q);
+                        if (t_hit >= 0.0f && t_hit <= 1.0f) {
+                            const float hy = seg_start.y + seg_y * t_hit;
+                            if (hy >= y_lo - 0.05f && hy <= y_hi + 0.05f) {
+                                hit = true;
+                                const float hit_px = seg_start.x + seg_x * t_hit;
+                                const float hit_pz = seg_start.z + seg_z * t_hit;
+                                hit_py = hy;
+                                const float hx = hit_px - cx;
+                                const float hz = hit_pz - cz;
+                                const float hlen = std::sqrt(hx * hx + hz * hz);
+                                if (hlen > 1e-5f) {
+                                    nx = hx / hlen;
+                                    nz = hz / hlen;
+                                }
+                                rem_x = wp.x - hit_px;
+                                rem_y = wp.y - hit_py;
+                                rem_z = wp.z - hit_pz;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!hit && wp.y >= y_lo - 0.05f && wp.y <= y_hi + 0.05f) {
+                const float dx = wp.x - cx;
+                const float dz = wp.z - cz;
+                const float d2 = dx * dx + dz * dz;
+                if (d2 < rad * rad) {
+                    hit = true;
+                    float pen = surf_r;
+                    if (d2 > 1e-10f) {
+                        const float dlen = std::sqrt(d2);
+                        nx = dx / dlen;
+                        nz = dz / dlen;
+                        pen = surf_r - dlen;
+                    } else {
+                        const float vh2 = wv.x * wv.x + wv.z * wv.z;
+                        if (vh2 > 1e-6f) {
+                            const float inv_vh = 1.0f / std::sqrt(vh2);
+                            nx = -wv.x * inv_vh;
+                            nz = -wv.z * inv_vh;
+                        } else {
+                            nx = (r1 >= 0.5f) ? 1.0f : -1.0f;
+                            nz = 0.0f;
+                        }
+                    }
+                    hit_py = wp.y;
+                    rem_x = -nx * pen;
+                    rem_y = 0.0f;
+                    rem_z = -nz * pen;
+                }
+            }
+
+            if (hit) {
+                deflected = true;
+                const float px_surf = cx + nx * surf_r;
+                const float pz_surf = cz + nz * surf_r;
+                const float tx = -nz;
+                const float tz = nx;
+                const float vn = wv.x * nx + wv.z * nz;
+
+                if (is_soft) {
+                    const float vt = wv.x * tx + wv.z * tz;
+                    const float rem_t = rem_x * tx + rem_z * tz;
+                    const float rem_in = -(rem_x * nx + rem_z * nz);
+                    const float pen_in = (rem_in > 0.0f) ? rem_in : 0.0f;
+                    float wrap_sign = (r1 >= 0.5f) ? 1.0f : -1.0f;
+                    if (std::fabs(rem_t) > 1e-4f) {
+                        wrap_sign = (rem_t >= 0.0f) ? 1.0f : -1.0f;
+                    } else if (std::fabs(vt) > 1e-4f) {
+                        wrap_sign = (vt >= 0.0f) ? 1.0f : -1.0f;
+                    }
+                    const float wrap_dist = std::min(surf_r * 1.4f, std::fabs(rem_t) * 0.85f + pen_in * 0.60f);
+                    float wx = px_surf + tx * (wrap_sign * wrap_dist) + nx * (pen_in * 0.15f);
+                    float wz = pz_surf + tz * (wrap_sign * wrap_dist) + nz * (pen_in * 0.15f);
+                    const float ox = wx - cx;
+                    const float oz = wz - cz;
+                    const float olen = std::sqrt(ox * ox + oz * oz);
+                    if (olen > 1e-5f && olen < surf_r) {
+                        const float s_push = surf_r / olen;
+                        wx = cx + ox * s_push;
+                        wz = cz + oz * s_push;
+                    }
+                    wp.x = wx;
+                    wp.y = hit_py + rem_y * 0.65f + pen_in * (0.28f + 0.18f * r3);
+                    wp.z = wz;
+                    if (vn < 0.0f) {
+                        wv.x = wv.x - vn * nx + tx * (wrap_sign * (-vn) * 0.45f);
+                        wv.z = wv.z - vn * nz + tz * (wrap_sign * (-vn) * 0.45f);
+                        wv.y += (-vn) * 0.25f;
+                    }
+                } else {
+                    if (vn < 0.0f) {
+                        const float imp = (1.0f + rest) * vn;
+                        wv.x -= imp * nx;
+                        wv.z -= imp * nz;
+                        const float scat = (r2 - 0.5f) * 0.22f * (-vn);
+                        wv.x += tx * scat;
+                        wv.z += tz * scat;
+                        wv.y += (r3 - 0.35f) * 0.16f * (-vn);
+                    }
+                    const float rem_n = rem_x * nx + rem_z * nz;
+                    float ref_x = 0.0f;
+                    float ref_y = 0.0f;
+                    float ref_z = 0.0f;
+                    if (rem_n < 0.0f) {
+                        const float pen_in = -rem_n;
+                        ref_x = (rem_x - rem_n * nx) * 0.85f + (pen_in * rest) * nx + tx * ((r2 - 0.5f) * 0.18f * pen_in);
+                        ref_z = (rem_z - rem_n * nz) * 0.85f + (pen_in * rest) * nz + tz * ((r2 - 0.5f) * 0.18f * pen_in);
+                        ref_y = rem_y * 0.85f + pen_in * (r3 - 0.35f) * 0.14f;
+                    }
+                    wp.x = px_surf + ref_x;
+                    wp.y = hit_py + ref_y;
+                    wp.z = pz_surf + ref_z;
+                    const float ox = wp.x - cx;
+                    const float oz = wp.z - cz;
+                    const float o2 = ox * ox + oz * oz;
+                    if (o2 < surf_r * surf_r) {
+                        if (o2 > 1e-10f) {
+                            const float inv_o = surf_r / std::sqrt(o2);
+                            wp.x = cx + ox * inv_o;
+                            wp.z = cz + oz * inv_o;
+                        } else {
+                            wp.x = px_surf;
+                            wp.z = pz_surf;
+                        }
+                    }
+                }
+                if (wp.y < floor_clamp) wp.y = floor_clamp;
+                seg_start = {px_surf, hit_py, pz_surf};
+            }
+        } else if (col.type == 3) {
+            // Type 3: Arena Outer Curb Inward Cylinder Containment
+            const float cx = col.a;
+            const float floor_y = col.b;
+            const float cz = col.c;
+            const float max_h = col.d;
+            const float inner_r = col.e;
+            const float rest = col.f;
+
+            if (wp.y <= floor_y + max_h) {
+                const float dx = wp.x - cx;
+                const float dz = wp.z - cz;
+                const float d2 = dx * dx + dz * dz;
+                if (d2 > inner_r * inner_r) {
+                    deflected = true;
+                    const float dlen = std::sqrt(d2);
+                    const float rx = dx / dlen;
+                    const float rz = dz / dlen;
+                    const float nx = -rx;
+                    const float nz = -rz;
+                    const float over = dlen - inner_r;
+                    const float vn = wv.x * nx + wv.z * nz;
+
+                    if (is_soft) {
+                        const float clamp_r = std::max(0.0f, inner_r - 0.04f);
+                        wp.x = cx + rx * clamp_r;
+                        wp.z = cz + rz * clamp_r;
+                        wp.y += over * 0.25f;
+                        if (vn < 0.0f) {
+                            wv.x -= vn * nx;
+                            wv.z -= vn * nz;
+                            wv.y += (-vn) * 0.20f;
+                        }
+                    } else {
+                        if (vn < 0.0f) {
+                            const float imp = (1.0f + rest) * vn;
+                            wv.x -= imp * nx;
+                            wv.z -= imp * nz;
+                        }
+                        const float inward = std::min(over * rest, inner_r * 0.5f);
+                        const float new_r = std::max(0.0f, inner_r - 0.03f - inward);
+                        wp.x = cx + rx * new_r;
+                        wp.z = cz + rz * new_r;
+                    }
+                    if (wp.y < floor_clamp) wp.y = floor_clamp;
+                }
+            }
+        }
+    }
+
+    if (!std::isfinite(wp.x) || !std::isfinite(wp.y) || !std::isfinite(wp.z)) {
+        wp = orig_wp;
+        deflected = false;
+    }
+    if (!std::isfinite(wv.x) || !std::isfinite(wv.y) || !std::isfinite(wv.z)) {
+        wv = orig_wv;
+    }
+    return deflected;
+}
+
+// =========================================================================
 // Per-Instance Evaluation Kernel (runs in parallel with ZERO locks)
 // =========================================================================
 
 struct EvalContext {
     const std::vector<CompiledRecipe> *recipes;
     Vec3 cam_pos;
+    const SceneCollider *colliders;
+    int collider_count;
 };
 
 struct ActiveInstances {
@@ -1331,6 +1677,10 @@ static void evaluate_range(
                     } else {
                         float layer_dur_s = (L.t1 - L.t0) * R.duration;
                         Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                        Vec3 base_w = to_world(base_p);
+                        bool use_scene_col = (ctx.collider_count > 0) &&
+                                             (L.emit_mode != EMIT_ORBIT) &&
+                                             (L.emit_mode != EMIT_IMPLODE);
                         Vec3 span = v3_sub(L.pos1, L.pos0);
                         float span_len = v3_len(span);
                         Vec3 dir_axis = (span_len > 1e-4f) ? v3_mul(span, 1.0f / span_len) : Vec3{0.0f, 1.0f, 0.0f};
@@ -1373,18 +1723,43 @@ static void evaluate_range(
                             float pa = lerpf_fast(c0[3], c1[3], pue) * env;
 
                             Vec3 wp = to_world(lp);
-                            if (grounded) {
-                                float vh2 = lv.x * lv.x + lv.z * lv.z;
-                                float ax, az;
-                                if (vh2 > 0.0064f) {
-                                    float inv_vh = 1.0f / std::sqrt(vh2);
-                                    ax = lv.x * inv_vh;
-                                    az = lv.z * inv_vh;
-                                } else {
-                                    fast_sincosf(r1 * TAU_F + (float)bounce_count * 1.15f, az, ax);
+                            Vec3 wv_def = {0.0f, 0.0f, 0.0f};
+                            bool deflected = false;
+                            if (use_scene_col) {
+                                wv_def = dir_to_world(lv);
+                                Vec3 launch_w = (L.emit_mode == EMIT_BOX_RAIN) ? Vec3{wp.x, wp.y + 0.5f, wp.z} : base_w;
+                                deflected = apply_scene_colliders(ctx.colliders, ctx.collider_count, launch_w, wp, wv_def, false, r1, r2, r3);
+                                if (deflected) {
+                                    bounce_count += 1;
+                                    if (wv_def.y > 0.35f) grounded = false;
                                 }
-                                Vec3 rest_dir = {ax, 0.16f + 0.18f * r3, az};
-                                Vec3 wdir = dir_to_world(rest_dir);
+                            }
+                            if (grounded) {
+                                Vec3 wdir;
+                                if (deflected) {
+                                    float vh2 = wv_def.x * wv_def.x + wv_def.z * wv_def.z;
+                                    float ax, az;
+                                    if (vh2 > 0.0064f) {
+                                        float inv_vh = 1.0f / std::sqrt(vh2);
+                                        ax = wv_def.x * inv_vh;
+                                        az = wv_def.z * inv_vh;
+                                    } else {
+                                        fast_sincosf(r1 * TAU_F + (float)bounce_count * 1.15f, az, ax);
+                                    }
+                                    wdir = {ax, 0.16f + 0.18f * r3, az};
+                                } else {
+                                    float vh2 = lv.x * lv.x + lv.z * lv.z;
+                                    float ax, az;
+                                    if (vh2 > 0.0064f) {
+                                        float inv_vh = 1.0f / std::sqrt(vh2);
+                                        ax = lv.x * inv_vh;
+                                        az = lv.z * inv_vh;
+                                    } else {
+                                        fast_sincosf(r1 * TAU_F + (float)bounce_count * 1.15f, az, ax);
+                                    }
+                                    Vec3 rest_dir = {ax, 0.16f + 0.18f * r3, az};
+                                    wdir = dir_to_world(rest_dir);
+                                }
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) * 0.25f + r2 * TAU_F + (float)bounce_count * 1.37f;
                                 emit_aligned_solid(sink, wp, wdir, spin, ws,
                                                    pr, pg, pb, pa,
@@ -1403,7 +1778,7 @@ static void evaluate_range(
                                                    pr, pg, pb, pa,
                                                    pu, (float)L.style, L.hdr, L.dark_core);
                             } else if (has_motion && v3_len(lv) > 0.05f) {
-                                Vec3 wv = dir_to_world(lv);
+                                Vec3 wv = deflected ? wv_def : dir_to_world(lv);
                                 float spin = lerpf_fast(L.rot0.y, L.rot1.y, pue) + r2 * TAU_F;
                                 emit_aligned_solid(sink, wp, wv, spin, ws,
                                                    pr, pg, pb, pa,
@@ -1528,6 +1903,11 @@ static void evaluate_range(
                     bool is_streak = (L.style == PARTICLE_STREAK) || (L.stretch > 1.05f);
                     float inv_count = 1.0f / (float)std::max(1, L.count);
                     Vec3 base_p = {L.pos0.x, L.pos0.y + R.origin_y, L.pos0.z};
+                    Vec3 base_w = to_world(base_p);
+                    bool use_scene_col = (ctx.collider_count > 0) &&
+                                         (L.emit_mode != EMIT_ORBIT) &&
+                                         (L.emit_mode != EMIT_IMPLODE);
+                    bool is_soft = (target_batch == BATCH_PARTICLE_ALPHA);
                     Vec3 span = v3_sub(L.pos1, L.pos0);
                     float span_len = v3_len(span);
                     Vec3 dir_axis = (span_len > 1e-4f) ? v3_mul(span, 1.0f / span_len) : Vec3{0.0f, 1.0f, 0.0f};
@@ -1536,8 +1916,7 @@ static void evaluate_range(
                     Vec3 cr_vec = {1.0f, 0.0f, 0.0f};
                     Vec3 cu_vec = {0.0f, 1.0f, 0.0f};
                     if (is_streak) {
-                        Vec3 center_w = to_world(base_p);
-                        Vec3 to_cam = v3_sub(cam_pos, center_w);
+                        Vec3 to_cam = v3_sub(cam_pos, base_w);
                         float clen = v3_len(to_cam);
                         if (clen > 1e-4f) {
                             Vec3 cf = v3_mul(to_cam, 1.0f / clen);
@@ -1591,6 +1970,15 @@ static void evaluate_range(
                         eval_emitted_motion(L, i, L.count, pu, age_s, R.origin_y, base_p, dir_axis, span_len, r1, r2, r3, r4, lp, lv, bounce_count, grounded);
 
                         Vec3 wp = to_world(lp);
+                        Vec3 wv = {0.0f, 0.0f, 0.0f};
+                        bool has_wv = false;
+                        if (use_scene_col) {
+                            wv = dir_to_world(lv);
+                            has_wv = true;
+                            Vec3 launch_w = (L.emit_mode == EMIT_BOX_RAIN) ? Vec3{wp.x, wp.y + 0.5f, wp.z} : base_w;
+                            apply_scene_colliders(ctx.colliders, ctx.collider_count, launch_w, wp, wv, is_soft, r1, r2, r3);
+                        }
+
                         Vec3 ls = v3_lerp(L.scale0, L.scale1, pue);
                         float size_jit = 0.72f + 0.56f * r4;
                         float sx = ls.x * sc * size_jit;
@@ -1599,7 +1987,7 @@ static void evaluate_range(
 
                         float cr = 1.0f, sr = 0.0f;
                         if (is_streak) {
-                            Vec3 wv = dir_to_world(lv);
+                            if (!has_wv) wv = dir_to_world(lv);
                             float vmag2 = wv.x * wv.x + wv.y * wv.y + wv.z * wv.z;
                             float vmag = std::sqrt(vmag2);
                             float stretch_mul = std::max(1.0f, L.stretch * clampf_fast(vmag * 0.32f, 0.70f, 2.40f));
@@ -2160,6 +2548,77 @@ struct Pixelfx3DState {
     ActiveInstances insts;
     std::vector<HandleSlot> slots;
     std::vector<uint32_t> free_slots;
+    SceneCollider colliders[MAX_SCENE_COLLIDERS] = {};
+    int collider_count = 0;
+
+    void clear_colliders() {
+        collider_count = 0;
+    }
+
+    void set_colliders(const float *buf, int64_t len) {
+        collider_count = 0;
+        if (!buf || len < COLLIDER_STRIDE) return;
+
+        const int64_t n_records = len / COLLIDER_STRIDE;
+        SceneCollider tmp[MAX_SCENE_COLLIDERS];
+        int tmp_count = 0;
+
+        for (int64_t rec = 0; rec < n_records && tmp_count < MAX_SCENE_COLLIDERS; ++rec) {
+            const float *p = buf + rec * COLLIDER_STRIDE;
+            const float raw_t = p[0];
+            if (!std::isfinite(raw_t) || raw_t < 0.5f || raw_t > 3.5f) continue;
+            const int ctype = safe_lround_int(raw_t, 0, 4, 0);
+
+            if (ctype == 1) {
+                const float cx = finite_or(p[1], 0.0f);
+                float y_min = finite_or(p[2], 0.0f);
+                const float cz = finite_or(p[3], 0.0f);
+                float y_max = finite_or(p[4], y_min + 1.0f);
+                if (y_max < y_min) {
+                    const float t_swap = y_min;
+                    y_min = y_max;
+                    y_max = t_swap;
+                }
+                if (y_max - y_min < 0.05f) y_max = y_min + 0.05f;
+                const float rad = clampf_fast(finite_or(p[5], 0.5f), 0.05f, 8.0f);
+                const float rest = clampf_fast(finite_or(p[6], 0.5f), 0.0f, 0.98f);
+                const float flags = finite_or(p[7], 0.0f);
+                tmp[tmp_count++] = {1, cx, y_min, cz, y_max, rad, rest, flags};
+            } else if (ctype == 2) {
+                const float cx = finite_or(p[1], 0.0f);
+                const float cy = finite_or(p[2], 0.0f);
+                const float cz = finite_or(p[3], 0.0f);
+                const float nx_r = p[4];
+                const float ny_r = p[5];
+                const float nz_r = p[6];
+                if (!std::isfinite(nx_r) || !std::isfinite(ny_r) || !std::isfinite(nz_r)) continue;
+                const float n2 = nx_r * nx_r + ny_r * ny_r + nz_r * nz_r;
+                if (!std::isfinite(n2) || n2 < 1e-10f) continue;
+                const float inv_n = 1.0f / std::sqrt(n2);
+                const float rad = clampf_fast(finite_or(p[7], 0.48f), 0.1f, 4.0f);
+                tmp[tmp_count++] = {2, cx, cy, cz, nx_r * inv_n, ny_r * inv_n, nz_r * inv_n, rad};
+            } else if (ctype == 3) {
+                const float cx = finite_or(p[1], 0.0f);
+                const float floor_y = finite_or(p[2], 0.0f);
+                const float cz = finite_or(p[3], 0.0f);
+                const float max_h = clampf_fast(finite_or(p[4], 2.5f), 0.05f, 100.0f);
+                const float inner_r = clampf_fast(finite_or(p[5], 28.0f), 0.5f, 500.0f);
+                const float rest = clampf_fast(finite_or(p[6], 0.45f), 0.0f, 0.98f);
+                tmp[tmp_count++] = {3, cx, floor_y, cz, max_h, inner_r, rest, 0.0f};
+            }
+        }
+
+        // Order deterministically: Type 2 (Shields) -> Type 1 (Capsules/Cylinders) -> Type 3 (Outer Curbs)
+        const int order[3] = {2, 1, 3};
+        for (int pass = 0; pass < 3; ++pass) {
+            const int want = order[pass];
+            for (int i = 0; i < tmp_count; ++i) {
+                if (tmp[i].type == want) {
+                    colliders[collider_count++] = tmp[i];
+                }
+            }
+        }
+    }
 
     static inline int64_t encode_handle(uint32_t slot_id, uint32_t gen) {
         return (int64_t)(((uint64_t)gen << 20u) | (uint64_t)(slot_id & 0xFFFFFu));
@@ -2440,6 +2899,23 @@ static void fn_clear_instances(void *, GDExtensionClassInstancePtr p_inst,
     st->clear_instances();
 }
 
+static void fn_set_colliders(void *, GDExtensionClassInstancePtr p_inst,
+                             const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
+                             GDExtensionVariantPtr, GDExtensionCallError *err) {
+    if (argc < 1) { err->error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS; return; }
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    int64_t len = 0;
+    const float *buf = arg_pf32_const(args[0], len);
+    st->set_colliders(buf, len);
+}
+
+static void fn_clear_colliders(void *, GDExtensionClassInstancePtr p_inst,
+                               const GDExtensionConstVariantPtr *, GDExtensionInt,
+                               GDExtensionVariantPtr, GDExtensionCallError *) {
+    auto *st = static_cast<Pixelfx3DState *>(p_inst);
+    st->clear_colliders();
+}
+
 static void fn_active_count(void *, GDExtensionClassInstancePtr p_inst,
                             const GDExtensionConstVariantPtr *, GDExtensionInt,
                             GDExtensionVariantPtr r_return, GDExtensionCallError *) {
@@ -2539,7 +3015,7 @@ static void fn_step_and_pack(void *, GDExtensionClassInstancePtr p_inst,
 
     const size_t n_active = st->insts.size();
     if (n_active > 0) {
-        EvalContext ctx = {&st->recipes, cam_pos};
+        EvalContext ctx = {&st->recipes, cam_pos, st->colliders, st->collider_count};
         if (n_active >= 48u) {
             g_pool.run_parallel(ctx, st->insts, bcaps, bptrs, out_counts, top_lights, max_shake);
         } else {
@@ -2701,6 +3177,11 @@ static void initialize(void *, GDExtensionInitializationLevel level) {
         reg_method(G.sn_class, "despawn_instance", fn_despawn_instance, 1, a, false, T_NIL);
     }
     reg_method(G.sn_class, "clear_instances", fn_clear_instances, 0, nullptr, false, T_NIL);
+    {
+        const VT a[] = {T_PF32};
+        reg_method(G.sn_class, "set_colliders", fn_set_colliders, 1, a, false, T_NIL);
+    }
+    reg_method(G.sn_class, "clear_colliders", fn_clear_colliders, 0, nullptr, false, T_NIL);
     reg_method(G.sn_class, "active_count", fn_active_count, 0, nullptr, true, T_I);
     {
         const VT a[] = {T_I};

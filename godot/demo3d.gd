@@ -16,6 +16,14 @@ const GHOST_POOL_SIZE := 4
 const BASE_CAM_FOV := 40.0
 const STRESS_CAM_FOV := 52.0
 const HIT_STOP_WALL_CAP := 0.18
+const COLLIDER_STRIDE := 8
+const MAX_SCENE_COLLIDERS := 32
+const SHIELD_LOCAL_CENTER_CASTER := Vector3(-0.072, -0.025, -0.105)
+const SHIELD_LOCAL_CENTER_ENEMY := Vector3(-0.072, -0.025, -0.118)
+const SHIELD_LOCAL_NORMAL_RAW := Vector3(0.42, 0.05, -0.905)
+const SHIELD_LOCAL_UP_RAW := Vector3(0.04, 1.0, 0.04)
+const SHIELD_HALF_EXTENTS := Vector3(0.32, 0.44, 0.08)
+const SHIELD_DISC_RADIUS := 0.48
 
 
 class WeaponTrail:
@@ -61,7 +69,10 @@ var _arena_colliders: Dictionary = {
 	"arena_radius": 30.0,
 	"pillars": [],
 	"braziers": [],
+	"drums": [],
+	"boxes": [],
 }
+var _packed_scene_colliders: PackedFloat32Array = PackedFloat32Array()
 var _phys_cam_pos_offset: Vector3 = Vector3.ZERO
 var _phys_cam_look_offset: Vector3 = Vector3.ZERO
 var _phys_cam_roll: float = 0.0
@@ -69,7 +80,14 @@ var _phys_cam_fov_kick: float = 0.0
 var _phys_last_stats: Dictionary = {}
 var _prev_caster_pos: Vector3 = Vector3.ZERO
 var _prev_enemy_pos: Vector3 = Vector3(3.2, 0.0, 0.0)
+var _prev_caster_blade_base: Vector3 = Vector3.ZERO
+var _prev_caster_blade_tip: Vector3 = Vector3.ZERO
+var _prev_enemy_blade_base: Vector3 = Vector3.ZERO
+var _prev_enemy_blade_tip: Vector3 = Vector3.ZERO
 var _has_prev_knight_pos: bool = false
+var _shield_local_normal: Vector3 = Vector3(0.42, 0.05, -0.905)
+var _shield_local_up: Vector3 = Vector3.UP
+var _shield_local_right: Vector3 = Vector3.RIGHT
 var _ids: Array[String] = []
 var _categories: Array[String] = []
 var _cur_idx: int = 0
@@ -167,6 +185,7 @@ var _share_toast_text: String = ""
 
 
 func _ready() -> void:
+	_init_shield_local_frame()
 	_parse_cli_args()
 	_parse_web_query()
 	_load_act3d()
@@ -194,6 +213,13 @@ func _ready() -> void:
 	else:
 		if not _ids.is_empty():
 			_play_index(_resolve_web_initial_index())
+
+
+func _init_shield_local_frame() -> void:
+	# Exact 1:1 Gothic Heater Shield frame from meshes_3d.gd _shield_frame()
+	_shield_local_normal = SHIELD_LOCAL_NORMAL_RAW.normalized()
+	_shield_local_up = (SHIELD_LOCAL_UP_RAW - _shield_local_normal * _shield_local_normal.dot(SHIELD_LOCAL_UP_RAW)).normalized()
+	_shield_local_right = _shield_local_up.cross(_shield_local_normal).normalized()
 
 
 func _load_act3d() -> void:
@@ -545,6 +571,7 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 			_phys3d.set_enabled(_phys_enabled)
 		if not _phys_enabled:
 			_reset_phys_cam_offsets()
+			_sync_manager_colliders({}, {})
 		_update_controls_hud()
 	if cmd.has("seed"):
 		var new_seed := int(cmd["seed"])
@@ -3046,8 +3073,11 @@ func _build_iron_braziers(arena: Node3D, stone_tex: Dictionary) -> void:
 		})
 		(_arena_colliders["braziers"] as Array).append({
 			"pos": b_root.position,
-			"radius": 0.65,
-			"height": 1.6,
+			"radius": 0.52,
+			"height": 1.65,
+			"bowl_y": 1.38,
+			"bowl_radius": 0.72,
+			"is_brazier": true,
 		})
 
 
@@ -3061,6 +3091,8 @@ func _build_arena() -> void:
 		"arena_radius": 30.0,
 		"pillars": [],
 		"braziers": [],
+		"drums": [],
+		"boxes": [],
 	}
 
 	# Bake 512x512 seamless weathered ashlar basalt PBR ImageTexture pair ONCE
@@ -3105,7 +3137,8 @@ func _build_arena() -> void:
 		var c_body := MeshInstance3D.new()
 		c_body.mesh = curb_mesh
 		var h_sc := rng.randf_range(0.68, 1.12)
-		c_body.scale = Vector3(1.0, h_sc, rng.randf_range(0.84, 1.0))
+		var z_sc := rng.randf_range(0.84, 1.0)
+		c_body.scale = Vector3(1.0, h_sc, z_sc)
 		c_body.position = Vector3(0.0, 0.36 * h_sc, 0.0)
 		c_body.material_override = stone_dark_mat
 		c_root.add_child(c_body)
@@ -3116,6 +3149,13 @@ func _build_arena() -> void:
 			c_cap.position = Vector3(0.0, 0.72 * h_sc + 0.08, 0.0)
 			c_cap.material_override = stone_trim_mat
 			c_root.add_child(c_cap)
+
+		var c_world := Vector3(cos(ang) * 30.4, 0.42 * h_sc, sin(ang) * 30.4)
+		(_arena_colliders["boxes"] as Array).append({
+			"pos": c_world,
+			"half": Vector3(0.62, 0.42 * h_sc, 3.1 * z_sc),
+			"yaw": -ang,
+		})
 
 	# 3. Fluted broken Gothic stone colonnade pillars & broken overhead arch ribs
 	var pillar_count := 16
@@ -3202,25 +3242,43 @@ func _build_arena() -> void:
 		if broken or i % 2 == 0:
 			var slab := MeshInstance3D.new()
 			var slab_box := BoxMesh.new()
-			slab_box.size = Vector3(r * 2.4, 0.48, r * 1.35)
+			var slab_size := Vector3(r * 2.4, 0.48, r * 1.35)
+			slab_box.size = slab_size
 			slab.mesh = slab_box
 			slab.position = Vector3(rng.randf_range(-2.2, -1.2), 0.22, rng.randf_range(-1.8, 2.2))
 			slab.rotation = Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.0, TAU), rng.randf_range(-0.14, 0.14))
 			slab.material_override = stone_rubble_mat
 			p_root.add_child(slab)
+			var slab_world_pos: Vector3 = p_root.transform * slab.position
+			(_arena_colliders["boxes"] as Array).append({
+				"pos": slab_world_pos,
+				"half": slab_size * 0.5,
+				"yaw": -ang + slab.rotation.y,
+			})
 
 		if broken:
 			var drum := MeshInstance3D.new()
 			var drum_cyl := CylinderMesh.new()
 			drum_cyl.top_radius = r * 0.86
 			drum_cyl.bottom_radius = r * 0.90
-			drum_cyl.height = rng.randf_range(1.2, 2.1)
+			var drum_h := rng.randf_range(1.2, 2.1)
+			drum_cyl.height = drum_h
 			drum_cyl.radial_segments = 12
 			drum.mesh = drum_cyl
 			drum.position = Vector3(rng.randf_range(-2.8, -1.5), r * 0.72, rng.randf_range(-1.6, 1.6))
 			drum.rotation = Vector3(PI * 0.5 + rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), 0.0)
 			drum.material_override = stone_rubble_mat
 			p_root.add_child(drum)
+			var drum_r := r * 0.88
+			var drum_half_seg := maxf(0.10, drum_h * 0.5 - drum_r * 0.45)
+			var drum_xf: Transform3D = p_root.transform * drum.transform
+			var p_start: Vector3 = drum_xf * Vector3(0.0, -drum_half_seg, 0.0)
+			var p_end: Vector3 = drum_xf * Vector3(0.0, drum_half_seg, 0.0)
+			(_arena_colliders["drums"] as Array).append({
+				"a": p_start,
+				"b": p_end,
+				"radius": drum_r,
+			})
 
 		pillar_data.append({
 			"present": true,
@@ -3229,10 +3287,14 @@ func _build_arena() -> void:
 			"tall": is_tall,
 			"broken": broken,
 		})
+		var plinth_w := r * 2.85
+		var plinth_h := 0.88
 		(_arena_colliders["pillars"] as Array).append({
 			"pos": Vector3(px, 0.0, pz),
-			"radius": r * 1.15,
+			"radius": r * 0.98,
 			"height": 0.88 + h + (0.0 if broken else 0.56),
+			"plinth_half": Vector3(plinth_w * 0.5, plinth_h * 0.5, plinth_w * 0.5),
+			"yaw": -ang,
 		})
 
 	# 4. Broken & intact pointed Gothic arch ribs curving overhead across select colonnade bays
@@ -3764,9 +3826,12 @@ func _build_knight_phys_info(
 	wrapper: Node3D,
 	knight: Node3D,
 	prev_pos: Vector3,
+	prev_blade_base: Vector3,
+	prev_blade_tip: Vector3,
 	dt: float,
 	is_active: bool,
-	has_prev: bool
+	has_prev: bool,
+	is_enemy: bool = false
 ) -> Dictionary:
 	var pos := wrapper.global_position if is_instance_valid(wrapper) else prev_pos
 	if not pos.is_finite():
@@ -3786,6 +3851,42 @@ func _build_knight_phys_info(
 	if _get_blade_world_endpoints(wrapper, knight):
 		b_base = _tmp_blade_base
 		b_tip = _tmp_blade_tip
+	var pb_base := prev_blade_base if (has_prev and prev_blade_base.is_finite()) else b_base
+	var pb_tip := prev_blade_tip if (has_prev and prev_blade_tip.is_finite()) else b_tip
+
+	var helm_pos := pos + Vector3(0.0, 1.66, 0.0)
+	var shield_active := false
+	var shield_pos := pos + Vector3(0.0, 1.12, 0.0)
+	var shield_normal := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var shield_right := Vector3(sin(yaw), 0.0, cos(yaw))
+	var shield_up := Vector3.UP
+
+	if is_instance_valid(knight) and knight.has_meta("rig"):
+		var rig_raw = knight.get_meta("rig")
+		if rig_raw is Dictionary:
+			var rig: Dictionary = rig_raw
+			var head_node = rig.get("head")
+			if is_instance_valid(head_node) and head_node is Node3D:
+				var hp := (head_node as Node3D).global_position + Vector3(0.0, 0.12, 0.0)
+				if hp.is_finite():
+					helm_pos = hp
+			var shield_node = rig.get("shield")
+			if is_active and is_instance_valid(shield_node) and shield_node is Node3D:
+				var sn: Node3D = shield_node
+				if sn.is_visible_in_tree():
+					var s_xf: Transform3D = sn.global_transform
+					var local_c := SHIELD_LOCAL_CENTER_ENEMY if is_enemy else SHIELD_LOCAL_CENTER_CASTER
+					var sp := s_xf * local_c
+					var s_norm_raw := s_xf.basis * _shield_local_normal
+					var s_up_raw := s_xf.basis * _shield_local_up
+					if sp.is_finite() and s_norm_raw.is_finite() and s_norm_raw.length_squared() > 1e-6 and s_up_raw.is_finite() and s_up_raw.length_squared() > 1e-6:
+						shield_active = true
+						shield_pos = sp
+						shield_normal = s_norm_raw.normalized()
+						var up_ortho := s_up_raw - shield_normal * shield_normal.dot(s_up_raw)
+						shield_up = up_ortho.normalized() if up_ortho.length_squared() > 1e-6 else Vector3.UP
+						shield_right = shield_up.cross(shield_normal).normalized()
+
 	return {
 		"pos": pos,
 		"vel": vel,
@@ -3794,8 +3895,139 @@ func _build_knight_phys_info(
 		"height": 1.85,
 		"blade_base": b_base,
 		"blade_tip": b_tip,
+		"prev_blade_base": pb_base,
+		"prev_blade_tip": pb_tip,
+		"helm_pos": helm_pos,
+		"helm_rad": 0.24,
+		"shield_active": shield_active,
+		"shield_pos": shield_pos,
+		"shield_normal": shield_normal,
+		"shield_right": shield_right,
+		"shield_up": shield_up,
+		"shield_half": SHIELD_HALF_EXTENTS,
 		"active": is_active,
 	}
+
+
+func _write_collider_rec(
+	off: int,
+	c0: float,
+	c1: float,
+	c2: float,
+	c3: float,
+	c4: float,
+	c5: float,
+	c6: float,
+	c7: float
+) -> int:
+	_packed_scene_colliders[off + 0] = c0
+	_packed_scene_colliders[off + 1] = c1
+	_packed_scene_colliders[off + 2] = c2
+	_packed_scene_colliders[off + 3] = c3
+	_packed_scene_colliders[off + 4] = c4
+	_packed_scene_colliders[off + 5] = c5
+	_packed_scene_colliders[off + 6] = c6
+	_packed_scene_colliders[off + 7] = c7
+	return off + COLLIDER_STRIDE
+
+
+func _sync_manager_colliders(caster_info: Dictionary, enemy_info: Dictionary) -> void:
+	if _manager == null:
+		return
+	if _stress_mode or not _phys_enabled:
+		if _manager.has_method("clear_arena_colliders"):
+			_manager.clear_arena_colliders()
+		return
+	if not _manager.has_method("set_arena_colliders"):
+		return
+
+	var e_active := bool(enemy_info.get("active", false))
+	var e_shield := e_active and bool(enemy_info.get("shield_active", false))
+	var c_active := bool(caster_info.get("active", false))
+	var c_shield := c_active and bool(caster_info.get("shield_active", false))
+	var braziers_raw = _arena_colliders.get("braziers")
+	var braziers: Array = braziers_raw if braziers_raw is Array else []
+	var pillars_raw = _arena_colliders.get("pillars")
+	var pillars: Array = pillars_raw if pillars_raw is Array else []
+
+	var count := 0
+	if e_active:
+		count += 1
+		if e_shield:
+			count += 1
+	if c_active:
+		count += 1
+		if c_shield:
+			count += 1
+	count += braziers.size() + pillars.size() + 1
+	count = mini(count, MAX_SCENE_COLLIDERS)
+
+	var needed := count * COLLIDER_STRIDE
+	if _packed_scene_colliders.size() != needed:
+		_packed_scene_colliders.resize(needed)
+
+	var off := 0
+	var cap_off := needed
+
+	if e_active and off < cap_off:
+		var ep_raw = enemy_info.get("pos", Vector3.ZERO)
+		var ep: Vector3 = ep_raw if (ep_raw is Vector3 and (ep_raw as Vector3).is_finite()) else Vector3.ZERO
+		var er := clampf(float(enemy_info.get("radius", 0.45)), 0.05, 8.0)
+		var eh := clampf(float(enemy_info.get("height", 1.85)), 0.2, 8.0)
+		off = _write_collider_rec(off, 1.0, ep.x, ep.y, ep.z, ep.y + eh, er, 0.62, 1.0)
+		if e_shield and off < cap_off:
+			var sp_raw = enemy_info.get("shield_pos", Vector3.ZERO)
+			var sn_raw = enemy_info.get("shield_normal", Vector3(-1.0, 0.0, 0.0))
+			var sp: Vector3 = sp_raw if (sp_raw is Vector3 and (sp_raw as Vector3).is_finite()) else ep + Vector3(0.0, 1.1, 0.0)
+			var sn: Vector3 = (sn_raw as Vector3).normalized() if (sn_raw is Vector3 and (sn_raw as Vector3).is_finite() and (sn_raw as Vector3).length_squared() > 1e-6) else Vector3(-1.0, 0.0, 0.0)
+			off = _write_collider_rec(off, 2.0, sp.x, sp.y, sp.z, sn.x, sn.y, sn.z, SHIELD_DISC_RADIUS)
+
+	if c_active and off < cap_off:
+		var cp_raw = caster_info.get("pos", Vector3.ZERO)
+		var cp: Vector3 = cp_raw if (cp_raw is Vector3 and (cp_raw as Vector3).is_finite()) else Vector3.ZERO
+		var cr := clampf(float(caster_info.get("radius", 0.45)), 0.05, 8.0)
+		var ch := clampf(float(caster_info.get("height", 1.85)), 0.2, 8.0)
+		off = _write_collider_rec(off, 1.0, cp.x, cp.y, cp.z, cp.y + ch, cr, 0.58, 1.0)
+		if c_shield and off < cap_off:
+			var csp_raw = caster_info.get("shield_pos", Vector3.ZERO)
+			var csn_raw = caster_info.get("shield_normal", Vector3(1.0, 0.0, 0.0))
+			var csp: Vector3 = csp_raw if (csp_raw is Vector3 and (csp_raw as Vector3).is_finite()) else cp + Vector3(0.0, 1.1, 0.0)
+			var csn: Vector3 = (csn_raw as Vector3).normalized() if (csn_raw is Vector3 and (csn_raw as Vector3).is_finite() and (csn_raw as Vector3).length_squared() > 1e-6) else Vector3(1.0, 0.0, 0.0)
+			off = _write_collider_rec(off, 2.0, csp.x, csp.y, csp.z, csn.x, csn.y, csn.z, SHIELD_DISC_RADIUS)
+
+	for item in braziers:
+		if off >= cap_off:
+			break
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var bp_raw = d.get("pos", Vector3.ZERO)
+		var bp: Vector3 = bp_raw if (bp_raw is Vector3 and (bp_raw as Vector3).is_finite()) else Vector3.ZERO
+		var br := clampf(float(d.get("radius", 0.52)), 0.05, 8.0)
+		var bh := clampf(float(d.get("height", 1.65)), 0.2, 20.0)
+		off = _write_collider_rec(off, 1.0, bp.x, bp.y, bp.z, bp.y + bh, br, 0.55, 2.0)
+
+	for item in pillars:
+		if off >= cap_off:
+			break
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var pp_raw = d.get("pos", Vector3.ZERO)
+		var pp: Vector3 = pp_raw if (pp_raw is Vector3 and (pp_raw as Vector3).is_finite()) else Vector3.ZERO
+		var pr := clampf(float(d.get("radius", 0.80)), 0.05, 8.0)
+		var ph := clampf(float(d.get("height", 5.0)), 0.2, 20.0)
+		off = _write_collider_rec(off, 1.0, pp.x, pp.y, pp.z, pp.y + ph, pr, 0.50, 0.0)
+
+	if off < cap_off:
+		var fy := float(_arena_colliders.get("floor_y", 0.0))
+		if is_nan(fy) or is_inf(fy):
+			fy = 0.0
+		off = _write_collider_rec(off, 3.0, 0.0, fy, 0.0, 2.5, 28.8, 0.45, 0.0)
+
+	if off < _packed_scene_colliders.size():
+		_packed_scene_colliders.resize(off)
+	_manager.set_arena_colliders(_packed_scene_colliders)
 
 
 func _add_knight_cloak_impulse(wrapper: Node3D, knight: Node3D, gust_add: float, whip_add: float) -> void:
@@ -3888,6 +4120,10 @@ func _reset_action_state(reset_cam_offsets: bool) -> void:
 	_prev_hs_scale = 1.0
 	_prev_hs_id = -1
 	_has_prev_knight_pos = false
+	_prev_caster_blade_base = Vector3.ZERO
+	_prev_caster_blade_tip = Vector3.ZERO
+	_prev_enemy_blade_base = Vector3.ZERO
+	_prev_enemy_blade_tip = Vector3.ZERO
 	_clear_weapon_trails()
 	_hide_all_ghosts()
 	if reset_cam_offsets:
@@ -4200,6 +4436,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 	_stress_mode = true
 	_stress_slots.clear()
 	_manager.clear_all()
+	_sync_manager_colliders({}, {})
 	_cur_act_name = ""
 	_reset_action_state(true)
 
@@ -4325,6 +4562,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_phys3d.set_enabled(_phys_enabled)
 				if not _phys_enabled:
 					_reset_phys_cam_offsets()
+					_sync_manager_colliders({}, {})
 				_update_controls_hud()
 				_update_hud(0)
 				_sync_web_url()
@@ -4587,15 +4825,29 @@ func _process(delta: float) -> void:
 		_update_action_camera_offsets(null, raw_dt, false)
 
 	var knights_active := _web_knights and (not _stress_mode)
-	var caster_info := _build_knight_phys_info(_caster_root, _caster_knight, _prev_caster_pos, fx_dt, knights_active, _has_prev_knight_pos)
-	var enemy_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _prev_enemy_pos, fx_dt, knights_active, _has_prev_knight_pos)
+	var caster_info := _build_knight_phys_info(
+		_caster_root, _caster_knight, _prev_caster_pos,
+		_prev_caster_blade_base, _prev_caster_blade_tip,
+		fx_dt, knights_active, _has_prev_knight_pos, false
+	)
+	var enemy_info := _build_knight_phys_info(
+		_enemy_root, _enemy_knight, _prev_enemy_pos,
+		_prev_enemy_blade_base, _prev_enemy_blade_tip,
+		fx_dt, knights_active, _has_prev_knight_pos, true
+	)
 	_prev_caster_pos = caster_info["pos"]
+	_prev_caster_blade_base = caster_info["blade_base"]
+	_prev_caster_blade_tip = caster_info["blade_tip"]
 	_prev_enemy_pos = enemy_info["pos"]
+	_prev_enemy_blade_base = enemy_info["blade_base"]
+	_prev_enemy_blade_tip = enemy_info["blade_tip"]
 	_has_prev_knight_pos = true
 
 	if _phys3d != null:
 		var phys_res: Dictionary = _phys3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
 		_apply_phys_outputs(phys_res)
+
+	_sync_manager_colliders(caster_info, enemy_info)
 
 	var t0_us := Time.get_ticks_usec()
 	var total_prims: int = _manager.step(fx_dt, _cam.global_position)
@@ -4643,7 +4895,8 @@ func _update_hud(total_prims: int) -> void:
 			var fkind := str(pst.get("field_kind", "none"))
 			var adeb := int(pst.get("active_debris", 0))
 			var aspk := int(pst.get("active_sparks", 0))
-			stats_text += "   |   Phys: %s (%dd/%ds)" % [fkind, adeb, aspk]
+			var contacts := int(pst.get("contacts_total", 0))
+			stats_text += "   |   Phys: %s (%dd/%ds/%dc)" % [fkind, adeb, aspk, contacts]
 		else:
 			stats_text += "   |   Phys: OFF"
 	_hud_stats.text = stats_text
@@ -4665,6 +4918,10 @@ func _resolve_capture_phase_time(phase: String, dur: float, hit_t: float) -> flo
 
 
 func _presample_capture_physics(id: String, meta: Dictionary, fx_seed: int, pos: Vector3, t_target: float) -> Dictionary:
+	_prev_caster_blade_base = Vector3.ZERO
+	_prev_caster_blade_tip = Vector3.ZERO
+	_prev_enemy_blade_base = Vector3.ZERO
+	_prev_enemy_blade_tip = Vector3.ZERO
 	if _phys3d == null or not _phys_enabled:
 		_reset_phys_cam_offsets()
 		return {}
@@ -4673,6 +4930,10 @@ func _presample_capture_physics(id: String, meta: Dictionary, fx_seed: int, pos:
 		"prev_t": 0.0,
 		"prev_c": _caster_base_pos,
 		"prev_e": _enemy_base_pos,
+		"prev_c_bbase": Vector3.ZERO,
+		"prev_c_btip": Vector3.ZERO,
+		"prev_e_bbase": Vector3.ZERO,
+		"prev_e_btip": Vector3.ZERO,
 	}
 	var pose_cb := func(t_s: float) -> Dictionary:
 		if _act3d != null:
@@ -4681,10 +4942,22 @@ func _presample_capture_physics(id: String, meta: Dictionary, fx_seed: int, pos:
 		else:
 			_update_knight_life(t_s)
 		var dt_s := maxf(0.001, t_s - float(cb_state["prev_t"])) if bool(cb_state["has_prev"]) else 0.0
-		var c_info := _build_knight_phys_info(_caster_root, _caster_knight, cb_state["prev_c"], dt_s, _web_knights, bool(cb_state["has_prev"]))
-		var e_info := _build_knight_phys_info(_enemy_root, _enemy_knight, cb_state["prev_e"], dt_s, _web_knights, bool(cb_state["has_prev"]))
+		var c_info := _build_knight_phys_info(
+			_caster_root, _caster_knight, cb_state["prev_c"],
+			cb_state["prev_c_bbase"], cb_state["prev_c_btip"],
+			dt_s, _web_knights, bool(cb_state["has_prev"]), false
+		)
+		var e_info := _build_knight_phys_info(
+			_enemy_root, _enemy_knight, cb_state["prev_e"],
+			cb_state["prev_e_bbase"], cb_state["prev_e_btip"],
+			dt_s, _web_knights, bool(cb_state["has_prev"]), true
+		)
 		cb_state["prev_c"] = c_info["pos"]
 		cb_state["prev_e"] = e_info["pos"]
+		cb_state["prev_c_bbase"] = c_info["blade_base"]
+		cb_state["prev_c_btip"] = c_info["blade_tip"]
+		cb_state["prev_e_bbase"] = e_info["blade_base"]
+		cb_state["prev_e_btip"] = e_info["blade_tip"]
 		cb_state["prev_t"] = t_s
 		cb_state["has_prev"] = true
 		return {"caster": c_info, "enemy": e_info}
@@ -4815,6 +5088,8 @@ func _run_capture_previews() -> void:
 			var dt_step := span / float(n_sub)
 			var last_ev: Dictionary = {}
 			var last_phys_res: Dictionary = {}
+			var last_c_info: Dictionary = {}
+			var last_e_info: Dictionary = {}
 
 			for si in n_sub:
 				var t_s := t_prev + dt_step * float(si + 1)
@@ -4830,11 +5105,25 @@ func _run_capture_previews() -> void:
 					_update_knight_life(t_s)
 					_update_action_camera_offsets(null, dt_step, false)
 
-				var c_info := _build_knight_phys_info(_caster_root, _caster_knight, _prev_caster_pos, dt_step, _web_knights, _has_prev_knight_pos)
-				var e_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _prev_enemy_pos, dt_step, _web_knights, _has_prev_knight_pos)
+				var c_info := _build_knight_phys_info(
+					_caster_root, _caster_knight, _prev_caster_pos,
+					_prev_caster_blade_base, _prev_caster_blade_tip,
+					dt_step, _web_knights, _has_prev_knight_pos, false
+				)
+				var e_info := _build_knight_phys_info(
+					_enemy_root, _enemy_knight, _prev_enemy_pos,
+					_prev_enemy_blade_base, _prev_enemy_blade_tip,
+					dt_step, _web_knights, _has_prev_knight_pos, true
+				)
 				_prev_caster_pos = c_info["pos"]
+				_prev_caster_blade_base = c_info["blade_base"]
+				_prev_caster_blade_tip = c_info["blade_tip"]
 				_prev_enemy_pos = e_info["pos"]
+				_prev_enemy_blade_base = e_info["blade_base"]
+				_prev_enemy_blade_tip = e_info["blade_tip"]
 				_has_prev_knight_pos = true
+				last_c_info = c_info
+				last_e_info = e_info
 
 				if _phys3d != null and _phys_enabled:
 					last_phys_res = _phys3d.step(dt_step, t_s, c_info, e_info, false)
@@ -4846,6 +5135,7 @@ func _run_capture_previews() -> void:
 			_cur_fx_elapsed = t_cur
 			_apply_phys_outputs(last_phys_res)
 			_update_camera_transform(0.0)
+			_sync_manager_colliders(last_c_info, last_e_info)
 			_manager.set_fx_time(h, t_cur, true)
 			_manager.step(0.0001, _cam.global_position)
 			t_prev = t_cur
@@ -4936,6 +5226,18 @@ func _run_capture_sequence() -> void:
 			_update_action_camera_offsets(last_ev, 0.0, true)
 			_update_camera_transform(0.0)
 
+			var cap_c_info := _build_knight_phys_info(
+				_caster_root, _caster_knight, _caster_base_pos,
+				_prev_caster_blade_base, _prev_caster_blade_tip,
+				0.0, _web_knights, false, false
+			)
+			var cap_e_info := _build_knight_phys_info(
+				_enemy_root, _enemy_knight, _enemy_base_pos,
+				_prev_enemy_blade_base, _prev_enemy_blade_tip,
+				0.0, _web_knights, false, true
+			)
+			_sync_manager_colliders(cap_c_info, cap_e_info)
+
 			var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed)
 			_manager.set_fx_time(h, t_target, true)
 			var t0_us := Time.get_ticks_usec()
@@ -4963,12 +5265,21 @@ func _run_capture_sequence() -> void:
 		else:
 			_update_knight_life(0.0)
 		if _phys3d != null and _phys_enabled:
-			var sc_info := _build_knight_phys_info(_caster_root, _caster_knight, _caster_base_pos, 0.0, false, false)
-			var se_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _enemy_base_pos, 0.0, false, false)
+			var sc_info := _build_knight_phys_info(
+				_caster_root, _caster_knight, _caster_base_pos,
+				Vector3.ZERO, Vector3.ZERO,
+				0.0, false, false, false
+			)
+			var se_info := _build_knight_phys_info(
+				_enemy_root, _enemy_knight, _enemy_base_pos,
+				Vector3.ZERO, Vector3.ZERO,
+				0.0, false, false, true
+			)
 			var s_res: Dictionary = {}
 			for st_i in 12:
 				s_res = _phys3d.step(1.0 / 30.0, float(st_i + 1) / 30.0, sc_info, se_info, true)
 			_apply_phys_outputs(s_res)
+		_sync_manager_colliders({}, {})
 		var t0_us := Time.get_ticks_usec()
 		var total_prims: int = _manager.step(0.0001, _cam.global_position)
 		_sim_ms_smooth = float(Time.get_ticks_usec() - t0_us) / 1000.0

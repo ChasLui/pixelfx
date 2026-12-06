@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>pixelfx — 3D Elden Ring Grimoire &amp; Architecture Codex</title>
-<meta name="description" content="Complete technical guide to pixelfx 3D &amp; 2D VFX: Godot 4.7 17-joint combat choreography (36 archetypes), 100x 3D analytic &amp; arena physics engine, 7-batch MultiMesh shaders, 147x C++17 Metal 4.0 benchmarks, WebGL2 JS bridge, and verification rules.">
+<meta name="description" content="Complete technical guide to pixelfx 3D &amp; 2D VFX: Godot 4.7 17-joint combat choreography (36 archetypes), 100x 3D physics &amp; collision engine (spatial-hash debris, swept CCD, combat contacts, 1:1 analytical scene-collider deflection), 7-batch MultiMesh shaders, 184x C++17 Metal 4.0 benchmarks, WebGL2 JS bridge, and verification rules.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Funnel+Sans:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
@@ -114,7 +114,8 @@ add_child(mgr)
 
 var handle := mgr.spawn("moves/earth-stomp", Vector3.ZERO, 0.0, 1.0, 1.0, 42)
 mgr.set_fx_transform(handle, Vector3(1.0, 0.0, 0.0), PI * 0.5, 1.25)
-# mgr.set_fx_time(handle, 0.5, true)   # 100% deterministic &amp; time-scrubbable with bounce/curl
+# mgr.set_arena_colliders(packed)      # optional 1:1 analytical knight/shield/pillar deflection
+# mgr.set_fx_time(handle, 0.5, true)   # 100% deterministic &amp; time-scrubbable with bounce/curl/colliders
 # mgr.despawn(handle) / mgr.clear_all()
 # Live telemetry: mgr.active_count(), mgr.is_using_native(), mgr.get_last_counts(), mgr.get_last_shake()</pre>
       </div>
@@ -191,24 +192,24 @@ composite(frame, imageData.data, null);</pre>
               <td>Deterministic, time-scrubbable 17-joint full-body choreography across all 244 effects mapped into <strong>36 combat &amp; ceremonial archetypes</strong>, blade lag, hit-stop timing, and Action Cam framing.</td>
             </tr>
             <tr>
-              <td><strong>Real-Time Arena Physics</strong></td>
+              <td><strong>Real-Time Arena Physics &amp; Collision</strong></td>
               <td><code>godot/addons/pixelfx3d/core/physics_3d.gd</code></td>
-              <td>Zero-<code>RigidBody3D</code> SOA physics engine: 160 sculpted rigid debris + 28 ambient pebbles, 240 ricochet sparks/dust, <strong>9 dynamic 3D force fields</strong>, 2 Verlet cloth Gothic War Banners (108 verts), cloak coupling &amp; 6-DOF spring camera.</td>
+              <td>Zero-<code>RigidBody3D</code> SOA collision &amp; physics engine: 3D spatial-hash broadphase, 256 colliding/shattering rigid debris + 28 ambient pebbles, 384 swept-CCD ricochet sparks, articulated shield/blade/helm &amp; geometric combat contacts, 56 static arena obstacles, 2 Verlet cloth banners (108 verts) with debris/pole collision, 64 contact impact marks, <strong>9 dynamic 3D force fields</strong> &amp; 6-DOF spring camera.</td>
             </tr>
             <tr>
               <td><strong>C++17 Native Kernel</strong></td>
               <td><code>godot/addons/pixelfx3d/native/pixelfx3d_native.cpp</code></td>
-              <td>Analytical multi-bounce ground collision, fluid wall-jet impingement, divergence-free 3D curl-noise turbulence (<code>∇ × ψ</code>), P-core worker pool, and strict <code>std::isfinite</code> guards writing 20-float/instance buffers directly.</td>
+              <td>Analytical multi-bounce ground collision, 1:1 analytical particle-vs-scene collider deflection (<code>set_colliders</code> Type 1/2/3), fluid wall-jet impingement, divergence-free 3D curl-noise turbulence (<code>∇ × ψ</code>), P-core worker pool, and strict <code>std::isfinite</code> guards writing 20-float/instance buffers directly.</td>
             </tr>
             <tr>
               <td><strong>GDScript Fallback</strong></td>
               <td><code>godot/addons/pixelfx3d/core/sim_gd.gd</code></td>
-              <td>1:1 identical analytical physics fallback automatically selected on WebGL2 or when no native library is built (<code>PFX3D_NO_NATIVE=1</code>).</td>
+              <td>1:1 identical analytical physics &amp; scene-collider deflection fallback automatically selected on WebGL2 or when no native library is built (<code>PFX3D_NO_NATIVE=1</code>).</td>
             </tr>
             <tr>
               <td><strong>Scene Manager &amp; Player</strong></td>
               <td><code>manager_3d.gd</code> / <code>player_3d.gd</code></td>
-              <td>Manages the 7 <code>MultiMeshInstance3D</code> batches (<code>top_level = true</code>, zero-wipe dynamic resize), Top-8 dynamic <code>OmniLight3D</code> pool, and playback lifecycle.</td>
+              <td>Manages the 7 <code>MultiMeshInstance3D</code> batches (<code>top_level = true</code>, zero-wipe dynamic resize), <code>set_arena_colliders</code> / <code>clear_arena_colliders</code>, Top-8 dynamic <code>OmniLight3D</code> pool, and playback lifecycle.</td>
             </tr>
           </tbody>
         </table>
@@ -325,13 +326,20 @@ composite(frame, imageData.data, null);</pre>
     <!-- CHAPTER IV -->
     <article class="docs-chapter" id="physics">
       <div class="chapter-kicker">Chapter IV</div>
-      <h2>100× 3D Physics Engine (Analytic Kernel + Arena Solver)</h2>
-      <p>The 3D physics stack is split into two complementary zero-allocation layers: a <strong>closed-form analytic particle/solid/fluid physics kernel</strong> compiled into both C++17 and GDScript (zero extra draw calls), and a <strong>real-time Boss Arena SOA rigid-body, force-field, and Verlet cloth engine</strong> (<code>physics_3d.gd</code>) that runs identically on Metal 4.0 and WebGL 2.0.</p>
+      <h2>100× 3D Physics &amp; Collision Engine (Analytic Kernel + Arena Solver)</h2>
+      <p>The 3D physics &amp; collision stack is split into two complementary zero-allocation layers: a <strong>closed-form analytic particle/solid/fluid + scene-collider deflection kernel</strong> compiled into both C++17 and GDScript (zero extra draw calls), and a <strong>real-time Boss Arena SOA spatial-hash collision, CCD, rigid-body fracture, combat-contact, and Verlet cloth engine</strong> (<code>physics_3d.gd</code>) that runs identically on Metal 4.0 and WebGL 2.0.</p>
 
-      <h3>A. Core Analytic Physics Kernel (<code>pixelfx3d_native.cpp</code> &amp; <code>sim_gd.gd</code>)</h3>
-      <p>Both the C++17 native GDExtension and pure-GDScript fallback execute 1:1 identical closed-form physics math, preserving deterministic time-scrubbing (<code>set_fx_time</code>) and adding zero extra GPU batches:</p>
+      <h3>A. Core Analytic Physics &amp; Scene-Collider Kernel (<code>pixelfx3d_native.cpp</code> &amp; <code>sim_gd.gd</code>)</h3>
+      <p>Both the C++17 native GDExtension and pure-GDScript fallback execute 1:1 identical closed-form physics and scene-collider math, preserving deterministic time-scrubbing (<code>set_fx_time</code>) and adding zero extra GPU batches:</p>
       <ul>
         <li><strong>Analytic Multi-Bounce Ground Collision &amp; Coulomb Slide:</strong> Cancellation-free closed-form quadratic solver (<code>drag &le; 1e-4</code>) and bracketed 2-iteration Newton-Raphson exponential-drag solver (<code>drag &gt; 1e-4</code>) resolve up to <strong>3 floor bounces</strong> followed by Coulomb sliding deceleration to rest.</li>
+        <li><strong>1:1 Analytical Particle-vs-Scene Collider Deflection (<code>set_colliders</code> / <code>clear_colliders</code>):</strong> Packs up to <strong>32 scene colliders</strong> (8 floats/record, forwarded via <code>Pixelfx3DManager.set_arena_colliders</code>) with a zero-overhead fast path when empty:
+          <ul>
+            <li><strong>Type 1 — Vertical Capsule/Cylinder</strong> (knights, 15 pillars, 4 iron braziers): swept entry chord + normal reflection for hard sparks/shards, smooth aerodynamic silhouette wrap-around for volumetric smoke/dust.</li>
+            <li><strong>Type 2 — Oriented Shield Disc / Deflector Plane</strong> (Gothic Heater Shield): swept segment-plane intersection + specular bounce (<code>e = 0.78</code>) spraying fireballs, sparks, and shards off the shield face.</li>
+            <li><strong>Type 3 — Arena Outer Curb Containment</strong>: inward cylindrical reflection keeping high-speed particles inside the sanctuary perimeter.</li>
+          </ul>
+        </li>
         <li><strong>Material-Differentiated Surface Response:</strong>
           <ul>
             <li><code>KIND_SOLID</code> (rocks, boulders, ice crystals): <code>restitution = 0.42</code>, <code>friction = 0.50</code>, torque-kicked aerial tumble on bounce, settling flat and calm when grounded.</li>
@@ -343,32 +351,32 @@ composite(frame, imageData.data, null);</pre>
         <li><strong>True Divergence-Free 3D Solenoidal Curl-Noise Turbulence (<code>∇ × ψ</code>):</strong> Evaluates exact analytical curl of a 2-octave coupled 3D trigonometric vector potential (double-angle 2nd harmonic with zero extra trig calls), verified by finite difference at <strong><code>max|∇·v| = 4.77e-4</code></strong> (float32 precision limit).</li>
       </ul>
 
-      <h3>B. Real-Time Boss Arena Physics (<code>godot/addons/pixelfx3d/core/physics_3d.gd</code>)</h3>
-      <p>With zero <code>RigidBody3D</code> node spam and zero per-frame heap allocations, <code>physics_3d.gd</code> drives interactive environmental destruction and cloth simulation across the sanctuary, toggled live via <kbd>P</kbd>, <code>?physics=0/1</code>, or the modal <code>physics</code> control:</p>
+      <h3>B. Real-Time Boss Arena Physics &amp; 100× Collision (<code>godot/addons/pixelfx3d/core/physics_3d.gd</code>)</h3>
+      <p>With zero <code>RigidBody3D</code> node spam and zero per-frame heap allocations, <code>physics_3d.gd</code> drives full multi-body environmental destruction, swept-segment CCD, geometric combat contacts, and cloth collision across the sanctuary, toggled live via <kbd>P</kbd>, <code>?physics=0/1</code>, or the modal <code>physics</code> control:</p>
       <div class="batch-grid">
         <div class="batch-card">
-          <h4>160 RIGID DEBRIS + 28 PEBBLES <span class="batch-tag">1 MULTIMESH</span></h4>
-          <p>Flat SOA 3D rigid-body solver for sculpted 20-face fractured shards in 6 material styles (basalt magma, ice crystal, iron charcoal, arcane rune, holy gold, abyss obsidian) plus 28 persistent loose floor pebbles colliding with the floor, outer curb (<code>r = 30 m</code>), 15 pillars, 4 braziers, and both knight capsules.</p>
+          <h4>256 DEBRIS + SPATIAL HASH &amp; SHATTER <span class="batch-tag">1 MULTIMESH</span></h4>
+          <p>Zero-alloc 3D spatial-hash broadphase (<code>0.65 m</code> cells, 512 bitmask) resolving pairwise debris-vs-debris collisions (Baumgarte separation, Coulomb friction, torque spin coupling, sleep-island wake-up for 28 pebbles) plus high-energy secondary fracturing (<code>vn &gt; 6.5 m/s</code>) into spinning splinters.</p>
         </div>
         <div class="batch-card">
-          <h4>240 RICOCHET SPARKS &amp; DUST <span class="batch-tag">1 MULTIMESH</span></h4>
-          <p>High-velocity floor-bouncing needle sparks (<code>e = 0.62</code>), glowing embers, and floor-impact dust puffs — heavy boulder strikes spawn secondary ricochet bursts automatically.</p>
+          <h4>384 SWEPT-CCD SPARKS &amp; DUST <span class="batch-tag">1 MULTIMESH</span></h4>
+          <p>Swept-segment CCD (<code>prev_pos &rarr; pos</code>) stops <code>35+ m/s</code> needle sparks and shards from tunneling through thin <code>0.08 m</code> shields, blades, 15 pillars+plinths, 4 braziers (knocking loose glowing golden embers on bowl strikes), 7 fallen drums, and 30 curb/slab OBBs.</p>
+        </div>
+        <div class="batch-card">
+          <h4>COMBAT CONTACTS &amp; 64 IMPACT MARKS <span class="batch-tag">1 MULTIMESH</span></h4>
+          <p>Articulated multi-primitive knight colliders (helm sphere, torso capsule, world-aligned Heater Shield OBB, swept greatsword capsule) detect real 3D <code>blade-vs-blade</code>, <code>blade-vs-shield</code>, <code>blade-vs-armor</code>, and <code>blade-vs-floor</code> contacts, stamping surface-aligned additive impact rings and parry flares.</p>
+        </div>
+        <div class="batch-card">
+          <h4>VERLET WAR BANNERS &amp; CLOAK COLLISION <span class="batch-tag">108 VERTS</span></h4>
+          <p>Two 6×9 Gothic Sanctuary War Banners (108 Verlet vertices with live smooth normals) collide against their iron flagpoles, plinths, knights, and fast flying boulders with floor-sliding friction, paired with 2-chain knight cloak wind coupling.</p>
         </div>
         <div class="batch-card">
           <h4>9 DYNAMIC 3D FORCE FIELDS <span class="batch-tag">244 FX MAPPED</span></h4>
           <p>Classifies every effect into 9 physical field archetypes: <code>shockwave</code>, <code>vortex_suction</code>, <code>directional_gust</code>, <code>crater_upheaval</code>, <code>clash_deflect</code>, <code>frost_shatter</code>, <code>sky_impact</code>, <code>ceremonial_updraft</code>, and <code>ambient_wind</code>.</p>
         </div>
         <div class="batch-card">
-          <h4>VERLET WAR BANNERS &amp; CLOAKS <span class="batch-tag">108 VERTS</span></h4>
-          <p>Two 6×9 Gothic Sanctuary War Banners (54 verts each = 108 total) solved with 3-iteration structural + shear + bend Verlet constraints and live smooth vertex normals, paired with 2-chain knight cloak wind &amp; whip coupling.</p>
-        </div>
-        <div class="batch-card">
-          <h4>6-DOF SPRING CAMERA RIG <span class="batch-tag">2ND-ORDER</span></h4>
-          <p>Second-order spring-damper camera physics producing damped translational recoil, look-target lag, subtle roll tilt (clamped <code>&plusmn;0.045 rad</code>), and FOV impulse synced to shockwaves and impacts.</p>
-        </div>
-        <div class="batch-card">
-          <h4>PRESAMPLE CAPTURE HOOK <span class="batch-tag">DETERMINISTIC</span></h4>
-          <p><code>presample_to()</code> steps fixed <code>1/120 s</code> substeps deterministically up to any capture timestamp so CLI stills capture authentic mid-air boulders, ricochet sparks, and blast-whipped banners.</p>
+          <h4>6-DOF SPRING CAM &amp; PRESAMPLE <span class="batch-tag">DETERMINISTIC</span></h4>
+          <p>Second-order spring-damper camera recoil paired with deterministic fixed-substep <code>presample_to()</code> so CLI multi-phase stills capture authentic colliding boulders, fractured splinters, ricochet sparks, and contact rings.</p>
         </div>
       </div>
     </article>
@@ -377,28 +385,28 @@ composite(frame, imageData.data, null);</pre>
     <article class="docs-chapter" id="benchmarks">
       <div class="chapter-kicker">Chapter V</div>
       <h2>100× Performance Architecture &amp; Metal 4.0 Benchmarks</h2>
-      <p>Measured at commit <code>1aa0d59</code> on <strong>Apple M1 Max</strong> (10 cores, macOS arm64, Godot <code>4.7.2</code>, Metal 4.0 GPU), ABC-CBA interleaved, 5 warmup + 30 measured ticks per mode (<code>dt = 1/60 s</code>), running <strong>all 244 simultaneous 3D effects</strong> (~15,315 active 3D primitives) <strong>with full analytical multi-bounce ground collision and 3D solenoidal curl-noise physics active</strong>.</p>
+      <p>Measured on <strong>Apple M1 Max</strong> (10 cores, macOS arm64, Godot <code>4.7.2</code>, Metal 4.0 GPU), ABC-CBA interleaved, 5 warmup + 30 measured ticks per mode (<code>dt = 1/60 s</code>), running <strong>all 244 simultaneous 3D effects</strong> (~15,315 active 3D primitives) <strong>with full analytical multi-bounce ground collision, scene-collider fast path, and 3D solenoidal curl-noise physics active</strong>.</p>
 
       <div class="bench-bars">
         <div class="bench-group">
           <div class="bench-group-head">
             <strong>Metal 4.0 GPU Render + Physics Sim + Buffer Upload (244 Simultaneous 3D FX)</strong>
-            <span class="bench-delta">147.03× faster vs GD-MultiMesh · 86.65× vs Naive</span>
+            <span class="bench-delta">184.18× faster vs GD-MultiMesh · 81.11× vs Naive</span>
           </div>
           <div class="bench-row">
             <span class="bench-label">A. Naive Node3D (GDScript)</span>
-            <div class="bench-track"><div class="bench-fill is-ember" style="width:58.9%"></div></div>
-            <span class="bench-val">95.441 ms</span>
+            <div class="bench-track"><div class="bench-fill is-ember" style="width:44.0%"></div></div>
+            <span class="bench-val">126.578 ms</span>
           </div>
           <div class="bench-row">
             <span class="bench-label">B. MultiMesh (GDScript)</span>
             <div class="bench-track"><div class="bench-fill" style="width:100%"></div></div>
-            <span class="bench-val">161.952 ms</span>
+            <span class="bench-val">287.418 ms</span>
           </div>
           <div class="bench-row">
             <span class="bench-label">C. MultiMesh (C++17 Native)</span>
-            <div class="bench-track"><div class="bench-fill is-gold" style="width:0.7%"></div></div>
-            <span class="bench-val">1.101 ms</span>
+            <div class="bench-track"><div class="bench-fill is-gold" style="width:0.6%"></div></div>
+            <span class="bench-val">1.560 ms</span>
           </div>
         </div>
 
@@ -435,23 +443,23 @@ composite(frame, imageData.data, null);</pre>
           <tbody>
             <tr>
               <td>A. Naive <code>Node3D</code> (GDScript)</td>
-              <td class="num">95.441</td>
-              <td class="num">86.65×</td>
+              <td class="num">126.578</td>
+              <td class="num">81.11×</td>
               <td class="num">15,280</td>
               <td class="num">21,401</td>
               <td class="num">15,296</td>
             </tr>
             <tr>
               <td>B. MultiMesh (GDScript fallback)</td>
-              <td class="num">161.952</td>
-              <td class="num">147.03×</td>
+              <td class="num">287.418</td>
+              <td class="num">184.18×</td>
               <td class="num">15,315</td>
               <td class="num">16</td>
               <td class="num">7</td>
             </tr>
             <tr class="hl">
               <td>C. MultiMesh (C++17 Native GDExtension)</td>
-              <td class="num">1.101</td>
+              <td class="num">1.560</td>
               <td class="num">1.00×</td>
               <td class="num">15,315</td>
               <td class="num">16</td>
@@ -462,7 +470,7 @@ composite(frame, imageData.data, null);</pre>
       </div>
 
       <div class="callout">
-        <strong>1.10 ms for 244 Concurrent Physics-Simulated 3D Effects:</strong> <code>pixelfx3d_native.cpp</code> evaluates exact multi-bounce floor collisions, fluid wall-jet deflections, and divergence-free 3D solenoidal curl-noise turbulence across a P-core worker pool with <code>seq_cst</code> wake and <code>dispatch_mu_</code> serialization, writing packed 20-float/instance <code>MultiMesh</code> buffers directly — holding <code>0.23%</code> instance parity vs. Naive and <code>0.026%</code> primitive parity vs. GDScript. On browsers (WebGL2 / <code>gl_compatibility</code>) or when the native binary is absent, <code>Pixelfx3DManager</code> seamlessly runs <code>sim_gd.gd</code>, and desktop users can hot-toggle backends live via <kbd>N</kbd>.
+        <strong>1.56 ms for 244 Concurrent Physics-Simulated 3D Effects:</strong> <code>pixelfx3d_native.cpp</code> evaluates exact multi-bounce floor collisions, fluid wall-jet deflections, 1:1 analytical scene-collider deflection (<code>set_colliders</code>), and divergence-free 3D solenoidal curl-noise turbulence across a P-core worker pool with <code>seq_cst</code> wake and <code>dispatch_mu_</code> serialization, writing packed 20-float/instance <code>MultiMesh</code> buffers directly — holding <code>0.23%</code> instance parity vs. Naive and <code>0.000%</code> / <code>0.0017 m</code> GD↔Native parity even with active knight/shield/pillar colliders. On browsers (WebGL2 / <code>gl_compatibility</code>) or when the native binary is absent, <code>Pixelfx3DManager</code> seamlessly runs <code>sim_gd.gd</code>, and desktop users can hot-toggle backends live via <kbd>N</kbd>.
       </div>
     </article>
 
@@ -596,10 +604,12 @@ node tools/bench-godot3d.mjs --metal</pre>
       <div class="code-block">
         <div class="code-block-head"><span>Expected Verification Telemetry · godot/verify_3d.gd --require-native</span><button class="copy-btn" type="button">copy</button></div>
         <pre>ACT3D_OK checked=244 archetypes=36 rig_joints=17
-PHYSICS3D_OK checked=244 fields=9 bounces=1342 cloth_verts=108
+PHYSICS3D_OK checked=244 fields=9 bounces=6984 cloth_verts=108
+COLLISION3D_OK math_checks=9 contacts=7055 pairs=92 weapon=25 shatters=7 gd_deflect=104 nat_deflect=104 parity_prim=0.000% parity_med=0.00170m restore_err=0.00000m
 # VERIFY3D_JSON invariants:
 #   floor_bounce_ok = true     (sim_gd + Pixelfx3DNative, 0 NaN/Inf, y &gt;= -0.6)
 #   physics3d_ok    = true     (0 orphan leaks on attach/step/presample_to/detach_and_free)
+#   collision3d_ok  = true     (spatial hash, 35 m/s CCD, weapon/shield/cloth, GD&lt;-&gt;Native collider parity)
 #   parity_diff_pct = 0.026%   (gd_prims=42967 vs native_prims=42978, max|∇·v_curl| = 4.77e-4)</pre>
       </div>
 

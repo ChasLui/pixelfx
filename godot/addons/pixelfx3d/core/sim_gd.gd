@@ -3,10 +3,31 @@ extends RefCounted
 const SCHEMA = preload("res://addons/pixelfx3d/core/schema.gd")
 
 const _TWO_PI := TAU
+const COLLIDER_STRIDE := 8
+const MAX_SCENE_COLLIDERS := 32
 
 var _recipes: Dictionary = {} # recipe_id: int -> PackedFloat32Array
 var _instances: Dictionary = {} # handle: int -> Dictionary
 var _next_handle := 1
+
+# Packed analytical scene colliders (zero-alloc SOA, max 32)
+var _collider_count := 0
+var _col_type := PackedInt32Array()
+var _col_a := PackedFloat32Array()
+var _col_b := PackedFloat32Array()
+var _col_c := PackedFloat32Array()
+var _col_d := PackedFloat32Array()
+var _col_e := PackedFloat32Array()
+var _col_f := PackedFloat32Array()
+var _col_g := PackedFloat32Array()
+var _tmp_col_type := PackedInt32Array()
+var _tmp_col_a := PackedFloat32Array()
+var _tmp_col_b := PackedFloat32Array()
+var _tmp_col_c := PackedFloat32Array()
+var _tmp_col_d := PackedFloat32Array()
+var _tmp_col_e := PackedFloat32Array()
+var _tmp_col_f := PackedFloat32Array()
+var _tmp_col_g := PackedFloat32Array()
 
 # Reusable light scratch (top 8)
 var _l_wx := PackedFloat32Array()
@@ -27,6 +48,22 @@ func _init() -> void:
 	_l_b.resize(SCHEMA.MAX_LIGHTS)
 	_l_e.resize(SCHEMA.MAX_LIGHTS)
 	_l_rng.resize(SCHEMA.MAX_LIGHTS)
+	_col_type.resize(MAX_SCENE_COLLIDERS)
+	_col_a.resize(MAX_SCENE_COLLIDERS)
+	_col_b.resize(MAX_SCENE_COLLIDERS)
+	_col_c.resize(MAX_SCENE_COLLIDERS)
+	_col_d.resize(MAX_SCENE_COLLIDERS)
+	_col_e.resize(MAX_SCENE_COLLIDERS)
+	_col_f.resize(MAX_SCENE_COLLIDERS)
+	_col_g.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_type.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_a.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_b.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_c.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_d.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_e.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_f.resize(MAX_SCENE_COLLIDERS)
+	_tmp_col_g.resize(MAX_SCENE_COLLIDERS)
 
 static func _sanf(v: float, fallback: float = 0.0) -> float:
 	if is_nan(v) or is_inf(v):
@@ -106,6 +143,103 @@ func despawn_instance(handle: int) -> void:
 
 func clear_instances() -> void:
 	_instances.clear()
+
+func clear_colliders() -> void:
+	_collider_count = 0
+
+func set_colliders(data: PackedFloat32Array) -> void:
+	_collider_count = 0
+	var n_floats := data.size()
+	if n_floats < COLLIDER_STRIDE:
+		return
+
+	var n_records := int(n_floats / COLLIDER_STRIDE)
+	var tmp_count := 0
+	for rec in n_records:
+		if tmp_count >= MAX_SCENE_COLLIDERS:
+			break
+		var off := rec * COLLIDER_STRIDE
+		var raw_t := data[off + 0]
+		if not _is_fin(raw_t) or raw_t < 0.5 or raw_t > 3.5:
+			continue
+		var ctype := int(round(raw_t))
+
+		if ctype == 1:
+			var cx := _sanf(data[off + 1], 0.0)
+			var y_min := _sanf(data[off + 2], 0.0)
+			var cz := _sanf(data[off + 3], 0.0)
+			var y_max := _sanf(data[off + 4], y_min + 1.0)
+			if y_max < y_min:
+				var t_swap := y_min
+				y_min = y_max
+				y_max = t_swap
+			if y_max - y_min < 0.05:
+				y_max = y_min + 0.05
+			var rad := clampf(_sanf(data[off + 5], 0.5), 0.05, 8.0)
+			var rest := clampf(_sanf(data[off + 6], 0.5), 0.0, 0.98)
+			var flags := _sanf(data[off + 7], 0.0)
+			_tmp_col_type[tmp_count] = 1
+			_tmp_col_a[tmp_count] = cx
+			_tmp_col_b[tmp_count] = y_min
+			_tmp_col_c[tmp_count] = cz
+			_tmp_col_d[tmp_count] = y_max
+			_tmp_col_e[tmp_count] = rad
+			_tmp_col_f[tmp_count] = rest
+			_tmp_col_g[tmp_count] = flags
+			tmp_count += 1
+		elif ctype == 2:
+			var cx := _sanf(data[off + 1], 0.0)
+			var cy := _sanf(data[off + 2], 0.0)
+			var cz := _sanf(data[off + 3], 0.0)
+			var nx_r := data[off + 4]
+			var ny_r := data[off + 5]
+			var nz_r := data[off + 6]
+			if not (_is_fin(nx_r) and _is_fin(ny_r) and _is_fin(nz_r)):
+				continue
+			var n2 := nx_r * nx_r + ny_r * ny_r + nz_r * nz_r
+			if not _is_fin(n2) or n2 < 1e-10:
+				continue
+			var inv_n := 1.0 / sqrt(n2)
+			var rad := clampf(_sanf(data[off + 7], 0.48), 0.1, 4.0)
+			_tmp_col_type[tmp_count] = 2
+			_tmp_col_a[tmp_count] = cx
+			_tmp_col_b[tmp_count] = cy
+			_tmp_col_c[tmp_count] = cz
+			_tmp_col_d[tmp_count] = nx_r * inv_n
+			_tmp_col_e[tmp_count] = ny_r * inv_n
+			_tmp_col_f[tmp_count] = nz_r * inv_n
+			_tmp_col_g[tmp_count] = rad
+			tmp_count += 1
+		elif ctype == 3:
+			var cx := _sanf(data[off + 1], 0.0)
+			var floor_y := _sanf(data[off + 2], 0.0)
+			var cz := _sanf(data[off + 3], 0.0)
+			var max_h := clampf(_sanf(data[off + 4], 2.5), 0.05, 100.0)
+			var inner_r := clampf(_sanf(data[off + 5], 28.0), 0.5, 500.0)
+			var rest := clampf(_sanf(data[off + 6], 0.45), 0.0, 0.98)
+			_tmp_col_type[tmp_count] = 3
+			_tmp_col_a[tmp_count] = cx
+			_tmp_col_b[tmp_count] = floor_y
+			_tmp_col_c[tmp_count] = cz
+			_tmp_col_d[tmp_count] = max_h
+			_tmp_col_e[tmp_count] = inner_r
+			_tmp_col_f[tmp_count] = rest
+			_tmp_col_g[tmp_count] = 0.0
+			tmp_count += 1
+
+	# Order deterministically: Type 2 (Shields) -> Type 1 (Capsules/Cylinders) -> Type 3 (Outer Curbs)
+	for want in [2, 1, 3]:
+		for i in tmp_count:
+			if _tmp_col_type[i] == want:
+				_col_type[_collider_count] = _tmp_col_type[i]
+				_col_a[_collider_count] = _tmp_col_a[i]
+				_col_b[_collider_count] = _tmp_col_b[i]
+				_col_c[_collider_count] = _tmp_col_c[i]
+				_col_d[_collider_count] = _tmp_col_d[i]
+				_col_e[_collider_count] = _tmp_col_e[i]
+				_col_f[_collider_count] = _tmp_col_f[i]
+				_col_g[_collider_count] = _tmp_col_g[i]
+				_collider_count += 1
 
 func active_count() -> int:
 	return _instances.size()
@@ -354,6 +488,10 @@ func step_and_pack(
 						_to_world(ipos, cy, sy, total_scale, lp), wr, ws, col, u, float(style), hdr, dark_core)
 				else:
 					var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
+					var base_w := _to_world(ipos, cy, sy, total_scale, base_p)
+					var use_scene_col := (_collider_count > 0
+						and emit_mode != SCHEMA.EMIT_ORBIT
+						and emit_mode != SCHEMA.EMIT_IMPLODE)
 					var span := p1 - p0
 					var span_len := span.length()
 					var dir_axis := span / span_len if span_len > 1e-4 else Vector3.UP
@@ -403,20 +541,49 @@ func step_and_pack(
 						pcol.a *= penv
 
 						var wp := _to_world(ipos, cy, sy, total_scale, lp)
+						var wv_def := Vector3.ZERO
+						var deflected := false
+						if use_scene_col:
+							wv_def = _rot_y(lv, cy, sy)
+							var launch_w := Vector3(wp.x, wp.y + 0.5, wp.z) if emit_mode == SCHEMA.EMIT_BOX_RAIN else base_w
+							var col_res := _apply_scene_colliders(launch_w, wp, wv_def, false, r1_v, r2_v, r3_v)
+							wp = col_res[0]
+							wv_def = col_res[1]
+							deflected = col_res[2]
+							if deflected:
+								bounce_count += 1
+								if wv_def.y > 0.35:
+									grounded = false
+
 						if grounded:
-							var vh2 := lv.x * lv.x + lv.z * lv.z
-							var ax := 1.0
-							var az := 0.0
-							if vh2 > 0.0064:
-								var inv_vh := 1.0 / sqrt(vh2)
-								ax = lv.x * inv_vh
-								az = lv.z * inv_vh
+							var wdir: Vector3
+							if deflected:
+								var vh2 := wv_def.x * wv_def.x + wv_def.z * wv_def.z
+								var ax := 1.0
+								var az := 0.0
+								if vh2 > 0.0064:
+									var inv_vh := 1.0 / sqrt(vh2)
+									ax = wv_def.x * inv_vh
+									az = wv_def.z * inv_vh
+								else:
+									var rest_ang := r1_v * _TWO_PI + float(bounce_count) * 1.15
+									ax = cos(rest_ang)
+									az = sin(rest_ang)
+								wdir = Vector3(ax, 0.16 + 0.18 * r3_v, az)
 							else:
-								var rest_ang := r1_v * _TWO_PI + float(bounce_count) * 1.15
-								ax = cos(rest_ang)
-								az = sin(rest_ang)
-							var rest_dir := Vector3(ax, 0.16 + 0.18 * r3_v, az)
-							var wdir := _rot_y(rest_dir, cy, sy)
+								var vh2 := lv.x * lv.x + lv.z * lv.z
+								var ax := 1.0
+								var az := 0.0
+								if vh2 > 0.0064:
+									var inv_vh := 1.0 / sqrt(vh2)
+									ax = lv.x * inv_vh
+									az = lv.z * inv_vh
+								else:
+									var rest_ang := r1_v * _TWO_PI + float(bounce_count) * 1.15
+									ax = cos(rest_ang)
+									az = sin(rest_ang)
+								var rest_dir := Vector3(ax, 0.16 + 0.18 * r3_v, az)
+								wdir = _rot_y(rest_dir, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) * 0.25 + r2_v * _TWO_PI + float(bounce_count) * 1.37
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
 								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
@@ -435,7 +602,7 @@ func step_and_pack(
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
 								wp, wdir, spin, ws, pcol, pu, float(style), hdr, dark_core)
 						elif has_motion and lv.length() > 0.05:
-							var wv := _rot_y(lv, cy, sy)
+							var wv := wv_def if deflected else _rot_y(lv, cy, sy)
 							var spin := lerpf(r0.y, r1.y, pue) + r2_v * _TWO_PI
 							_emit_aligned_solid(bufs[SCHEMA.BATCH_SHELL_SOLID], cnt, caps,
 								wp, wv, spin, ws, pcol, pu, float(style), hdr, dark_core)
@@ -544,6 +711,11 @@ func step_and_pack(
 				var is_streak := (style == SCHEMA.PARTICLE_STREAK) or (stretch > 1.05)
 				var inv_count := 1.0 / float(maxi(1, count))
 				var base_p := Vector3(p0.x, p0.y + origin_y, p0.z)
+				var base_w := _to_world(ipos, cy, sy, total_scale, base_p)
+				var use_scene_col := (_collider_count > 0
+					and emit_mode != SCHEMA.EMIT_ORBIT
+					and emit_mode != SCHEMA.EMIT_IMPLODE)
+				var is_soft := (target_batch == SCHEMA.BATCH_PARTICLE_ALPHA)
 				var span := p1 - p0
 				var span_len := span.length()
 				var dir_axis := span / span_len if span_len > 1e-4 else Vector3.UP
@@ -551,8 +723,7 @@ func step_and_pack(
 				var cr_vec := Vector3.RIGHT
 				var cu_vec := Vector3.UP
 				if is_streak:
-					var center_w := _to_world(ipos, cy, sy, total_scale, base_p)
-					var to_cam := cam - center_w
+					var to_cam := cam - base_w
 					var clen := to_cam.length()
 					if clen > 1e-4:
 						var cf := to_cam / clen
@@ -614,6 +785,16 @@ func step_and_pack(
 					var lv: Vector3 = ev[1]
 
 					var wp := _to_world(ipos, cy, sy, total_scale, lp)
+					var wv := Vector3.ZERO
+					var has_wv := false
+					if use_scene_col:
+						wv = _rot_y(lv, cy, sy)
+						has_wv = true
+						var launch_w := Vector3(wp.x, wp.y + 0.5, wp.z) if emit_mode == SCHEMA.EMIT_BOX_RAIN else base_w
+						var col_res := _apply_scene_colliders(launch_w, wp, wv, is_soft, r1_v, r2_v, r3_v)
+						wp = col_res[0]
+						wv = col_res[1]
+
 					var ls := s0.lerp(s1, pue)
 					var size_jit := 0.72 + 0.56 * r4_v
 					var sx := ls.x * total_scale * size_jit
@@ -623,7 +804,8 @@ func step_and_pack(
 					var cr := 1.0
 					var sr := 0.0
 					if is_streak:
-						var wv := _rot_y(lv, cy, sy)
+						if not has_wv:
+							wv = _rot_y(lv, cy, sy)
 						var vmag := wv.length()
 						var stretch_mul := maxf(1.0, stretch * clampf(vmag * 0.32, 0.70, 2.40))
 						sy_p *= stretch_mul
@@ -823,6 +1005,8 @@ static func _pack_raw(
 	cx: float, cy: float, cz: float, cw: float
 ) -> void:
 	if is_nan(a) or is_inf(a) or a <= 1e-4:
+		return
+	if not (_is_fin(ox) and _is_fin(oy) and _is_fin(oz)):
 		return
 	var idx := cnt[bi]
 	if idx >= caps[bi]:
@@ -1525,3 +1709,293 @@ static func _eval_emitted_motion(
 		cv = Vector3.ZERO
 
 	return [lp, cv, out_bounce_count, out_grounded]
+
+func _apply_scene_colliders(
+	launch_p: Vector3,
+	wp_in: Vector3,
+	wv_in: Vector3,
+	is_soft: bool,
+	r1: float,
+	r2: float,
+	r3: float
+) -> Array:
+	var orig_wp := wp_in
+	var orig_wv := wv_in
+	var floor_clamp := minf(orig_wp.y, 0.03)
+	var wp := wp_in
+	var wv := wv_in
+	var seg_start := launch_p
+	var deflected := false
+
+	for ci in _collider_count:
+		var ctype := _col_type[ci]
+		if ctype == 2:
+			# Type 2: Oriented Shield Disc / Deflector Plane
+			var center := Vector3(_col_a[ci], _col_b[ci], _col_c[ci])
+			var n := Vector3(_col_d[ci], _col_e[ci], _col_f[ci])
+			var rad := _col_g[ci]
+			var rad2 := rad * rad
+
+			var d0 := (seg_start - center).dot(n)
+			var d1 := (wp - center).dot(n)
+
+			var hit := false
+			var hit_p := wp
+			var rem := Vector3.ZERO
+
+			if d0 >= -0.02 and d1 < 0.05 and (d0 - d1) > 1e-5:
+				var t_hit := clampf(d0 / (d0 - d1), 0.0, 1.0)
+				var hp := seg_start.lerp(wp, t_hit)
+				var off := hp - center
+				var off_n := off.dot(n)
+				var tang := off - n * off_n
+				if tang.length_squared() <= rad2:
+					hit = true
+					hit_p = center + tang
+					rem = wp - hit_p
+
+			if not hit:
+				var vn_chk := wv.dot(n)
+				if d1 >= -0.12 and d1 <= 0.12 and vn_chk < -1e-4:
+					var off := wp - center
+					var tang := off - n * d1
+					if tang.length_squared() <= rad2:
+						hit = true
+						hit_p = center + tang
+						rem = wp - hit_p
+
+			if hit:
+				deflected = true
+				var frame := _build_perp_frame(n)
+				var tx: Vector3 = frame[0]
+				var tz: Vector3 = frame[1]
+				var surf_p := hit_p + n * 0.05
+				var vn := wv.dot(n)
+				var rem_n := rem.dot(n)
+				var rem_t := rem - n * rem_n
+				var pen := -rem_n if rem_n < 0.0 else 0.0
+
+				if is_soft:
+					var off_t := hit_p - center
+					var ot_len := off_t.length()
+					var rad_dir := (off_t / ot_len) if ot_len > 1e-5 else tx
+					wp = surf_p + rem_t * 0.75 + rad_dir * (pen * 0.55) + n * (pen * 0.18 + 0.03 * r3)
+					if vn < 0.0:
+						wv = (wv - n * vn) + rad_dir * ((-vn) * 0.45) + n * ((-vn) * 0.15)
+				else:
+					var e_shield := 0.78
+					if vn < 0.0:
+						var imp := (1.0 + e_shield) * vn
+						wv -= n * imp
+						var scat := (-vn) * 0.24
+						wv += tx * ((r1 - 0.5) * scat) + tz * ((r2 - 0.5) * scat)
+					if pen > 1e-5:
+						var ref_disp := rem_t * 0.88 + n * (pen * e_shield)
+						ref_disp += tx * ((r1 - 0.5) * pen * 0.22) + tz * ((r2 - 0.5) * pen * 0.22)
+						wp = surf_p + ref_disp
+					else:
+						var pro_push := maxf(0.0, 0.12 - d1) * e_shield
+						wp = surf_p + n * pro_push + tx * ((r1 - 0.5) * pro_push * 0.35) + tz * ((r2 - 0.5) * pro_push * 0.35)
+					var d_after := (wp - center).dot(n)
+					if d_after < 0.05:
+						wp += n * (0.05 - d_after)
+				if wp.y < floor_clamp:
+					wp.y = floor_clamp
+				seg_start = surf_p
+
+		elif ctype == 1:
+			# Type 1: Vertical Capsule/Cylinder
+			var cx := _col_a[ci]
+			var y_lo := _col_b[ci]
+			var cz := _col_c[ci]
+			var y_hi := _col_d[ci]
+			var rad := _col_e[ci]
+			var rest := _col_f[ci]
+			var surf_r := rad + 0.03
+
+			var hit := false
+			var hit_py := wp.y
+			var nx := 1.0
+			var nz := 0.0
+			var rem_x := 0.0
+			var rem_y := 0.0
+			var rem_z := 0.0
+
+			var sx := seg_start.x - cx
+			var sz := seg_start.z - cz
+			var c_val := sx * sx + sz * sz - rad * rad
+
+			if c_val >= 0.0:
+				var seg_x := wp.x - seg_start.x
+				var seg_y := wp.y - seg_start.y
+				var seg_z := wp.z - seg_start.z
+				var a_q := seg_x * seg_x + seg_z * seg_z
+				if a_q > 1e-5:
+					var b_q := 2.0 * (sx * seg_x + sz * seg_z)
+					var disc := b_q * b_q - 4.0 * a_q * c_val
+					if disc >= 0.0:
+						var t_hit := (-b_q - sqrt(disc)) / (2.0 * a_q)
+						if t_hit >= 0.0 and t_hit <= 1.0:
+							var hy := seg_start.y + seg_y * t_hit
+							if hy >= y_lo - 0.05 and hy <= y_hi + 0.05:
+								hit = true
+								var hit_px := seg_start.x + seg_x * t_hit
+								var hit_pz := seg_start.z + seg_z * t_hit
+								hit_py = hy
+								var hx := hit_px - cx
+								var hz := hit_pz - cz
+								var hlen := sqrt(hx * hx + hz * hz)
+								if hlen > 1e-5:
+									nx = hx / hlen
+									nz = hz / hlen
+								rem_x = wp.x - hit_px
+								rem_y = wp.y - hit_py
+								rem_z = wp.z - hit_pz
+
+			if not hit and wp.y >= y_lo - 0.05 and wp.y <= y_hi + 0.05:
+				var dx := wp.x - cx
+				var dz := wp.z - cz
+				var d2 := dx * dx + dz * dz
+				if d2 < rad * rad:
+					hit = true
+					var pen := surf_r
+					if d2 > 1e-10:
+						var dlen := sqrt(d2)
+						nx = dx / dlen
+						nz = dz / dlen
+						pen = surf_r - dlen
+					else:
+						var vh2 := wv.x * wv.x + wv.z * wv.z
+						if vh2 > 1e-6:
+							var inv_vh := 1.0 / sqrt(vh2)
+							nx = -wv.x * inv_vh
+							nz = -wv.z * inv_vh
+						else:
+							nx = 1.0 if r1 >= 0.5 else -1.0
+							nz = 0.0
+					hit_py = wp.y
+					rem_x = -nx * pen
+					rem_y = 0.0
+					rem_z = -nz * pen
+
+			if hit:
+				deflected = true
+				var px_surf := cx + nx * surf_r
+				var pz_surf := cz + nz * surf_r
+				var tx := -nz
+				var tz := nx
+				var vn := wv.x * nx + wv.z * nz
+
+				if is_soft:
+					var vt := wv.x * tx + wv.z * tz
+					var rem_t := rem_x * tx + rem_z * tz
+					var rem_in := -(rem_x * nx + rem_z * nz)
+					var pen_in := rem_in if rem_in > 0.0 else 0.0
+					var wrap_sign := 1.0 if r1 >= 0.5 else -1.0
+					if absf(rem_t) > 1e-4:
+						wrap_sign = 1.0 if rem_t >= 0.0 else -1.0
+					elif absf(vt) > 1e-4:
+						wrap_sign = 1.0 if vt >= 0.0 else -1.0
+					var wrap_dist := minf(surf_r * 1.4, absf(rem_t) * 0.85 + pen_in * 0.60)
+					var wx := px_surf + tx * (wrap_sign * wrap_dist) + nx * (pen_in * 0.15)
+					var wz := pz_surf + tz * (wrap_sign * wrap_dist) + nz * (pen_in * 0.15)
+					var ox := wx - cx
+					var oz := wz - cz
+					var olen := sqrt(ox * ox + oz * oz)
+					if olen > 1e-5 and olen < surf_r:
+						var s_push := surf_r / olen
+						wx = cx + ox * s_push
+						wz = cz + oz * s_push
+					wp.x = wx
+					wp.y = hit_py + rem_y * 0.65 + pen_in * (0.28 + 0.18 * r3)
+					wp.z = wz
+					if vn < 0.0:
+						wv.x = wv.x - vn * nx + tx * (wrap_sign * (-vn) * 0.45)
+						wv.z = wv.z - vn * nz + tz * (wrap_sign * (-vn) * 0.45)
+						wv.y += (-vn) * 0.25
+				else:
+					if vn < 0.0:
+						var imp := (1.0 + rest) * vn
+						wv.x -= imp * nx
+						wv.z -= imp * nz
+						var scat := (r2 - 0.5) * 0.22 * (-vn)
+						wv.x += tx * scat
+						wv.z += tz * scat
+						wv.y += (r3 - 0.35) * 0.16 * (-vn)
+					var rem_n := rem_x * nx + rem_z * nz
+					var ref_x := 0.0
+					var ref_y := 0.0
+					var ref_z := 0.0
+					if rem_n < 0.0:
+						var pen_in := -rem_n
+						ref_x = (rem_x - rem_n * nx) * 0.85 + (pen_in * rest) * nx + tx * ((r2 - 0.5) * 0.18 * pen_in)
+						ref_z = (rem_z - rem_n * nz) * 0.85 + (pen_in * rest) * nz + tz * ((r2 - 0.5) * 0.18 * pen_in)
+						ref_y = rem_y * 0.85 + pen_in * (r3 - 0.35) * 0.14
+					wp.x = px_surf + ref_x
+					wp.y = hit_py + ref_y
+					wp.z = pz_surf + ref_z
+					var ox := wp.x - cx
+					var oz := wp.z - cz
+					var o2 := ox * ox + oz * oz
+					if o2 < surf_r * surf_r:
+						if o2 > 1e-10:
+							var inv_o := surf_r / sqrt(o2)
+							wp.x = cx + ox * inv_o
+							wp.z = cz + oz * inv_o
+						else:
+							wp.x = px_surf
+							wp.z = pz_surf
+				if wp.y < floor_clamp:
+					wp.y = floor_clamp
+				seg_start = Vector3(px_surf, hit_py, pz_surf)
+
+		elif ctype == 3:
+			# Type 3: Arena Outer Curb Inward Cylinder Containment
+			var cx := _col_a[ci]
+			var floor_y := _col_b[ci]
+			var cz := _col_c[ci]
+			var max_h := _col_d[ci]
+			var inner_r := _col_e[ci]
+			var rest := _col_f[ci]
+
+			if wp.y <= floor_y + max_h:
+				var dx := wp.x - cx
+				var dz := wp.z - cz
+				var d2 := dx * dx + dz * dz
+				if d2 > inner_r * inner_r:
+					deflected = true
+					var dlen := sqrt(d2)
+					var rx := dx / dlen
+					var rz := dz / dlen
+					var nx := -rx
+					var nz := -rz
+					var over := dlen - inner_r
+					var vn := wv.x * nx + wv.z * nz
+
+					if is_soft:
+						var clamp_r := maxf(0.0, inner_r - 0.04)
+						wp.x = cx + rx * clamp_r
+						wp.z = cz + rz * clamp_r
+						wp.y += over * 0.25
+						if vn < 0.0:
+							wv.x -= vn * nx
+							wv.z -= vn * nz
+							wv.y += (-vn) * 0.20
+					else:
+						if vn < 0.0:
+							var imp := (1.0 + rest) * vn
+							wv.x -= imp * nx
+							wv.z -= imp * nz
+						var inward := minf(over * rest, inner_r * 0.5)
+						var new_r := maxf(0.0, inner_r - 0.03 - inward)
+						wp.x = cx + rx * new_r
+						wp.z = cz + rz * new_r
+					if wp.y < floor_clamp:
+						wp.y = floor_clamp
+
+	if not (_is_fin(wp.x) and _is_fin(wp.y) and _is_fin(wp.z)):
+		wp = orig_wp
+		deflected = false
+	if not (_is_fin(wv.x) and _is_fin(wv.y) and _is_fin(wv.z)):
+		wv = orig_wv
+	return [wp, wv, deflected]
