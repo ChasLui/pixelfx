@@ -36,8 +36,8 @@ const GRID_TABLE_MASK := 511
 const WEAPON_CONTACT_COOLDOWN := 0.055
 const BRAZIER_EMBER_COOLDOWN := 0.035
 
-const MAX_SUBSTEP := 1.0 / 120.0
-const MAX_SUBSTEPS_PER_CALL := 12
+const MAX_SUBSTEP := 1.0 / 60.0
+const MAX_SUBSTEPS_PER_CALL := 2
 const GRAVITY := 18.5
 const SPARK_GRAVITY := 14.2
 const SPARK_FLOOR_RESTITUTION := 0.62
@@ -81,12 +81,27 @@ const FIELD_SKY := "sky_impact"
 const FIELD_CEREMONIAL := "ceremonial_updraft"
 const FIELD_AMBIENT := "ambient_wind"
 
+const FF_SHOCKWAVE := 0
+const FF_VORTEX := 1
+const FF_DIRECTIONAL := 2
+const FF_CRATER := 3
+const FF_CLASH := 4
+const FF_FROST := 5
+const FF_SKY := 6
+const FF_CEREMONIAL := 7
+const FF_AMBIENT := 8
+
 # --- Engine state ---
 var _enabled: bool = true
 var _attached: bool = false
+var _is_web: bool = false
+var _web_frame: int = 0
+var _web_full_accum: float = 0.0
+var _web_first_step: bool = true
+var _in_presample: bool = false
 var _rng_state: int = 0x51A7F00D
 
-# --- Complete Arena Geometry Colliders (SOA) ---
+# --- Complete Arena Geometry Colliders (SOA, sorted by ascending inner_r) ---
 var _floor_y: float = 0.0
 var _arena_radius: float = 30.0
 var _cyl_pos: PackedVector3Array = PackedVector3Array()
@@ -96,18 +111,27 @@ var _cyl_is_brazier: PackedByteArray = PackedByteArray()
 var _cyl_bowl_y: PackedFloat32Array = PackedFloat32Array()
 var _cyl_bowl_r: PackedFloat32Array = PackedFloat32Array()
 var _cyl_max_r: PackedFloat32Array = PackedFloat32Array()
+var _cyl_inner_r: PackedFloat32Array = PackedFloat32Array()
+var _cyl_min_inner_r: float = 1e9
 
 var _drum_a: PackedVector3Array = PackedVector3Array()
 var _drum_b: PackedVector3Array = PackedVector3Array()
 var _drum_rad: PackedFloat32Array = PackedFloat32Array()
 var _drum_mid: PackedVector3Array = PackedVector3Array()
 var _drum_bound_r: PackedFloat32Array = PackedFloat32Array()
+var _drum_inner_r: PackedFloat32Array = PackedFloat32Array()
+var _drum_min_inner_r: float = 1e9
 
 var _box_pos: PackedVector3Array = PackedVector3Array()
 var _box_half: PackedVector3Array = PackedVector3Array()
 var _box_cos: PackedFloat32Array = PackedFloat32Array()
 var _box_sin: PackedFloat32Array = PackedFloat32Array()
 var _box_bound_r: PackedFloat32Array = PackedFloat32Array()
+var _box_inner_r: PackedFloat32Array = PackedFloat32Array()
+var _box_min_inner_r: float = 1e9
+var _static_min_inner_r: float = 1e9
+
+var _banner_near_cyls: Array[PackedInt32Array] = []
 
 # --- Scene nodes & rendering buffers ---
 var _root: Node3D = null
@@ -115,16 +139,26 @@ var _debris_mmi: MultiMeshInstance3D = null
 var _debris_mm: MultiMesh = null
 var _debris_rid: RID = RID()
 var _debris_buf: PackedFloat32Array = PackedFloat32Array()
+var _debris_cap: int = MAX_DEBRIS
+var _prev_debris_cnt: int = -1
+var _debris_packed_idx: PackedInt32Array = PackedInt32Array()
+var _debris_awake_packed: int = 0
+var _debris_buf_dirty: bool = true
 
 var _sparks_mmi: MultiMeshInstance3D = null
 var _sparks_mm: MultiMesh = null
 var _sparks_rid: RID = RID()
 var _sparks_buf: PackedFloat32Array = PackedFloat32Array()
+var _sparks_cap: int = MAX_SPARKS
+var _prev_sparks_cnt: int = -1
+var _sparks_packed_idx: PackedInt32Array = PackedInt32Array()
 
 var _marks_mmi: MultiMeshInstance3D = null
 var _marks_mm: MultiMesh = null
 var _marks_rid: RID = RID()
 var _marks_buf: PackedFloat32Array = PackedFloat32Array()
+var _marks_cap: int = MAX_CONTACT_MARKS
+var _prev_marks_cnt: int = -1
 
 var _banner_meshes: Array[ArrayMesh] = []
 var _banner_nodes: Array[MeshInstance3D] = []
@@ -132,6 +166,14 @@ var _banner_verts_buf: Array[PackedVector3Array] = []
 var _banner_norms_buf: Array[PackedVector3Array] = []
 var _banner_uvs: PackedVector2Array = PackedVector2Array()
 var _banner_indices: PackedInt32Array = PackedInt32Array()
+var _banner_cloth_mesh: ArrayMesh = null
+var _banner_cloth_node: MeshInstance3D = null
+var _banner_cloth_rid: RID = RID()
+var _banner_uvs_all: PackedVector2Array = PackedVector2Array()
+var _banner_indices_all: PackedInt32Array = PackedInt32Array()
+var _banner_c0_init: PackedFloat32Array = PackedFloat32Array()
+var _banner_attr_bytes: PackedByteArray = PackedByteArray()
+var _banner_dynamic_ok: bool = false
 
 # --- Active effect parameters ---
 var _fx_id: String = ""
@@ -144,6 +186,7 @@ var _fx_flags: int = 0
 var _is_stress: bool = false
 
 var _field_kind: String = FIELD_AMBIENT
+var _field_kind_id: int = FF_AMBIENT
 var _debris_style: int = STYLE_BASALT_MAGMA
 var _theme_color: Color = Color(1.0, 0.48, 0.16, 1.0)
 var _spark_color: Color = Color(1.0, 0.72, 0.28, 1.0)
@@ -189,6 +232,51 @@ var _d_cell_y: PackedInt32Array = PackedInt32Array()
 var _d_cell_z: PackedInt32Array = PackedInt32Array()
 var _active_d_list: PackedInt32Array = PackedInt32Array()
 var _active_d_n: int = 0
+var _awake_d_list: PackedInt32Array = PackedInt32Array()
+var _awake_d_n: int = 0
+var _d_was_awake: PackedByteArray = PackedByteArray()
+var _d_sort_idx: PackedInt32Array = PackedInt32Array()
+var _d_px: PackedFloat32Array = PackedFloat32Array()
+var _d_py: PackedFloat32Array = PackedFloat32Array()
+var _d_pz: PackedFloat32Array = PackedFloat32Array()
+var _d_pr: PackedFloat32Array = PackedFloat32Array()
+var _d_sort_slots: PackedInt32Array = PackedInt32Array()
+var _d_in_sort: PackedByteArray = PackedByteArray()
+var _d_sort_n: int = 0
+var _active_s_list: PackedInt32Array = PackedInt32Array()
+var _active_s_n: int = 0
+var _active_m_list: PackedInt32Array = PackedInt32Array()
+var _active_m_n: int = 0
+
+# --- Hoisted Per-Substep Force Field & Knight AABB Scratch ---
+var _ff_wave_on: bool = false
+var _ff_r_wave: float = 0.0
+var _ff_inv_thick: float = 0.4
+var _ff_wave_amp: float = 0.0
+var _ff_wave_uplift: float = 0.26
+var _ff_env: float = 0.0
+var _ff_fwd_x: float = 1.0
+var _ff_fwd_z: float = 0.0
+var _ff_st_145: float = 0.0
+var _ff_st_295: float = 0.0
+var _ff_st_210: float = 0.0
+var _ff_st_125: float = 0.0
+var _ff_st_340: float = 0.0
+var _ff_amb_wx: float = 1.35
+var _ff_amb_wy: float = 0.0
+var _ff_amb_wz: float = 0.85
+var _tmp_ffx: float = 0.0
+var _tmp_ffy: float = 0.0
+var _tmp_ffz: float = 0.0
+
+var _ck_min_x: float = 0.0; var _ck_max_x: float = 0.0
+var _ck_min_y: float = 0.0; var _ck_max_y: float = 0.0
+var _ck_min_z: float = 0.0; var _ck_max_z: float = 0.0
+var _ck_shield_bound: float = 0.7
+var _ek_min_x: float = 0.0; var _ek_max_x: float = 0.0
+var _ek_min_y: float = 0.0; var _ek_max_y: float = 0.0
+var _ek_min_z: float = 0.0; var _ek_max_z: float = 0.0
+var _ek_shield_bound: float = 0.7
 
 # --- Debris SOA arrays (256 rigid bodies) ---
 var _d_active: PackedByteArray = PackedByteArray()
@@ -312,11 +400,33 @@ var _tmp_seg_d2: float = 0.0
 # --- Verlet Cloth (2 Gothic War Banners, 6x9 = 54 verts each -> 108 total) ---
 var _c_pos: PackedVector3Array = PackedVector3Array()
 var _c_prev: PackedVector3Array = PackedVector3Array()
+var _c_px: PackedFloat32Array = PackedFloat32Array()
+var _c_py: PackedFloat32Array = PackedFloat32Array()
+var _c_pz: PackedFloat32Array = PackedFloat32Array()
+var _c_prev_x: PackedFloat32Array = PackedFloat32Array()
+var _c_prev_y: PackedFloat32Array = PackedFloat32Array()
+var _c_prev_z: PackedFloat32Array = PackedFloat32Array()
 var _c_pin: PackedByteArray = PackedByteArray()
 var _c_edge_a: PackedInt32Array = PackedInt32Array()
 var _c_edge_b: PackedInt32Array = PackedInt32Array()
 var _c_edge_rest: PackedFloat32Array = PackedFloat32Array()
 var _c_edge_stiff: PackedFloat32Array = PackedFloat32Array()
+var _c_pin_edge_a: PackedInt32Array = PackedInt32Array()
+var _c_pin_edge_b: PackedInt32Array = PackedInt32Array()
+var _c_pin_edge_rest2: PackedFloat32Array = PackedFloat32Array()
+var _c_pin_edge_stiff: PackedFloat32Array = PackedFloat32Array()
+var _c_free_edge_a: PackedInt32Array = PackedInt32Array()
+var _c_free_edge_b: PackedInt32Array = PackedInt32Array()
+var _c_free_edge_rest2: PackedFloat32Array = PackedFloat32Array()
+var _c_free_edge_hstiff: PackedFloat32Array = PackedFloat32Array()
+var _c_shear_edge_a: PackedInt32Array = PackedInt32Array()
+var _c_shear_edge_b: PackedInt32Array = PackedInt32Array()
+var _c_shear_edge_rest2: PackedFloat32Array = PackedFloat32Array()
+var _c_shear_edge_hstiff: PackedFloat32Array = PackedFloat32Array()
+var _c_bend_edge_a: PackedInt32Array = PackedInt32Array()
+var _c_bend_edge_b: PackedInt32Array = PackedInt32Array()
+var _c_bend_edge_rest2: PackedFloat32Array = PackedFloat32Array()
+var _c_bend_edge_hstiff: PackedFloat32Array = PackedFloat32Array()
 var _c_rest_x: float = BANNER_WIDTH / float(BANNER_COLS - 1)
 var _c_rest_y: float = BANNER_HEIGHT / float(BANNER_ROWS - 1)
 var _c_rest_diag: float = 0.0
@@ -346,6 +456,15 @@ var _cam_fov_vel: float = 0.0
 
 
 func _init() -> void:
+	_is_web = OS.has_feature("web")
+	if _is_web:
+		_debris_cap = 128
+		_sparks_cap = 256
+		_marks_cap = 48
+	else:
+		_debris_cap = MAX_DEBRIS
+		_sparks_cap = MAX_SPARKS
+		_marks_cap = MAX_CONTACT_MARKS
 	_c_rest_diag = sqrt(_c_rest_x * _c_rest_x + _c_rest_y * _c_rest_y)
 	_alloc_soa()
 	_build_banner_topology()
@@ -355,11 +474,11 @@ func _init() -> void:
 
 
 func _alloc_soa() -> void:
-	_debris_buf.resize(MAX_DEBRIS * INSTANCE_STRIDE)
+	_debris_buf.resize(_debris_cap * INSTANCE_STRIDE)
 	_debris_buf.fill(0.0)
-	_sparks_buf.resize(MAX_SPARKS * INSTANCE_STRIDE)
+	_sparks_buf.resize(_sparks_cap * INSTANCE_STRIDE)
 	_sparks_buf.fill(0.0)
-	_marks_buf.resize(MAX_CONTACT_MARKS * INSTANCE_STRIDE)
+	_marks_buf.resize(_marks_cap * INSTANCE_STRIDE)
 	_marks_buf.fill(0.0)
 
 	_grid_head.resize(GRID_TABLE_SIZE); _grid_head.fill(-1)
@@ -369,6 +488,23 @@ func _alloc_soa() -> void:
 	_d_cell_z.resize(MAX_DEBRIS); _d_cell_z.fill(0)
 	_active_d_list.resize(MAX_DEBRIS); _active_d_list.fill(0)
 	_active_d_n = 0
+	_awake_d_list.resize(MAX_DEBRIS); _awake_d_list.fill(0)
+	_awake_d_n = 0
+	_d_was_awake.resize(MAX_DEBRIS); _d_was_awake.fill(0)
+	_d_sort_idx.resize(MAX_DEBRIS); _d_sort_idx.fill(0)
+	_d_px.resize(MAX_DEBRIS); _d_px.fill(0.0)
+	_d_py.resize(MAX_DEBRIS); _d_py.fill(0.0)
+	_d_pz.resize(MAX_DEBRIS); _d_pz.fill(0.0)
+	_d_pr.resize(MAX_DEBRIS); _d_pr.fill(0.1)
+	_d_sort_slots.resize(MAX_DEBRIS); _d_sort_slots.fill(0)
+	_d_in_sort.resize(MAX_DEBRIS); _d_in_sort.fill(0)
+	_d_sort_n = 0
+	_debris_packed_idx.resize(MAX_DEBRIS); _debris_packed_idx.fill(0)
+	_sparks_packed_idx.resize(MAX_SPARKS); _sparks_packed_idx.fill(0)
+	_active_s_list.resize(MAX_SPARKS); _active_s_list.fill(0)
+	_active_s_n = 0
+	_active_m_list.resize(MAX_CONTACT_MARKS); _active_m_list.fill(0)
+	_active_m_n = 0
 
 	_d_active.resize(MAX_DEBRIS); _d_active.fill(0)
 	_d_ambient.resize(MAX_DEBRIS); _d_ambient.fill(0)
@@ -427,7 +563,16 @@ func _alloc_soa() -> void:
 
 	_c_pos.resize(TOTAL_CLOTH_VERTS)
 	_c_prev.resize(TOTAL_CLOTH_VERTS)
+	_c_px.resize(TOTAL_CLOTH_VERTS); _c_px.fill(0.0)
+	_c_py.resize(TOTAL_CLOTH_VERTS); _c_py.fill(0.0)
+	_c_pz.resize(TOTAL_CLOTH_VERTS); _c_pz.fill(0.0)
+	_c_prev_x.resize(TOTAL_CLOTH_VERTS); _c_prev_x.fill(0.0)
+	_c_prev_y.resize(TOTAL_CLOTH_VERTS); _c_prev_y.fill(0.0)
+	_c_prev_z.resize(TOTAL_CLOTH_VERTS); _c_prev_z.fill(0.0)
 	_c_pin.resize(TOTAL_CLOTH_VERTS); _c_pin.fill(0)
+	_banner_near_cyls.clear()
+	for _bi in BANNER_COUNT:
+		_banner_near_cyls.append(PackedInt32Array())
 
 	_k_cloak_pos.resize(4)
 	_k_cloak_vel.resize(4)
@@ -461,11 +606,42 @@ func _build_banner_topology() -> void:
 		_banner_verts_buf.append(vb)
 		_banner_norms_buf.append(nb)
 
-	# Precompute flat structural + shear + bend constraint table for zero-branch Verlet solver
+	# Combined 2-banner UV, index, and initial CUSTOM0 normal tables for single-draw-call merged cloth mesh
+	_banner_uvs_all.resize(TOTAL_CLOTH_VERTS)
+	_banner_indices_all.clear()
+	_banner_c0_init.resize(TOTAL_CLOTH_VERTS * 3)
+	for bi in BANNER_COUNT:
+		var v_off := bi * BANNER_VERTS
+		for vi in BANNER_VERTS:
+			_banner_uvs_all[v_off + vi] = _banner_uvs[vi]
+			var c_off := (v_off + vi) * 3
+			_banner_c0_init[c_off + 0] = 0.0
+			_banner_c0_init[c_off + 1] = 0.0
+			_banner_c0_init[c_off + 2] = 1.0
+		for k in _banner_indices.size():
+			_banner_indices_all.append(v_off + _banner_indices[k])
+
+	# Precompute flat structural + shear + bend constraint tables (pinned vs free vs bend, rest^2 for Jakobsen sqrt-free relaxation)
 	_c_edge_a.clear()
 	_c_edge_b.clear()
 	_c_edge_rest.clear()
 	_c_edge_stiff.clear()
+	_c_pin_edge_a.clear()
+	_c_pin_edge_b.clear()
+	_c_pin_edge_rest2.clear()
+	_c_pin_edge_stiff.clear()
+	_c_free_edge_a.clear()
+	_c_free_edge_b.clear()
+	_c_free_edge_rest2.clear()
+	_c_free_edge_hstiff.clear()
+	_c_shear_edge_a.clear()
+	_c_shear_edge_b.clear()
+	_c_shear_edge_rest2.clear()
+	_c_shear_edge_hstiff.clear()
+	_c_bend_edge_a.clear()
+	_c_bend_edge_b.clear()
+	_c_bend_edge_rest2.clear()
+	_c_bend_edge_hstiff.clear()
 	var rx := _c_rest_x
 	var ry := _c_rest_y
 	var rd := _c_rest_diag
@@ -478,23 +654,51 @@ func _build_banner_topology() -> void:
 			for c in BANNER_COLS:
 				var i0 := row_off + c
 				if c + 1 < BANNER_COLS:
-					_add_cloth_edge(i0, i0 + 1, rx, 1.0)
+					_add_cloth_edge(i0, i0 + 1, rx, 1.0, r == 0, r == 0, 0)
 				if r + 1 < BANNER_ROWS:
-					_add_cloth_edge(i0, i0 + BANNER_COLS, ry, 1.0)
+					_add_cloth_edge(i0, i0 + BANNER_COLS, ry, 1.0, r == 0, false, 0)
 				if c + 1 < BANNER_COLS and r + 1 < BANNER_ROWS:
-					_add_cloth_edge(i0, i0 + BANNER_COLS + 1, rd, 0.65)
-					_add_cloth_edge(i0 + 1, i0 + BANNER_COLS, rd, 0.65)
+					_add_cloth_edge(i0, i0 + BANNER_COLS + 1, rd, 0.65, r == 0, false, 1)
+					_add_cloth_edge(i0 + 1, i0 + BANNER_COLS, rd, 0.65, r == 0, false, 1)
 				if c + 2 < BANNER_COLS:
-					_add_cloth_edge(i0, i0 + 2, r2x, 0.35)
+					_add_cloth_edge(i0, i0 + 2, r2x, 0.35, r == 0, r == 0, 2)
 				if r + 2 < BANNER_ROWS:
-					_add_cloth_edge(i0, i0 + BANNER_COLS * 2, r2y, 0.35)
+					_add_cloth_edge(i0, i0 + BANNER_COLS * 2, r2y, 0.35, r == 0, false, 2)
 
 
-func _add_cloth_edge(a: int, b: int, rest_len: float, stiff: float) -> void:
+func _add_cloth_edge(a: int, b: int, rest_len: float, stiff: float, pin_a: bool = false, pin_b: bool = false, kind: int = 0) -> void:
 	_c_edge_a.append(a)
 	_c_edge_b.append(b)
 	_c_edge_rest.append(rest_len)
 	_c_edge_stiff.append(stiff)
+	if pin_a and pin_b:
+		return
+	var r2 := rest_len * rest_len
+	if pin_a:
+		_c_pin_edge_a.append(a)
+		_c_pin_edge_b.append(b)
+		_c_pin_edge_rest2.append(r2)
+		_c_pin_edge_stiff.append(stiff)
+	elif pin_b:
+		_c_pin_edge_a.append(b)
+		_c_pin_edge_b.append(a)
+		_c_pin_edge_rest2.append(r2)
+		_c_pin_edge_stiff.append(stiff)
+	elif kind == 2:
+		_c_bend_edge_a.append(a)
+		_c_bend_edge_b.append(b)
+		_c_bend_edge_rest2.append(r2)
+		_c_bend_edge_hstiff.append(stiff * 0.5)
+	elif kind == 1:
+		_c_shear_edge_a.append(a)
+		_c_shear_edge_b.append(b)
+		_c_shear_edge_rest2.append(r2)
+		_c_shear_edge_hstiff.append(stiff * 0.5)
+	else:
+		_c_free_edge_a.append(a)
+		_c_free_edge_b.append(b)
+		_c_free_edge_rest2.append(r2)
+		_c_free_edge_hstiff.append(stiff * 0.5)
 
 
 # ==============================================================================
@@ -565,15 +769,16 @@ func attach_to_arena(arena_parent: Node3D, colliders: Dictionary) -> void:
 	var big_aabb := AABB(Vector3(-80.0, -10.0, -80.0), Vector3(160.0, 50.0, 160.0))
 	var noise_atlas := SHADERS.get_noise_atlas()
 
-	# 1. Rigid-Body Shattered Debris MultiMeshInstance3D (160 instances, 1 draw call)
+	# 1. Rigid-Body Shattered Debris MultiMeshInstance3D (1 draw call)
 	_debris_mm = MultiMesh.new()
 	_debris_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_debris_mm.use_colors = true
 	_debris_mm.use_custom_data = true
 	_debris_mm.mesh = _build_fractured_rock_mesh()
-	_debris_mm.instance_count = MAX_DEBRIS
+	_debris_mm.instance_count = _debris_cap
 	_debris_mm.visible_instance_count = 0
 	_debris_rid = _debris_mm.get_rid()
+	_prev_debris_cnt = 0
 
 	_debris_mmi = MultiMeshInstance3D.new()
 	_debris_mmi.name = "DebrisRigidBatch"
@@ -584,15 +789,16 @@ func attach_to_arena(arena_parent: Node3D, colliders: Dictionary) -> void:
 	_debris_mmi.custom_aabb = big_aabb
 	_root.add_child(_debris_mmi)
 
-	# 2. Ricochet Spark & Floor-Dust MultiMeshInstance3D (384 instances, 1 draw call)
+	# 2. Ricochet Spark & Floor-Dust MultiMeshInstance3D (1 draw call)
 	_sparks_mm = MultiMesh.new()
 	_sparks_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_sparks_mm.use_colors = true
 	_sparks_mm.use_custom_data = true
 	_sparks_mm.mesh = MESHES.quad_mesh()
-	_sparks_mm.instance_count = MAX_SPARKS
+	_sparks_mm.instance_count = _sparks_cap
 	_sparks_mm.visible_instance_count = 0
 	_sparks_rid = _sparks_mm.get_rid()
+	_prev_sparks_cnt = 0
 
 	_sparks_mmi = MultiMeshInstance3D.new()
 	_sparks_mmi.name = "RicochetSparksBatch"
@@ -603,15 +809,16 @@ func attach_to_arena(arena_parent: Node3D, colliders: Dictionary) -> void:
 	_sparks_mmi.custom_aabb = big_aabb
 	_root.add_child(_sparks_mmi)
 
-	# 3. Contact Impact Flash/Ring MultiMeshInstance3D (64 surface-aligned decals, 1 draw call)
+	# 3. Contact Impact Flash/Ring MultiMeshInstance3D (1 draw call)
 	_marks_mm = MultiMesh.new()
 	_marks_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_marks_mm.use_colors = true
 	_marks_mm.use_custom_data = true
 	_marks_mm.mesh = MESHES.quad_mesh()
-	_marks_mm.instance_count = MAX_CONTACT_MARKS
+	_marks_mm.instance_count = _marks_cap
 	_marks_mm.visible_instance_count = 0
 	_marks_rid = _marks_mm.get_rid()
+	_prev_marks_cnt = 0
 
 	_marks_mmi = MultiMeshInstance3D.new()
 	_marks_mmi.name = "ContactImpactMarks"
@@ -627,7 +834,8 @@ func attach_to_arena(arena_parent: Node3D, colliders: Dictionary) -> void:
 
 	_attached = true
 	_reset_banners_pose()
-	_upload_render_state()
+	_recount_active()
+	_upload_render_state(true)
 
 
 func detach_and_free() -> void:
@@ -649,6 +857,11 @@ func detach_and_free() -> void:
 	_marks_rid = RID()
 	_banner_meshes.clear()
 	_banner_nodes.clear()
+	_banner_cloth_mesh = null
+	_banner_cloth_node = null
+	_banner_cloth_rid = RID()
+	_banner_attr_bytes = PackedByteArray()
+	_banner_dynamic_ok = false
 	_attached = false
 
 
@@ -668,8 +881,12 @@ func set_enabled(enabled: bool) -> void:
 			_sparks_mm.visible_instance_count = 0
 		if _marks_mm != null:
 			_marks_mm.visible_instance_count = 0
+		_prev_debris_cnt = 0
+		_prev_sparks_cnt = 0
+		_prev_marks_cnt = 0
 	elif _attached:
-		_upload_render_state()
+		_recount_active()
+		_upload_render_state(true)
 
 
 func is_enabled() -> bool:
@@ -694,6 +911,7 @@ func reset_for_effect(fx_id: String, meta: Dictionary, fx_seed: int, fx_origin: 
 
 	var profile := classify_effect(fx_id, meta)
 	_field_kind = str(profile["field_kind"])
+	_field_kind_id = _field_kind_to_id(_field_kind)
 	_debris_style = int(profile["debris_style"])
 	_theme_color = profile["theme_color"]
 	_spark_color = profile["spark_color"]
@@ -729,11 +947,17 @@ func reset_for_effect(fx_id: String, meta: Dictionary, fx_seed: int, fx_origin: 
 	_d_ambient.fill(0)
 	_d_sleeping.fill(0)
 	_d_gen.fill(0)
+	_d_in_sort.fill(0)
+	_d_sort_n = 0
 	_d_cursor = AMBIENT_PEBBLE_COUNT
 	_s_active.fill(0)
 	_s_cursor = 0
+	_active_s_n = 0
 	_m_active.fill(0)
 	_m_cursor = 0
+	_active_m_n = 0
+	_debris_buf_dirty = true
+	_debris_awake_packed = 0
 
 	_seed_ambient_pebbles()
 	_reset_banners_pose()
@@ -743,11 +967,16 @@ func reset_for_effect(fx_id: String, meta: Dictionary, fx_seed: int, fx_origin: 
 	# Warm up banners briefly with ambient twilight breeze so t=0 has organic drape
 	_ck_active = false
 	_ek_active = false
+	_prepare_force_field(0.0, Vector3.ZERO, 0.0)
 	for _i in 2:
 		_step_cloth_substep(1.0 / 60.0, 0.0, Vector3.ZERO, Vector3(3.2, 0.0, 0.0), 0.0)
 
+	_web_frame = 0
+	_web_full_accum = 0.0
+	_web_first_step = true
+	_recount_active()
 	if _attached and _enabled:
-		_upload_render_state()
+		_upload_render_state(true)
 
 
 func step(dt: float, t_fx: float, caster_info: Dictionary, enemy_info: Dictionary, is_stress: bool) -> Dictionary:
@@ -779,21 +1008,55 @@ func step(dt: float, t_fx: float, caster_info: Dictionary, enemy_info: Dictionar
 			"field_kind": _field_kind,
 		}
 
-	# Unpack articulated Caster & Enemy multi-primitive collider state safely (zero alloc)
-	_unpack_knight_colliders(caster_info, enemy_info, clamped_dt)
-
 	# Detect clean effect loop wrap
-	if t_fx < _last_fx_time - 0.15:
+	var loop_wrapped := t_fx < _last_fx_time - 0.15
+	if loop_wrapped:
 		_hit_triggered = false
 		_pre_tremor_done = false
 		_wave_active = false
 		_next_emit_t = _fx_hit_time + 0.06
 	_last_fx_time = t_fx
 
+	# High-FPS decoupled cadence on Web (>65Hz / uncapped displays, never during presample_to):
+	# Run full collision/cloth/sparks physics at crisp 60Hz while intermediate frames do
+	# ultra-lightweight kinematic extrapolation + 240Hz camera spring for butter-smooth motion!
+	var web_decoupled_full := false
+	var web_sim_dt := clamped_dt
+	if _is_web and (not _in_presample) and clamped_dt > 1e-6 and clamped_dt < (1.0 / 65.0):
+		_web_full_accum += clamped_dt
+		var hit_due := (not _hit_triggered) and (t_fx >= _fx_hit_time)
+		var run_full := _web_first_step or loop_wrapped or hit_due or (_web_full_accum >= (1.0 / 60.0))
+		if not run_full:
+			_step_web_kinematic_extrap(clamped_dt, is_stress)
+			return _make_step_result()
+		web_sim_dt = clamped_dt if _web_first_step else minf(_web_full_accum, 1.0 / 30.0)
+		_web_full_accum = 0.0
+		_web_first_step = false
+		web_decoupled_full = true
+	else:
+		_web_full_accum = 0.0
+		_web_first_step = false
+
+	# Unpack articulated Caster & Enemy multi-primitive collider state safely (zero alloc)
+	var unpack_dt := web_sim_dt if web_decoupled_full else clamped_dt
+	_unpack_knight_colliders(caster_info, enemy_info, unpack_dt)
+
+	var cloth_stepped := false
 	if clamped_dt > 1e-6:
-		var n_steps := clampi(int(ceil(clamped_dt / MAX_SUBSTEP)), 1, MAX_SUBSTEPS_PER_CALL)
-		var sub_dt := clamped_dt / float(n_steps)
-		var t_start := maxf(0.0, t_fx - clamped_dt)
+		var n_steps: int
+		var sub_dt: float
+		var t_start: float
+		var step_cloth_now := true
+		if _is_web:
+			# Single tightly-clamped substep on Web: eliminates substep spiral-of-death while preserving analytical CCD
+			n_steps = 1
+			sub_dt = minf(web_sim_dt if web_decoupled_full else clamped_dt, 1.0 / 30.0)
+			t_start = maxf(0.0, t_fx - sub_dt)
+			step_cloth_now = ((_web_frame & 1) == 0)
+		else:
+			n_steps = clampi(int(ceil(clamped_dt / MAX_SUBSTEP)), 1, MAX_SUBSTEPS_PER_CALL)
+			sub_dt = clamped_dt / float(n_steps)
+			t_start = maxf(0.0, t_fx - clamped_dt)
 
 		for si in n_steps:
 			var frac := float(si + 1) / float(n_steps)
@@ -805,27 +1068,89 @@ func step(dt: float, t_fx: float, caster_info: Dictionary, enemy_info: Dictionar
 			var t_sub := t_start + sub_dt * float(si + 1)
 			_sim_time += sub_dt
 			_handle_fx_triggers(t_sub, _ck_pos, _ck_yaw, _ck_b0_sub, _ck_b1_sub, _ek_pos, _ek_active, is_stress)
+			_prepare_force_field(t_sub, _ck_pos, _ck_yaw)
+			_update_knight_aabbs()
 			_step_debris_substep(sub_dt, t_sub, is_stress)
 			_solve_debris_pair_collisions(is_stress)
 			_step_sparks_substep(sub_dt, t_sub, is_stress)
 			if not is_stress:
 				_step_weapon_contacts_substep()
-			_step_cloth_substep(sub_dt, t_sub, _ck_pos, _ek_pos, _ck_yaw)
+			if step_cloth_now:
+				var cloth_dt := minf(sub_dt * 2.0, 1.0 / 30.0) if _is_web else sub_dt
+				_step_cloth_substep(cloth_dt, t_sub, _ck_pos, _ek_pos, _ck_yaw, true)
+				cloth_stepped = true
 			_step_cloaks_substep(sub_dt, t_sub, _ck_active, _ck_pos, _ck_vel, _ck_yaw, _ek_active, _ek_pos, _ek_vel, _ek_yaw)
 			_step_marks_substep(sub_dt)
+			var cam_dt := clamped_dt if web_decoupled_full else sub_dt
 			if is_stress:
 				_zero_camera_spring()
+			elif cam_dt > 0.022:
+				_step_camera_spring(cam_dt * 0.5)
+				_step_camera_spring(cam_dt * 0.5)
 			else:
-				_step_camera_spring(sub_dt)
+				_step_camera_spring(cam_dt)
+		_active_debris_count = _active_d_n
+		_active_sparks_count = _active_s_n
+		_active_marks_count = _active_m_n
+	else:
+		_recount_active()
 
 	if is_stress:
 		_zero_camera_spring()
 
-	_recount_active()
 	if _attached:
-		_upload_render_state()
+		_upload_render_state(cloth_stepped)
+		_web_frame += 1
 
 	return _make_step_result()
+
+
+func _step_web_kinematic_extrap(dt: float, is_stress: bool) -> void:
+	# Ultra-fast smooth kinematic extrapolation for >65Hz Web intermediate frames (zero allocations)
+	if is_stress:
+		_zero_camera_spring()
+	else:
+		_step_camera_spring(dt)
+
+	if not _attached:
+		return
+
+	if _debris_awake_packed > 0 and _prev_debris_cnt > 0 and _debris_rid.is_valid():
+		var dbuf := _debris_buf
+		var pidx := _debris_packed_idx
+		var d_slp := _d_sleeping
+		var d_vel := _d_vel
+		var d_rad := _d_rad
+		var fl_y := _floor_y
+		var cnt := _prev_debris_cnt
+		for k in cnt:
+			var i := pidx[k]
+			if d_slp[i] != 0:
+				continue
+			var v: Vector3 = d_vel[i]
+			var o := k * INSTANCE_STRIDE
+			dbuf[o + 3] += v.x * dt
+			var ny := dbuf[o + 7] + v.y * dt
+			var y_min := fl_y + d_rad[i] * 0.65
+			dbuf[o + 7] = ny if ny >= y_min else y_min
+			dbuf[o + 11] += v.z * dt
+		RenderingServer.multimesh_set_buffer(_debris_rid, dbuf)
+
+	if _prev_sparks_cnt > 0 and _sparks_rid.is_valid():
+		var sbuf := _sparks_buf
+		var spidx := _sparks_packed_idx
+		var s_vel := _s_vel
+		var y_fl := _floor_y + 0.025
+		var scnt := _prev_sparks_cnt
+		for k in scnt:
+			var i := spidx[k]
+			var v: Vector3 = s_vel[i]
+			var o := k * INSTANCE_STRIDE
+			sbuf[o + 3] += v.x * dt
+			var ny := sbuf[o + 7] + v.y * dt
+			sbuf[o + 7] = ny if ny >= y_fl else y_fl
+			sbuf[o + 11] += v.z * dt
+		RenderingServer.multimesh_set_buffer(_sparks_rid, sbuf)
 
 
 func presample_to(
@@ -838,6 +1163,7 @@ func presample_to(
 ) -> Dictionary:
 	reset_for_effect(fx_id, meta, fx_seed, fx_origin, false)
 	var target := maxf(0.0, t_target) if not _is_bad_f(t_target) else 0.0
+	_in_presample = true
 
 	var default_c := {
 		"pos": Vector3.ZERO,
@@ -868,7 +1194,9 @@ func presample_to(
 			if res0 is Dictionary:
 				c0 = _extract_knight_dict(res0, "caster", "caster_info", default_c)
 				e0 = _extract_knight_dict(res0, "enemy", "enemy_info", default_e)
-		return step(1.0 / 60.0, 0.0, c0, e0, false)
+		var res_zero := step(1.0 / 60.0, 0.0, c0, e0, false)
+		_in_presample = false
+		return res_zero
 
 	var frames := clampi(int(ceil(target * 60.0)), 1, 120)
 	var step_dt := target / float(frames)
@@ -883,6 +1211,7 @@ func presample_to(
 				ci = _extract_knight_dict(res, "caster", "caster_info", default_c)
 				ei = _extract_knight_dict(res, "enemy", "enemy_info", default_e)
 		out = step(step_dt, t_s, ci, ei, false)
+	_in_presample = false
 	return out
 
 
@@ -1557,18 +1886,24 @@ func _ingest_colliders(colliders: Dictionary) -> void:
 	_cyl_bowl_y.clear()
 	_cyl_bowl_r.clear()
 	_cyl_max_r.clear()
+	_cyl_inner_r.clear()
+	_cyl_min_inner_r = 1e9
 
 	_drum_a.clear()
 	_drum_b.clear()
 	_drum_rad.clear()
 	_drum_mid.clear()
 	_drum_bound_r.clear()
+	_drum_inner_r.clear()
+	_drum_min_inner_r = 1e9
 
 	_box_pos.clear()
 	_box_half.clear()
 	_box_cos.clear()
 	_box_sin.clear()
 	_box_bound_r.clear()
+	_box_inner_r.clear()
+	_box_min_inner_r = 1e9
 
 	# 1. Pillars (shaft cylinder + optional square plinth OBB at base)
 	var pillars: Variant = colliders.get("pillars", [])
@@ -1655,6 +1990,97 @@ func _ingest_colliders(colliders: Dictionary) -> void:
 			if _is_bad_f(byaw):
 				byaw = 0.0
 			_append_box_collider(bp, bh, byaw)
+
+	_finalize_collider_accel()
+
+
+func _finalize_collider_accel() -> void:
+	# Compute inner_r = max(0, hypot(x, z) - bound_r) and sort ascending for exact O(1) early-out + early break
+	var cn := _cyl_pos.size()
+	_cyl_inner_r.resize(cn)
+	for i in cn:
+		var p := _cyl_pos[i]
+		_cyl_inner_r[i] = maxf(0.0, sqrt(p.x * p.x + p.z * p.z) - _cyl_max_r[i])
+	for i in range(1, cn):
+		var key_r := _cyl_inner_r[i]
+		var kp := _cyl_pos[i]; var krad := _cyl_rad[i]; var kh := _cyl_h[i]
+		var kb := _cyl_is_brazier[i]; var kby := _cyl_bowl_y[i]; var kbr := _cyl_bowl_r[i]; var kmr := _cyl_max_r[i]
+		var j := i - 1
+		while j >= 0 and _cyl_inner_r[j] > key_r:
+			_cyl_inner_r[j + 1] = _cyl_inner_r[j]
+			_cyl_pos[j + 1] = _cyl_pos[j]; _cyl_rad[j + 1] = _cyl_rad[j]; _cyl_h[j + 1] = _cyl_h[j]
+			_cyl_is_brazier[j + 1] = _cyl_is_brazier[j]; _cyl_bowl_y[j + 1] = _cyl_bowl_y[j]
+			_cyl_bowl_r[j + 1] = _cyl_bowl_r[j]; _cyl_max_r[j + 1] = _cyl_max_r[j]
+			j -= 1
+		_cyl_inner_r[j + 1] = key_r
+		_cyl_pos[j + 1] = kp; _cyl_rad[j + 1] = krad; _cyl_h[j + 1] = kh
+		_cyl_is_brazier[j + 1] = kb; _cyl_bowl_y[j + 1] = kby; _cyl_bowl_r[j + 1] = kbr; _cyl_max_r[j + 1] = kmr
+	_cyl_min_inner_r = _cyl_inner_r[0] if cn > 0 else 1e9
+
+	var dn := _drum_a.size()
+	_drum_inner_r.resize(dn)
+	for i in dn:
+		var m := _drum_mid[i]
+		_drum_inner_r[i] = maxf(0.0, sqrt(m.x * m.x + m.z * m.z) - _drum_bound_r[i])
+	for i in range(1, dn):
+		var key_r := _drum_inner_r[i]
+		var ka := _drum_a[i]; var kb := _drum_b[i]; var kr := _drum_rad[i]; var km := _drum_mid[i]; var kbr := _drum_bound_r[i]
+		var j := i - 1
+		while j >= 0 and _drum_inner_r[j] > key_r:
+			_drum_inner_r[j + 1] = _drum_inner_r[j]
+			_drum_a[j + 1] = _drum_a[j]; _drum_b[j + 1] = _drum_b[j]; _drum_rad[j + 1] = _drum_rad[j]
+			_drum_mid[j + 1] = _drum_mid[j]; _drum_bound_r[j + 1] = _drum_bound_r[j]
+			j -= 1
+		_drum_inner_r[j + 1] = key_r
+		_drum_a[j + 1] = ka; _drum_b[j + 1] = kb; _drum_rad[j + 1] = kr; _drum_mid[j + 1] = km; _drum_bound_r[j + 1] = kbr
+	_drum_min_inner_r = _drum_inner_r[0] if dn > 0 else 1e9
+
+	var bn := _box_pos.size()
+	_box_inner_r.resize(bn)
+	for i in bn:
+		var p := _box_pos[i]
+		_box_inner_r[i] = maxf(0.0, sqrt(p.x * p.x + p.z * p.z) - _box_bound_r[i])
+	for i in range(1, bn):
+		var key_r := _box_inner_r[i]
+		var kp := _box_pos[i]; var kh := _box_half[i]; var kc := _box_cos[i]; var ks := _box_sin[i]; var kbr := _box_bound_r[i]
+		var j := i - 1
+		while j >= 0 and _box_inner_r[j] > key_r:
+			_box_inner_r[j + 1] = _box_inner_r[j]
+			_box_pos[j + 1] = _box_pos[j]; _box_half[j + 1] = _box_half[j]
+			_box_cos[j + 1] = _box_cos[j]; _box_sin[j + 1] = _box_sin[j]; _box_bound_r[j + 1] = _box_bound_r[j]
+			j -= 1
+		_box_inner_r[j + 1] = key_r
+		_box_pos[j + 1] = kp; _box_half[j + 1] = kh; _box_cos[j + 1] = kc; _box_sin[j + 1] = ks; _box_bound_r[j + 1] = kbr
+	_box_min_inner_r = _box_inner_r[0] if bn > 0 else 1e9
+
+	# Pre-filter cylinders within static reach of each fixed Gothic banner standard
+	_banner_near_cyls.clear()
+	for bi in BANNER_COUNT:
+		var list := PackedInt32Array()
+		var bx := _banner_anchors[bi].x
+		var bz := _banner_anchors[bi].z
+		for ci in cn:
+			var cp := _cyl_pos[ci]
+			var lim := 4.35 + _cyl_max_r[ci]
+			var dx := cp.x - bx
+			var dz := cp.z - bz
+			if dx * dx + dz * dz <= lim * lim:
+				list.append(ci)
+		_banner_near_cyls.append(list)
+	_static_min_inner_r = minf(_cyl_min_inner_r, minf(_drum_min_inner_r, _box_min_inner_r))
+
+
+static func _field_kind_to_id(fk: String) -> int:
+	match fk:
+		FIELD_SHOCKWAVE: return FF_SHOCKWAVE
+		FIELD_VORTEX: return FF_VORTEX
+		FIELD_DIRECTIONAL: return FF_DIRECTIONAL
+		FIELD_CRATER: return FF_CRATER
+		FIELD_CLASH: return FF_CLASH
+		FIELD_FROST: return FF_FROST
+		FIELD_SKY: return FF_SKY
+		FIELD_CEREMONIAL: return FF_CEREMONIAL
+		_: return FF_AMBIENT
 
 
 func _append_box_collider(pos: Vector3, half: Vector3, yaw: float) -> void:
@@ -1835,6 +2261,8 @@ func _reset_banners_pose() -> void:
 				var wp := base_pos + right_v * fx + Vector3(0.0, -fy, 0.0) + fwd_v * billow
 				_c_pos[idx] = wp
 				_c_prev[idx] = wp
+				_c_px[idx] = wp.x; _c_py[idx] = wp.y; _c_pz[idx] = wp.z
+				_c_prev_x[idx] = wp.x; _c_prev_y[idx] = wp.y; _c_prev_z[idx] = wp.z
 				_c_pin[idx] = 1 if r == 0 else 0
 
 
@@ -2151,6 +2579,7 @@ func _spawn_debris(
 	_d_active[slot] = 1
 	_d_ambient[slot] = 0
 	_d_sleeping[slot] = 0
+	_debris_buf_dirty = true
 	_d_gen[slot] = gen
 	_d_style[slot] = style
 	var p_init := Vector3(pos.x, maxf(pos.y, _floor_y + rad * 0.65), pos.z)
@@ -2225,7 +2654,11 @@ func _spawn_one_spark(
 		slot = _s_cursor
 	_s_cursor = (slot + 1) % MAX_SPARKS
 
+	var was_inactive := _s_active[slot] == 0
 	_s_active[slot] = 1
+	if was_inactive and _active_s_n < MAX_SPARKS:
+		_active_s_list[_active_s_n] = slot
+		_active_s_n += 1
 	_s_kind[slot] = kind
 	var sp_init := Vector3(pos.x, maxf(pos.y, _floor_y + 0.025), pos.z)
 	_s_pos[slot] = sp_init
@@ -2266,115 +2699,483 @@ func _spawn_floor_bounce_sparks(impact_pt: Vector3, vn: float, style: int) -> vo
 # 3D Dynamic Force Field Evaluation
 # ==============================================================================
 
-func _sample_force_field(pos: Vector3, t_fx: float, c_pos: Vector3, _e_pos: Vector3, c_yaw: float) -> Vector3:
-	# Baseline twilight sanctuary breeze (multi-frequency, gentle so banners sway naturally)
-	var wind := Vector3(
-		1.35 + 0.72 * sin(_sim_time * 1.45 + pos.z * 0.35) + 0.38 * cos(_sim_time * 2.95 + pos.x * 0.28),
-		0.22 * sin(_sim_time * 2.10 + pos.x * 0.55),
-		0.85 + 0.55 * cos(_sim_time * 1.25 - pos.x * 0.30) + 0.32 * sin(_sim_time * 3.40 + pos.y * 0.65)
-	)
+func _prepare_force_field(t_fx: float, _c_pos: Vector3, c_yaw: float) -> void:
+	_ff_st_145 = _sim_time * 1.45
+	_ff_st_295 = _sim_time * 2.95
+	_ff_st_210 = _sim_time * 2.10
+	_ff_st_125 = _sim_time * 1.25
+	_ff_st_340 = _sim_time * 3.40
+	_ff_fwd_x = cos(c_yaw)
+	_ff_fwd_z = -sin(c_yaw)
+	_ff_amb_wx = 1.35 + 0.72 * sin(_ff_st_145 + _fx_origin.z * 0.35) + 0.38 * cos(_ff_st_295 + _fx_origin.x * 0.28)
+	_ff_amb_wy = 0.22 * sin(_ff_st_210 + _fx_origin.x * 0.55)
+	_ff_amb_wz = 0.85 + 0.55 * cos(_ff_st_125 - _fx_origin.x * 0.30) + 0.32 * sin(_ff_st_340 + 0.65)
 
-	# 1. Expanding Spherical Blast Wavefront (r_wave(t) = c_wave * (t - t_hit))
+	_ff_wave_on = false
 	if _wave_active and t_fx >= _wave_t0:
 		var dt_w := t_fx - _wave_t0
 		if dt_w < 2.2:
-			var r_wave := _wave_speed * dt_w
-			var rel := pos - _wave_origin
-			var dist := rel.length()
-			var shell_err := (dist - r_wave) / maxf(_wave_thickness, 0.5)
-			if absf(shell_err) < 2.6:
-				var bell := exp(-shell_err * shell_err) * exp(-dt_w * 1.15)
-				var rdir := rel / dist if dist > 0.05 else Vector3(0.0, 1.0, 0.0)
-				var uplift := Vector3(0.0, 0.42 if _field_kind == FIELD_CRATER else 0.26, 0.0)
-				wind += (rdir + uplift) * (_wave_strength * bell)
+			_ff_wave_on = true
+			_ff_r_wave = _wave_speed * dt_w
+			_ff_inv_thick = 1.0 / maxf(_wave_thickness, 0.5)
+			_ff_wave_amp = _wave_strength * exp(-dt_w * 1.15)
+			_ff_wave_uplift = 0.42 if _field_kind_id == FF_CRATER else 0.26
 
-	# 2. Archetype-specific sustained 3D force field
-	var env := 0.0
-	if t_fx >= maxf(0.0, _fx_hit_time - 0.12) and t_fx <= _fx_duration * 0.92:
-		var u := clampf((t_fx - maxf(0.0, _fx_hit_time - 0.12)) / maxf(_fx_duration * 0.75, 0.25), 0.0, 1.0)
-		env = sin(u * PI)
+	_ff_env = 0.0
+	var t_on := maxf(0.0, _fx_hit_time - 0.12)
+	if t_fx >= t_on and t_fx <= _fx_duration * 0.92:
+		var u := clampf((t_fx - t_on) / maxf(_fx_duration * 0.75, 0.25), 0.0, 1.0)
+		_ff_env = sin(u * PI)
+
+
+func _update_knight_aabbs() -> void:
+	if _ck_active:
+		var m := _ck_rad + 0.15
+		var min_x := minf(_ck_pos.x - m, minf(_ck_b0_sub.x, _ck_b1_sub.x) - 0.15)
+		var max_x := maxf(_ck_pos.x + m, maxf(_ck_b0_sub.x, _ck_b1_sub.x) + 0.15)
+		var min_y := minf(_ck_pos.y - 0.15, minf(_ck_b0_sub.y, _ck_b1_sub.y) - 0.15)
+		var max_y := maxf(maxf(_ck_pos.y + _ck_h + 0.15, _ck_helm_pos.y + _ck_helm_rad + 0.15), maxf(_ck_b0_sub.y, _ck_b1_sub.y) + 0.15)
+		var min_z := minf(_ck_pos.z - m, minf(_ck_b0_sub.z, _ck_b1_sub.z) - 0.15)
+		var max_z := maxf(_ck_pos.z + m, maxf(_ck_b0_sub.z, _ck_b1_sub.z) + 0.15)
+		if _ck_shield_active:
+			_ck_shield_bound = _ck_shield_half.length() + 0.15
+			min_x = minf(min_x, _ck_shield_pos.x - _ck_shield_bound)
+			max_x = maxf(max_x, _ck_shield_pos.x + _ck_shield_bound)
+			min_y = minf(min_y, _ck_shield_pos.y - _ck_shield_bound)
+			max_y = maxf(max_y, _ck_shield_pos.y + _ck_shield_bound)
+			min_z = minf(min_z, _ck_shield_pos.z - _ck_shield_bound)
+			max_z = maxf(max_z, _ck_shield_pos.z + _ck_shield_bound)
+		_ck_min_x = min_x; _ck_max_x = max_x
+		_ck_min_y = min_y; _ck_max_y = max_y
+		_ck_min_z = min_z; _ck_max_z = max_z
+
+	if _ek_active:
+		var m := _ek_rad + 0.15
+		var min_x := minf(_ek_pos.x - m, minf(_ek_b0_sub.x, _ek_b1_sub.x) - 0.15)
+		var max_x := maxf(_ek_pos.x + m, maxf(_ek_b0_sub.x, _ek_b1_sub.x) + 0.15)
+		var min_y := minf(_ek_pos.y - 0.15, minf(_ek_b0_sub.y, _ek_b1_sub.y) - 0.15)
+		var max_y := maxf(maxf(_ek_pos.y + _ek_h + 0.15, _ek_helm_pos.y + _ek_helm_rad + 0.15), maxf(_ek_b0_sub.y, _ek_b1_sub.y) + 0.15)
+		var min_z := minf(_ek_pos.z - m, minf(_ek_b0_sub.z, _ek_b1_sub.z) - 0.15)
+		var max_z := maxf(_ek_pos.z + m, maxf(_ek_b0_sub.z, _ek_b1_sub.z) + 0.15)
+		if _ek_shield_active:
+			_ek_shield_bound = _ek_shield_half.length() + 0.15
+			min_x = minf(min_x, _ek_shield_pos.x - _ek_shield_bound)
+			max_x = maxf(max_x, _ek_shield_pos.x + _ek_shield_bound)
+			min_y = minf(min_y, _ek_shield_pos.y - _ek_shield_bound)
+			max_y = maxf(max_y, _ek_shield_pos.y + _ek_shield_bound)
+			min_z = minf(min_z, _ek_shield_pos.z - _ek_shield_bound)
+			max_z = maxf(max_z, _ek_shield_pos.z + _ek_shield_bound)
+		_ek_min_x = min_x; _ek_max_x = max_x
+		_ek_min_y = min_y; _ek_max_y = max_y
+		_ek_min_z = min_z; _ek_max_z = max_z
+
+
+func _sample_force_field_particle_tmp(px: float, py: float, pz: float, cx: float, cz: float) -> void:
+	# Zero-Vector3-allocation force field sampler writing directly into _tmp_ffx/_tmp_ffy/_tmp_ffz
+	var wx := _ff_amb_wx
+	var wy := _ff_amb_wy
+	var wz := _ff_amb_wz
+
+	if _ff_wave_on:
+		var rx := px - _wave_origin.x
+		var ry := py - _wave_origin.y
+		var rz := pz - _wave_origin.z
+		var dist := sqrt(rx * rx + ry * ry + rz * rz)
+		var shell_err := (dist - _ff_r_wave) * _ff_inv_thick
+		if absf(shell_err) < 2.6:
+			var wmag := _ff_wave_amp * exp(-shell_err * shell_err)
+			if dist > 0.05:
+				var inv_d := wmag / dist
+				wx += rx * inv_d
+				wy += ry * inv_d + _ff_wave_uplift * wmag
+				wz += rz * inv_d
+			else:
+				wy += (1.0 + _ff_wave_uplift) * wmag
+
+	var env := _ff_env
 	if env <= 0.01:
-		return wind
+		_tmp_ffx = wx; _tmp_ffy = wy; _tmp_ffz = wz
+		return
 
-	match _field_kind:
-		FIELD_VORTEX:
-			var center := Vector3(_fx_origin.x, _floor_y + 1.35, _fx_origin.z)
-			var rel := pos - center
-			var horiz := Vector3(rel.x, 0.0, rel.z)
-			var r := horiz.length()
-			if r > 0.08 and r < 11.5:
-				var fall := clampf(1.0 - r / 11.5, 0.0, 1.0)
-				var rad_dir := horiz / r
-				var swirl_dir := Vector3(-rad_dir.z, 0.0, rad_dir.x)
-				var pull := -rad_dir * (16.5 * fall * env)
-				var swirl := swirl_dir * (20.5 * fall * env)
-				var lift := Vector3(0.0, (11.5 * fall * fall - rel.y * 2.2) * env, 0.0)
-				wind += pull + swirl + lift
-
-		FIELD_DIRECTIONAL:
-			var fwd := Vector3(cos(c_yaw), 0.0, -sin(c_yaw))
-			var rel := pos - (c_pos + Vector3(0.0, 1.1, 0.0))
-			var proj := rel.dot(fwd)
+	match _field_kind_id:
+		FF_VORTEX:
+			var rx := px - _fx_origin.x
+			var ry := py - (_floor_y + 1.35)
+			var rz := pz - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 > 0.0064 and r2 < 132.25:
+				var r := sqrt(r2)
+				var inv_r := 1.0 / r
+				var rdx := rx * inv_r
+				var rdz := rz * inv_r
+				var fall := clampf(1.0 - r * (1.0 / 11.5), 0.0, 1.0)
+				var fe := fall * env
+				wx += (-rdx * 16.5 - rdz * 20.5) * fe
+				wy += (11.5 * fall * fall - ry * 2.2) * env
+				wz += (-rdz * 16.5 + rdx * 20.5) * fe
+		FF_DIRECTIONAL:
+			var rx := px - cx
+			var ry := py - (_ck_pos.y + 1.1)
+			var rz := pz - cz
+			var proj := rx * _ff_fwd_x + rz * _ff_fwd_z
 			if proj > -0.6 and proj < 9.5:
-				var perp := (rel - fwd * proj).length()
+				var opx := rx - _ff_fwd_x * proj
+				var opz := rz - _ff_fwd_z * proj
+				var perp2 := opx * opx + ry * ry + opz * opz
 				var cone_r := 1.45 + maxf(0.0, proj) * 0.38
-				if perp < cone_r:
-					var fall := (1.0 - perp / cone_r) * (1.0 - maxf(0.0, proj) / 9.5)
-					wind += (fwd * 18.0 + Vector3(0.0, 2.4, 0.0)) * (fall * env)
-
-		FIELD_CRATER:
-			var rel := pos - Vector3(_fx_origin.x, _floor_y, _fx_origin.z)
-			var r := Vector2(rel.x, rel.z).length()
-			if r < 6.5:
-				var fall := 1.0 - r / 6.5
-				var out_xz := Vector3(rel.x, 0.0, rel.z)
-				if out_xz.length_squared() > 1e-4:
-					out_xz = out_xz.normalized()
-				wind += (out_xz * 7.5 + Vector3(0.0, 9.5 * fall, 0.0)) * (fall * env)
-
-		FIELD_SKY:
-			var rel := pos - Vector3(_fx_origin.x, _floor_y, _fx_origin.z)
-			var r := Vector2(rel.x, rel.z).length()
-			if r < 7.5:
-				var fall := 1.0 - r / 7.5
-				var out_xz := Vector3(rel.x, 0.0, rel.z)
-				if out_xz.length_squared() > 1e-4:
-					out_xz = out_xz.normalized()
-				# Downward blast column at core -> ground-hugging radial outflow near floor
-				if pos.y < _floor_y + 1.4:
-					wind += (out_xz * 14.5 + Vector3(0.0, 2.8, 0.0)) * (fall * env)
+				if perp2 < cone_r * cone_r:
+					var fall := (1.0 - sqrt(perp2) / cone_r) * (1.0 - maxf(0.0, proj) * (1.0 / 9.5)) * env
+					wx += _ff_fwd_x * (18.0 * fall)
+					wy += 2.4 * fall
+					wz += _ff_fwd_z * (18.0 * fall)
+		FF_CRATER:
+			var rx := px - _fx_origin.x
+			var rz := pz - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 42.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 6.5)
+				var fe := fall * env
+				if r2 > 1e-4:
+					var s := 7.5 * fe / r
+					wx += rx * s
+					wz += rz * s
+				wy += 9.5 * fall * fe
+		FF_SKY:
+			var rx := px - _fx_origin.x
+			var rz := pz - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 56.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 7.5)
+				var fe := fall * env
+				if py < _floor_y + 1.4:
+					if r2 > 1e-4:
+						var s := 14.5 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy += 2.8 * fe
 				else:
-					wind += (out_xz * 6.0 + Vector3(0.0, -6.5 * fall, 0.0)) * (fall * env)
+					if r2 > 1e-4:
+						var s := 6.0 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy -= 6.5 * fall * fe
+		FF_FROST:
+			var rx := px - _fx_origin.x
+			var rz := pz - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 64.0 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * 0.125) * env
+				var s := 10.5 * fe / r
+				wx += rx * s
+				wy += 1.4 * fe
+				wz += rz * s
+		FF_CEREMONIAL:
+			var rx := px - _fx_origin.x
+			var rz := pz - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 36.0:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * (1.0 / 6.0)) * env
+				if r2 > 1e-4:
+					var s := 5.2 * fe / r
+					wx -= rz * s
+					wz += rx * s
+				wy += 9.5 * fe
+		FF_CLASH:
+			var rx := px - _wave_origin.x
+			var ry := py - _wave_origin.y
+			var rz := pz - _wave_origin.z
+			var r2 := rx * rx + ry * ry + rz * rz
+			if r2 < 30.25 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var s := 9.5 * (1.0 - r * (1.0 / 5.5)) * env / r
+				wx += rx * s
+				wy += ry * s
+				wz += rz * s
+		_:
+			pass
+	_tmp_ffx = wx; _tmp_ffy = wy; _tmp_ffz = wz
 
-		FIELD_FROST:
-			var rel := pos - Vector3(_fx_origin.x, _floor_y + 0.5, _fx_origin.z)
-			var r := Vector2(rel.x, rel.z).length()
-			if r < 8.0 and r > 0.05:
-				var fall := 1.0 - r / 8.0
-				var out_xz := Vector3(rel.x, 0.0, rel.z) / r
-				wind += (out_xz * 10.5 + Vector3(0.0, 1.4, 0.0)) * (fall * env)
 
-		FIELD_CEREMONIAL:
-			var rel := pos - Vector3(_fx_origin.x, _floor_y, _fx_origin.z)
-			var r := Vector2(rel.x, rel.z).length()
-			if r < 6.0:
-				var fall := 1.0 - r / 6.0
-				var swirl := Vector3(-rel.z, 0.0, rel.x)
-				if swirl.length_squared() > 1e-4:
-					swirl = swirl.normalized()
-				wind += (swirl * 5.2 + Vector3(0.0, 9.5, 0.0)) * (fall * env)
+func _sample_force_field_particle(pos: Vector3, c_pos: Vector3) -> Vector3:
+	# Hoisted ambient breeze (eliminates 5 trig calls per particle x 360 particles/substep)
+	var wx := _ff_amb_wx
+	var wy := _ff_amb_wy
+	var wz := _ff_amb_wz
 
-		FIELD_CLASH:
-			var rel := pos - _wave_origin
-			var r := rel.length()
-			if r < 5.5 and r > 0.05:
-				var fall := 1.0 - r / 5.5
-				wind += (rel / r) * (9.5 * fall * env)
+	# 1. Expanding Spherical Blast Wavefront (r_wave(t) = c_wave * (t - t_hit))
+	if _ff_wave_on:
+		var rx := pos.x - _wave_origin.x
+		var ry := pos.y - _wave_origin.y
+		var rz := pos.z - _wave_origin.z
+		var dist := sqrt(rx * rx + ry * ry + rz * rz)
+		var shell_err := (dist - _ff_r_wave) * _ff_inv_thick
+		if absf(shell_err) < 2.6:
+			var wmag := _ff_wave_amp * exp(-shell_err * shell_err)
+			if dist > 0.05:
+				var inv_d := wmag / dist
+				wx += rx * inv_d
+				wy += ry * inv_d + _ff_wave_uplift * wmag
+				wz += rz * inv_d
+			else:
+				wy += (1.0 + _ff_wave_uplift) * wmag
+
+	# 2. Archetype-specific sustained 3D force field (hoisted env, integer enum dispatch)
+	var env := _ff_env
+	if env <= 0.01:
+		return Vector3(wx, wy, wz)
+
+	match _field_kind_id:
+		FF_VORTEX:
+			var rx := pos.x - _fx_origin.x
+			var ry := pos.y - (_floor_y + 1.35)
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 > 0.0064 and r2 < 132.25:
+				var r := sqrt(r2)
+				var inv_r := 1.0 / r
+				var rdx := rx * inv_r
+				var rdz := rz * inv_r
+				var fall := clampf(1.0 - r * (1.0 / 11.5), 0.0, 1.0)
+				var fe := fall * env
+				wx += (-rdx * 16.5 - rdz * 20.5) * fe
+				wy += (11.5 * fall * fall - ry * 2.2) * env
+				wz += (-rdz * 16.5 + rdx * 20.5) * fe
+
+		FF_DIRECTIONAL:
+			var rx := pos.x - c_pos.x
+			var ry := pos.y - (c_pos.y + 1.1)
+			var rz := pos.z - c_pos.z
+			var proj := rx * _ff_fwd_x + rz * _ff_fwd_z
+			if proj > -0.6 and proj < 9.5:
+				var px := rx - _ff_fwd_x * proj
+				var pz := rz - _ff_fwd_z * proj
+				var perp2 := px * px + ry * ry + pz * pz
+				var cone_r := 1.45 + maxf(0.0, proj) * 0.38
+				if perp2 < cone_r * cone_r:
+					var fall := (1.0 - sqrt(perp2) / cone_r) * (1.0 - maxf(0.0, proj) * (1.0 / 9.5)) * env
+					wx += _ff_fwd_x * (18.0 * fall)
+					wy += 2.4 * fall
+					wz += _ff_fwd_z * (18.0 * fall)
+
+		FF_CRATER:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 42.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 6.5)
+				var fe := fall * env
+				if r2 > 1e-4:
+					var s := 7.5 * fe / r
+					wx += rx * s
+					wz += rz * s
+				wy += 9.5 * fall * fe
+
+		FF_SKY:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 56.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 7.5)
+				var fe := fall * env
+				if pos.y < _floor_y + 1.4:
+					if r2 > 1e-4:
+						var s := 14.5 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy += 2.8 * fe
+				else:
+					if r2 > 1e-4:
+						var s := 6.0 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy -= 6.5 * fall * fe
+
+		FF_FROST:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 64.0 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * 0.125) * env
+				var s := 10.5 * fe / r
+				wx += rx * s
+				wy += 1.4 * fe
+				wz += rz * s
+
+		FF_CEREMONIAL:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 36.0:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * (1.0 / 6.0)) * env
+				if r2 > 1e-4:
+					var s := 5.2 * fe / r
+					wx -= rz * s
+					wz += rx * s
+				wy += 9.5 * fe
+
+		FF_CLASH:
+			var rx := pos.x - _wave_origin.x
+			var ry := pos.y - _wave_origin.y
+			var rz := pos.z - _wave_origin.z
+			var r2 := rx * rx + ry * ry + rz * rz
+			if r2 < 30.25 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var s := 9.5 * (1.0 - r * (1.0 / 5.5)) * env / r
+				wx += rx * s
+				wy += ry * s
+				wz += rz * s
 
 		_:
 			pass
 
-	return wind
+	return Vector3(wx, wy, wz)
+
+
+func _sample_force_field(pos: Vector3, _t_fx: float, c_pos: Vector3, _e_pos: Vector3, _c_yaw: float) -> Vector3:
+	# Baseline twilight sanctuary breeze (hoisted time phases)
+	var wx := 1.35 + 0.72 * sin(_ff_st_145 + pos.z * 0.35) + 0.38 * cos(_ff_st_295 + pos.x * 0.28)
+	var wy := 0.22 * sin(_ff_st_210 + pos.x * 0.55)
+	var wz := 0.85 + 0.55 * cos(_ff_st_125 - pos.x * 0.30) + 0.32 * sin(_ff_st_340 + pos.y * 0.65)
+
+	# 1. Expanding Spherical Blast Wavefront (r_wave(t) = c_wave * (t - t_hit))
+	if _ff_wave_on:
+		var rx := pos.x - _wave_origin.x
+		var ry := pos.y - _wave_origin.y
+		var rz := pos.z - _wave_origin.z
+		var dist := sqrt(rx * rx + ry * ry + rz * rz)
+		var shell_err := (dist - _ff_r_wave) * _ff_inv_thick
+		if absf(shell_err) < 2.6:
+			var wmag := _ff_wave_amp * exp(-shell_err * shell_err)
+			if dist > 0.05:
+				var inv_d := wmag / dist
+				wx += rx * inv_d
+				wy += ry * inv_d + _ff_wave_uplift * wmag
+				wz += rz * inv_d
+			else:
+				wy += (1.0 + _ff_wave_uplift) * wmag
+
+	# 2. Archetype-specific sustained 3D force field (hoisted env, integer enum dispatch)
+	var env := _ff_env
+	if env <= 0.01:
+		return Vector3(wx, wy, wz)
+
+	match _field_kind_id:
+		FF_VORTEX:
+			var rx := pos.x - _fx_origin.x
+			var ry := pos.y - (_floor_y + 1.35)
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 > 0.0064 and r2 < 132.25:
+				var r := sqrt(r2)
+				var inv_r := 1.0 / r
+				var rdx := rx * inv_r
+				var rdz := rz * inv_r
+				var fall := clampf(1.0 - r * (1.0 / 11.5), 0.0, 1.0)
+				var fe := fall * env
+				wx += (-rdx * 16.5 - rdz * 20.5) * fe
+				wy += (11.5 * fall * fall - ry * 2.2) * env
+				wz += (-rdz * 16.5 + rdx * 20.5) * fe
+
+		FF_DIRECTIONAL:
+			var rx := pos.x - c_pos.x
+			var ry := pos.y - (c_pos.y + 1.1)
+			var rz := pos.z - c_pos.z
+			var proj := rx * _ff_fwd_x + rz * _ff_fwd_z
+			if proj > -0.6 and proj < 9.5:
+				var px := rx - _ff_fwd_x * proj
+				var pz := rz - _ff_fwd_z * proj
+				var perp2 := px * px + ry * ry + pz * pz
+				var cone_r := 1.45 + maxf(0.0, proj) * 0.38
+				if perp2 < cone_r * cone_r:
+					var fall := (1.0 - sqrt(perp2) / cone_r) * (1.0 - maxf(0.0, proj) * (1.0 / 9.5)) * env
+					wx += _ff_fwd_x * (18.0 * fall)
+					wy += 2.4 * fall
+					wz += _ff_fwd_z * (18.0 * fall)
+
+		FF_CRATER:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 42.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 6.5)
+				var fe := fall * env
+				if r2 > 1e-4:
+					var s := 7.5 * fe / r
+					wx += rx * s
+					wz += rz * s
+				wy += 9.5 * fall * fe
+
+		FF_SKY:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 56.25:
+				var r := sqrt(r2)
+				var fall := 1.0 - r * (1.0 / 7.5)
+				var fe := fall * env
+				if pos.y < _floor_y + 1.4:
+					if r2 > 1e-4:
+						var s := 14.5 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy += 2.8 * fe
+				else:
+					if r2 > 1e-4:
+						var s := 6.0 * fe / r
+						wx += rx * s
+						wz += rz * s
+					wy -= 6.5 * fall * fe
+
+		FF_FROST:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 64.0 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * 0.125) * env
+				var s := 10.5 * fe / r
+				wx += rx * s
+				wy += 1.4 * fe
+				wz += rz * s
+
+		FF_CEREMONIAL:
+			var rx := pos.x - _fx_origin.x
+			var rz := pos.z - _fx_origin.z
+			var r2 := rx * rx + rz * rz
+			if r2 < 36.0:
+				var r := sqrt(r2)
+				var fe := (1.0 - r * (1.0 / 6.0)) * env
+				if r2 > 1e-4:
+					var s := 5.2 * fe / r
+					wx -= rz * s
+					wz += rx * s
+				wy += 9.5 * fe
+
+		FF_CLASH:
+			var rx := pos.x - _wave_origin.x
+			var ry := pos.y - _wave_origin.y
+			var rz := pos.z - _wave_origin.z
+			var r2 := rx * rx + ry * ry + rz * rz
+			if r2 < 30.25 and r2 > 0.0025:
+				var r := sqrt(r2)
+				var s := 9.5 * (1.0 - r * (1.0 / 5.5)) * env / r
+				wx += rx * s
+				wy += ry * s
+				wz += rz * s
+
+		_:
+			pass
+
+	return Vector3(wx, wy, wz)
 
 
 # ==============================================================================
@@ -2761,6 +3562,10 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 	var cyl_n := _cyl_pos.size()
 	var drum_n := _drum_a.size()
 	var box_n := _box_pos.size()
+	var cyl_min_r := _cyl_min_inner_r
+	var drum_min_r := _drum_min_inner_r
+	var box_min_r := _box_min_inner_r
+	var static_min_r := _static_min_inner_r
 
 	var c_y_lo := _ck_pos.y + _ck_rad
 	var c_y_hi := maxf(c_y_lo + 0.05, _ck_pos.y + _ck_h - _ck_rad)
@@ -2771,56 +3576,106 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 	var e_cap_a := Vector3(_ek_pos.x, e_y_lo, _ek_pos.z)
 	var e_cap_b := Vector3(_ek_pos.x, e_y_hi, _ek_pos.z)
 
+	var air_damp := maxf(0.0, 1.0 - 0.18 * dt)
+	var omega_damp := maxf(0.0, 1.0 - 0.32 * dt)
+	var half_dt := 0.5 * dt
+	var glow_dec_dyn := 1.0 - dt * 0.42
+	var glow_dec_amb := 1.0 - dt * 0.65
+	var ck_moving := _ck_active and _ck_vel.length_squared() > 0.25
+	var ek_moving := _ek_active and _ek_vel.length_squared() > 0.25
+	var quiet_field := (not _ff_wave_on) and (_ff_env <= 0.01)
+	var f_amb := Vector3(_ff_amb_wx, _ff_amb_wy, _ff_amb_wz)
+	var f_amb_mag2 := f_amb.length_squared()
+	var d_act := _d_active
+	var d_amb := _d_ambient
+	var d_age := _d_age
+	var d_life := _d_life
+	var d_glow := _d_glow
+	var d_pos := _d_pos
+	var d_prev := _d_prev_pos
+	var d_rad := _d_rad
+	var d_mass := _d_mass
+	var d_slp := _d_sleeping
+	var d_slpt := _d_sleep_t
+	var d_vel := _d_vel
+	var d_omega := _d_omega
+	var d_qx := _d_quat_x; var d_qy := _d_quat_y; var d_qz := _d_quat_z; var d_qw := _d_quat_w
+
 	for i in MAX_DEBRIS:
-		if _d_active[i] == 0:
+		if d_act[i] == 0:
 			continue
 
-		var is_amb := _d_ambient[i] != 0
+		var is_amb := d_amb[i] != 0
 		if not is_amb:
-			var age := _d_age[i] + dt
-			if age >= _d_life[i]:
-				_d_active[i] = 0
+			var age := d_age[i] + dt
+			if age >= d_life[i]:
+				d_act[i] = 0
+				_debris_buf_dirty = true
 				continue
-			_d_age[i] = age
-			_d_glow[i] = maxf(0.05, _d_glow[i] * (1.0 - dt * 0.42))
+			d_age[i] = age
+			d_glow[i] = maxf(0.05, d_glow[i] * glow_dec_dyn)
 		else:
-			_d_glow[i] = maxf(0.05, _d_glow[i] * (1.0 - dt * 0.65))
+			d_glow[i] = maxf(0.05, d_glow[i] * glow_dec_amb)
 
-		var p0: Vector3 = _d_pos[i]
-		_d_prev_pos[i] = p0
-		var rad: float = _d_rad[i]
-		var inv_m := 1.0 / maxf(_d_mass[i], 0.35)
-		var f_ext := _sample_force_field(p0, t_fx, _ck_pos, _ek_pos, _ck_yaw)
-		var f_mag := f_ext.length()
+		var p0: Vector3 = d_pos[i]
+		d_prev[i] = p0
+		var rad: float = d_rad[i]
+		var inv_m := 1.0 / maxf(d_mass[i], 0.35)
 
-		if _d_sleeping[i] != 0:
-			var wake := f_mag * inv_m > 5.2
-			if not wake and _ck_active:
-				var dc := p0 - _ck_pos
-				dc.y = 0.0
-				if dc.length_squared() < (_ck_rad + rad + 0.18) * (_ck_rad + rad + 0.18) and _ck_vel.length_squared() > 0.25:
+		var fex: float; var fey: float; var fez: float
+		var f_mag2: float
+		if d_slp[i] != 0:
+			var wake := false
+			if quiet_field:
+				fex = f_amb.x; fey = f_amb.y; fez = f_amb.z
+				f_mag2 = f_amb_mag2
+				var wake_thr := 5.2 / inv_m
+				if f_mag2 > wake_thr * wake_thr:
 					wake = true
-			if not wake and _ek_active:
-				var de := p0 - _ek_pos
-				de.y = 0.0
-				if de.length_squared() < (_ek_rad + rad + 0.18) * (_ek_rad + rad + 0.18) and _ek_vel.length_squared() > 0.25:
+			else:
+				_sample_force_field_particle_tmp(p0.x, p0.y, p0.z, _ck_pos.x, _ck_pos.z)
+				fex = _tmp_ffx; fey = _tmp_ffy; fez = _tmp_ffz
+				f_mag2 = fex * fex + fey * fey + fez * fez
+				var wake_thr := 5.2 / inv_m
+				if f_mag2 > wake_thr * wake_thr:
+					wake = true
+			if not wake and ck_moving:
+				var dcx := p0.x - _ck_pos.x
+				var dcz := p0.z - _ck_pos.z
+				var wr := _ck_rad + rad + 0.18
+				if dcx * dcx + dcz * dcz < wr * wr:
+					wake = true
+			if not wake and ek_moving:
+				var dex := p0.x - _ek_pos.x
+				var dez := p0.z - _ek_pos.z
+				var wr := _ek_rad + rad + 0.18
+				if dex * dex + dez * dez < wr * wr:
 					wake = true
 			if not wake:
 				continue
-			_d_sleeping[i] = 0
-			_d_sleep_t[i] = 0.0
+			d_slp[i] = 0
+			d_slpt[i] = 0.0
+			_debris_buf_dirty = true
+		else:
+			if quiet_field:
+				fex = f_amb.x; fey = f_amb.y; fez = f_amb.z
+				f_mag2 = f_amb_mag2
+			else:
+				_sample_force_field_particle_tmp(p0.x, p0.y, p0.z, _ck_pos.x, _ck_pos.z)
+				fex = _tmp_ffx; fey = _tmp_ffy; fez = _tmp_ffz
+				f_mag2 = fex * fex + fey * fey + fez * fez
 
-		var v: Vector3 = _d_vel[i]
-		var w: Vector3 = _d_omega[i]
+		var v: Vector3 = d_vel[i]
+		var w: Vector3 = d_omega[i]
 
 		# Integrate forces: gravity + 3D force field + air drag
-		var acc := Vector3(0.0, -GRAVITY, 0.0) + f_ext * (0.48 * inv_m)
-		v += acc * dt
-		var air_damp := maxf(0.0, 1.0 - 0.18 * dt)
-		v *= air_damp
-		w *= maxf(0.0, 1.0 - 0.32 * dt)
-		var p := p0 + v * dt
-		var seg_len := p0.distance_to(p)
+		var f_gain := 0.48 * inv_m * dt
+		v.x = (v.x + fex * f_gain) * air_damp
+		v.y = (v.y + (-GRAVITY * dt + fey * f_gain)) * air_damp
+		v.z = (v.z + fez * f_gain) * air_damp
+		w *= omega_damp
+		var p := Vector3(p0.x + v.x * dt, p0.y + v.y * dt, p0.z + v.z * dt)
+		var seg_max := absf(p.x - p0.x) + absf(p.y - p0.y) + absf(p.z - p0.z)
 		var shattered := false
 
 		# --- 1. Arena Stone Floor Collision + Coulomb Friction + Real Angular Torque ---
@@ -2845,21 +3700,27 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 						if vn > 4.2:
 							_spawn_contact_mark(Vector3(hit_p.x, _floor_y, hit_p.z), Vector3.UP, MARK_FLOOR, rad * 2.2, 0.30, _spark_color, 3.4)
 					v.y = vn * e if vn > 0.55 else 0.0
-					var vt := Vector3(v.x, 0.0, v.z)
-					var vt_len := vt.length()
-					if vt_len > 1e-4:
+					var vt_len2 := v.x * v.x + v.z * v.z
+					if vt_len2 > 1e-8:
+						var vt_len := sqrt(vt_len2)
 						var j_fric := minf(vt_len, mu * (1.0 + e) * vn + mu * GRAVITY * dt)
-						var t_dir := vt / vt_len
-						v.x -= t_dir.x * j_fric
-						v.z -= t_dir.z * j_fric
-						var torque_gain := 1.45 / maxf(rad, 0.05)
-						var down_cross_vt := Vector3(0.0, -1.0, 0.0).cross(vt)
-						w = w.lerp(down_cross_vt * (torque_gain * 0.65), clampf(0.32 + mu * 0.45, 0.0, 0.85))
+						var inv_vt := 1.0 / vt_len
+						var vx_before := v.x
+						var vz_before := v.z
+						v.x -= vx_before * inv_vt * j_fric
+						v.z -= vz_before * inv_vt * j_fric
+						var tg := (1.45 / maxf(rad, 0.05)) * 0.65
+						var lf := clampf(0.32 + mu * 0.45, 0.0, 0.85)
+						# Vector3(0, -1, 0).cross(Vector3(vx, 0, vz)) = Vector3(-vz, 0, vx)
+						w.x = lerpf(w.x, -vz_before * tg, lf)
+						w.y = lerpf(w.y, 0.0, lf)
+						w.z = lerpf(w.z, vx_before * tg, lf)
 					else:
 						w *= 0.82
 			else:
-				v.x *= maxf(0.0, 1.0 - _d_fric[i] * 4.5 * dt)
-				v.z *= maxf(0.0, 1.0 - _d_fric[i] * 4.5 * dt)
+				var f_damp := maxf(0.0, 1.0 - _d_fric[i] * 4.5 * dt)
+				v.x *= f_damp
+				v.z *= f_damp
 				w *= maxf(0.0, 1.0 - 5.5 * dt)
 				if v.y < 0.0:
 					v.y = 0.0
@@ -2867,87 +3728,35 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 		if shattered:
 			continue
 
-		# --- 2. Articulated Multi-Primitive Knight Colliders (Shield OBB, Swept Blade, Helm, Torso) ---
-		# 2a. Gothic Heater Shields (Swept-Segment CCD vs OBB — anti-tunneling at 35+ m/s!)
-		if _ek_shield_active:
-			var sh_bound := _ek_shield_half.length() + rad + seg_len + 0.15
-			if p0.distance_squared_to(_ek_shield_pos) <= sh_bound * sh_bound:
-				if _sweep_seg_vs_obb(p0, p, rad, _ek_shield_pos, _ek_shield_r, _ek_shield_u, _ek_shield_n, _ek_shield_half):
-					var hn := _tmp_hit_n
-					var hp := _tmp_hit_p
-					var ht := _tmp_hit_t
-					var v_rel := v - _ek_vel
-					var vn := v_rel.dot(hn)
-					var imp := maxf(0.0, -vn)
-					_bounces_total += 1
-					_contacts_total += 1
-					if vn < 0.0:
-						v = v - (1.0 + maxf(_d_rest[i], 0.58)) * vn * hn + _ek_vel * 0.25
-						var tang := v_rel - hn * vn
-						w += hn.cross(tang) * (2.2 / maxf(rad, 0.05))
-					p = hp + v * ((1.0 - ht) * dt * 0.45)
-					if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
-						_shatter_debris(i, hp, hn, v)
-						shattered = true
-					elif not is_stress and imp > 1.8:
-						_spawn_spark_burst(hp, 5, 4.5, 11.5, hn, 0.85, SPARK_NEEDLE, Color(1.0, 0.92, 0.58), 5.2)
-						_spawn_contact_mark(hp, hn, MARK_SHIELD, 0.42, 0.28, Color(1.0, 0.88, 0.48), 5.0)
-		if shattered:
-			continue
+		var reach := rad + seg_max + 0.08
 
-		if _ck_shield_active:
-			var sh_bound := _ck_shield_half.length() + rad + seg_len + 0.15
-			if p0.distance_squared_to(_ck_shield_pos) <= sh_bound * sh_bound:
-				if _sweep_seg_vs_obb(p0, p, rad, _ck_shield_pos, _ck_shield_r, _ck_shield_u, _ck_shield_n, _ck_shield_half):
-					var hn := _tmp_hit_n
-					var hp := _tmp_hit_p
-					var ht := _tmp_hit_t
-					var v_rel := v - _ck_vel
-					var vn := v_rel.dot(hn)
-					var imp := maxf(0.0, -vn)
-					_bounces_total += 1
-					_contacts_total += 1
-					if vn < 0.0:
-						v = v - (1.0 + maxf(_d_rest[i], 0.58)) * vn * hn + _ck_vel * 0.25
-						var tang := v_rel - hn * vn
-						w += hn.cross(tang) * (2.2 / maxf(rad, 0.05))
-					p = hp + v * ((1.0 - ht) * dt * 0.45)
-					if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
-						_shatter_debris(i, hp, hn, v)
-						shattered = true
-					elif not is_stress and imp > 1.8:
-						_spawn_spark_burst(hp, 5, 4.5, 11.5, hn, 0.85, SPARK_NEEDLE, Color(1.0, 0.92, 0.58), 5.2)
-						_spawn_contact_mark(hp, hn, MARK_SHIELD, 0.42, 0.28, Color(1.0, 0.88, 0.48), 5.0)
-		if shattered:
-			continue
-
-		# 2b. Swept Greatsword Blades (Swinging blade physically bats mid-air rocks!)
-		if _ck_active:
-			if _sweep_seg_vs_capsule(p0, p, rad, _ck_b0_sub, _ck_b1_sub, 0.095):
-				var hn := _tmp_hit_n
-				var hp := _tmp_hit_p
-				var v_blade := _ck_vbase.lerp(_ck_vtip, _tmp_hit_u)
-				var v_rel := v - v_blade
-				var vn := v_rel.dot(hn)
-				var imp := maxf(0.0, -vn)
-				_bounces_total += 1
-				_contacts_total += 1
-				if vn < 0.0:
-					v = v - (1.0 + 0.72) * vn * hn + v_blade * 0.45
-					w += hn.cross(v_rel - hn * vn) * (2.6 / maxf(rad, 0.05))
-				elif v_blade.length_squared() > 2.0:
-					v += v_blade * 0.75 + hn * 2.5
-				p = hp
-				if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
-					_shatter_debris(i, hp, hn, v)
-					shattered = true
-				elif not is_stress and (imp > 2.0 or v_blade.length_squared() > 4.0):
-					_spawn_spark_burst(hp, 4, 5.0, 12.0, hn, 0.9, SPARK_NEEDLE, Color(1.0, 0.95, 0.65), 5.0)
-					_spawn_contact_mark(hp, hn, MARK_CLASH, 0.36, 0.22, Color(1.0, 0.92, 0.60), 4.8)
-		if shattered:
-			continue
-
-		if _ek_active:
+		# --- 2. Articulated Multi-Primitive Knight Colliders (AABB-Gated Swept-Segment CCD) ---
+		if _ek_active and p0.x + reach >= _ek_min_x and p0.x - reach <= _ek_max_x and p0.z + reach >= _ek_min_z and p0.z - reach <= _ek_max_z and p0.y + reach >= _ek_min_y and p0.y - reach <= _ek_max_y:
+			if _ek_shield_active:
+				var sh_bound := _ek_shield_bound + rad + seg_max
+				if p0.distance_squared_to(_ek_shield_pos) <= sh_bound * sh_bound:
+					if _sweep_seg_vs_obb(p0, p, rad, _ek_shield_pos, _ek_shield_r, _ek_shield_u, _ek_shield_n, _ek_shield_half):
+						var hn := _tmp_hit_n
+						var hp := _tmp_hit_p
+						var ht := _tmp_hit_t
+						var v_rel := v - _ek_vel
+						var vn := v_rel.dot(hn)
+						var imp := maxf(0.0, -vn)
+						_bounces_total += 1
+						_contacts_total += 1
+						if vn < 0.0:
+							v = v - (1.0 + maxf(_d_rest[i], 0.58)) * vn * hn + _ek_vel * 0.25
+							var tang := v_rel - hn * vn
+							w += hn.cross(tang) * (2.2 / maxf(rad, 0.05))
+						p = hp + v * ((1.0 - ht) * dt * 0.45)
+						if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
+							_shatter_debris(i, hp, hn, v)
+							shattered = true
+						elif not is_stress and imp > 1.8:
+							_spawn_spark_burst(hp, 5, 4.5, 11.5, hn, 0.85, SPARK_NEEDLE, Color(1.0, 0.92, 0.58), 5.2)
+							_spawn_contact_mark(hp, hn, MARK_SHIELD, 0.42, 0.28, Color(1.0, 0.88, 0.48), 5.0)
+			if shattered:
+				continue
 			if _sweep_seg_vs_capsule(p0, p, rad, _ek_b0_sub, _ek_b1_sub, 0.095):
 				var hn := _tmp_hit_n
 				var hp := _tmp_hit_p
@@ -2958,7 +3767,7 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 				_bounces_total += 1
 				_contacts_total += 1
 				if vn < 0.0:
-					v = v - (1.0 + 0.72) * vn * hn + v_blade * 0.45
+					v = v - 1.72 * vn * hn + v_blade * 0.45
 					w += hn.cross(v_rel - hn * vn) * (2.6 / maxf(rad, 0.05))
 				elif v_blade.length_squared() > 2.0:
 					v += v_blade * 0.75 + hn * 2.5
@@ -2969,36 +3778,8 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 				elif not is_stress and (imp > 2.0 or v_blade.length_squared() > 4.0):
 					_spawn_spark_burst(hp, 4, 5.0, 12.0, hn, 0.9, SPARK_NEEDLE, Color(1.0, 0.95, 0.65), 5.0)
 					_spawn_contact_mark(hp, hn, MARK_CLASH, 0.36, 0.22, Color(1.0, 0.92, 0.60), 4.8)
-		if shattered:
-			continue
-
-		# 2c. Knight Helm Spheres & Torso Capsules
-		if _ck_active:
-			if _sweep_seg_vs_sphere(p0, p, rad, _ck_helm_pos, _ck_helm_rad):
-				var hn := _tmp_hit_n; var hp := _tmp_hit_p
-				var v_rel := v - _ck_vel; var vn := v_rel.dot(hn)
-				_bounces_total += 1; _contacts_total += 1
-				if vn < 0.0:
-					v = v - 1.62 * vn * hn + _ck_vel * 0.25
-					w += hn.cross(v_rel - hn * vn) * (2.0 / maxf(rad, 0.05))
-				p = hp
-				if not is_stress and -vn > 2.0:
-					_spawn_one_spark(hp, v.normalized() * _randf_range(4.5, 9.5), 0.045, 0.38, 0.9, SPARK_GRAVITY, SPARK_NEEDLE, Color(1.0, 0.92, 0.60), 4.8)
-					_spawn_contact_mark(hp, hn, MARK_CHIP, 0.28, 0.22, Color(1.0, 0.90, 0.55), 4.2)
-			elif _sweep_seg_vs_capsule(p0, p, rad, c_cap_a, c_cap_b, _ck_rad):
-				var hn := _tmp_hit_n; var hp := _tmp_hit_p
-				var v_rel := v - _ck_vel; var vn := v_rel.dot(hn)
-				_bounces_total += 1; _contacts_total += 1
-				if vn < 0.0:
-					v = v - 1.58 * vn * hn + _ck_vel * 0.25
-					w += hn.cross(v_rel - hn * vn) * (1.8 / maxf(rad, 0.05))
-				elif _ck_vel.length_squared() > 0.5:
-					v += hn * 1.4 + _ck_vel * 0.35
-				p = hp
-				if not is_stress and -vn > 2.2:
-					_spawn_one_spark(hp, v.normalized() * _randf_range(4.0, 9.0), 0.045, 0.38, 0.9, SPARK_GRAVITY, SPARK_NEEDLE, Color(1.0, 0.90, 0.55), 4.6)
-
-		if _ek_active:
+			if shattered:
+				continue
 			if _sweep_seg_vs_sphere(p0, p, rad, _ek_helm_pos, _ek_helm_rad):
 				var hn := _tmp_hit_n; var hp := _tmp_hit_p
 				var v_rel := v - _ek_vel; var vn := v_rel.dot(hn)
@@ -3023,93 +3804,177 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 				if not is_stress and -vn > 2.2:
 					_spawn_one_spark(hp, v.normalized() * _randf_range(4.0, 9.0), 0.045, 0.38, 0.9, SPARK_GRAVITY, SPARK_NEEDLE, Color(1.0, 0.88, 0.52), 4.6)
 
-		# --- 3. Static Pillars & Braziers (Swept-Segment CCD + Brazier Fire Bowl Ember Burst) ---
-		for ci in cyl_n:
-			var cp: Vector3 = _cyl_pos[ci]
-			var max_r := _cyl_max_r[ci] + rad + seg_len + 0.08
-			var qdx := p0.x - cp.x
-			var qdz := p0.z - cp.z
-			if qdx * qdx + qdz * qdz > max_r * max_r:
+		if _ck_active and p0.x + reach >= _ck_min_x and p0.x - reach <= _ck_max_x and p0.z + reach >= _ck_min_z and p0.z - reach <= _ck_max_z and p0.y + reach >= _ck_min_y and p0.y - reach <= _ck_max_y:
+			if _ck_shield_active:
+				var sh_bound := _ck_shield_bound + rad + seg_max
+				if p0.distance_squared_to(_ck_shield_pos) <= sh_bound * sh_bound:
+					if _sweep_seg_vs_obb(p0, p, rad, _ck_shield_pos, _ck_shield_r, _ck_shield_u, _ck_shield_n, _ck_shield_half):
+						var hn := _tmp_hit_n
+						var hp := _tmp_hit_p
+						var ht := _tmp_hit_t
+						var v_rel := v - _ck_vel
+						var vn := v_rel.dot(hn)
+						var imp := maxf(0.0, -vn)
+						_bounces_total += 1
+						_contacts_total += 1
+						if vn < 0.0:
+							v = v - (1.0 + maxf(_d_rest[i], 0.58)) * vn * hn + _ck_vel * 0.25
+							var tang := v_rel - hn * vn
+							w += hn.cross(tang) * (2.2 / maxf(rad, 0.05))
+						p = hp + v * ((1.0 - ht) * dt * 0.45)
+						if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
+							_shatter_debris(i, hp, hn, v)
+							shattered = true
+						elif not is_stress and imp > 1.8:
+							_spawn_spark_burst(hp, 5, 4.5, 11.5, hn, 0.85, SPARK_NEEDLE, Color(1.0, 0.92, 0.58), 5.2)
+							_spawn_contact_mark(hp, hn, MARK_SHIELD, 0.42, 0.28, Color(1.0, 0.88, 0.48), 5.0)
+			if shattered:
 				continue
-			var hit_cyl := false
-			var hit_bowl := false
-			if _cyl_is_brazier[ci] != 0:
-				var by := _cyl_bowl_y[ci]
-				if _sweep_seg_vs_cylinder(p0, p, rad, cp.x, cp.z, by - 0.22, by + 0.28, _cyl_bowl_r[ci]):
-					hit_cyl = true
-					hit_bowl = true
-			if not hit_cyl:
-				if _sweep_seg_vs_cylinder(p0, p, rad, cp.x, cp.z, cp.y, cp.y + _cyl_h[ci], _cyl_rad[ci]):
-					hit_cyl = true
-			if hit_cyl:
+			if _sweep_seg_vs_capsule(p0, p, rad, _ck_b0_sub, _ck_b1_sub, 0.095):
 				var hn := _tmp_hit_n
 				var hp := _tmp_hit_p
-				var ht := _tmp_hit_t
-				var vn := v.dot(hn)
+				var v_blade := _ck_vbase.lerp(_ck_vtip, _tmp_hit_u)
+				var v_rel := v - v_blade
+				var vn := v_rel.dot(hn)
 				var imp := maxf(0.0, -vn)
 				_bounces_total += 1
 				_contacts_total += 1
 				if vn < 0.0:
-					var e_cyl := _d_rest[i] + 0.12
-					v -= (1.0 + e_cyl) * vn * hn
-					w += hn.cross(v) * (1.4 / maxf(rad, 0.05))
-				p = hp + v * ((1.0 - ht) * dt * 0.4)
-				if hit_bowl or (_cyl_is_brazier[ci] != 0 and hp.y >= _cyl_bowl_y[ci] - 0.35):
-					if imp > 1.2:
-						_spawn_brazier_embers(hp, hn, is_stress)
+					v = v - 1.72 * vn * hn + v_blade * 0.45
+					w += hn.cross(v_rel - hn * vn) * (2.6 / maxf(rad, 0.05))
+				elif v_blade.length_squared() > 2.0:
+					v += v_blade * 0.75 + hn * 2.5
+				p = hp
 				if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
 					_shatter_debris(i, hp, hn, v)
 					shattered = true
-					break
-				elif not is_stress and imp > 3.2:
-					_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.1, 0.26, _spark_color, 3.8)
-		if shattered:
-			continue
-
-		# --- 4. Fallen Column Drums (Swept-Segment CCD vs 3D Capsules) ---
-		for di in drum_n:
-			var dbound := _drum_bound_r[di] + rad + seg_len + 0.08
-			if p0.distance_squared_to(_drum_mid[di]) > dbound * dbound:
+				elif not is_stress and (imp > 2.0 or v_blade.length_squared() > 4.0):
+					_spawn_spark_burst(hp, 4, 5.0, 12.0, hn, 0.9, SPARK_NEEDLE, Color(1.0, 0.95, 0.65), 5.0)
+					_spawn_contact_mark(hp, hn, MARK_CLASH, 0.36, 0.22, Color(1.0, 0.92, 0.60), 4.8)
+			if shattered:
 				continue
-			if _sweep_seg_vs_capsule(p0, p, rad, _drum_a[di], _drum_b[di], _drum_rad[di]):
-				var hn := _tmp_hit_n; var hp := _tmp_hit_p; var ht := _tmp_hit_t
-				var vn := v.dot(hn); var imp := maxf(0.0, -vn)
+			if _sweep_seg_vs_sphere(p0, p, rad, _ck_helm_pos, _ck_helm_rad):
+				var hn := _tmp_hit_n; var hp := _tmp_hit_p
+				var v_rel := v - _ck_vel; var vn := v_rel.dot(hn)
 				_bounces_total += 1; _contacts_total += 1
 				if vn < 0.0:
-					v -= (1.0 + _d_rest[i] + 0.08) * vn * hn
-					w += hn.cross(v) * (1.5 / maxf(rad, 0.05))
-				p = hp + v * ((1.0 - ht) * dt * 0.4)
-				if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
-					_shatter_debris(i, hp, hn, v)
-					shattered = true
-					break
-				elif not is_stress and imp > 3.2:
-					_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.0, 0.24, _spark_color, 3.6)
-		if shattered:
-			continue
-
-		# --- 5. Pillar Plinths, Fractured Masonry Slabs & 20 Perimeter Curb OBBs ---
-		for bi in box_n:
-			var bbound := _box_bound_r[bi] + rad + seg_len + 0.08
-			if p0.distance_squared_to(_box_pos[bi]) > bbound * bbound:
-				continue
-			if _sweep_seg_vs_yaw_box(p0, p, rad, bi):
-				var hn := _tmp_hit_n; var hp := _tmp_hit_p; var ht := _tmp_hit_t
-				var vn := v.dot(hn); var imp := maxf(0.0, -vn)
+					v = v - 1.62 * vn * hn + _ck_vel * 0.25
+					w += hn.cross(v_rel - hn * vn) * (2.0 / maxf(rad, 0.05))
+				p = hp
+				if not is_stress and -vn > 2.0:
+					_spawn_one_spark(hp, v.normalized() * _randf_range(4.5, 9.5), 0.045, 0.38, 0.9, SPARK_GRAVITY, SPARK_NEEDLE, Color(1.0, 0.92, 0.60), 4.8)
+					_spawn_contact_mark(hp, hn, MARK_CHIP, 0.28, 0.22, Color(1.0, 0.90, 0.55), 4.2)
+			elif _sweep_seg_vs_capsule(p0, p, rad, c_cap_a, c_cap_b, _ck_rad):
+				var hn := _tmp_hit_n; var hp := _tmp_hit_p
+				var v_rel := v - _ck_vel; var vn := v_rel.dot(hn)
 				_bounces_total += 1; _contacts_total += 1
 				if vn < 0.0:
-					v -= (1.0 + _d_rest[i] + 0.06) * vn * hn
-					var vt := v - hn * v.dot(hn)
-					w += hn.cross(vt) * (1.3 / maxf(rad, 0.05))
-				p = hp + v * ((1.0 - ht) * dt * 0.4)
-				if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
-					_shatter_debris(i, hp, hn, v)
-					shattered = true
-					break
-				elif not is_stress and imp > 3.2:
-					_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.0, 0.24, _spark_color, 3.6)
-		if shattered:
-			continue
+					v = v - 1.58 * vn * hn + _ck_vel * 0.25
+					w += hn.cross(v_rel - hn * vn) * (1.8 / maxf(rad, 0.05))
+				elif _ck_vel.length_squared() > 0.5:
+					v += hn * 1.4 + _ck_vel * 0.35
+				p = hp
+				if not is_stress and -vn > 2.2:
+					_spawn_one_spark(hp, v.normalized() * _randf_range(4.0, 9.0), 0.045, 0.38, 0.9, SPARK_GRAVITY, SPARK_NEEDLE, Color(1.0, 0.90, 0.55), 4.6)
+
+		# --- 3..5. Static Arena Colliders (Combined L1 Radial Early-Out + Sorted Early-Break) ---
+		var p_l1 := absf(p0.x) + absf(p0.z) + reach
+		if p_l1 >= static_min_r:
+			var p_r_reach := sqrt(p0.x * p0.x + p0.z * p0.z) + reach
+
+			if cyl_n > 0 and p_r_reach >= cyl_min_r:
+				for ci in cyl_n:
+					if p_r_reach < _cyl_inner_r[ci]:
+						break
+					var cp: Vector3 = _cyl_pos[ci]
+					var max_r := _cyl_max_r[ci] + reach
+					var qdx := p0.x - cp.x
+					var qdz := p0.z - cp.z
+					if qdx * qdx + qdz * qdz > max_r * max_r:
+						continue
+					var hit_cyl := false
+					var hit_bowl := false
+					if _cyl_is_brazier[ci] != 0:
+						var by := _cyl_bowl_y[ci]
+						if _sweep_seg_vs_cylinder(p0, p, rad, cp.x, cp.z, by - 0.22, by + 0.28, _cyl_bowl_r[ci]):
+							hit_cyl = true
+							hit_bowl = true
+					if not hit_cyl:
+						if _sweep_seg_vs_cylinder(p0, p, rad, cp.x, cp.z, cp.y, cp.y + _cyl_h[ci], _cyl_rad[ci]):
+							hit_cyl = true
+					if hit_cyl:
+						var hn := _tmp_hit_n
+						var hp := _tmp_hit_p
+						var ht := _tmp_hit_t
+						var vn := v.dot(hn)
+						var imp := maxf(0.0, -vn)
+						_bounces_total += 1
+						_contacts_total += 1
+						if vn < 0.0:
+							var e_cyl := _d_rest[i] + 0.12
+							v -= (1.0 + e_cyl) * vn * hn
+							w += hn.cross(v) * (1.4 / maxf(rad, 0.05))
+						p = hp + v * ((1.0 - ht) * dt * 0.4)
+						if hit_bowl or (_cyl_is_brazier[ci] != 0 and hp.y >= _cyl_bowl_y[ci] - 0.35):
+							if imp > 1.2:
+								_spawn_brazier_embers(hp, hn, is_stress)
+						if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
+							_shatter_debris(i, hp, hn, v)
+							shattered = true
+							break
+						elif not is_stress and imp > 3.2:
+							_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.1, 0.26, _spark_color, 3.8)
+			if shattered:
+				continue
+
+			if drum_n > 0 and p_r_reach >= drum_min_r:
+				for di in drum_n:
+					if p_r_reach < _drum_inner_r[di]:
+						break
+					var dbound := _drum_bound_r[di] + reach
+					if p0.distance_squared_to(_drum_mid[di]) > dbound * dbound:
+						continue
+					if _sweep_seg_vs_capsule(p0, p, rad, _drum_a[di], _drum_b[di], _drum_rad[di]):
+						var hn := _tmp_hit_n; var hp := _tmp_hit_p; var ht := _tmp_hit_t
+						var vn := v.dot(hn); var imp := maxf(0.0, -vn)
+						_bounces_total += 1; _contacts_total += 1
+						if vn < 0.0:
+							v -= (1.0 + _d_rest[i] + 0.08) * vn * hn
+							w += hn.cross(v) * (1.5 / maxf(rad, 0.05))
+						p = hp + v * ((1.0 - ht) * dt * 0.4)
+						if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
+							_shatter_debris(i, hp, hn, v)
+							shattered = true
+							break
+						elif not is_stress and imp > 3.2:
+							_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.0, 0.24, _spark_color, 3.6)
+			if shattered:
+				continue
+
+			if box_n > 0 and p_r_reach >= box_min_r:
+				for bi in box_n:
+					if p_r_reach < _box_inner_r[bi]:
+						break
+					var bbound := _box_bound_r[bi] + reach
+					if p0.distance_squared_to(_box_pos[bi]) > bbound * bbound:
+						continue
+					if _sweep_seg_vs_yaw_box(p0, p, rad, bi):
+						var hn := _tmp_hit_n; var hp := _tmp_hit_p; var ht := _tmp_hit_t
+						var vn := v.dot(hn); var imp := maxf(0.0, -vn)
+						_bounces_total += 1; _contacts_total += 1
+						if vn < 0.0:
+							v -= (1.0 + _d_rest[i] + 0.06) * vn * hn
+							var vt := v - hn * v.dot(hn)
+							w += hn.cross(vt) * (1.3 / maxf(rad, 0.05))
+						p = hp + v * ((1.0 - ht) * dt * 0.4)
+						if imp > 6.5 and not is_amb and rad >= 0.125 and _d_gen[i] < 1 and not is_stress:
+							_shatter_debris(i, hp, hn, v)
+							shattered = true
+							break
+						elif not is_stress and imp > 3.2:
+							_spawn_contact_mark(hp, hn, MARK_CHIP, rad * 2.0, 0.24, _spark_color, 3.6)
+			if shattered:
+				continue
 
 		# --- 6. Outer Escape Safety Net (r = arena_radius - 0.8) ---
 		var h2 := p.x * p.x + p.z * p.z
@@ -3137,11 +4002,10 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 				v.y = 0.0
 
 		# Integrate 3D quaternion orientation from angular velocity w
-		var qx := _d_quat_x[i]
-		var qy := _d_quat_y[i]
-		var qz := _d_quat_z[i]
-		var qw := _d_quat_w[i]
-		var half_dt := 0.5 * dt
+		var qx := d_qx[i]
+		var qy := d_qy[i]
+		var qz := d_qz[i]
+		var qw := d_qw[i]
 		var dqx := half_dt * (w.x * qw + w.y * qz - w.z * qy)
 		var dqy := half_dt * (w.y * qw + w.z * qx - w.x * qz)
 		var dqz := half_dt * (w.z * qw + w.x * qy - w.y * qx)
@@ -3155,30 +4019,35 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 			qx = 0.0; qy = 0.0; qz = 0.0; qw = 1.0
 
 		# Settling sleep test (zero micro-jitter at rest!)
-		if p.y <= y_contact + 0.018 and v.length_squared() < 0.085 and w.length_squared() < 0.40 and f_mag * inv_m < 4.5:
-			var st := _d_sleep_t[i] + dt
-			_d_sleep_t[i] = st
+		var v_len2 := v.length_squared()
+		var w_len2 := w.length_squared()
+		var sleep_f_thr := 4.5 / inv_m
+		if p.y <= y_contact + 0.018 and v_len2 < 0.085 and w_len2 < 0.40 and f_mag2 < sleep_f_thr * sleep_f_thr:
+			var st := d_slpt[i] + dt
+			d_slpt[i] = st
 			if st >= 0.28:
-				_d_sleeping[i] = 1
+				d_slp[i] = 1
 				v = Vector3.ZERO
 				w = Vector3.ZERO
 				p.y = y_contact
+				_debris_buf_dirty = true
 		else:
-			_d_sleep_t[i] = 0.0
+			d_slpt[i] = 0.0
 
-		# Guard speed & finiteness
-		if _is_bad_v3(p) or _is_bad_v3(v) or _is_bad_v3(w):
-			_d_active[i] = 0
+		# Guard speed & finiteness (C++ Vector3.is_finite())
+		if not p.is_finite() or not v.is_finite() or not w.is_finite():
+			d_act[i] = 0
+			_debris_buf_dirty = true
 			continue
-		if v.length_squared() > 1600.0:
-			v = v.normalized() * 40.0
-		if w.length_squared() > 900.0:
-			w = w.normalized() * 30.0
+		if v_len2 > 1600.0:
+			v *= 40.0 / sqrt(v_len2)
+		if w_len2 > 900.0:
+			w *= 30.0 / sqrt(w_len2)
 
-		_d_pos[i] = p
-		_d_vel[i] = v
-		_d_omega[i] = w
-		_d_quat_x[i] = qx; _d_quat_y[i] = qy; _d_quat_z[i] = qz; _d_quat_w[i] = qw
+		d_pos[i] = p
+		d_vel[i] = v
+		d_omega[i] = w
+		d_qx[i] = qx; d_qy[i] = qy; d_qz[i] = qz; d_qw[i] = qw
 
 
 # ==============================================================================
@@ -3188,8 +4057,10 @@ func _step_debris_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 func _build_debris_spatial_hash() -> void:
 	_grid_head.fill(-1)
 	var n_act := 0
+	var n_awake := 0
 	for i in MAX_DEBRIS:
 		if _d_active[i] == 0:
+			_d_was_awake[i] = 0
 			continue
 		var p: Vector3 = _d_pos[i]
 		var cx := int(floor(p.x * GRID_INV_CELL))
@@ -3198,49 +4069,124 @@ func _build_debris_spatial_hash() -> void:
 		_d_cell_x[i] = cx
 		_d_cell_y[i] = cy
 		_d_cell_z[i] = cz
-		var h := _grid_hash(cx, cy, cz)
+		var h := ((cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791)) & GRID_TABLE_MASK
 		_grid_next[i] = _grid_head[h]
 		_grid_head[h] = i
 		_active_d_list[n_act] = i
 		n_act += 1
+		if _d_sleeping[i] == 0:
+			_awake_d_list[n_awake] = i
+			n_awake += 1
+			_d_was_awake[i] = 1
+		else:
+			_d_was_awake[i] = 0
 	_active_d_n = n_act
+	_awake_d_n = n_awake
 
 
 func _solve_debris_pair_collisions(is_stress: bool) -> void:
-	_build_debris_spatial_hash()
-	if _active_d_n < 2:
+	# Persistent X-sorted Sweep-and-Prune broadphase (O(N) temporal coherence, 100% exact pair parity!)
+	var d_act := _d_active
+	var d_slp := _d_sleeping
+	var d_pos := _d_pos
+	var d_rad := _d_rad
+	var s_slots := _d_sort_slots
+	var in_sort := _d_in_sort
+	var px := _d_px
+	var py := _d_py
+	var pz := _d_pz
+	var pr := _d_pr
+	var act_l := _active_d_list
+	var awk_l := _awake_d_list
+
+	# 1. Compact surviving active slots in previous sorted order
+	var n := 0
+	var prev_n := _d_sort_n
+	for k in prev_n:
+		var slot := s_slots[k]
+		if d_act[slot] != 0:
+			s_slots[n] = slot
+			n += 1
+		else:
+			in_sort[slot] = 0
+
+	# 2. Append any newly activated slots (including shatters or direct test writes)
+	for i in MAX_DEBRIS:
+		if d_act[i] != 0 and in_sort[i] == 0:
+			s_slots[n] = i
+			in_sort[i] = 1
+			n += 1
+	_d_sort_n = n
+
+	# 3. Populate flat scalar position/radius caches + active & awake dense lists
+	var n_awake := 0
+	var max_rad := 0.0
+	for k in n:
+		var slot := s_slots[k]
+		var p: Vector3 = d_pos[slot]
+		var r: float = d_rad[slot]
+		px[slot] = p.x; py[slot] = p.y; pz[slot] = p.z
+		pr[slot] = r
+		act_l[k] = slot
+		if r > max_rad:
+			max_rad = r
+		if d_slp[slot] == 0:
+			awk_l[n_awake] = slot
+			n_awake += 1
+	_active_d_n = n
+	_awake_d_n = n_awake
+	if n < 2 or n_awake == 0:
 		return
 
-	for ai in _active_d_n:
-		var i: int = _active_d_list[ai]
-		if _d_active[i] == 0:
-			continue
-		var cx: int = _d_cell_x[i]
-		var cy: int = _d_cell_y[i]
-		var cz: int = _d_cell_z[i]
+	# 4. Deterministic insertion sort on ascending X (O(N) on nearly-sorted persistent order!)
+	for k in range(1, n):
+		var ks := s_slots[k]
+		var kx := px[ks]
+		var j := k - 1
+		while j >= 0 and px[s_slots[j]] > kx:
+			s_slots[j + 1] = s_slots[j]
+			j -= 1
+		s_slots[j + 1] = ks
 
-		for dx in range(-1, 2):
-			var nx := cx + dx
-			for dy in range(-1, 2):
-				var ny := cy + dy
-				for dz in range(-1, 2):
-					var nz := cz + dz
-					var h := _grid_hash(nx, ny, nz)
-					var j: int = _grid_head[h]
-					while j >= 0:
-						var next_j: int = _grid_next[j]
-						if j > i and _d_active[j] != 0 and _d_cell_x[j] == nx and _d_cell_y[j] == ny and _d_cell_z[j] == nz:
-							if _d_sleeping[i] == 0 or _d_sleeping[j] == 0:
-								_resolve_debris_pair(i, j, is_stress)
-								if _d_active[i] == 0:
-									break
-						j = next_j
-					if _d_active[i] == 0:
-						break
-				if _d_active[i] == 0:
-					break
-			if _d_active[i] == 0:
+	for sa in n:
+		var i := s_slots[sa]
+		if d_act[i] == 0:
+			continue
+		var ax := px[i]; var ay := py[i]; var az := pz[i]; var ar := pr[i]
+		var a_sleep := d_slp[i] != 0
+		var x_lim := ax + ar + max_rad
+
+		for sb in range(sa + 1, n):
+			var j := s_slots[sb]
+			var bx := px[j]
+			if bx >= x_lim:
 				break
+			if d_act[j] == 0:
+				continue
+			if a_sleep and d_slp[j] != 0:
+				continue
+			var min_d := ar + pr[j]
+			var dx := bx - ax
+			if dx >= min_d:
+				continue
+			var dz := pz[j] - az
+			if absf(dz) >= min_d:
+				continue
+			var dy := py[j] - ay
+			if absf(dy) >= min_d:
+				continue
+			if dx * dx + dy * dy + dz * dz < min_d * min_d:
+				_resolve_debris_pair(i, j, is_stress)
+				if d_act[i] == 0:
+					break
+				var pi_new := d_pos[i]
+				ax = pi_new.x; ay = pi_new.y; az = pi_new.z
+				px[i] = ax; py[i] = ay; pz[i] = az
+				a_sleep = d_slp[i] != 0
+				x_lim = ax + ar + max_rad
+				if d_act[j] != 0:
+					var pj_new := d_pos[j]
+					px[j] = pj_new.x; py[j] = pj_new.y; pz[j] = pj_new.z
 
 
 func _resolve_debris_pair(i: int, j: int, is_stress: bool) -> void:
@@ -3357,6 +4303,10 @@ func _step_sparks_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 	var cyl_n := _cyl_pos.size()
 	var drum_n := _drum_a.size()
 	var box_n := _box_pos.size()
+	var cyl_min_r := _cyl_min_inner_r
+	var drum_min_r := _drum_min_inner_r
+	var box_min_r := _box_min_inner_r
+	var static_min_r := _static_min_inner_r
 
 	var c_y_lo := _ck_pos.y + _ck_rad
 	var c_y_hi := maxf(c_y_lo + 0.05, _ck_pos.y + _ck_h - _ck_rad)
@@ -3367,27 +4317,46 @@ func _step_sparks_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 	var e_cap_a := Vector3(_ek_pos.x, e_y_lo, _ek_pos.z)
 	var e_cap_b := Vector3(_ek_pos.x, e_y_hi, _ek_pos.z)
 
+	var quiet_field := (not _ff_wave_on) and (_ff_env <= 0.01)
+	var f_amb_x := _ff_amb_wx; var f_amb_y := _ff_amb_wy; var f_amb_z := _ff_amb_wz
+	var s_act := _s_active
+	var s_age := _s_age
+	var s_life := _s_life
+	var s_pos := _s_pos
+	var s_prev := _s_prev_pos
+	var s_vel := _s_vel
+	var s_kind := _s_kind
+	var s_drag := _s_drag
+	var s_grav := _s_grav
+	var s_list := _active_s_list
+	var sn := 0
+
 	for i in MAX_SPARKS:
-		if _s_active[i] == 0:
+		if s_act[i] == 0:
 			continue
-		var age := _s_age[i] + dt
-		if age >= _s_life[i]:
-			_s_active[i] = 0
+		var age := s_age[i] + dt
+		if age >= s_life[i]:
+			s_act[i] = 0
 			continue
-		_s_age[i] = age
+		s_age[i] = age
 
-		var p0: Vector3 = _s_pos[i]
-		_s_prev_pos[i] = p0
-		var v: Vector3 = _s_vel[i]
-		var kind: int = _s_kind[i]
-		var f_ext := _sample_force_field(p0, t_fx, _ck_pos, _ek_pos, _ck_yaw)
-		var field_gain := 0.72 if kind == SPARK_DUST else 0.42
+		var p0: Vector3 = s_pos[i]
+		s_prev[i] = p0
+		var v: Vector3 = s_vel[i]
+		var kind: int = s_kind[i]
+		var fex: float; var fey: float; var fez: float
+		if quiet_field:
+			fex = f_amb_x; fey = f_amb_y; fez = f_amb_z
+		else:
+			_sample_force_field_particle_tmp(p0.x, p0.y, p0.z, _ck_pos.x, _ck_pos.z)
+			fex = _tmp_ffx; fey = _tmp_ffy; fez = _tmp_ffz
+		var field_dt := (0.72 if kind == SPARK_DUST else 0.42) * dt
+		var drag_f := maxf(0.0, 1.0 - s_drag[i] * dt)
 
-		v.y -= _s_grav[i] * dt
-		v += f_ext * (field_gain * dt)
-		v *= maxf(0.0, 1.0 - _s_drag[i] * dt)
-		var p := p0 + v * dt
-		var seg_len := p0.distance_to(p)
+		v.x = (v.x + fex * field_dt) * drag_f
+		v.y = (v.y - s_grav[i] * dt + fey * field_dt) * drag_f
+		v.z = (v.z + fez * field_dt) * drag_f
+		var p := Vector3(p0.x + v.x * dt, p0.y + v.y * dt, p0.z + v.z * dt)
 
 		# 1. Floor ricochet with exact e = 0.62 + basalt micro-roughness deflection
 		if p.y < y_floor:
@@ -3403,161 +4372,170 @@ func _step_sparks_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 			elif v.y < 0.0:
 				v.y = 0.0
 
-		# 2. Full-Geometry Swept-Segment CCD for Needles & Embers
+		# 2. Full-Geometry Swept-Segment CCD for Needles & Embers (AABB + Radial Accelerated)
 		if kind != SPARK_DUST:
 			var hit_geom := false
+			var seg_max := absf(p.x - p0.x) + absf(p.y - p0.y) + absf(p.z - p0.z)
+			var reach := seg_max + 0.08
 
-			# 2a. Knight Gothic Heater Shields OBB CCD
-			if _ek_shield_active:
-				var sh_b := _ek_shield_half.length() + seg_len + 0.12
-				if p0.distance_squared_to(_ek_shield_pos) <= sh_b * sh_b:
-					if _sweep_seg_vs_obb(p0, p, 0.02, _ek_shield_pos, _ek_shield_r, _ek_shield_u, _ek_shield_n, _ek_shield_half):
+			# 2a. Enemy Knight AABB-Gated Shield OBB, Blade, Helm, Torso
+			if _ek_active and p0.x + reach >= _ek_min_x and p0.x - reach <= _ek_max_x and p0.z + reach >= _ek_min_z and p0.z - reach <= _ek_max_z and p0.y + reach >= _ek_min_y and p0.y - reach <= _ek_max_y:
+				if _ek_shield_active:
+					var sh_b := _ek_shield_bound + seg_max
+					if p0.distance_squared_to(_ek_shield_pos) <= sh_b * sh_b:
+						if _sweep_seg_vs_obb(p0, p, 0.02, _ek_shield_pos, _ek_shield_r, _ek_shield_u, _ek_shield_n, _ek_shield_half):
+							var hn := _tmp_hit_n
+							var vn := (v - _ek_vel).dot(hn)
+							if vn < 0.0:
+								v = v - 1.74 * vn * hn + _ek_vel * 0.25
+							p = _tmp_hit_p + v * ((1.0 - _tmp_hit_t) * dt * 0.45)
+							_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.25)
+							_bounces_total += 1; _contacts_total += 1
+							hit_geom = true
+				if not hit_geom:
+					if _sweep_seg_vs_capsule(p0, p, 0.02, _ek_b0_sub, _ek_b1_sub, 0.08):
 						var hn := _tmp_hit_n
-						var v_rel := v - _ek_vel
-						var vn := v_rel.dot(hn)
+						var vb := _ek_vbase.lerp(_ek_vtip, _tmp_hit_u)
+						var vn := (v - vb).dot(hn)
 						if vn < 0.0:
-							v = v - 1.74 * vn * hn + _ek_vel * 0.25
-						p = _tmp_hit_p + v * ((1.0 - _tmp_hit_t) * dt * 0.45)
-						_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.25)
-						_bounces_total += 1; _contacts_total += 1
-						hit_geom = true
-
-			if not hit_geom and _ck_shield_active:
-				var sh_b := _ck_shield_half.length() + seg_len + 0.12
-				if p0.distance_squared_to(_ck_shield_pos) <= sh_b * sh_b:
-					if _sweep_seg_vs_obb(p0, p, 0.02, _ck_shield_pos, _ck_shield_r, _ck_shield_u, _ck_shield_n, _ck_shield_half):
-						var hn := _tmp_hit_n
-						var v_rel := v - _ck_vel
-						var vn := v_rel.dot(hn)
-						if vn < 0.0:
-							v = v - 1.74 * vn * hn + _ck_vel * 0.25
-						p = _tmp_hit_p + v * ((1.0 - _tmp_hit_t) * dt * 0.45)
-						_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.25)
-						_bounces_total += 1; _contacts_total += 1
-						hit_geom = true
-
-			# 2b. Knight Swept Greatsword Blades, Helm Spheres & Torso Capsules
-			if not hit_geom and _ck_active:
-				if _sweep_seg_vs_capsule(p0, p, 0.02, _ck_b0_sub, _ck_b1_sub, 0.08):
-					var hn := _tmp_hit_n
-					var vb := _ck_vbase.lerp(_ck_vtip, _tmp_hit_u)
-					var vn := (v - vb).dot(hn)
-					if vn < 0.0:
-						v = v - 1.76 * vn * hn + vb * 0.45
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.24)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-				elif _sweep_seg_vs_sphere(p0, p, 0.02, _ck_helm_pos, _ck_helm_rad):
-					var hn := _tmp_hit_n
-					var vn := (v - _ck_vel).dot(hn)
-					if vn < 0.0:
-						v = v - 1.68 * vn * hn + _ck_vel * 0.2
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-				elif _sweep_seg_vs_capsule(p0, p, 0.02, c_cap_a, c_cap_b, _ck_rad + 0.02):
-					var hn := _tmp_hit_n
-					var vn := (v - _ck_vel).dot(hn)
-					if vn < 0.0:
-						v = v - 1.68 * vn * hn + _ck_vel * 0.2
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-
-			if not hit_geom and _ek_active:
-				if _sweep_seg_vs_capsule(p0, p, 0.02, _ek_b0_sub, _ek_b1_sub, 0.08):
-					var hn := _tmp_hit_n
-					var vb := _ek_vbase.lerp(_ek_vtip, _tmp_hit_u)
-					var vn := (v - vb).dot(hn)
-					if vn < 0.0:
-						v = v - 1.76 * vn * hn + vb * 0.45
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.24)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-				elif _sweep_seg_vs_sphere(p0, p, 0.02, _ek_helm_pos, _ek_helm_rad):
-					var hn := _tmp_hit_n
-					var vn := (v - _ek_vel).dot(hn)
-					if vn < 0.0:
-						v = v - 1.68 * vn * hn + _ek_vel * 0.2
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-				elif _sweep_seg_vs_capsule(p0, p, 0.02, e_cap_a, e_cap_b, _ek_rad + 0.02):
-					var hn := _tmp_hit_n
-					var vn := (v - _ek_vel).dot(hn)
-					if vn < 0.0:
-						v = v - 1.68 * vn * hn + _ek_vel * 0.2
-					p = _tmp_hit_p
-					_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
-					_bounces_total += 1; _contacts_total += 1
-					hit_geom = true
-
-			# 2c. Pillars & Braziers (Ember Burst on Brazier Bowl Strike!)
-			if not hit_geom:
-				for ci in cyl_n:
-					var cp: Vector3 = _cyl_pos[ci]
-					var max_r := _cyl_max_r[ci] + seg_len + 0.08
-					var qdx := p0.x - cp.x
-					var qdz := p0.z - cp.z
-					if qdx * qdx + qdz * qdz > max_r * max_r:
-						continue
-					var hit_c := false
-					var hit_bowl := false
-					if _cyl_is_brazier[ci] != 0:
-						var by := _cyl_bowl_y[ci]
-						if _sweep_seg_vs_cylinder(p0, p, 0.02, cp.x, cp.z, by - 0.22, by + 0.28, _cyl_bowl_r[ci]):
-							hit_c = true
-							hit_bowl = true
-					if not hit_c:
-						if _sweep_seg_vs_cylinder(p0, p, 0.02, cp.x, cp.z, cp.y, cp.y + _cyl_h[ci], _cyl_rad[ci]):
-							hit_c = true
-					if hit_c:
-						var hn := _tmp_hit_n
-						var vn := v.dot(hn)
-						if vn < 0.0:
-							v -= 1.62 * vn * hn
+							v = v - 1.76 * vn * hn + vb * 0.45
 						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.24)
 						_bounces_total += 1; _contacts_total += 1
 						hit_geom = true
-						if (hit_bowl or (_cyl_is_brazier[ci] != 0 and p.y >= _cyl_bowl_y[ci] - 0.35)) and kind == SPARK_NEEDLE:
-							_spawn_brazier_embers(p, hn, is_stress)
-						break
-
-			# 2d. Fallen Column Drums
-			if not hit_geom:
-				for di in drum_n:
-					var db := _drum_bound_r[di] + seg_len + 0.08
-					if p0.distance_squared_to(_drum_mid[di]) > db * db:
-						continue
-					if _sweep_seg_vs_capsule(p0, p, 0.02, _drum_a[di], _drum_b[di], _drum_rad[di]):
+					elif _sweep_seg_vs_sphere(p0, p, 0.02, _ek_helm_pos, _ek_helm_rad):
 						var hn := _tmp_hit_n
-						var vn := v.dot(hn)
+						var vn := (v - _ek_vel).dot(hn)
 						if vn < 0.0:
-							v -= 1.60 * vn * hn
+							v = v - 1.68 * vn * hn + _ek_vel * 0.2
 						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
 						_bounces_total += 1; _contacts_total += 1
 						hit_geom = true
-						break
-
-			# 2e. Plinths, Masonry Slabs & 20 Perimeter Curb OBBs
-			if not hit_geom:
-				for bi in box_n:
-					var bb := _box_bound_r[bi] + seg_len + 0.08
-					if p0.distance_squared_to(_box_pos[bi]) > bb * bb:
-						continue
-					if _sweep_seg_vs_yaw_box(p0, p, 0.02, bi):
+					elif _sweep_seg_vs_capsule(p0, p, 0.02, e_cap_a, e_cap_b, _ek_rad + 0.02):
 						var hn := _tmp_hit_n
-						var vn := v.dot(hn)
+						var vn := (v - _ek_vel).dot(hn)
 						if vn < 0.0:
-							v -= 1.60 * vn * hn
+							v = v - 1.68 * vn * hn + _ek_vel * 0.2
 						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
 						_bounces_total += 1; _contacts_total += 1
-						break
+						hit_geom = true
+
+			# 2b. Caster Knight AABB-Gated Shield OBB, Blade, Helm, Torso
+			if not hit_geom and _ck_active and p0.x + reach >= _ck_min_x and p0.x - reach <= _ck_max_x and p0.z + reach >= _ck_min_z and p0.z - reach <= _ck_max_z and p0.y + reach >= _ck_min_y and p0.y - reach <= _ck_max_y:
+				if _ck_shield_active:
+					var sh_b := _ck_shield_bound + seg_max
+					if p0.distance_squared_to(_ck_shield_pos) <= sh_b * sh_b:
+						if _sweep_seg_vs_obb(p0, p, 0.02, _ck_shield_pos, _ck_shield_r, _ck_shield_u, _ck_shield_n, _ck_shield_half):
+							var hn := _tmp_hit_n
+							var vn := (v - _ck_vel).dot(hn)
+							if vn < 0.0:
+								v = v - 1.74 * vn * hn + _ck_vel * 0.25
+							p = _tmp_hit_p + v * ((1.0 - _tmp_hit_t) * dt * 0.45)
+							_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.25)
+							_bounces_total += 1; _contacts_total += 1
+							hit_geom = true
+				if not hit_geom:
+					if _sweep_seg_vs_capsule(p0, p, 0.02, _ck_b0_sub, _ck_b1_sub, 0.08):
+						var hn := _tmp_hit_n
+						var vb := _ck_vbase.lerp(_ck_vtip, _tmp_hit_u)
+						var vn := (v - vb).dot(hn)
+						if vn < 0.0:
+							v = v - 1.76 * vn * hn + vb * 0.45
+						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.8, _s_hdr[i] * 1.24)
+						_bounces_total += 1; _contacts_total += 1
+						hit_geom = true
+					elif _sweep_seg_vs_sphere(p0, p, 0.02, _ck_helm_pos, _ck_helm_rad):
+						var hn := _tmp_hit_n
+						var vn := (v - _ck_vel).dot(hn)
+						if vn < 0.0:
+							v = v - 1.68 * vn * hn + _ck_vel * 0.2
+						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
+						_bounces_total += 1; _contacts_total += 1
+						hit_geom = true
+					elif _sweep_seg_vs_capsule(p0, p, 0.02, c_cap_a, c_cap_b, _ck_rad + 0.02):
+						var hn := _tmp_hit_n
+						var vn := (v - _ck_vel).dot(hn)
+						if vn < 0.0:
+							v = v - 1.68 * vn * hn + _ck_vel * 0.2
+						p = _tmp_hit_p
+						_s_hdr[i] = minf(6.5, _s_hdr[i] * 1.18)
+						_bounces_total += 1; _contacts_total += 1
+						hit_geom = true
+
+			# 2c..2e. Static Pillars, Braziers, Drums & Boxes (Combined L1 Radial Early-Out + Sorted Early-Break)
+			if not hit_geom:
+				var p_l1 := absf(p0.x) + absf(p0.z) + reach
+				if p_l1 >= static_min_r:
+					var p_r_reach := sqrt(p0.x * p0.x + p0.z * p0.z) + reach
+
+					if cyl_n > 0 and p_r_reach >= cyl_min_r:
+						for ci in cyl_n:
+							if p_r_reach < _cyl_inner_r[ci]:
+								break
+							var cp: Vector3 = _cyl_pos[ci]
+							var max_r := _cyl_max_r[ci] + reach
+							var qdx := p0.x - cp.x
+							var qdz := p0.z - cp.z
+							if qdx * qdx + qdz * qdz > max_r * max_r:
+								continue
+							var hit_c := false
+							var hit_bowl := false
+							if _cyl_is_brazier[ci] != 0:
+								var by := _cyl_bowl_y[ci]
+								if _sweep_seg_vs_cylinder(p0, p, 0.02, cp.x, cp.z, by - 0.22, by + 0.28, _cyl_bowl_r[ci]):
+									hit_c = true
+									hit_bowl = true
+							if not hit_c:
+								if _sweep_seg_vs_cylinder(p0, p, 0.02, cp.x, cp.z, cp.y, cp.y + _cyl_h[ci], _cyl_rad[ci]):
+									hit_c = true
+							if hit_c:
+								var hn := _tmp_hit_n
+								var vn := v.dot(hn)
+								if vn < 0.0:
+									v -= 1.62 * vn * hn
+								p = _tmp_hit_p
+								_bounces_total += 1; _contacts_total += 1
+								hit_geom = true
+								if (hit_bowl or (_cyl_is_brazier[ci] != 0 and p.y >= _cyl_bowl_y[ci] - 0.35)) and kind == SPARK_NEEDLE:
+									_spawn_brazier_embers(p, hn, is_stress)
+								break
+
+					if not hit_geom and drum_n > 0 and p_r_reach >= drum_min_r:
+						for di in drum_n:
+							if p_r_reach < _drum_inner_r[di]:
+								break
+							var db := _drum_bound_r[di] + reach
+							if p0.distance_squared_to(_drum_mid[di]) > db * db:
+								continue
+							if _sweep_seg_vs_capsule(p0, p, 0.02, _drum_a[di], _drum_b[di], _drum_rad[di]):
+								var hn := _tmp_hit_n
+								var vn := v.dot(hn)
+								if vn < 0.0:
+									v -= 1.60 * vn * hn
+								p = _tmp_hit_p
+								_bounces_total += 1; _contacts_total += 1
+								hit_geom = true
+								break
+
+					if not hit_geom and box_n > 0 and p_r_reach >= box_min_r:
+						for bi in box_n:
+							if p_r_reach < _box_inner_r[bi]:
+								break
+							var bb := _box_bound_r[bi] + reach
+							if p0.distance_squared_to(_box_pos[bi]) > bb * bb:
+								continue
+							if _sweep_seg_vs_yaw_box(p0, p, 0.02, bi):
+								var hn := _tmp_hit_n
+								var vn := v.dot(hn)
+								if vn < 0.0:
+									v -= 1.60 * vn * hn
+								p = _tmp_hit_p
+								_bounces_total += 1; _contacts_total += 1
+								break
 
 		# 3. Outer Escape Safety Net (r = arena_radius - 0.8)
 		var h2 := p.x * p.x + p.z * p.z
@@ -3573,13 +4551,16 @@ func _step_sparks_substep(dt: float, t_fx: float, is_stress: bool) -> void:
 				v.z -= 1.6 * vo * nz
 				_contacts_total += 1
 
-		if _is_bad_v3(p) or _is_bad_v3(v):
-			_s_active[i] = 0
+		if not p.is_finite() or not v.is_finite():
+			s_act[i] = 0
 			continue
 		if p.y < _floor_y:
 			p.y = _floor_y
-		_s_pos[i] = p
-		_s_vel[i] = v
+		s_pos[i] = p
+		s_vel[i] = v
+		s_list[sn] = i
+		sn += 1
+	_active_s_n = sn
 
 
 # ==============================================================================
@@ -3707,14 +4688,26 @@ func _step_weapon_contacts_substep() -> void:
 # Subsystem 4: Real-Time 3D Verlet Cloth-vs-Geometry Physics (2 Banners + Cloaks)
 # ==============================================================================
 
-func _step_cloth_substep(dt: float, t_fx: float, c_pos: Vector3, e_pos: Vector3, c_yaw: float) -> void:
+func _step_cloth_substep(dt: float, t_fx: float, c_pos: Vector3, e_pos: Vector3, c_yaw: float, use_awake_list: bool = false) -> void:
 	var dt2 := dt * dt
 	var damp := 0.986
 	var floor_min := _floor_y + 0.08
 	var ry := _c_rest_y
 	var st := _sim_time
+	var st52 := st * 5.2
+	var st41 := st * 4.1
+	var st47 := st * 4.7
 
-	# 1. Verlet Integration with gravity + twilight turbulence + live 3D force field (3 vertical bands/banner)
+	var px := _c_px
+	var py := _c_py
+	var pz := _c_pz
+	var prx := _c_prev_x
+	var pry := _c_prev_y
+	var prz := _c_prev_z
+	var c_pos_arr := _c_pos
+
+	# 1. Flat-Scalar Verlet Integration with gravity + twilight turbulence + live 3D force field
+	#    (Precomputed per-row wave trig cuts 288 -> 36 trig calls, zero Vector3 allocations!)
 	for bi in BANNER_COUNT:
 		var base_idx := bi * BANNER_VERTS
 		var anchor_x := _banner_anchors[bi].x
@@ -3723,188 +4716,285 @@ func _step_cloth_substep(dt: float, t_fx: float, c_pos: Vector3, e_pos: Vector3,
 		var f_mid := _sample_force_field(Vector3(anchor_x, _floor_y + BANNER_TOP_Y - 1.2, anchor_z), t_fx, c_pos, e_pos, c_yaw)
 		var f_bot := _sample_force_field(Vector3(anchor_x, _floor_y + BANNER_TOP_Y - 2.1, anchor_z), t_fx, c_pos, e_pos, c_yaw)
 		var b_phase := float(bi) * 2.1
+		var fx_col_base := cos(st41 + anchor_x * 3.1) * 0.28
 
 		for r in range(1, BANNER_ROWS):
 			var v_frac := float(r) / float(BANNER_ROWS - 1)
 			var f_band := f_top.lerp(f_mid, v_frac * 2.0) if v_frac < 0.5 else f_mid.lerp(f_bot, (v_frac - 0.5) * 2.0)
+			var fbx := f_band.x * 1.42
+			var fby := -9.8 + f_band.y * 1.42
+			var fbz := f_band.z * 1.42
+			var row_y := _floor_y + BANNER_TOP_Y - float(r) * ry
+			var wave_x := 0.95 * sin(st52 + row_y * 2.8 + b_phase)
+			var wave_z_s := sin(st47 + row_y * 2.4 - anchor_x * 1.9)
+			var wave_z_c := cos(st47 + row_y * 2.4 - anchor_x * 1.9)
 			var row_off := base_idx + r * BANNER_COLS
 			for c in BANNER_COLS:
 				var idx := row_off + c
-				var cur: Vector3 = _c_pos[idx]
-				var prev: Vector3 = _c_prev[idx]
-				var vel := (cur - prev) * damp
-				var vlen2 := vel.length_squared()
+				var cx := px[idx]; var cy := py[idx]; var cz := pz[idx]
+				var vx := (cx - prx[idx]) * damp
+				var vy := (cy - pry[idx]) * damp
+				var vz := (cz - prz[idx]) * damp
+				var vlen2 := vx * vx + vy * vy + vz * vz
 				if vlen2 > 0.0324:
-					vel *= 0.18 / sqrt(vlen2)
+					var vs := 0.18 / sqrt(vlen2)
+					vx *= vs; vy *= vs; vz *= vs
+				var col_t := (float(c) - 2.5) * 0.38
+				var fx := wave_x + col_t * 0.14
+				var fy := fx_col_base * (1.0 - col_t * 0.25)
+				var fz := 1.25 * (wave_z_c - col_t * 0.42 * wave_z_s)
+				prx[idx] = cx; pry[idx] = cy; prz[idx] = cz
+				px[idx] = cx + vx + (fbx + fx) * dt2
+				var ny := cy + vy + (fby + fy) * dt2
+				py[idx] = ny if ny >= floor_min else floor_min
+				pz[idx] = cz + vz + (fbz + fz) * dt2
 
-				var fx := 0.95 * sin(st * 5.2 + cur.y * 2.8 + b_phase)
-				var fy := 0.28 * cos(st * 4.1 + cur.x * 3.1)
-				var fz := 1.25 * cos(st * 4.7 + cur.y * 2.4 - cur.x * 1.9)
-				var next_p := Vector3(
-					cur.x + vel.x + (f_band.x * 1.42 + fx) * dt2,
-					maxf(floor_min, cur.y + vel.y + (-9.8 + f_band.y * 1.42 + fy) * dt2),
-					cur.z + vel.z + (f_band.z * 1.42 + fz) * dt2
-				)
-				_c_prev[idx] = cur
-				_c_pos[idx] = next_p
+	# 2. Jakobsen Sqrt-Free Flat Scalar Constraint Relaxation (Web: 2x struct + 1x shear; Desktop: full 3x + bend)
+	var pin_a := _c_pin_edge_a; var pin_b := _c_pin_edge_b
+	var pin_r2 := _c_pin_edge_rest2; var pin_st := _c_pin_edge_stiff
+	var free_a := _c_free_edge_a; var free_b := _c_free_edge_b
+	var free_r2 := _c_free_edge_rest2; var free_hs := _c_free_edge_hstiff
+	var shear_a := _c_shear_edge_a; var shear_b := _c_shear_edge_b
+	var shear_r2 := _c_shear_edge_rest2; var shear_hs := _c_shear_edge_hstiff
+	var bend_a := _c_bend_edge_a; var bend_b := _c_bend_edge_b
+	var bend_r2 := _c_bend_edge_rest2; var bend_hs := _c_bend_edge_hstiff
+	var pin_n := pin_a.size()
+	var free_n := free_a.size()
+	var shear_n := shear_a.size()
+	var bend_n := bend_a.size()
+	var n_iters := 2 if _is_web else CLOTH_ITERATIONS
+	for it in n_iters:
+		for ei in pin_n:
+			var i0 := pin_a[ei]
+			var i1 := pin_b[ei]
+			var dx := px[i1] - px[i0]
+			var dy := py[i1] - py[i0]
+			var dz := pz[i1] - pz[i0]
+			var d2 := dx * dx + dy * dy + dz * dz
+			var r2 := pin_r2[ei]
+			var diff := (d2 - r2) / (d2 + r2) * pin_st[ei]
+			px[i1] -= dx * diff
+			py[i1] -= dy * diff
+			pz[i1] -= dz * diff
+		for ei in free_n:
+			var i0 := free_a[ei]
+			var i1 := free_b[ei]
+			var dx := px[i1] - px[i0]
+			var dy := py[i1] - py[i0]
+			var dz := pz[i1] - pz[i0]
+			var d2 := dx * dx + dy * dy + dz * dz
+			var r2 := free_r2[ei]
+			var hdiff := (d2 - r2) / (d2 + r2) * free_hs[ei]
+			var cx := dx * hdiff
+			var cy := dy * hdiff
+			var cz := dz * hdiff
+			px[i0] += cx; py[i0] += cy; pz[i0] += cz
+			px[i1] -= cx; py[i1] -= cy; pz[i1] -= cz
+		if (not _is_web) or it == 0:
+			for ei in shear_n:
+				var i0 := shear_a[ei]
+				var i1 := shear_b[ei]
+				var dx := px[i1] - px[i0]
+				var dy := py[i1] - py[i0]
+				var dz := pz[i1] - pz[i0]
+				var d2 := dx * dx + dy * dy + dz * dz
+				var r2 := shear_r2[ei]
+				var hdiff := (d2 - r2) / (d2 + r2) * shear_hs[ei]
+				var cx := dx * hdiff
+				var cy := dy * hdiff
+				var cz := dz * hdiff
+				px[i0] += cx; py[i0] += cy; pz[i0] += cz
+				px[i1] -= cx; py[i1] -= cy; pz[i1] -= cz
+		if (not _is_web) and it == 0:
+			for ei in bend_n:
+				var i0 := bend_a[ei]
+				var i1 := bend_b[ei]
+				var dx := px[i1] - px[i0]
+				var dy := py[i1] - py[i0]
+				var dz := pz[i1] - pz[i0]
+				var d2 := dx * dx + dy * dy + dz * dz
+				var r2 := bend_r2[ei]
+				var hdiff := (d2 - r2) / (d2 + r2) * bend_hs[ei]
+				var cx := dx * hdiff
+				var cy := dy * hdiff
+				var cz := dz * hdiff
+				px[i0] += cx; py[i0] += cy; pz[i0] += cz
+				px[i1] -= cx; py[i1] -= cy; pz[i1] -= cz
 
-	# 2. Flat Inline Distance Constraint Relaxation (3 iterations: structural + shear + bend)
-	var edge_n := _c_edge_a.size()
-	for _it in CLOTH_ITERATIONS:
-		for ei in edge_n:
-			var i0 := _c_edge_a[ei]
-			var i1 := _c_edge_b[ei]
-			var pin0 := _c_pin[i0] != 0
-			var pin1 := _c_pin[i1] != 0
-			if pin0 and pin1:
-				continue
-			var p0: Vector3 = _c_pos[i0]
-			var p1: Vector3 = _c_pos[i1]
-			var d := p1 - p0
-			var dist := d.length()
-			if dist < 1e-5:
-				continue
-			var diff := (dist - _c_edge_rest[ei]) / dist * _c_edge_stiff[ei]
-			if pin0:
-				_c_pos[i1] = p1 - d * diff
-			elif pin1:
-				_c_pos[i0] = p0 + d * diff
-			else:
-				var corr := d * (0.5 * diff)
-				_c_pos[i0] = p0 + corr
-				_c_pos[i1] = p1 - corr
+	# 3a. Single-pass fast flying debris striking either banner -> swept momentum ripple into cloth vertices!
+	var b0x := _banner_anchors[0].x; var b0z := _banner_anchors[0].z
+	var b1x := _banner_anchors[1].x; var b1z := _banner_anchors[1].z
+	var y_lim := _floor_y + BANNER_TOP_Y + 0.5
+	var deb_n := _awake_d_n if use_awake_list else MAX_DEBRIS
+	var awk_l := _awake_d_list
+	var d_act := _d_active
+	var d_slp := _d_sleeping
+	var d_pos := _d_pos
+	var d_prev := _d_prev_pos
+	var d_vel := _d_vel
+	var d_rad := _d_rad
+	for dk in deb_n:
+		var di := awk_l[dk] if use_awake_list else dk
+		if not use_awake_list and (d_act[di] == 0 or d_slp[di] != 0):
+			continue
+		var dp: Vector3 = d_pos[di]
+		if dp.y > y_lim:
+			continue
+		var hit_bi := -1
+		if absf(dp.x - b0x) <= 2.6 and absf(dp.z - b0z) <= 2.6:
+			hit_bi = 0
+		elif absf(dp.x - b1x) <= 2.6 and absf(dp.z - b1z) <= 2.6:
+			hit_bi = 1
+		if hit_bi < 0:
+			continue
+		var base_idx := hit_bi * BANNER_VERTS
+		var dp0: Vector3 = d_prev[di]
+		var dv: Vector3 = d_vel[di]
+		var dv_len2 := dv.length_squared()
+		var v_dir := dv / sqrt(dv_len2) if dv_len2 > 1e-4 else Vector3.ZERO
+		var seg := dp - dp0
+		var seg_len2 := seg.length_squared()
+		var min_dr := d_rad[di] + 0.08
+		var min_dr2 := min_dr * min_dr
+		var hit_any := false
+		for vi in range(BANNER_COLS, BANNER_VERTS):
+			var idx := base_idx + vi
+			var cp := Vector3(px[idx], py[idx], pz[idx])
+			var t_s := clampf((cp - dp0).dot(seg) / seg_len2, 0.0, 1.0) if seg_len2 > 1e-8 else 1.0
+			var closest_d := dp0 + seg * t_s
+			var d := cp - closest_d
+			var d2 := d.length_squared()
+			if d2 < min_dr2:
+				var dist := sqrt(d2)
+				var n: Vector3
+				if dv_len2 > 2.0:
+					var n_raw := d / dist if dist > 1e-4 else v_dir
+					if n_raw.dot(v_dir) < 0.35:
+						n = (n_raw + v_dir * 1.35).normalized()
+					else:
+						n = n_raw
+				else:
+					n = d / dist if dist > 1e-4 else Vector3.BACK
+				cp = dp + n * min_dr
+				var imp_step := dv * (dt * 0.45)
+				if imp_step.length_squared() > 0.0144:
+					imp_step = imp_step.normalized() * 0.12
+				px[idx] = cp.x; py[idx] = cp.y; pz[idx] = cp.z
+				prx[idx] = cp.x - imp_step.x; pry[idx] = cp.y - imp_step.y; prz[idx] = cp.z - imp_step.z
+				hit_any = true
+		if hit_any:
+			d_vel[di] = dv * 0.94
+			_contacts_total += 1
 
-	# 3. Cloth-vs-Geometry Collision (Own Flagpoles, Nearby Cylinders, Active Knights, Fast Debris, Floor Friction)
-	var cyl_n := _cyl_pos.size()
+	# 3b. Per-vertex collision vs own iron flagpole, pre-filtered nearby cylinders, knight capsules & floor friction
+	#     Works directly on flat scalar px/py/pz and writes _c_pos ONCE at the end!
 	for bi in BANNER_COUNT:
 		var base_idx := bi * BANNER_VERTS
 		var anchor_x := _banner_anchors[bi].x
+		var anchor_y := _floor_y + BANNER_TOP_Y
 		var anchor_z := _banner_anchors[bi].z
-		var anchor_top := Vector3(anchor_x, _floor_y + BANNER_TOP_Y, anchor_z)
 		var check_ck := _ck_active and absf(_ck_pos.x - anchor_x) < 4.5 and absf(_ck_pos.z - anchor_z) < 4.5
 		var check_ek := _ek_active and absf(_ek_pos.x - anchor_x) < 4.5 and absf(_ek_pos.z - anchor_z) < 4.5
+		var near_cyls: PackedInt32Array = _banner_near_cyls[bi] if bi < _banner_near_cyls.size() else PackedInt32Array()
+		var near_cn := near_cyls.size()
+		var byaw_sin := sin(_banner_yaws[bi])
+		var byaw_cos := cos(_banner_yaws[bi])
+		var ck_ylo := _ck_pos.y + _ck_rad
+		var ck_yhi := maxf(ck_ylo + 0.05, _ck_pos.y + _ck_h - _ck_rad)
+		var ck_kr := _ck_rad + 0.06
+		var ck_kr2 := ck_kr * ck_kr
+		var ek_ylo := _ek_pos.y + _ek_rad
+		var ek_yhi := maxf(ek_ylo + 0.05, _ek_pos.y + _ek_h - _ek_rad)
+		var ek_kr := _ek_rad + 0.06
+		var ek_kr2 := ek_kr * ek_kr
 
-		# 3a. Fast flying debris striking banner -> swept momentum ripple into cloth vertices!
-		for di in MAX_DEBRIS:
-			if _d_active[di] == 0 or _d_sleeping[di] != 0:
-				continue
-			var dp: Vector3 = _d_pos[di]
-			var dp0: Vector3 = _d_prev_pos[di]
-			if absf(dp.x - anchor_x) > 2.6 or absf(dp.z - anchor_z) > 2.6 or dp.y > _floor_y + BANNER_TOP_Y + 0.5:
-				continue
-			var dv: Vector3 = _d_vel[di]
-			var dv_len2 := dv.length_squared()
-			var v_dir := dv / sqrt(dv_len2) if dv_len2 > 1e-4 else Vector3.ZERO
-			var seg := dp - dp0
-			var seg_len2 := seg.length_squared()
-			var min_dr := _d_rad[di] + 0.08
-			var min_dr2 := min_dr * min_dr
-			var hit_any := false
-			for vi in range(BANNER_COLS, BANNER_VERTS):
-				var idx := base_idx + vi
-				var cp: Vector3 = _c_pos[idx]
-				var t_s := clampf((cp - dp0).dot(seg) / seg_len2, 0.0, 1.0) if seg_len2 > 1e-8 else 1.0
-				var closest_d := dp0 + seg * t_s
-				var d := cp - closest_d
-				var d2 := d.length_squared()
-				if d2 < min_dr2:
-					var dist := sqrt(d2)
-					var n: Vector3
-					if dv_len2 > 2.0:
-						var n_raw := d / dist if dist > 1e-4 else v_dir
-						if n_raw.dot(v_dir) < 0.35:
-							n = (n_raw + v_dir * 1.35).normalized()
-						else:
-							n = n_raw
-					else:
-						n = d / dist if dist > 1e-4 else Vector3.BACK
-					cp = dp + n * min_dr
-					var imp_step := dv * (dt * 0.45)
-					if imp_step.length_squared() > 0.0144:
-						imp_step = imp_step.normalized() * 0.12
-					_c_pos[idx] = cp
-					_c_prev[idx] = cp - imp_step
-					hit_any = true
-			if hit_any:
-				_d_vel[di] = dv * 0.94
-				_contacts_total += 1
-
-		# 3b. Per-vertex collision vs own iron flagpole, static cylinders, knight capsules & floor friction
 		for vi in range(BANNER_COLS, BANNER_VERTS):
 			var idx := base_idx + vi
-			var p: Vector3 = _c_pos[idx]
-			if _is_bad_v3(p):
-				p = anchor_top + Vector3(0.0, -float(int(vi) / BANNER_COLS) * ry, 0.0)
+			var x := px[idx]; var y := py[idx]; var z := pz[idx]
+			if not (is_finite(x) and is_finite(y) and is_finite(z)):
+				x = anchor_x; y = anchor_y - float(int(vi) / BANNER_COLS) * ry; z = anchor_z
 
 			# Own iron flagpole (r = 0.068) & stone plinth at base (r = 0.46, y <= floor_y + 0.36)
-			var pdx := p.x - anchor_x
-			var pdz := p.z - anchor_z
-			var pole_r := 0.46 if p.y < _floor_y + 0.36 else 0.068
+			var pdx := x - anchor_x
+			var pdz := z - anchor_z
+			var pole_r := 0.46 if y < _floor_y + 0.36 else 0.068
 			var pd2 := pdx * pdx + pdz * pdz
 			if pd2 < pole_r * pole_r:
 				var pd := sqrt(pd2)
-				var pnx := pdx / pd if pd > 1e-4 else sin(_banner_yaws[bi])
-				var pnz := pdz / pd if pd > 1e-4 else cos(_banner_yaws[bi])
-				p.x = anchor_x + pnx * pole_r
-				p.z = anchor_z + pnz * pole_r
+				var pnx := pdx / pd if pd > 1e-4 else byaw_sin
+				var pnz := pdz / pd if pd > 1e-4 else byaw_cos
+				x = anchor_x + pnx * pole_r
+				z = anchor_z + pnz * pole_r
 
-			# Nearby static pillars & braziers
-			for ci in cyl_n:
+			# Pre-filtered static pillars & braziers within banner reach (typically 0 in real arena!)
+			for nci in near_cn:
+				var ci := near_cyls[nci]
 				var cyl_p: Vector3 = _cyl_pos[ci]
 				var cr := _cyl_max_r[ci] + 0.06
-				var cdx := p.x - cyl_p.x
-				var cdz := p.z - cyl_p.z
+				var cdx := x - cyl_p.x
+				var cdz := z - cyl_p.z
 				if absf(cdx) > cr or absf(cdz) > cr:
 					continue
-				if p.y <= cyl_p.y + _cyl_h[ci] + 0.06:
+				if y <= cyl_p.y + _cyl_h[ci] + 0.06:
 					var cd2 := cdx * cdx + cdz * cdz
 					if cd2 < cr * cr:
 						var cd := sqrt(cd2)
 						var cnx := cdx / cd if cd > 1e-4 else 1.0
 						var cnz := cdz / cd if cd > 1e-4 else 0.0
-						p.x = cyl_p.x + cnx * cr
-						p.z = cyl_p.z + cnz * cr
+						x = cyl_p.x + cnx * cr
+						z = cyl_p.z + cnz * cr
 
 			# Active Caster & Enemy capsules sweeping past banners
 			if check_ck:
-				var y_lo := _ck_pos.y + _ck_rad
-				var y_hi := maxf(y_lo + 0.05, _ck_pos.y + _ck_h - _ck_rad)
-				var cl := Vector3(_ck_pos.x, clampf(p.y, y_lo, y_hi), _ck_pos.z)
-				var kd := p - cl
-				var kr := _ck_rad + 0.06
-				var kd2 := kd.length_squared()
-				if kd2 < kr * kr:
+				var cly := clampf(y, ck_ylo, ck_yhi)
+				var kdx := x - _ck_pos.x; var kdy := y - cly; var kdz := z - _ck_pos.z
+				var kd2 := kdx * kdx + kdy * kdy + kdz * kdz
+				if kd2 < ck_kr2:
 					var d := sqrt(kd2)
-					var kn := kd / d if d > 1e-4 else Vector3.BACK
-					p = cl + kn * kr
-					_c_prev[idx] = _c_prev[idx] - _ck_vel * (dt * 0.28)
+					var inv_d := ck_kr / d if d > 1e-4 else 0.0
+					if inv_d > 0.0:
+						x = _ck_pos.x + kdx * inv_d; y = cly + kdy * inv_d; z = _ck_pos.z + kdz * inv_d
+					else:
+						z = _ck_pos.z + ck_kr
+					prx[idx] -= _ck_vel.x * (dt * 0.28)
+					pry[idx] -= _ck_vel.y * (dt * 0.28)
+					prz[idx] -= _ck_vel.z * (dt * 0.28)
 
 			if check_ek:
-				var y_lo := _ek_pos.y + _ek_rad
-				var y_hi := maxf(y_lo + 0.05, _ek_pos.y + _ek_h - _ek_rad)
-				var cl := Vector3(_ek_pos.x, clampf(p.y, y_lo, y_hi), _ek_pos.z)
-				var kd := p - cl
-				var kr := _ek_rad + 0.06
-				var kd2 := kd.length_squared()
-				if kd2 < kr * kr:
+				var cly := clampf(y, ek_ylo, ek_yhi)
+				var kdx := x - _ek_pos.x; var kdy := y - cly; var kdz := z - _ek_pos.z
+				var kd2 := kdx * kdx + kdy * kdy + kdz * kdz
+				if kd2 < ek_kr2:
 					var d := sqrt(kd2)
-					var kn := kd / d if d > 1e-4 else Vector3.BACK
-					p = cl + kn * kr
-					_c_prev[idx] = _c_prev[idx] - _ek_vel * (dt * 0.28)
+					var inv_d := ek_kr / d if d > 1e-4 else 0.0
+					if inv_d > 0.0:
+						x = _ek_pos.x + kdx * inv_d; y = cly + kdy * inv_d; z = _ek_pos.z + kdz * inv_d
+					else:
+						z = _ek_pos.z + ek_kr
+					prx[idx] -= _ek_vel.x * (dt * 0.28)
+					pry[idx] -= _ek_vel.y * (dt * 0.28)
+					prz[idx] -= _ek_vel.z * (dt * 0.28)
 
 			# Anchor-radius finite safety bound
-			var off := p - anchor_top
-			var off2 := off.length_squared()
+			var off_x := x - anchor_x
+			var off_y := y - anchor_y
+			var off_z := z - anchor_z
+			var off2 := off_x * off_x + off_y * off_y + off_z * off_z
 			if off2 > 17.64:
-				p = anchor_top + off * (4.2 / sqrt(off2))
+				var s := 4.2 / sqrt(off2)
+				x = anchor_x + off_x * s
+				y = anchor_y + off_y * s
+				z = anchor_z + off_z * s
 
 			# Floor clamp + horizontal floor sliding friction
-			if p.y <= floor_min + 0.01:
-				p.y = floor_min
-				var prev_v := _c_prev[idx]
-				_c_prev[idx] = Vector3(lerpf(prev_v.x, p.x, 0.35), maxf(floor_min, prev_v.y), lerpf(prev_v.z, p.z, 0.35))
+			if y <= floor_min + 0.01:
+				y = floor_min
+				prx[idx] = lerpf(prx[idx], x, 0.35)
+				pry[idx] = maxf(floor_min, pry[idx])
+				prz[idx] = lerpf(prz[idx], z, 0.35)
 
-			_c_pos[idx] = p
+			px[idx] = x; py[idx] = y; pz[idx] = z
+			c_pos_arr[idx] = Vector3(x, y, z)
 
 
 # ==============================================================================
@@ -3925,7 +5015,11 @@ func _spawn_contact_mark(pos: Vector3, norm: Vector3, kind: int, rad: float, lif
 	_m_cursor = (slot + 1) % MAX_CONTACT_MARKS
 
 	var n := norm.normalized() if norm.length_squared() > 1e-6 else Vector3.UP
+	var was_inactive := _m_active[slot] == 0
 	_m_active[slot] = 1
+	if was_inactive and _active_m_n < MAX_CONTACT_MARKS:
+		_active_m_list[_active_m_n] = slot
+		_active_m_n += 1
 	_m_kind[slot] = kind
 	_m_pos[slot] = Vector3(pos.x, maxf(pos.y, _floor_y), pos.z)
 	_m_norm[slot] = n
@@ -3940,14 +5034,22 @@ func _spawn_contact_mark(pos: Vector3, norm: Vector3, kind: int, rad: float, lif
 
 
 func _step_marks_substep(dt: float) -> void:
+	var m_act := _m_active
+	var m_age := _m_age
+	var m_life := _m_life
+	var m_list := _active_m_list
+	var mn := 0
 	for i in MAX_CONTACT_MARKS:
-		if _m_active[i] == 0:
+		if m_act[i] == 0:
 			continue
-		var age := _m_age[i] + dt
-		if age >= _m_life[i]:
-			_m_active[i] = 0
+		var age := m_age[i] + dt
+		if age >= m_life[i]:
+			m_act[i] = 0
 		else:
-			_m_age[i] = age
+			m_age[i] = age
+			m_list[mn] = i
+			mn += 1
+	_active_m_n = mn
 
 
 func _step_cloaks_substep(
@@ -4129,217 +5231,455 @@ func _step_camera_spring(dt: float) -> void:
 
 func _recount_active() -> void:
 	var dc := 0
+	var aw := 0
 	for i in MAX_DEBRIS:
 		if _d_active[i] != 0:
+			_active_d_list[dc] = i
 			dc += 1
+			if _d_sleeping[i] == 0:
+				_awake_d_list[aw] = i
+				aw += 1
 	var sc := 0
 	for i in MAX_SPARKS:
 		if _s_active[i] != 0:
+			_active_s_list[sc] = i
 			sc += 1
 	var mc := 0
 	for i in MAX_CONTACT_MARKS:
 		if _m_active[i] != 0:
+			_active_m_list[mc] = i
 			mc += 1
+	_active_d_n = dc
+	_awake_d_n = aw
+	_active_s_n = sc
+	_active_m_n = mc
 	_active_debris_count = dc
 	_active_sparks_count = sc
 	_active_marks_count = mc
+	_debris_buf_dirty = true
 
 
-func _upload_render_state() -> void:
-	# 1. Pack active Rigid-Body Debris -> DebrisBatch MultiMesh buffer
+func _upload_render_state(update_banners: bool = true) -> void:
+	# 1. Pack active Rigid-Body Debris -> DebrisBatch MultiMesh buffer (dense active list, skip if all sleeping & unchanged)
 	if _debris_mm != null and _debris_rid.is_valid():
-		var cnt := 0
-		for i in MAX_DEBRIS:
-			if _d_active[i] == 0:
-				continue
-			var p: Vector3 = _d_pos[i]
-			var sc: Vector3 = _d_scale[i]
-			var qx := _d_quat_x[i]; var qy := _d_quat_y[i]; var qz := _d_quat_z[i]; var qw := _d_quat_w[i]
+		if _active_d_n > _debris_cap:
+			_debris_cap = MAX_DEBRIS
+			_debris_buf.resize(_debris_cap * INSTANCE_STRIDE)
+			_debris_mm.instance_count = _debris_cap
+			_debris_rid = _debris_mm.get_rid()
+			_debris_buf_dirty = true
+		var skip_debris := (_awake_d_n == 0) and (_prev_debris_cnt == _active_d_n) and (not _debris_buf_dirty)
+		if not skip_debris:
+			var cnt := 0
+			var awk_cnt := 0
+			if _active_d_n > 0:
+				var dbuf := _debris_buf
+				var d_list := _active_d_list
+				var d_act := _d_active
+				var d_slp := _d_sleeping
+				var d_pos := _d_pos
+				var d_scale := _d_scale
+				var d_qx := _d_quat_x; var d_qy := _d_quat_y; var d_qz := _d_quat_z; var d_qw := _d_quat_w
+				var d_amb := _d_ambient; var d_age := _d_age; var d_life := _d_life
+				var d_cr := _d_cr; var d_cg := _d_cg; var d_cb := _d_cb
+				var d_style := _d_style; var d_glow := _d_glow; var d_seed := _d_seed
+				var pidx := _debris_packed_idx
+				var dn := _active_d_n
+				for di in dn:
+					var i := d_list[di]
+					if d_act[i] == 0:
+						continue
+					if cnt >= _debris_cap:
+						_debris_cap = MAX_DEBRIS
+						_debris_buf.resize(_debris_cap * INSTANCE_STRIDE)
+						dbuf = _debris_buf
+						_debris_mm.instance_count = _debris_cap
+						_debris_rid = _debris_mm.get_rid()
+					var p: Vector3 = d_pos[i]
+					var sc: Vector3 = d_scale[i]
+					var qx := d_qx[i]; var qy := d_qy[i]; var qz := d_qz[i]; var qw := d_qw[i]
 
-			# Quaternion -> 3x3 rotation matrix columns scaled by sc
-			var xx2 := 2.0 * qx * qx; var yy2 := 2.0 * qy * qy; var zz2 := 2.0 * qz * qz
-			var xy2 := 2.0 * qx * qy; var xz2 := 2.0 * qx * qz; var yz2 := 2.0 * qy * qz
-			var wx2 := 2.0 * qw * qx; var wy2 := 2.0 * qw * qy; var wz2 := 2.0 * qw * qz
+					# Quaternion -> 3x3 rotation matrix columns scaled by sc
+					var xx2 := 2.0 * qx * qx; var yy2 := 2.0 * qy * qy; var zz2 := 2.0 * qz * qz
+					var xy2 := 2.0 * qx * qy; var xz2 := 2.0 * qx * qz; var yz2 := 2.0 * qy * qz
+					var wx2 := 2.0 * qw * qx; var wy2 := 2.0 * qw * qy; var wz2 := 2.0 * qw * qz
 
-			var bxx := (1.0 - yy2 - zz2) * sc.x
-			var bxy := (xy2 + wz2) * sc.x
-			var bxz := (xz2 - wy2) * sc.x
+					var alpha := 1.0
+					var is_amb := d_amb[i] != 0
+					if not is_amb:
+						var lf := d_life[i]
+						var life_frac := clampf(d_age[i] / (lf if lf > 0.01 else 0.01), 0.0, 1.0)
+						if life_frac > 0.78:
+							alpha = clampf((1.0 - life_frac) * (1.0 / 0.22), 0.0, 1.0)
 
-			var byx := (xy2 - wz2) * sc.y
-			var byy := (1.0 - xx2 - zz2) * sc.y
-			var byz := (yz2 + wx2) * sc.y
+					var o := cnt * INSTANCE_STRIDE
+					dbuf[o + 0] = (1.0 - yy2 - zz2) * sc.x; dbuf[o + 1] = (xy2 - wz2) * sc.y; dbuf[o + 2] = (xz2 + wy2) * sc.z; dbuf[o + 3] = p.x
+					dbuf[o + 4] = (xy2 + wz2) * sc.x; dbuf[o + 5] = (1.0 - xx2 - zz2) * sc.y; dbuf[o + 6] = (yz2 - wx2) * sc.z; dbuf[o + 7] = p.y
+					dbuf[o + 8] = (xz2 - wy2) * sc.x; dbuf[o + 9] = (yz2 + wx2) * sc.y; dbuf[o + 10] = (1.0 - xx2 - yy2) * sc.z; dbuf[o + 11] = p.z
+					dbuf[o + 12] = d_cr[i]
+					dbuf[o + 13] = d_cg[i]
+					dbuf[o + 14] = d_cb[i]
+					dbuf[o + 15] = 0.25 if is_amb else 0.92
+					dbuf[o + 16] = float(d_style[i])
+					dbuf[o + 17] = d_glow[i]
+					dbuf[o + 18] = alpha
+					dbuf[o + 19] = d_seed[i]
+					pidx[cnt] = i
+					if d_slp[i] == 0:
+						awk_cnt += 1
+					cnt += 1
 
-			var bzx := (xz2 + wy2) * sc.z
-			var bzy := (yz2 - wx2) * sc.z
-			var bzz := (1.0 - xx2 - yy2) * sc.z
+			_debris_awake_packed = awk_cnt
+			_debris_buf_dirty = false
+			if cnt > 0:
+				RenderingServer.multimesh_set_buffer(_debris_rid, _debris_buf)
+			if cnt != _prev_debris_cnt:
+				_debris_mm.visible_instance_count = cnt
+				_prev_debris_cnt = cnt
 
-			var alpha := 1.0
-			if _d_ambient[i] == 0:
-				var life_frac := clampf(_d_age[i] / maxf(_d_life[i], 0.01), 0.0, 1.0)
-				if life_frac > 0.78:
-					alpha = clampf((1.0 - life_frac) / 0.22, 0.0, 1.0)
-
-			var o := cnt * INSTANCE_STRIDE
-			_debris_buf[o + 0] = bxx; _debris_buf[o + 1] = byx; _debris_buf[o + 2] = bzx; _debris_buf[o + 3] = p.x
-			_debris_buf[o + 4] = bxy; _debris_buf[o + 5] = byy; _debris_buf[o + 6] = bzy; _debris_buf[o + 7] = p.y
-			_debris_buf[o + 8] = bxz; _debris_buf[o + 9] = byz; _debris_buf[o + 10] = bzz; _debris_buf[o + 11] = p.z
-			_debris_buf[o + 12] = _d_cr[i]
-			_debris_buf[o + 13] = _d_cg[i]
-			_debris_buf[o + 14] = _d_cb[i]
-			_debris_buf[o + 15] = 0.25 if _d_ambient[i] != 0 else 0.92
-			_debris_buf[o + 16] = float(_d_style[i])
-			_debris_buf[o + 17] = _d_glow[i]
-			_debris_buf[o + 18] = alpha
-			_debris_buf[o + 19] = _d_seed[i]
-			cnt += 1
-
-		if cnt > 0:
-			RenderingServer.multimesh_set_buffer(_debris_rid, _debris_buf)
-		_debris_mm.visible_instance_count = cnt
-
-	# 2. Pack active Ricochet Sparks & Dust -> RicochetSparksBatch MultiMesh buffer
+	# 2. Pack active Ricochet Sparks & Dust -> RicochetSparksBatch MultiMesh buffer (dense active list, scalar basis)
 	if _sparks_mm != null and _sparks_rid.is_valid():
+		if _active_s_n > _sparks_cap:
+			_sparks_cap = MAX_SPARKS
+			_sparks_buf.resize(_sparks_cap * INSTANCE_STRIDE)
+			_sparks_mm.instance_count = _sparks_cap
+			_sparks_rid = _sparks_mm.get_rid()
 		var cnt := 0
-		for i in MAX_SPARKS:
-			if _s_active[i] == 0:
-				continue
-			var p: Vector3 = _s_pos[i]
-			var v: Vector3 = _s_vel[i]
-			var kind: int = _s_kind[i]
-			var age_n := clampf(_s_age[i] / maxf(_s_life[i], 0.01), 0.0, 1.0)
-			var fade := smoothstep(0.0, 0.06, age_n) * (1.0 - smoothstep(0.55, 1.0, age_n))
-			if fade <= 0.005:
-				continue
+		if _active_s_n > 0:
+			var sbuf := _sparks_buf
+			var s_list := _active_s_list
+			var s_act := _s_active
+			var s_pos := _s_pos
+			var s_vel := _s_vel
+			var s_kind := _s_kind
+			var s_age := _s_age
+			var s_life := _s_life
+			var s_size := _s_size
+			var s_cr := _s_cr; var s_cg := _s_cg; var s_cb := _s_cb
+			var s_hdr := _s_hdr
+			var spidx := _sparks_packed_idx
+			var sn := _active_s_n
+			for si in sn:
+				var i := s_list[si]
+				if s_act[i] == 0:
+					continue
+				if cnt >= _sparks_cap:
+					_sparks_cap = MAX_SPARKS
+					_sparks_buf.resize(_sparks_cap * INSTANCE_STRIDE)
+					sbuf = _sparks_buf
+					_sparks_mm.instance_count = _sparks_cap
+					_sparks_rid = _sparks_mm.get_rid()
+				var lf := s_life[i]
+				var age_n := clampf(s_age[i] / (lf if lf > 0.01 else 0.01), 0.0, 1.0)
+				var fade := (age_n * (1.0 / 0.06) if age_n < 0.06 else 1.0) * ((1.0 - age_n) * (1.0 / 0.45) if age_n > 0.55 else 1.0)
+				if fade <= 0.005:
+					continue
 
-			var spd := v.length()
-			var sz: float = _s_size[i]
-			var sx := sz
-			var sy := sz
-			var vy_dir := Vector3.UP
-			var stretch_norm := 0.0
+				var p: Vector3 = s_pos[i]
+				var kind: int = s_kind[i]
+				var sz: float = s_size[i]
+				var o := cnt * INSTANCE_STRIDE
 
-			if kind == SPARK_NEEDLE:
-				if spd > 0.15:
-					vy_dir = v / spd
-				var stretch := 1.0 + clampf(spd * 0.34, 0.0, 6.2)
-				sx = sz * (1.0 - age_n * 0.35)
-				sy = sz * stretch * (1.0 - age_n * 0.25)
-				stretch_norm = clampf(spd / 14.0, 0.0, 1.0)
-			elif kind == SPARK_EMBER:
-				if spd > 0.25:
-					vy_dir = v / spd
-				sx = sz * (1.0 - age_n * 0.45)
-				sy = sx * (1.0 + clampf(spd * 0.10, 0.0, 1.6))
-			else:
-				# Soft floor dust puff expands as it fades
-				var grow := 0.65 + age_n * 1.15
-				sx = sz * grow
-				sy = sz * grow
+				if kind == SPARK_DUST:
+					var s_d := sz * (0.65 + age_n * 1.15)
+					sbuf[o + 0] = s_d; sbuf[o + 1] = 0.0; sbuf[o + 2] = 0.0; sbuf[o + 3] = p.x
+					sbuf[o + 4] = 0.0; sbuf[o + 5] = s_d; sbuf[o + 6] = 0.0; sbuf[o + 7] = p.y
+					sbuf[o + 8] = 0.0; sbuf[o + 9] = 0.0; sbuf[o + 10] = 1.0; sbuf[o + 11] = p.z
+					sbuf[o + 12] = s_cr[i]
+					sbuf[o + 13] = s_cg[i]
+					sbuf[o + 14] = s_cb[i]
+					sbuf[o + 15] = fade
+					sbuf[o + 16] = age_n
+					sbuf[o + 17] = 2.0
+					sbuf[o + 18] = s_hdr[i]
+					sbuf[o + 19] = 0.0
+					spidx[cnt] = i
+					cnt += 1
+					continue
 
-			# Construct orthonormal basis whose Y column encodes velocity direction * sy
-			var ref_a := Vector3.RIGHT if absf(vy_dir.y) > 0.92 else Vector3.UP
-			var vx_dir := ref_a.cross(vy_dir).normalized()
-			var vz_dir := vx_dir.cross(vy_dir).normalized()
+				var v: Vector3 = s_vel[i]
+				var sx := sz
+				var sy := sz
+				var ux := 0.0; var uy := 1.0; var uz := 0.0
+				var stretch_norm := 0.0
 
-			var o := cnt * INSTANCE_STRIDE
-			_sparks_buf[o + 0] = vx_dir.x * sx; _sparks_buf[o + 1] = vy_dir.x * sy; _sparks_buf[o + 2] = vz_dir.x; _sparks_buf[o + 3] = p.x
-			_sparks_buf[o + 4] = vx_dir.y * sx; _sparks_buf[o + 5] = vy_dir.y * sy; _sparks_buf[o + 6] = vz_dir.y; _sparks_buf[o + 7] = p.y
-			_sparks_buf[o + 8] = vx_dir.z * sx; _sparks_buf[o + 9] = vy_dir.z * sy; _sparks_buf[o + 10] = vz_dir.z; _sparks_buf[o + 11] = p.z
-			_sparks_buf[o + 12] = _s_cr[i]
-			_sparks_buf[o + 13] = _s_cg[i]
-			_sparks_buf[o + 14] = _s_cb[i]
-			_sparks_buf[o + 15] = fade
-			_sparks_buf[o + 16] = age_n
-			_sparks_buf[o + 17] = float(kind)
-			_sparks_buf[o + 18] = _s_hdr[i]
-			_sparks_buf[o + 19] = stretch_norm
-			cnt += 1
+				if kind == SPARK_NEEDLE:
+					var spd2 := v.x * v.x + v.y * v.y + v.z * v.z
+					var spd := 0.0
+					if spd2 > 0.0225:
+						spd = sqrt(spd2)
+						var inv_s := 1.0 / spd
+						ux = v.x * inv_s; uy = v.y * inv_s; uz = v.z * inv_s
+					var stretch := 1.0 + clampf(spd * 0.34, 0.0, 6.2)
+					sx = sz * (1.0 - age_n * 0.35)
+					sy = sz * stretch * (1.0 - age_n * 0.25)
+					stretch_norm = clampf(spd * (1.0 / 14.0), 0.0, 1.0)
+				else:
+					var spd2 := v.x * v.x + v.y * v.y + v.z * v.z
+					var spd := 0.0
+					if spd2 > 0.0625:
+						spd = sqrt(spd2)
+						var inv_s := 1.0 / spd
+						ux = v.x * inv_s; uy = v.y * inv_s; uz = v.z * inv_s
+					sx = sz * (1.0 - age_n * 0.45)
+					sy = sx * (1.0 + clampf(spd * 0.10, 0.0, 1.6))
+
+				var vxx: float; var vxy: float; var vxz: float
+				var vzx: float; var vzy: float; var vzz: float
+				if absf(uy) <= 0.92:
+					var inv_l := 1.0 / sqrt(ux * ux + uz * uz)
+					vxx = uz * inv_l; vxy = 0.0; vxz = -ux * inv_l
+					vzx = -vxz * uy
+					vzy = vxz * ux - vxx * uz
+					vzz = vxx * uy
+				else:
+					var inv_l := 1.0 / sqrt(uy * uy + uz * uz)
+					vxx = 0.0; vxy = -uz * inv_l; vxz = uy * inv_l
+					vzx = vxy * uz - vxz * uy
+					vzy = vxz * ux
+					vzz = -vxy * ux
+
+				sbuf[o + 0] = vxx * sx; sbuf[o + 1] = ux * sy; sbuf[o + 2] = vzx; sbuf[o + 3] = p.x
+				sbuf[o + 4] = vxy * sx; sbuf[o + 5] = uy * sy; sbuf[o + 6] = vzy; sbuf[o + 7] = p.y
+				sbuf[o + 8] = vxz * sx; sbuf[o + 9] = uz * sy; sbuf[o + 10] = vzz; sbuf[o + 11] = p.z
+				sbuf[o + 12] = s_cr[i]
+				sbuf[o + 13] = s_cg[i]
+				sbuf[o + 14] = s_cb[i]
+				sbuf[o + 15] = fade
+				sbuf[o + 16] = age_n
+				sbuf[o + 17] = float(kind)
+				sbuf[o + 18] = s_hdr[i]
+				sbuf[o + 19] = stretch_norm
+				spidx[cnt] = i
+				cnt += 1
 
 		if cnt > 0:
 			RenderingServer.multimesh_set_buffer(_sparks_rid, _sparks_buf)
-		_sparks_mm.visible_instance_count = cnt
+		if cnt != _prev_sparks_cnt:
+			_sparks_mm.visible_instance_count = cnt
+			_prev_sparks_cnt = cnt
 
-	# 3. Pack active Surface-Aligned Contact Impact Flash/Ring Marks -> ContactImpactMarks
+	# 3. Pack active Surface-Aligned Contact Impact Flash/Ring Marks -> ContactImpactMarks (dense active list)
 	if _marks_mm != null and _marks_rid.is_valid():
+		if _active_m_n > _marks_cap:
+			_marks_cap = MAX_CONTACT_MARKS
+			_marks_buf.resize(_marks_cap * INSTANCE_STRIDE)
+			_marks_mm.instance_count = _marks_cap
+			_marks_rid = _marks_mm.get_rid()
 		var cnt := 0
-		for i in MAX_CONTACT_MARKS:
-			if _m_active[i] == 0:
-				continue
-			var age_n := clampf(_m_age[i] / maxf(_m_life[i], 0.01), 0.0, 1.0)
-			var fade := smoothstep(0.0, 0.08, age_n) * (1.0 - smoothstep(0.32, 1.0, age_n))
-			if fade <= 0.004:
-				continue
-			var n: Vector3 = _m_norm[i]
-			if n.length_squared() < 1e-6:
-				n = Vector3.UP
-			var ref_a := Vector3.RIGHT if absf(n.y) > 0.92 else Vector3.UP
-			var tx := ref_a.cross(n).normalized()
-			var ty := n.cross(tx).normalized()
-			var ease_grow := 1.0 - (1.0 - age_n) * (1.0 - age_n)
-			var diam := _m_rad[i] * 2.0 * (0.42 + 0.88 * ease_grow)
-			var p: Vector3 = _m_pos[i] + n * 0.028
+		if _active_m_n > 0:
+			var mbuf := _marks_buf
+			var m_list := _active_m_list
+			var m_act := _m_active
+			var m_age := _m_age; var m_life := _m_life
+			var m_norm := _m_norm; var m_pos := _m_pos
+			var m_rad := _m_rad; var m_kind := _m_kind; var m_hdr := _m_hdr; var m_seed := _m_seed
+			var m_cr := _m_cr; var m_cg := _m_cg; var m_cb := _m_cb
+			var mn := _active_m_n
+			for mi in mn:
+				var i := m_list[mi]
+				if m_act[i] == 0:
+					continue
+				if cnt >= _marks_cap:
+					_marks_cap = MAX_CONTACT_MARKS
+					_marks_buf.resize(_marks_cap * INSTANCE_STRIDE)
+					mbuf = _marks_buf
+					_marks_mm.instance_count = _marks_cap
+					_marks_rid = _marks_mm.get_rid()
+				var lf := m_life[i]
+				var age_n := clampf(m_age[i] / (lf if lf > 0.01 else 0.01), 0.0, 1.0)
+				var fade := smoothstep(0.0, 0.08, age_n) * (1.0 - smoothstep(0.32, 1.0, age_n))
+				if fade <= 0.004:
+					continue
+				var n: Vector3 = m_norm[i]
+				var nx := n.x; var ny := n.y; var nz := n.z
+				if nx * nx + ny * ny + nz * nz < 1e-6:
+					nx = 0.0; ny = 1.0; nz = 0.0
+				var txx: float; var txy: float; var txz: float
+				var tyx: float; var tyy: float; var tyz: float
+				if absf(ny) <= 0.92:
+					var inv_l := 1.0 / sqrt(nx * nx + nz * nz)
+					txx = nz * inv_l; txy = 0.0; txz = -nx * inv_l
+					tyx = -txz * ny
+					tyy = txz * nx - txx * nz
+					tyz = txx * ny
+				else:
+					var inv_l := 1.0 / sqrt(ny * ny + nz * nz)
+					txx = 0.0; txy = -nz * inv_l; txz = ny * inv_l
+					tyx = txy * nz - txz * ny
+					tyy = txz * nx
+					tyz = -txy * nx
+				var ease_grow := 1.0 - (1.0 - age_n) * (1.0 - age_n)
+				var diam := m_rad[i] * 2.0 * (0.42 + 0.88 * ease_grow)
+				var mp: Vector3 = m_pos[i]
 
-			var o := cnt * INSTANCE_STRIDE
-			_marks_buf[o + 0] = tx.x * diam; _marks_buf[o + 1] = ty.x * diam; _marks_buf[o + 2] = n.x; _marks_buf[o + 3] = p.x
-			_marks_buf[o + 4] = tx.y * diam; _marks_buf[o + 5] = ty.y * diam; _marks_buf[o + 6] = n.y; _marks_buf[o + 7] = p.y
-			_marks_buf[o + 8] = tx.z * diam; _marks_buf[o + 9] = ty.z * diam; _marks_buf[o + 10] = n.z; _marks_buf[o + 11] = p.z
-			_marks_buf[o + 12] = _m_cr[i]
-			_marks_buf[o + 13] = _m_cg[i]
-			_marks_buf[o + 14] = _m_cb[i]
-			_marks_buf[o + 15] = fade
-			_marks_buf[o + 16] = age_n
-			_marks_buf[o + 17] = float(_m_kind[i])
-			_marks_buf[o + 18] = _m_hdr[i]
-			_marks_buf[o + 19] = _m_seed[i]
-			cnt += 1
+				var o := cnt * INSTANCE_STRIDE
+				mbuf[o + 0] = txx * diam; mbuf[o + 1] = tyx * diam; mbuf[o + 2] = nx; mbuf[o + 3] = mp.x + nx * 0.028
+				mbuf[o + 4] = txy * diam; mbuf[o + 5] = tyy * diam; mbuf[o + 6] = ny; mbuf[o + 7] = mp.y + ny * 0.028
+				mbuf[o + 8] = txz * diam; mbuf[o + 9] = tyz * diam; mbuf[o + 10] = nz; mbuf[o + 11] = mp.z + nz * 0.028
+				mbuf[o + 12] = m_cr[i]
+				mbuf[o + 13] = m_cg[i]
+				mbuf[o + 14] = m_cb[i]
+				mbuf[o + 15] = fade
+				mbuf[o + 16] = age_n
+				mbuf[o + 17] = float(m_kind[i])
+				mbuf[o + 18] = m_hdr[i]
+				mbuf[o + 19] = m_seed[i]
+				cnt += 1
 
 		if cnt > 0:
 			RenderingServer.multimesh_set_buffer(_marks_rid, _marks_buf)
-		_marks_mm.visible_instance_count = cnt
+		if cnt != _prev_marks_cnt:
+			_marks_mm.visible_instance_count = cnt
+			_prev_marks_cnt = cnt
 
-	# 4. Update Dynamic Verlet War Banner Meshes with Recalculated Per-Vertex Smooth Normals
-	for bi in mini(BANNER_COUNT, _banner_meshes.size()):
-		var mesh := _banner_meshes[bi]
-		if mesh == null:
-			continue
-		var vb := _banner_verts_buf[bi]
-		var nb := _banner_norms_buf[bi]
-		var base_idx := bi * BANNER_VERTS
+	# 4. Update Merged Dynamic Verlet War Banner Mesh IN-PLACE (zero ArrayMesh reallocation / gl.bufferData churn!)
+	if not update_banners:
+		return
+	_upload_banner_cloth()
 
-		for vi in BANNER_VERTS:
-			vb[vi] = _c_pos[base_idx + vi]
-			nb[vi] = Vector3.ZERO
 
-		# Accumulate smooth triangle face normals
-		var idx_n := _banner_indices.size()
-		var k := 0
-		while k < idx_n:
-			var ia := _banner_indices[k]
-			var ib := _banner_indices[k + 1]
-			var ic := _banner_indices[k + 2]
-			var fn := (vb[ic] - vb[ia]).cross(vb[ib] - vb[ia])
-			nb[ia] += fn
-			nb[ib] += fn
-			nb[ic] += fn
-			k += 3
-
-		for vi in BANNER_VERTS:
-			var n := nb[vi]
-			nb[vi] = n.normalized() if n.length_squared() > 1e-8 else Vector3.BACK
-
+func _upload_banner_cloth() -> void:
+	if _banner_cloth_mesh == null or not _banner_cloth_rid.is_valid():
+		return
+	var px := _c_px
+	var py := _c_py
+	var pz := _c_pz
+	if _banner_dynamic_ok:
+		var ab := _banner_attr_bytes
+		for bi in BANNER_COUNT:
+			var base_idx := bi * BANNER_VERTS
+			for r in BANNER_ROWS:
+				var r_lo := base_idx + (r - 1 if r > 0 else 0) * BANNER_COLS
+				var r_hi := base_idx + (r + 1 if r + 1 < BANNER_ROWS else BANNER_ROWS - 1) * BANNER_COLS
+				var r_cur := base_idx + r * BANNER_COLS
+				for c in BANNER_COLS:
+					var c_lo := r_cur + (c - 1 if c > 0 else 0)
+					var c_hi := r_cur + (c + 1 if c + 1 < BANNER_COLS else BANNER_COLS - 1)
+					var dvx := px[r_hi + c] - px[r_lo + c]
+					var dvy := py[r_hi + c] - py[r_lo + c]
+					var dvz := pz[r_hi + c] - pz[r_lo + c]
+					var dux := px[c_hi] - px[c_lo]
+					var duy := py[c_hi] - py[c_lo]
+					var duz := pz[c_hi] - pz[c_lo]
+					var nx := dvy * duz - dvz * duy
+					var ny := dvz * dux - dvx * duz
+					var nz := dvx * duy - dvy * dux
+					var l2 := nx * nx + ny * ny + nz * nz
+					if l2 > 1e-8:
+						var inv_l := 1.0 / sqrt(l2)
+						nx *= inv_l; ny *= inv_l; nz *= inv_l
+					else:
+						nx = 0.0; ny = 0.0; nz = 1.0
+					var bo := (r_cur + c) * 20
+					ab.encode_float(bo + 8, nx)
+					ab.encode_float(bo + 12, ny)
+					ab.encode_float(bo + 16, nz)
+		RenderingServer.mesh_surface_update_vertex_region(_banner_cloth_rid, 0, 0, _c_pos.to_byte_array())
+		RenderingServer.mesh_surface_update_attribute_region(_banner_cloth_rid, 0, 0, ab)
+	else:
+		# Defensive fallback if backend surface stride differs
+		var c0 := _banner_c0_init
+		for bi in BANNER_COUNT:
+			var base_idx := bi * BANNER_VERTS
+			for r in BANNER_ROWS:
+				var r_lo := base_idx + (r - 1 if r > 0 else 0) * BANNER_COLS
+				var r_hi := base_idx + (r + 1 if r + 1 < BANNER_ROWS else BANNER_ROWS - 1) * BANNER_COLS
+				var r_cur := base_idx + r * BANNER_COLS
+				for c in BANNER_COLS:
+					var c_lo := r_cur + (c - 1 if c > 0 else 0)
+					var c_hi := r_cur + (c + 1 if c + 1 < BANNER_COLS else BANNER_COLS - 1)
+					var dvx := px[r_hi + c] - px[r_lo + c]
+					var dvy := py[r_hi + c] - py[r_lo + c]
+					var dvz := pz[r_hi + c] - pz[r_lo + c]
+					var dux := px[c_hi] - px[c_lo]
+					var duy := py[c_hi] - py[c_lo]
+					var duz := pz[c_hi] - pz[c_lo]
+					var nx := dvy * duz - dvz * duy
+					var ny := dvz * dux - dvx * duz
+					var nz := dvx * duy - dvy * dux
+					var l2 := nx * nx + ny * ny + nz * nz
+					if l2 > 1e-8:
+						var inv_l := 1.0 / sqrt(l2)
+						nx *= inv_l; ny *= inv_l; nz *= inv_l
+					else:
+						nx = 0.0; ny = 0.0; nz = 1.0
+					var co := (r_cur + c) * 3
+					c0[co + 0] = nx; c0[co + 1] = ny; c0[co + 2] = nz
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = vb
-		arrays[Mesh.ARRAY_NORMAL] = nb
-		arrays[Mesh.ARRAY_TEX_UV] = _banner_uvs
-		arrays[Mesh.ARRAY_INDEX] = _banner_indices
-		mesh.clear_surfaces()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		arrays[Mesh.ARRAY_VERTEX] = _c_pos
+		arrays[Mesh.ARRAY_TEX_UV] = _banner_uvs_all
+		arrays[Mesh.ARRAY_CUSTOM0] = c0
+		arrays[Mesh.ARRAY_INDEX] = _banner_indices_all
+		var flags := Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		_banner_cloth_mesh.clear_surfaces()
+		_banner_cloth_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 
 
 # ==============================================================================
-# Gothic Sanctuary War Banner Standards Builder
+# Gothic Sanctuary War Banner Standards Builder (Merged ArrayMesh Hardware + Cloth)
 # ==============================================================================
+
+class _BannerMeshBatcher:
+	var verts: PackedVector3Array = PackedVector3Array()
+	var norms: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
+
+	func add_mesh(mesh: Mesh, xf: Transform3D) -> void:
+		if mesh == null:
+			return
+		var n_basis := xf.basis.inverse().transposed()
+		for s_idx in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(s_idx)
+			if arrays.is_empty():
+				continue
+			var v_in: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var vc := v_in.size()
+			if vc == 0:
+				continue
+			var n_raw = arrays[Mesh.ARRAY_NORMAL]
+			var n_in: PackedVector3Array = n_raw if n_raw is PackedVector3Array else PackedVector3Array()
+			var uv_raw = arrays[Mesh.ARRAY_TEX_UV]
+			var uv_in: PackedVector2Array = uv_raw if uv_raw is PackedVector2Array else PackedVector2Array()
+			var i_raw = arrays[Mesh.ARRAY_INDEX]
+			var i_in: PackedInt32Array = i_raw if i_raw is PackedInt32Array else PackedInt32Array()
+			var has_n := n_in.size() == vc
+			var has_uv := uv_in.size() == vc
+			var base_v := verts.size()
+			verts.resize(base_v + vc)
+			norms.resize(base_v + vc)
+			uvs.resize(base_v + vc)
+			for k in vc:
+				verts[base_v + k] = xf * v_in[k]
+				norms[base_v + k] = (n_basis * n_in[k]).normalized() if has_n else Vector3.UP
+				uvs[base_v + k] = uv_in[k] if has_uv else Vector2.ZERO
+			if i_in.size() > 0:
+				var ic := i_in.size()
+				var base_i := indices.size()
+				indices.resize(base_i + ic)
+				for k in ic:
+					indices[base_i + k] = base_v + i_in[k]
+			else:
+				var base_i := indices.size()
+				indices.resize(base_i + vc)
+				for k in vc:
+					indices[base_i + k] = base_v + k
+
+	func append_surface_to(am: ArrayMesh, mat: Material) -> void:
+		if verts.is_empty():
+			return
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var s_idx := am.get_surface_count()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		am.surface_set_material(s_idx, mat)
+
 
 func _build_banner_standards(noise_atlas: ImageTexture) -> void:
 	_banner_meshes.clear()
@@ -4403,74 +5743,81 @@ func _build_banner_standards(noise_atlas: ImageTexture) -> void:
 	ring_mesh.rings = 10
 	ring_mesh.ring_segments = 6
 
-	var cloth_aabb := AABB(Vector3(-8.0, -2.0, -8.0), Vector3(16.0, 10.0, 16.0))
+	# Merge all 22 static banner hardware parts across both banners by material into 2 named ArrayMesh nodes:
+	# 1. WarBannerStandardsIron (poles + crossbars, casts crisp shadow on both Web & Desktop)
+	# 2. WarBannerStandardsTrim (gold finials/collars/caps/rings + stone pedestals, shadow OFF on Web)
+	var iron_batcher := _BannerMeshBatcher.new()
+	var gold_batcher := _BannerMeshBatcher.new()
+	var plinth_batcher := _BannerMeshBatcher.new()
+	var rot_crossbar := Basis.from_euler(Vector3(0.0, 0.0, PI * 0.5))
+	var rot_ring := Basis.from_euler(Vector3(PI * 0.5, 0.0, 0.0))
 
 	for bi in BANNER_COUNT:
-		var std := Node3D.new()
-		std.name = "WarBannerStandard_%d" % bi
-		std.position = Vector3(_banner_anchors[bi].x, _floor_y, _banner_anchors[bi].z)
-		std.rotation.y = _banner_yaws[bi]
-		_root.add_child(std)
-
-		var plinth := MeshInstance3D.new()
-		plinth.mesh = plinth_mesh
-		plinth.position = Vector3(0.0, 0.15, 0.0)
-		plinth.material_override = plinth_mat
-		std.add_child(plinth)
-
-		var pole := MeshInstance3D.new()
-		pole.mesh = pole_mesh
-		pole.position = Vector3(0.0, 2.05, 0.0)
-		pole.material_override = iron_mat
-		std.add_child(pole)
-
-		var collar := MeshInstance3D.new()
-		collar.mesh = collar_mesh
-		collar.position = Vector3(0.0, BANNER_TOP_Y + 0.06, 0.0)
-		collar.material_override = gold_mat
-		std.add_child(collar)
-
-		var finial := MeshInstance3D.new()
-		finial.mesh = finial_mesh
-		finial.position = Vector3(0.0, 4.30, 0.0)
-		finial.material_override = gold_mat
-		std.add_child(finial)
-
-		var crossbar := MeshInstance3D.new()
-		crossbar.mesh = crossbar_mesh
-		crossbar.position = Vector3(0.0, BANNER_TOP_Y + 0.04, 0.0)
-		crossbar.rotation.z = PI * 0.5
-		crossbar.material_override = iron_mat
-		std.add_child(crossbar)
-
+		var std_xf := Transform3D(
+			Basis(Vector3.UP, _banner_yaws[bi]),
+			Vector3(_banner_anchors[bi].x, _floor_y, _banner_anchors[bi].z)
+		)
+		plinth_batcher.add_mesh(plinth_mesh, std_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.15, 0.0)))
+		iron_batcher.add_mesh(pole_mesh, std_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 2.05, 0.0)))
+		iron_batcher.add_mesh(crossbar_mesh, std_xf * Transform3D(rot_crossbar, Vector3(0.0, BANNER_TOP_Y + 0.04, 0.0)))
+		gold_batcher.add_mesh(collar_mesh, std_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, BANNER_TOP_Y + 0.06, 0.0)))
+		gold_batcher.add_mesh(finial_mesh, std_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 4.30, 0.0)))
 		for side in [-1.0, 1.0]:
-			var end_cap := MeshInstance3D.new()
-			end_cap.mesh = cap_mesh
-			end_cap.position = Vector3(side * 0.70, BANNER_TOP_Y + 0.04, 0.0)
-			end_cap.material_override = gold_mat
-			std.add_child(end_cap)
-
+			gold_batcher.add_mesh(cap_mesh, std_xf * Transform3D(Basis.IDENTITY, Vector3(side * 0.70, BANNER_TOP_Y + 0.04, 0.0)))
 		for ri in 4:
 			var rx := lerpf(-BANNER_WIDTH * 0.46, BANNER_WIDTH * 0.46, float(ri) / 3.0)
-			var ring := MeshInstance3D.new()
-			ring.mesh = ring_mesh
-			ring.position = Vector3(rx, BANNER_TOP_Y + 0.02, 0.0)
-			ring.rotation.x = PI * 0.5
-			ring.material_override = gold_mat
-			std.add_child(ring)
+			gold_batcher.add_mesh(ring_mesh, std_xf * Transform3D(rot_ring, Vector3(rx, BANNER_TOP_Y + 0.02, 0.0)))
 
-		# World-space Verlet cloth MeshInstance3D attached directly to _root
-		var cmesh := ArrayMesh.new()
-		var cnode := MeshInstance3D.new()
-		cnode.name = "WarBannerCloth_%d" % bi
-		cnode.mesh = cmesh
-		cnode.material_override = banner_mat
-		cnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cnode.custom_aabb = cloth_aabb
-		_root.add_child(cnode)
+	var iron_am := ArrayMesh.new()
+	iron_batcher.append_surface_to(iron_am, iron_mat)
+	var iron_mi := MeshInstance3D.new()
+	iron_mi.name = "WarBannerStandardsIron"
+	iron_mi.mesh = iron_am
+	iron_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_root.add_child(iron_mi)
 
-		_banner_meshes.append(cmesh)
-		_banner_nodes.append(cnode)
+	var trim_am := ArrayMesh.new()
+	gold_batcher.append_surface_to(trim_am, gold_mat)
+	plinth_batcher.append_surface_to(trim_am, plinth_mat)
+	var trim_mi := MeshInstance3D.new()
+	trim_mi.name = "WarBannerStandardsTrim"
+	trim_mi.mesh = trim_am
+	trim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _is_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_root.add_child(trim_mi)
+
+	# Single merged dynamic Verlet cloth ArrayMesh for both banners (1 draw call, in-place bufferSubData updates!)
+	var cmesh := ArrayMesh.new()
+	var init_arr := []
+	init_arr.resize(Mesh.ARRAY_MAX)
+	init_arr[Mesh.ARRAY_VERTEX] = _c_pos
+	init_arr[Mesh.ARRAY_TEX_UV] = _banner_uvs_all
+	init_arr[Mesh.ARRAY_CUSTOM0] = _banner_c0_init
+	init_arr[Mesh.ARRAY_INDEX] = _banner_indices_all
+	var dyn_flags := Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	cmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, init_arr, [], {}, dyn_flags)
+	_banner_cloth_mesh = cmesh
+	_banner_cloth_rid = cmesh.get_rid()
+
+	var sd := RenderingServer.mesh_get_surface(_banner_cloth_rid, 0)
+	var v_bytes: PackedByteArray = sd.get("vertex_data", PackedByteArray())
+	var a_bytes: PackedByteArray = sd.get("attribute_data", PackedByteArray())
+	if v_bytes.size() == TOTAL_CLOTH_VERTS * 12 and a_bytes.size() == TOTAL_CLOTH_VERTS * 20:
+		_banner_attr_bytes = a_bytes.duplicate()
+		_banner_dynamic_ok = true
+	else:
+		_banner_attr_bytes = PackedByteArray()
+		_banner_dynamic_ok = false
+
+	var cnode := MeshInstance3D.new()
+	cnode.name = "WarBannerClothBatch"
+	cnode.mesh = cmesh
+	cnode.material_override = banner_mat
+	cnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cnode.custom_aabb = AABB(Vector3(-8.0, -2.0, -8.0), Vector3(18.0, 10.0, 16.0))
+	_root.add_child(cnode)
+	_banner_cloth_node = cnode
+	_banner_meshes.append(cmesh)
+	_banner_nodes.append(cnode)
 
 
 # ==============================================================================
@@ -4845,6 +6192,10 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 
 uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+void vertex() {
+	NORMAL = CUSTOM0.xyz;
+}
 
 void fragment() {
 	vec2 uv = UV;

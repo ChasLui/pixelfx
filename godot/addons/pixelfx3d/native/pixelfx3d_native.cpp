@@ -1,15 +1,20 @@
 #include "../../pixelfx/native/gdextension_interface.h"
 
 #include <algorithm>
-#include <atomic>
 #include <climits>
 #include <cmath>
-#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <vector>
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+#define PFX3D_USE_THREADS 1
+#include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
-#include <vector>
+#else
+#define PFX3D_USE_THREADS 0
+#endif
 
 namespace {
 
@@ -173,12 +178,12 @@ static inline float fast_exp_neg(float x) {
     return q8 * q8;
 }
 
-static inline void cpu_relax() {
+[[maybe_unused]] static inline void cpu_relax() {
 #if defined(__aarch64__) || defined(__arm64__)
     __asm__ __volatile__("yield" ::: "memory");
 #elif defined(__x86_64__) || defined(_M_X64)
     __asm__ __volatile__("pause" ::: "memory");
-#else
+#elif PFX3D_USE_THREADS
     std::this_thread::yield();
 #endif
 }
@@ -2627,6 +2632,7 @@ struct ThreadScratch {
     float max_shake = 0.0f;
 };
 
+#if PFX3D_USE_THREADS
 class WorkerPool {
 public:
     ~WorkerPool() { shutdown(); }
@@ -2829,6 +2835,34 @@ private:
     const ActiveInstances *cur_insts_ = nullptr;
     uint32_t cur_caps_[BATCH_COUNT] = {};
 };
+#else
+class WorkerPool {
+public:
+    void ensure_started() {}
+    void shutdown() {}
+    int thread_count() const { return 1; }
+    void run_parallel(
+        const EvalContext &ctx,
+        const ActiveInstances &insts,
+        const uint32_t caps[BATCH_COUNT],
+        float *const dst_ptrs[BATCH_COUNT],
+        uint32_t out_counts[BATCH_COUNT],
+        TopLights &out_lights,
+        float &out_max_shake) {
+        BatchSink sink;
+        sink.use_staging = false;
+        for (int b = 0; b < BATCH_COUNT; ++b) {
+            sink.direct_ptr[b] = dst_ptrs[b];
+            sink.direct_cap[b] = caps[b];
+            sink.counts[b] = 0;
+        }
+        evaluate_range(ctx, insts, 0, insts.size(), sink, out_lights, out_max_shake);
+        for (int b = 0; b < BATCH_COUNT; ++b) {
+            out_counts[b] = sink.counts[b];
+        }
+    }
+};
+#endif
 
 WorkerPool g_pool;
 
@@ -3719,7 +3753,13 @@ static void deinitialize(void *, GDExtensionInitializationLevel level) {
 
 } // namespace
 
-extern "C" GDExtensionBool pixelfx3d_native_init(
+#if defined(_WIN32)
+#define PFX3D_EXPORT __declspec(dllexport)
+#else
+#define PFX3D_EXPORT __attribute__((visibility("default")))
+#endif
+
+extern "C" PFX3D_EXPORT GDExtensionBool pixelfx3d_native_init(
     GDExtensionInterfaceGetProcAddress p_get_proc_address,
     GDExtensionClassLibraryPtr p_library,
     GDExtensionInitialization *r_initialization) {

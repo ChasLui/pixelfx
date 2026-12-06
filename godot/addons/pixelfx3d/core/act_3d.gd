@@ -268,6 +268,16 @@ static func _lerp_pose(a: Dictionary, b: Dictionary, u: float, blade_lag: float 
 	return out
 
 
+static var _arch_cache: Dictionary = {}
+static var _track_cache: Dictionary = {}
+static var _c_base_cache: Dictionary = {}
+static var _tpl_p_ready: Dictionary = {}
+static var _tpl_e_guard: Dictionary = {}
+static var _tpl_e_brace: Dictionary = {}
+static var _tpl_stomp_raise: Dictionary = {}
+static var _tpl_e_base: Dictionary = {}
+
+
 static func _eval_track(track: Array, t: float, base: Dictionary) -> Dictionary:
 	if track.is_empty():
 		return base.duplicate(false)
@@ -285,14 +295,53 @@ static func _eval_track(track: Array, t: float, base: Dictionary) -> Dictionary:
 		var t1 := float(k1[0])
 		if t >= t1:
 			continue
-		var p0 := _merge_pose(base, k0[1])
-		var p1 := _merge_pose(base, k1[1])
+		var d0: Dictionary = k0[1]
+		var d1: Dictionary = k1[1]
 		var ease_kind: String = str(k1[2]) if k1.size() >= 3 else "smooth"
 		var span := maxf(0.0001, t1 - t0)
 		var raw_u := clampf((t - t0) / span, 0.0, 1.0)
 		var u := _ease(raw_u, ease_kind)
+		var uc := clampf(u, 0.0, 1.0)
 		var lag := 0.42 if ease_kind == "snap" else (0.24 if ease_kind == "heavy" else 0.0)
-		return _lerp_pose(p0, p1, u, lag)
+		var out := base.duplicate(false)
+		# Fast sparse interpolation: only touch keys present in d0 or d1 (avoids 54 dict lookups/frame)
+		for k in d0:
+			var v0 = d0[k]
+			var v1 = d1[k] if d1.has(k) else base[k]
+			if v0 is Vector3:
+				out[k] = (v0 as Vector3).lerp(v1 as Vector3, u)
+			elif v0 is float or v0 is int:
+				out[k] = lerpf(float(v0), float(v1), u)
+			elif v0 is Color:
+				out[k] = (v0 as Color).lerp(v1 as Color, uc)
+			elif v0 is bool:
+				out[k] = bool(v1) if u >= 0.35 else bool(v0)
+		for k in d1:
+			if d0.has(k):
+				continue
+			var v0 = base[k]
+			var v1 = d1[k]
+			if v1 is Vector3:
+				out[k] = (v0 as Vector3).lerp(v1 as Vector3, u)
+			elif v1 is float or v1 is int:
+				out[k] = lerpf(float(v0), float(v1), u)
+			elif v1 is Color:
+				out[k] = (v0 as Color).lerp(v1 as Color, uc)
+			elif v1 is bool:
+				out[k] = bool(v1) if u >= 0.35 else bool(v0)
+		if absf(lag) > 0.001 and u > 0.01 and u < 0.99:
+			var lag_bell := sin(uc * PI) * (1.0 - 0.35 * u)
+			var wa: Vector3 = d0["weapon_rot"] if d0.has("weapon_rot") else base["weapon_rot"]
+			var wb: Vector3 = d1["weapon_rot"] if d1.has("weapon_rot") else base["weapon_rot"]
+			var sra: Vector3 = d0["shoulder_r"] if d0.has("shoulder_r") else base["shoulder_r"]
+			var srb: Vector3 = d1["shoulder_r"] if d1.has("shoulder_r") else base["shoulder_r"]
+			var dw := wb - wa
+			var ds := srb - sra
+			var drag_z := clampf(-(dw.z + ds.z * 0.65) * lag * lag_bell, -0.58, 0.58)
+			var drag_y := clampf(-(dw.y + ds.y * 0.50) * lag * lag_bell, -0.42, 0.42)
+			var wcur: Vector3 = out["weapon_rot"]
+			out["weapon_rot"] = Vector3(wcur.x, wcur.y + drag_y, wcur.z + drag_z)
+		return out
 	return _merge_pose(base, last_k[1])
 
 
@@ -328,16 +377,18 @@ static func _pose_with_legs(legs_d: Dictionary, upper: Dictionary) -> Dictionary
 
 
 static func _p_ready() -> Dictionary:
-	return _pose_with_legs(_legs(0.03, 0.06, 0.05), {
-		"torso_rot": Vector3(0.0, -0.06, -0.05),
-		"head_rot": Vector3(0.0, 0.06, 0.03),
-		"cloak_rot": Vector3(0.0, 0.0, -0.06),
-		"shoulder_r": Vector3(-0.06, -0.04, 0.08),
-		"elbow_r": Vector3(0.0, 0.0, 0.14),
-		"weapon_rot": Vector3(0.0, 0.0, 0.06),
-		"shoulder_l": Vector3(0.08, 0.05, 0.12),
-		"elbow_l": Vector3(0.0, 0.0, 0.18),
-	})
+	if _tpl_p_ready.is_empty():
+		_tpl_p_ready = _pose_with_legs(_legs(0.03, 0.06, 0.05), {
+			"torso_rot": Vector3(0.0, -0.06, -0.05),
+			"head_rot": Vector3(0.0, 0.06, 0.03),
+			"cloak_rot": Vector3(0.0, 0.0, -0.06),
+			"shoulder_r": Vector3(-0.06, -0.04, 0.08),
+			"elbow_r": Vector3(0.0, 0.0, 0.14),
+			"weapon_rot": Vector3(0.0, 0.0, 0.06),
+			"shoulder_l": Vector3(0.08, 0.05, 0.12),
+			"elbow_l": Vector3(0.0, 0.0, 0.18),
+		})
+	return _tpl_p_ready
 
 
 static func _p_coil_right_high(lunge_back: float = -0.18) -> Dictionary:
@@ -602,28 +653,30 @@ static func _p_aerial_leap(x_pos: float, y_pos: float, plunge: bool = false) -> 
 
 static func _p_stomp_raise() -> Dictionary:
 	# Hoarah Loux Earthshaker: right knee raised high, arms flared wide, chest proud
-	return {
-		"root_pos": Vector3(0.18, 0.04, 0.0),
-		"pelvis_offset": Vector3(0.0, -0.02, 0.0),
-		"pelvis_rot": Vector3(-0.08, -0.14, 0.16),
-		"torso_rot": Vector3(-0.06, -0.18, 0.24),
-		"head_rot": Vector3(0.0, 0.16, -0.16),
-		"cloak_rot": Vector3(0.0, 0.0, -0.42),
-		"shoulder_r": Vector3(-0.78, -0.18, 0.85),
-		"elbow_r": Vector3(0.0, 0.0, 0.45),
-		"weapon_rot": Vector3(0.0, 0.0, 0.38),
-		"shoulder_l": Vector3(0.84, 0.18, 0.92),
-		"elbow_l": Vector3(0.0, 0.0, 0.54),
-		"hip_l": Vector3(0.0, 0.0, 0.12),
-		"knee_l": Vector3(0.0, 0.0, -0.22),
-		"foot_l": Vector3(0.0, 0.0, 0.10),
-		"hip_r": Vector3(-0.12, 0.0, 1.32),
-		"knee_r": Vector3(0.0, 0.0, -1.42),
-		"foot_r": Vector3(0.0, 0.0, -0.25),
-		"cloak_gust": 1.1,
-		"cloak_whip": 0.7,
-		"weapon_ember": 1.2,
-	}
+	if _tpl_stomp_raise.is_empty():
+		_tpl_stomp_raise = {
+			"root_pos": Vector3(0.18, 0.04, 0.0),
+			"pelvis_offset": Vector3(0.0, -0.02, 0.0),
+			"pelvis_rot": Vector3(-0.08, -0.14, 0.16),
+			"torso_rot": Vector3(-0.06, -0.18, 0.24),
+			"head_rot": Vector3(0.0, 0.16, -0.16),
+			"cloak_rot": Vector3(0.0, 0.0, -0.42),
+			"shoulder_r": Vector3(-0.78, -0.18, 0.85),
+			"elbow_r": Vector3(0.0, 0.0, 0.45),
+			"weapon_rot": Vector3(0.0, 0.0, 0.38),
+			"shoulder_l": Vector3(0.84, 0.18, 0.92),
+			"elbow_l": Vector3(0.0, 0.0, 0.54),
+			"hip_l": Vector3(0.0, 0.0, 0.12),
+			"knee_l": Vector3(0.0, 0.0, -0.22),
+			"foot_l": Vector3(0.0, 0.0, 0.10),
+			"hip_r": Vector3(-0.12, 0.0, 1.32),
+			"knee_r": Vector3(0.0, 0.0, -1.42),
+			"foot_r": Vector3(0.0, 0.0, -0.25),
+			"cloak_gust": 1.1,
+			"cloak_whip": 0.7,
+			"weapon_ember": 1.2,
+		}
+	return _tpl_stomp_raise
 
 
 static func _p_stomp_impact(lunge_x: float = 0.44) -> Dictionary:
@@ -795,35 +848,39 @@ static func _p_grace_salute(lift: float = 0.0) -> Dictionary:
 # ---- Enemy Crucible Knight Reaction & Attack Primitives ----
 
 static func _e_guard() -> Dictionary:
-	return _pose_with_legs(_legs(0.04, 0.08, 0.08), {
-		"torso_rot": Vector3(0.0, -0.10, -0.04),
-		"head_rot": Vector3(0.0, 0.10, 0.02),
-		"cloak_rot": Vector3(0.0, 0.0, -0.08),
-		"shoulder_l": Vector3(-0.18, -0.18, 0.56),
-		"elbow_l": Vector3(0.0, 0.0, 0.52),
-		"offhand_rot": Vector3(0.0, 0.25, 0.08),
-		"shoulder_r": Vector3(-0.12, -0.08, 0.22),
-		"elbow_r": Vector3(0.0, 0.0, 0.22),
-		"weapon_rot": Vector3(0.0, 0.0, 0.18),
-		"show_shield": true,
-	})
+	if _tpl_e_guard.is_empty():
+		_tpl_e_guard = _pose_with_legs(_legs(0.04, 0.08, 0.08), {
+			"torso_rot": Vector3(0.0, -0.10, -0.04),
+			"head_rot": Vector3(0.0, 0.10, 0.02),
+			"cloak_rot": Vector3(0.0, 0.0, -0.08),
+			"shoulder_l": Vector3(-0.18, -0.18, 0.56),
+			"elbow_l": Vector3(0.0, 0.0, 0.52),
+			"offhand_rot": Vector3(0.0, 0.25, 0.08),
+			"shoulder_r": Vector3(-0.12, -0.08, 0.22),
+			"elbow_r": Vector3(0.0, 0.0, 0.22),
+			"weapon_rot": Vector3(0.0, 0.0, 0.18),
+			"show_shield": true,
+		})
+	return _tpl_e_guard
 
 
 static func _e_brace() -> Dictionary:
 	# Crucible Knight raises greatshield just before impact lands
-	return _pose_with_legs(_legs(0.12, 0.18, 0.22, -0.16), {
-		"root_pos": Vector3(0.06, 0.0, 0.0),
-		"torso_rot": Vector3(0.04, -0.32, -0.14),
-		"head_rot": Vector3(0.0, 0.28, 0.08),
-		"cloak_rot": Vector3(0.0, 0.10, -0.26),
-		"shoulder_l": Vector3(-0.28, -0.32, 1.05),
-		"elbow_l": Vector3(0.0, 0.0, 0.72),
-		"offhand_rot": Vector3(0.0, 0.42, 0.14),
-		"shoulder_r": Vector3(-0.25, -0.14, 0.10),
-		"elbow_r": Vector3(0.0, 0.0, 0.48),
-		"show_shield": true,
-		"cloak_gust": 0.65,
-	})
+	if _tpl_e_brace.is_empty():
+		_tpl_e_brace = _pose_with_legs(_legs(0.12, 0.18, 0.22, -0.16), {
+			"root_pos": Vector3(0.06, 0.0, 0.0),
+			"torso_rot": Vector3(0.04, -0.32, -0.14),
+			"head_rot": Vector3(0.0, 0.28, 0.08),
+			"cloak_rot": Vector3(0.0, 0.10, -0.26),
+			"shoulder_l": Vector3(-0.28, -0.32, 1.05),
+			"elbow_l": Vector3(0.0, 0.0, 0.72),
+			"offhand_rot": Vector3(0.0, 0.42, 0.14),
+			"shoulder_r": Vector3(-0.25, -0.14, 0.10),
+			"elbow_r": Vector3(0.0, 0.0, 0.48),
+			"show_shield": true,
+			"cloak_gust": 0.65,
+		})
+	return _tpl_e_brace
 
 
 static func _e_stagger(recoil_x: float, severity: float, flash: float = 0.0, skin: Color = SKIN_WHITE, skin_s: float = 0.0) -> Dictionary:
@@ -966,6 +1023,9 @@ static func _e_attack_strike(adv_x: float = -0.78) -> Dictionary:
 static func _archetype_for(fx_id: String, cat: String) -> Dictionary:
 	# Returns { "arch": String, "act_name": String, "skin": Color, "skin_s": float,
 	#           "trail_col": Color, "core_col": Color, "ember_col": Color }
+	var cache_key := fx_id + "|" + cat
+	if _arch_cache.has(cache_key):
+		return _arch_cache[cache_key]
 	var pal: Array = CAT_COLORS.get(cat, [Color(1.0, 0.78, 0.36, 1.0), Color(1.0, 0.98, 0.92, 1.0)])
 	var col: Color = pal[0]
 	var core: Color = pal[1]
@@ -1237,7 +1297,7 @@ static func _archetype_for(fx_id: String, cat: String) -> Dictionary:
 				_:
 					arch = "stoic_ambient_watch"; act_name = "Tarnished Combat Watch"
 
-	return {
+	var res := {
 		"arch": arch,
 		"act_name": act_name,
 		"skin": skin,
@@ -1246,6 +1306,8 @@ static func _archetype_for(fx_id: String, cat: String) -> Dictionary:
 		"core_col": core,
 		"ember_col": col,
 	}
+	_arch_cache[cache_key] = res
+	return res
 
 
 static func _status_act_name(fx_id: String) -> String:
@@ -1360,8 +1422,18 @@ static func evaluate(
 	var skin_col: Color = cfg["skin"]
 	var skin_s: float = float(cfg["skin_s"])
 
-	var c_base := _blank_pose(false, ember_col)
-	var e_base := _blank_pose(true, Color(0.95, 0.56, 0.24, 1.0))
+	var c_base_v: Variant = _c_base_cache.get(ember_col)
+	var c_base: Dictionary
+	if c_base_v != null:
+		c_base = c_base_v
+	else:
+		c_base = _blank_pose(false, ember_col)
+		if _c_base_cache.size() > 48:
+			_c_base_cache.clear()
+		_c_base_cache[ember_col] = c_base
+	if _tpl_e_base.is_empty():
+		_tpl_e_base = _blank_pose(true, Color(0.95, 0.56, 0.24, 1.0))
+	var e_base := _tpl_e_base
 
 	# Stress Arena Mode: ultra-lightweight stoic breathing, no combat camera / hitstop / ghosts
 	if is_stress:
@@ -1421,26 +1493,36 @@ static func evaluate(
 		# 1. SWORD SLASH — Moonveil Crescent Cleave
 		# ======================================================================
 		"sword_slash":
-			var w0 := _p_coil_right_high(-0.18)
-			var w1 := _p_coil_right_high(-0.24)
-			var s0 := _p_cleave_low_left(0.92)
-			var s1 := _p_cleave_low_left(0.98)
-			s1["weapon_rot"] = Vector3(0.28, 0.42, -1.28)
-			c_track = [
-				[0.0, w0, "smooth"],
-				[swing_t0, w1, "anticipation"],
-				[hit_t, s0, "snap"],
-				[follow_t, s1, "out"],
-				[recov_t, _p_ready(), "smooth"],
-			]
-			e_track = [
-				[0.0, _e_guard(), "smooth"],
-				[maxf(0.01, hit_t - 0.012), _e_brace(), "smooth"],
-				[hit_t + 0.025, _e_stagger(0.58, 1.05, 1.35, trail_col, 0.55), "snap"],
-				[hit_t + 0.26, _e_stagger(0.68, 0.72, 0.0, trail_col, 0.25), "out"],
-				[recov_t, _e_guard(), "smooth"],
-			]
-			hits = [{"t": hit_t, "win": 0.016, "scale": 0.08, "id": 1, "shake": 0.38, "kick": Vector3(0.32, -0.10, 0.08)}]
+			var tk_ss := "sword_slash|%s|%.3f|%.3f" % [fx_id, dur, hit_t]
+			var cached_ss: Variant = _track_cache.get(tk_ss)
+			if cached_ss != null:
+				c_track = cached_ss[0]
+				e_track = cached_ss[1]
+				hits = cached_ss[2]
+			else:
+				var w0 := _p_coil_right_high(-0.18)
+				var w1 := _p_coil_right_high(-0.24)
+				var s0 := _p_cleave_low_left(0.92)
+				var s1 := _p_cleave_low_left(0.98)
+				s1["weapon_rot"] = Vector3(0.28, 0.42, -1.28)
+				c_track = [
+					[0.0, w0, "smooth"],
+					[swing_t0, w1, "anticipation"],
+					[hit_t, s0, "snap"],
+					[follow_t, s1, "out"],
+					[recov_t, _p_ready(), "smooth"],
+				]
+				e_track = [
+					[0.0, _e_guard(), "smooth"],
+					[maxf(0.01, hit_t - 0.012), _e_brace(), "smooth"],
+					[hit_t + 0.025, _e_stagger(0.58, 1.05, 1.35, trail_col, 0.55), "snap"],
+					[hit_t + 0.26, _e_stagger(0.68, 0.72, 0.0, trail_col, 0.25), "out"],
+					[recov_t, _e_guard(), "smooth"],
+				]
+				hits = [{"t": hit_t, "win": 0.016, "scale": 0.08, "id": 1, "shake": 0.38, "kick": Vector3(0.32, -0.10, 0.08)}]
+				if _track_cache.size() > 64:
+					_track_cache.clear()
+				_track_cache[tk_ss] = [c_track, e_track, hits]
 			trail_c = t >= swing_t0 - 0.02 and t <= hit_t + 0.16
 			trail_c_str = 1.65 * _window(t, swing_t0 - 0.02, hit_t + 0.16, 0.03)
 			cam_dolly = -0.55 * _pulse(t, hit_t, 0.07, 0.26)
@@ -1835,23 +1917,33 @@ static func evaluate(
 		# 13. EARTH STOMP — Hoarah Loux Raised High Knee -> Seismic Stomp!
 		# ======================================================================
 		"earth_stomp":
-			var raise_t := maxf(0.02, hit_t - 0.12)
-			c_track = [
-				[0.0, _p_stomp_raise() if fast_hit else _p_ready(), "smooth"],
-				[raise_t, _p_stomp_raise(), "out"],
-				[hit_t, _p_stomp_impact(0.52), "heavy"],
-				[minf(dur * 0.82, hit_t + 0.42), _p_stomp_impact(0.55), "out"],
-				[recov_t, _p_ready(), "smooth"],
-			]
-			e_track = [
-				[0.0, _e_guard(), "smooth"],
-				[raise_t, _e_brace(), "smooth"],
-				[maxf(raise_t + 0.005, hit_t - 0.012), _e_brace(), "hold"],
-				[hit_t + 0.03, _e_launched(0.62, 0.68, 1.38, skin_col, skin_s), "snap"],
-				[minf(dur * 0.76, hit_t + 0.30), _e_crushed(0.84, 0.0, skin_col, skin_s * 0.55), "heavy"],
-				[recov_t, _e_guard(), "smooth"],
-			]
-			hits = [{"t": hit_t, "win": 0.020, "scale": 0.06, "id": 1, "shake": 0.78, "kick": Vector3(0.18, -0.42, 0.0)}]
+			var tk := "earth_stomp|%s|%.3f|%.3f" % [fx_id, dur, hit_t]
+			var cached_es: Variant = _track_cache.get(tk)
+			if cached_es != null:
+				c_track = cached_es[0]
+				e_track = cached_es[1]
+				hits = cached_es[2]
+			else:
+				var raise_t := maxf(0.02, hit_t - 0.12)
+				c_track = [
+					[0.0, _p_stomp_raise() if fast_hit else _p_ready(), "smooth"],
+					[raise_t, _p_stomp_raise(), "out"],
+					[hit_t, _p_stomp_impact(0.52), "heavy"],
+					[minf(dur * 0.82, hit_t + 0.42), _p_stomp_impact(0.55), "out"],
+					[recov_t, _p_ready(), "smooth"],
+				]
+				e_track = [
+					[0.0, _e_guard(), "smooth"],
+					[raise_t, _e_brace(), "smooth"],
+					[maxf(raise_t + 0.005, hit_t - 0.012), _e_brace(), "hold"],
+					[hit_t + 0.03, _e_launched(0.62, 0.68, 1.38, skin_col, skin_s), "snap"],
+					[minf(dur * 0.76, hit_t + 0.30), _e_crushed(0.84, 0.0, skin_col, skin_s * 0.55), "heavy"],
+					[recov_t, _e_guard(), "smooth"],
+				]
+				hits = [{"t": hit_t, "win": 0.020, "scale": 0.06, "id": 1, "shake": 0.78, "kick": Vector3(0.18, -0.42, 0.0)}]
+				if _track_cache.size() > 64:
+					_track_cache.clear()
+				_track_cache[tk] = [c_track, e_track, hits]
 			cam_dolly = -0.66 * _pulse(t, hit_t, 0.08, 0.38)
 			cam_fov = -2.8 * _pulse(t, hit_t, 0.06, 0.30)
 			cam_target_off = Vector3(0.28 * _pulse(t, hit_t, 0.08, 0.35), -0.16 * _pulse(t, hit_t, 0.04, 0.28), 0.0)
@@ -2776,50 +2868,121 @@ static func apply_pose_to_rig(
 
 	if knight.has_meta("rig"):
 		var rig: Dictionary = knight.get_meta("rig")
+		var skel_raw = rig.get("skeleton", null)
+		var skel: Skeleton3D = skel_raw if (is_instance_valid(skel_raw) and skel_raw is Skeleton3D) else null
+		var bone_map: Dictionary = rig.get("bone_map", {}) if skel != null else {}
+
+		# Build flat cached joint table + uniform cache once per rig to avoid dict lookups & redundant RS calls
+		if not rig.has("_fast_j"):
+			var fj: Array = []
+			for rig_key in JOINT_POSE_MAP:
+				var node = rig.get(rig_key, null)
+				if is_instance_valid(node) and node is Node3D:
+					var bi := int(bone_map[rig_key]) if (skel != null and bone_map.has(rig_key)) else -1
+					fj.append([node, JOINT_POSE_MAP[rig_key], bi, rig_key == "cloak", Vector3(999.0, 999.0, 999.0)])
+			rig["_fast_j"] = fj
+			rig["_pelvis_bi"] = int(bone_map["pelvis"]) if (skel != null and bone_map.has("pelvis")) else -1
+			rig["_pelvis_rest_san"] = _sanv(rig.get("pelvis_rest", Vector3(0.0, 0.95, 0.0)), 5.0)
+			rig["_last_u"] = {
+				"st_vec": Vector3(-1.0, -1.0, -1.0),
+				"st_str": -1.0,
+				"h_flash": -1.0,
+				"c_gust": -1.0,
+				"c_whip": -99.0,
+				"w_ember": -1.0,
+				"e_vec": Vector3(-1.0, -1.0, -1.0),
+			}
+
 		var p_rot := _sanv(pose.get("pelvis_rot", Vector3.ZERO), 20.0)
 		var t_rot := _sanv(pose.get("torso_rot", Vector3.ZERO), 20.0)
 		var pelvis = rig.get("pelvis", null)
 		if is_instance_valid(pelvis) and pelvis is Node3D:
-			var p_rest: Vector3 = _sanv(rig.get("pelvis_rest", Vector3(0.0, 0.95, 0.0)), 5.0)
-			pelvis.position = p_rest + _sanv(pose.get("pelvis_offset", Vector3.ZERO), 3.0)
-			pelvis.rotation = p_rot
+			var p_node: Node3D = pelvis
+			var new_ppos: Vector3 = (rig["_pelvis_rest_san"] as Vector3) + _sanv(pose.get("pelvis_offset", Vector3.ZERO), 3.0)
+			var p_bi: int = int(rig["_pelvis_bi"])
+			if p_node.position.distance_squared_to(new_ppos) > 1e-10:
+				p_node.position = new_ppos
+				if skel != null and p_bi >= 0:
+					skel.set_bone_pose_position(p_bi, new_ppos)
+			if p_node.rotation.distance_squared_to(p_rot) > 1e-10:
+				p_node.rotation = p_rot
+				if skel != null and p_bi >= 0:
+					skel.set_bone_pose_rotation(p_bi, p_node.quaternion)
 
-		for rig_key in JOINT_POSE_MAP:
-			var node = rig.get(rig_key, null)
-			if is_instance_valid(node) and node is Node3D:
-				var pose_key: String = JOINT_POSE_MAP[rig_key]
-				if rig_key == "cloak":
-					# Gravity-stabilized cape trailing angle: prevents parent torso forward-lean + cloak_rot from flipping cape over head!
-					var c_rot := _sanv(pose.get("cloak_rot", Vector3.ZERO), 4.0)
-					var parent_lean_z := rrot.z + p_rot.z + t_rot.z
-					var world_cape_z := clampf(parent_lean_z * 0.32 + c_rot.z * 0.42, -0.68, 0.18)
-					var local_cape_z := clampf(world_cape_z - parent_lean_z, -0.82, 0.88)
-					node.rotation = Vector3(clampf(c_rot.x, -0.32, 0.32), clampf(c_rot.y, -0.48, 0.48), local_cape_z)
-				else:
-					node.rotation = _sanv(pose.get(pose_key, Vector3.ZERO), 20.0)
+		var fj_arr: Array = rig["_fast_j"]
+		var parent_lean_z := rrot.z + p_rot.z + t_rot.z
+		for item in fj_arr:
+			var jnode: Node3D = item[0]
+			var pkey: String = item[1]
+			var bi: int = int(item[2])
+			var new_rot: Vector3
+			if bool(item[3]):
+				var c_raw: Vector3 = pose["cloak_rot"] if pose.has("cloak_rot") else Vector3.ZERO
+				var c_rot := c_raw if (c_raw.is_finite() and absf(c_raw.x) <= 4.0 and absf(c_raw.y) <= 4.0 and absf(c_raw.z) <= 4.0) else _sanv(c_raw, 4.0)
+				var world_cape_z := clampf(parent_lean_z * 0.32 + c_rot.z * 0.42, -0.68, 0.18)
+				var local_cape_z := clampf(world_cape_z - parent_lean_z, -0.82, 0.88)
+				new_rot = Vector3(clampf(c_rot.x, -0.32, 0.32), clampf(c_rot.y, -0.48, 0.48), local_cape_z)
+			else:
+				var r_raw: Vector3 = pose[pkey] if pose.has(pkey) else Vector3.ZERO
+				new_rot = r_raw if (r_raw.is_finite() and absf(r_raw.x) <= 20.0 and absf(r_raw.y) <= 20.0 and absf(r_raw.z) <= 20.0) else _sanv(r_raw, 20.0)
+			if (item[4] as Vector3).distance_squared_to(new_rot) > 1e-10:
+				item[4] = new_rot
+				jnode.rotation = new_rot
+				if skel != null and bi >= 0:
+					skel.set_bone_pose_rotation(bi, jnode.quaternion)
 
 		var shield = rig.get("shield", null)
-		if is_instance_valid(shield) and shield is Node3D:
-			shield.visible = show_shield
+		if is_instance_valid(shield) and shield is Node3D and (shield as Node3D).visible != show_shield:
+			(shield as Node3D).visible = show_shield
 
+		var lu: Dictionary = rig["_last_u"]
 		var armor_mats = rig.get("armor_mats", [])
 		if armor_mats is Array:
-			for mat in armor_mats:
-				if mat is ShaderMaterial:
-					mat.set_shader_parameter("status_tint", st_vec)
-					mat.set_shader_parameter("status_strength", st_str)
-					mat.set_shader_parameter("hit_flash", h_flash)
+			var d_st_vec := (lu["st_vec"] as Vector3).distance_squared_to(st_vec) > 1e-8
+			var d_st_str := absf(float(lu["st_str"]) - st_str) > 1e-4
+			var d_hf := absf(float(lu["h_flash"]) - h_flash) > 1e-4
+			if d_st_vec or d_st_str or d_hf:
+				lu["st_vec"] = st_vec
+				lu["st_str"] = st_str
+				lu["h_flash"] = h_flash
+				for mat in armor_mats:
+					if mat is ShaderMaterial:
+						if d_st_vec:
+							mat.set_shader_parameter("status_tint", st_vec)
+						if d_st_str:
+							mat.set_shader_parameter("status_strength", st_str)
+						if d_hf:
+							mat.set_shader_parameter("hit_flash", h_flash)
 
 		var cmat = rig.get("cloak_mat", null)
 		if cmat is ShaderMaterial:
-			cmat.set_shader_parameter("wind_gust", c_gust)
-			cmat.set_shader_parameter("cloak_whip", c_whip)
+			var c_dirty := bool(rig.get("_cloak_dirty", false))
+			var d_cg := c_dirty or absf(float(lu["c_gust"]) - c_gust) > 1e-4
+			var d_cw := c_dirty or absf(float(lu["c_whip"]) - c_whip) > 1e-4
+			if d_cg or d_cw:
+				rig["_cloak_dirty"] = false
+				lu["c_gust"] = c_gust
+				lu["c_whip"] = c_whip
+				if d_cg:
+					cmat.set_shader_parameter("wind_gust", c_gust)
+				if d_cw:
+					cmat.set_shader_parameter("cloak_whip", c_whip)
 
 		var wmat = rig.get("weapon_mat", null)
 		if wmat is ShaderMaterial:
-			wmat.set_shader_parameter("ember_glow", w_ember)
-			wmat.set_shader_parameter("ember_color", e_vec)
-			wmat.set_shader_parameter("hit_flash", h_flash)
+			var d_we := absf(float(lu["w_ember"]) - w_ember) > 1e-4
+			var d_ec := (lu["e_vec"] as Vector3).distance_squared_to(e_vec) > 1e-8
+			var d_whf := absf(float(lu.get("w_hf", -1.0)) - h_flash) > 1e-4
+			if d_we or d_ec or d_whf:
+				lu["w_ember"] = w_ember
+				lu["e_vec"] = e_vec
+				lu["w_hf"] = h_flash
+				if d_we:
+					wmat.set_shader_parameter("ember_glow", w_ember)
+				if d_ec:
+					wmat.set_shader_parameter("ember_color", e_vec)
+				if d_whf:
+					wmat.set_shader_parameter("hit_flash", h_flash)
 		return
 
 	# Safe fallback for legacy 2-pivot rig (pre-integration standalone workspace)

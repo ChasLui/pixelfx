@@ -1,6 +1,40 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const MARKER = "<!-- PIXELFX_WEB3D_MOBILE_SHELL -->";
+
+const DPR_HEAD_SCRIPT = `
+<script id="pfx-web3d-dpr">
+(function () {
+  var nativeDpr = window.devicePixelRatio || 1;
+  var params = new URLSearchParams(window.location.search || '');
+  var embedParam = (params.get('embed') || '').toLowerCase();
+  var isEmbed = embedParam === '1' || embedParam === 'true' || embedParam === 'yes' || embedParam === 'on';
+  var dprParam = (params.get('dpr') || '').trim().toLowerCase();
+  var effectiveDpr = nativeDpr;
+  if (dprParam === 'native' || dprParam === 'full') {
+    effectiveDpr = nativeDpr;
+  } else if (dprParam) {
+    var parsed = parseFloat(dprParam);
+    if (isFinite(parsed) && parsed > 0) {
+      effectiveDpr = Math.max(0.5, Math.min(nativeDpr, parsed));
+    }
+  } else {
+    var cap = isEmbed ? 1.25 : 1.5;
+    if (nativeDpr > cap) effectiveDpr = cap;
+  }
+  window.__pfx3dNativeDpr = nativeDpr;
+  window.__pfx3dDpr = effectiveDpr;
+  if (effectiveDpr !== nativeDpr) {
+    try {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        get: function () { return effectiveDpr; }
+      });
+    } catch (e) {}
+  }
+})();
+</script>`;
 
 const MOBILE_CSS = `
 <style id="pfx-web3d-mobile-css">
@@ -23,6 +57,8 @@ html, body {
   width: 100% !important;
   height: 100% !important;
   touch-action: none;
+  will-change: transform;
+  contain: strict;
 }
 #status {
   background: radial-gradient(circle at 50% 42%, #191522 0%, #07060a 72%);
@@ -42,6 +78,7 @@ html, body {
   display: none;
   flex-direction: column;
   justify-content: space-between;
+  contain: layout style;
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #f4ece0;
 }
@@ -57,7 +94,7 @@ html, body {
   align-items: center;
   gap: 8px;
   padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
-  background: linear-gradient(180deg, rgba(7,6,10,0.86) 0%, rgba(7,6,10,0.42) 78%, rgba(7,6,10,0) 100%);
+  background: linear-gradient(180deg, rgba(7,6,10,0.90) 0%, rgba(7,6,10,0.48) 78%, rgba(7,6,10,0) 100%);
 }
 .pfx-icon-btn {
   appearance: none;
@@ -66,10 +103,9 @@ html, body {
   height: 40px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid rgba(200, 162, 83, 0.45);
-  background: rgba(14, 12, 18, 0.84);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(200, 162, 83, 0.48);
+  background: linear-gradient(180deg, rgba(22, 18, 29, 0.92), rgba(12, 10, 16, 0.94));
+  box-shadow: inset 0 1px 0 rgba(231, 200, 126, 0.14);
   color: #e7c87e;
   font-size: 13px;
   font-weight: 600;
@@ -81,7 +117,7 @@ html, body {
   cursor: pointer;
 }
 .pfx-icon-btn:active {
-  background: rgba(200, 162, 83, 0.24);
+  background: rgba(200, 162, 83, 0.26);
   transform: scale(0.97);
 }
 .pfx-title-pill {
@@ -91,10 +127,9 @@ html, body {
   height: 40px;
   padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(200, 162, 83, 0.55);
-  background: rgba(14, 12, 18, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(200, 162, 83, 0.56);
+  background: linear-gradient(180deg, rgba(22, 18, 29, 0.93), rgba(11, 9, 15, 0.95));
+  box-shadow: inset 0 1px 0 rgba(231, 200, 126, 0.16);
   color: #f4ece0;
   text-align: left;
   display: flex;
@@ -211,10 +246,9 @@ html, body {
   height: 34px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid rgba(200, 162, 83, 0.38);
-  background: rgba(14, 12, 18, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(200, 162, 83, 0.40);
+  background: linear-gradient(180deg, rgba(21, 18, 28, 0.91), rgba(11, 9, 15, 0.93));
+  box-shadow: inset 0 1px 0 rgba(231, 200, 126, 0.12);
   color: #d8ccb8;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -224,7 +258,7 @@ html, body {
 }
 .pfx-pill.is-on {
   border-color: rgba(231, 200, 126, 0.78);
-  background: rgba(200, 162, 83, 0.22);
+  background: linear-gradient(180deg, rgba(168, 132, 62, 0.34), rgba(88, 66, 28, 0.36));
   color: #f7e5b4;
 }
 .pfx-pill:active {
@@ -241,9 +275,8 @@ html, body {
   height: 46px;
   border-radius: 7px;
   border: 1px solid rgba(200, 162, 83, 0.54);
-  background: rgba(16, 13, 20, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(180deg, rgba(22, 18, 29, 0.93), rgba(12, 10, 16, 0.95));
+  box-shadow: inset 0 1px 0 rgba(231, 200, 126, 0.14);
   color: #f4ece0;
   font-size: 13px;
   font-weight: 600;
@@ -297,9 +330,8 @@ html, body {
   max-height: 70dvh;
   display: flex;
   flex-direction: column;
-  background: rgba(12, 10, 16, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(180deg, rgba(18, 15, 24, 0.98), rgba(10, 8, 14, 0.99));
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(231, 200, 126, 0.18);
   border-top: 1px solid rgba(231, 200, 126, 0.62);
   border-left: 1px solid rgba(200, 162, 83, 0.32);
   border-right: 1px solid rgba(200, 162, 83, 0.32);
@@ -519,11 +551,17 @@ ${MARKER}
   var state = {
     num: 1, total: 244, id: '', cat: '', theme: '', dur: 1.0,
     phys: true, intel_enabled: true, intel_profile: '', intel_agents: 0, intel_hits: 0, intel_evasions: 0,
-    actcam: true, stress: false, deb: 0, spk: 0, cnt: 0,
+    actcam: true, stress: false, deb: 0, spk: 0, cnt: 0, fps: 0, prims: 0,
     ids: [], categories: []
   };
   var activeCat = 'all';
   var toastTimer = 0;
+  var mobileActive = false;
+  var hudHidden = false;
+  var prevUI = {
+    num: null, fxid: null, sub: null,
+    phys: null, intel: null, actcam: null, stress: null, total: null
+  };
 
   function isMobileMode() {
     if (uiParam === 'mobile') return true;
@@ -532,11 +570,16 @@ ${MARKER}
   }
 
   function syncMode() {
-    root.classList.toggle('is-active', isMobileMode());
+    var next = isMobileMode();
+    if (next !== mobileActive) {
+      mobileActive = next;
+      root.classList.toggle('is-active', mobileActive);
+      if (mobileActive && !hudHidden) flushUI();
+    }
   }
   syncMode();
-  window.addEventListener('resize', syncMode);
-  window.addEventListener('orientationchange', function () { setTimeout(syncMode, 120); });
+  window.addEventListener('resize', syncMode, { passive: true });
+  window.addEventListener('orientationchange', function () { setTimeout(syncMode, 120); }, { passive: true });
 
   function showToast(msg) {
     if (!toastEl || !msg) return;
@@ -633,6 +676,61 @@ ${MARKER}
     if (drawerBg) drawerBg.classList.remove('is-open');
   }
 
+  function flushUI() {
+    if (!mobileActive || hudHidden) return;
+    var numText = state.stress ? 'STRESS' : pad3(state.num);
+    if (numEl && prevUI.num !== numText) {
+      prevUI.num = numText;
+      numEl.textContent = numText;
+    }
+    var fxidText = state.stress ? 'Web Stress Mode (36 FX)' : (state.id || 'Loading…');
+    if (fxidEl && prevUI.fxid !== fxidText) {
+      prevUI.fxid = fxidText;
+      fxidEl.textContent = fxidText;
+    }
+    if (subEl) {
+      var subText;
+      if (state.stress) {
+        subText = '36 concurrent 3D FX · ' + (state.fps || 0) + ' FPS · ' + (state.prims || 0) + ' prims';
+      } else {
+        var physTag = state.phys ? ('Phys ' + state.deb + 'd/' + state.spk + 's/' + state.cnt + 'c') : 'Phys OFF';
+        var aiTag = state.intel_enabled
+          ? ('AI ' + (state.intel_profile ? (state.intel_profile + ' ') : '') + state.intel_agents + 'a/' + state.intel_hits + 'h')
+          : 'AI OFF';
+        subText = (state.cat || 'fx') + ' · ' + Number(state.dur || 0).toFixed(2) + 's · ' + aiTag + ' · ' + physTag;
+      }
+      if (prevUI.sub !== subText) {
+        prevUI.sub = subText;
+        subEl.textContent = subText;
+      }
+    }
+    if (physBtn && prevUI.phys !== state.phys) {
+      prevUI.phys = state.phys;
+      physBtn.textContent = state.phys ? 'Phys: ON' : 'Phys: OFF';
+      physBtn.classList.toggle('is-on', state.phys);
+    }
+    if (intelBtn && prevUI.intel !== state.intel_enabled) {
+      prevUI.intel = state.intel_enabled;
+      intelBtn.textContent = state.intel_enabled ? 'AI: ON' : 'AI: OFF';
+      intelBtn.classList.toggle('is-on', state.intel_enabled);
+    }
+    if (camBtn && prevUI.actcam !== state.actcam) {
+      prevUI.actcam = state.actcam;
+      camBtn.textContent = state.actcam ? 'Cam: ON' : 'Cam: OFF';
+      camBtn.classList.toggle('is-on', state.actcam);
+    }
+    if (stressBtn && prevUI.stress !== state.stress) {
+      prevUI.stress = state.stress;
+      stressBtn.textContent = state.stress ? 'Stress: ON' : 'Stress';
+      stressBtn.classList.toggle('is-on', state.stress);
+    }
+    var totalVal = state.total || 244;
+    if (listBtn && prevUI.total !== totalVal) {
+      prevUI.total = totalVal;
+      listBtn.textContent = '☰ ' + totalVal;
+    }
+  }
+
   function updateUI(s) {
     if (!s) return;
     if (Array.isArray(s.ids) && s.ids.length) state.ids = s.ids;
@@ -654,37 +752,9 @@ ${MARKER}
     state.deb = s.deb || 0;
     state.spk = s.spk || 0;
     state.cnt = s.cnt || 0;
-
-    if (numEl) numEl.textContent = state.stress ? 'STRESS' : pad3(state.num);
-    if (fxidEl) fxidEl.textContent = state.stress ? 'Web Stress Mode (36 FX)' : (state.id || 'Loading…');
-    if (subEl) {
-      if (state.stress) {
-        subEl.textContent = '36 concurrent 3D FX · ' + (s.fps || 0) + ' FPS · ' + (s.prims || 0) + ' prims';
-      } else {
-        var physTag = state.phys ? ('Phys ' + state.deb + 'd/' + state.spk + 's/' + state.cnt + 'c') : 'Phys OFF';
-        var aiTag = state.intel_enabled
-          ? ('AI ' + (state.intel_profile ? (state.intel_profile + ' ') : '') + state.intel_agents + 'a/' + state.intel_hits + 'h')
-          : 'AI OFF';
-        subEl.textContent = (state.cat || 'fx') + ' · ' + Number(state.dur || 0).toFixed(2) + 's · ' + aiTag + ' · ' + physTag;
-      }
-    }
-    if (physBtn) {
-      physBtn.textContent = state.phys ? 'Phys: ON' : 'Phys: OFF';
-      physBtn.classList.toggle('is-on', state.phys);
-    }
-    if (intelBtn) {
-      intelBtn.textContent = state.intel_enabled ? 'AI: ON' : 'AI: OFF';
-      intelBtn.classList.toggle('is-on', state.intel_enabled);
-    }
-    if (camBtn) {
-      camBtn.textContent = state.actcam ? 'Cam: ON' : 'Cam: OFF';
-      camBtn.classList.toggle('is-on', state.actcam);
-    }
-    if (stressBtn) {
-      stressBtn.textContent = state.stress ? 'Stress: ON' : 'Stress';
-      stressBtn.classList.toggle('is-on', state.stress);
-    }
-    if (listBtn) listBtn.textContent = '☰ ' + (state.total || 244);
+    state.fps = s.fps || 0;
+    state.prims = s.prims || 0;
+    flushUI();
   }
 
   window.__pfx3dOnState = updateUI;
@@ -758,8 +828,15 @@ ${MARKER}
   closeDrawerBtn.addEventListener('click', closeDrawer);
   drawerBg.addEventListener('click', function (e) { if (e.target === drawerBg) closeDrawer(); });
   searchEl.addEventListener('input', renderList);
-  hideHudBtn.addEventListener('click', function () { root.classList.add('is-hud-hidden'); });
-  showHudBtn.addEventListener('click', function () { root.classList.remove('is-hud-hidden'); });
+  hideHudBtn.addEventListener('click', function () {
+    hudHidden = true;
+    root.classList.add('is-hud-hidden');
+  });
+  showHudBtn.addEventListener('click', function () {
+    hudHidden = false;
+    root.classList.remove('is-hud-hidden');
+    flushUI();
+  });
 
   // Prevent touch/pointer/keyboard interaction inside mobile controls from leaking to WebGL canvas
   ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointermove', 'wheel'].forEach(function (ev) {
@@ -788,18 +865,38 @@ ${MARKER}
 
 export function injectWeb3dMobileShell(htmlPath) {
   let html = readFileSync(htmlPath, "utf8");
-  if (html.includes(MARKER)) return;
+  const hasMarker = html.includes(MARKER);
+  const hasSideWasmFile = existsSync(join(dirname(htmlPath), "index.side.wasm"));
+  const hasWasmPreload = /<link\s+[^>]*rel="preload"[^>]*href="index\.wasm"/i.test(html);
+  const hasSideWasmPreload = !hasSideWasmFile || /<link\s+[^>]*rel="preload"[^>]*href="index\.side\.wasm"/i.test(html);
+  const hasPckPreload = /<link\s+[^>]*rel="preload"[^>]*href="index\.pck"/i.test(html);
+  if (hasMarker && hasWasmPreload && hasSideWasmPreload && hasPckPreload) return;
 
-  html = html.replace(
-    /<meta\s+name="viewport"[^>]*>/i,
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">'
-  );
+  const missingPreloads =
+    (hasWasmPreload ? "" : '\n\t\t<link rel="preload" href="index.wasm" as="fetch" crossorigin>') +
+    (hasSideWasmPreload ? "" : '\n\t\t<link rel="preload" href="index.side.wasm" as="fetch" crossorigin>') +
+    (hasPckPreload ? "" : '\n\t\t<link rel="preload" href="index.pck" as="fetch" crossorigin>');
 
-  if (html.includes("</head>")) {
-    html = html.replace("</head>", `${MOBILE_CSS}\n\t</head>`);
-  }
-  if (html.includes("</body>")) {
-    html = html.replace("</body>", `${MOBILE_HTML_JS}\n\t</body>`);
+  if (!hasMarker) {
+    const viewportMeta = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">';
+    if (/<meta\s+name="viewport"[^>]*>/i.test(html)) {
+      html = html.replace(/<meta\s+name="viewport"[^>]*>/i, `${viewportMeta}${missingPreloads}${DPR_HEAD_SCRIPT}`);
+    } else if (html.includes("<head>")) {
+      html = html.replace("<head>", `<head>\n\t${viewportMeta}${missingPreloads}${DPR_HEAD_SCRIPT}`);
+    }
+
+    if (html.includes("</head>")) {
+      html = html.replace("</head>", `${MOBILE_CSS}\n\t</head>`);
+    }
+    if (html.includes("</body>")) {
+      html = html.replace("</body>", `${MOBILE_HTML_JS}\n\t</body>`);
+    }
+  } else if (missingPreloads) {
+    if (/<meta\s+name="viewport"[^>]*>/i.test(html)) {
+      html = html.replace(/<meta\s+name="viewport"[^>]*>/i, (m) => `${m}${missingPreloads}`);
+    } else if (html.includes("<head>")) {
+      html = html.replace("<head>", `<head>${missingPreloads}`);
+    }
   }
   writeFileSync(htmlPath, html, "utf8");
 }

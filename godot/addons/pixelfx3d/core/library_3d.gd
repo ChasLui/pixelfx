@@ -92,16 +92,10 @@ static func spec_of(id: String) -> Dictionary:
 		return _spec[id]
 	var s := script_of(id)
 	var sp: Dictionary = {}
-	if s != null:
-		var has_spec := false
-		for minfo in s.get_script_method_list():
-			if str(minfo.get("name", "")) == "spec":
-				has_spec = true
-				break
-		if has_spec:
-			var out = s.call("spec")
-			if out is Dictionary:
-				sp = out
+	if s != null and s.has_method("spec"):
+		var out = s.call("spec")
+		if out is Dictionary:
+			sp = out
 	_spec[id] = sp
 	return sp
 

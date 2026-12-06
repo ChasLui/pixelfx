@@ -33,14 +33,41 @@ function el(tag, props = {}, kids = []) {
   return e;
 }
 
+// ---- batched imageRendering measurement (eliminates forced reflows across 244 tiles)
+const pendingMeasure = new Set();
+function flushImageRendering() {
+  if (!pendingMeasure.size) return;
+  const list = Array.from(pendingMeasure);
+  pendingMeasure.clear();
+  const dpr = window.devicePixelRatio || 1;
+  // Phase 1: batch all layout reads
+  const widths = new Float64Array(list.length);
+  for (let i = 0; i < list.length; i++) {
+    widths[i] = list[i].canvas.getBoundingClientRect().width * dpr;
+  }
+  // Phase 2: batch all style writes
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const next = widths[i] && widths[i] < p.W ? "auto" : "";
+    if (p._ir !== next) {
+      p._ir = next;
+      p.canvas.style.imageRendering = next;
+    }
+  }
+}
+
 // ---- a live effect on a 2D canvas, at an integer scale that fits the stage
 class Player {
-  constructor(canvas, fx, aspect, pad) {
-    Object.assign(this, { canvas, fx, ctx: canvas.getContext("2d"), opts: {}, flip: false, actor: true, physics: true, actcam: true, speed: 1, playing: true });
+  constructor(canvas, fx, aspect, pad, { opaque = false, deferMeasure = false } = {}) {
+    const wantOpaque = opaque && fx.meta.bg !== "none";
+    const ctx = wantOpaque
+      ? (canvas.getContext("2d", { alpha: false, desynchronized: true }) ?? canvas.getContext("2d", { alpha: false }) ?? canvas.getContext("2d"))
+      : canvas.getContext("2d");
+    Object.assign(this, { canvas, fx, ctx, opts: {}, flip: false, actor: true, physics: true, actcam: true, speed: 1, playing: true, _ir: "" });
     this.bg = fx.meta.bg;
-    this.layout(aspect, pad);
+    this.layout(aspect, pad, deferMeasure);
   }
-  layout(aspect, pad) {
+  layout(aspect, pad, deferMeasure = false) {
     Object.assign(this, { aspect, pad });
     const acted = this.acted, b = acted ? { ...actBounds(this.fx.mod) } : null;
     if (b) b.y1 = Math.min(b.y1, 22);
@@ -51,8 +78,16 @@ class Player {
     this.y = acted ? Math.max(oy + 2, this.H - b.y1 - 2) : Math.floor((this.H - h) / 2) + oy;
     this.canvas.width = this.W;
     this.canvas.height = this.H;
-    const shown = this.canvas.getBoundingClientRect().width * devicePixelRatio;
-    this.canvas.style.imageRendering = shown && shown < this.W ? "auto" : "";
+    if (deferMeasure) {
+      pendingMeasure.add(this);
+    } else {
+      const shown = this.canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+      const next = shown && shown < this.W ? "auto" : "";
+      if (this._ir !== next) {
+        this._ir = next;
+        this.canvas.style.imageRendering = next;
+      }
+    }
     this.frame = createFrame(this.W, this.H);
     this.img = this.ctx.createImageData(this.W, this.H);
     this.setBg(this.bg);
@@ -156,6 +191,8 @@ function wireHero() {
 // ---- tiles & 3D/2D card preview mode
 const tiles = [];
 const tileByFig = new Map();
+const tileByFx = new Map();
+const visible2dTiles = new Set();
 const sections = [];
 let tileMode = "3d";
 let fallback2dCount = 0;
@@ -164,19 +201,30 @@ try {
   if (savedMode === "2d" || savedMode === "3d") tileMode = savedMode;
 } catch { /* ignore storage restrictions */ }
 
-function ensurePlayer(t) {
+function ensurePlayer(t, deferMeasure = false) {
   if (t.player) return t.player;
-  t.player = isScreen(t.fx) ? new Player(t.cv, t.fx, 16 / 9, 1) : new Player(t.cv, t.fx, 6 / 5, 1.25);
+  const opts = { opaque: true, deferMeasure };
+  t.player = isScreen(t.fx) ? new Player(t.cv, t.fx, 16 / 9, 1, opts) : new Player(t.cv, t.fx, 6 / 5, 1.25, opts);
   if (reduced) t.player.seek(t.fx.meta.duration * 0.4);
   return t.player;
 }
 
-function applyTileVisual(t) {
+function updateTileActive(t, deferMeasure = false) {
+  const active = (tileMode === "2d" || t.fallback2d) && t.visible && !t.fig.hidden;
+  if (active) {
+    visible2dTiles.add(t);
+    ensurePlayer(t, deferMeasure);
+  } else {
+    visible2dTiles.delete(t);
+  }
+}
+
+function applyTileVisual(t, deferMeasure = false) {
   const show2d = tileMode === "2d" || t.fallback2d;
   t.img.hidden = show2d;
   t.cv.hidden = !show2d;
   t.fig.classList.toggle("is-2d-fallback", tileMode === "3d" && t.fallback2d);
-  if (show2d && t.visible && !t.fig.hidden) ensurePlayer(t);
+  updateTileActive(t, deferMeasure);
 }
 
 function setTileMode(mode, persist = true) {
@@ -189,7 +237,17 @@ function setTileMode(mode, persist = true) {
   if (persist) {
     try { sessionStorage.setItem(TILE_MODE_KEY, tileMode); } catch { /* ignore */ }
   }
-  for (const t of tiles) applyTileVisual(t);
+  // Phase 1: toggle visibility without forcing layout inside loop
+  for (const t of tiles) {
+    const show2d = tileMode === "2d" || t.fallback2d;
+    t.img.hidden = show2d;
+    t.cv.hidden = !show2d;
+    t.fig.classList.toggle("is-2d-fallback", tileMode === "3d" && t.fallback2d);
+  }
+  // Phase 2: activate visible 2D players and batch-measure once
+  for (const t of tiles) updateTileActive(t, true);
+  flushImageRendering();
+  syncLoop();
 }
 
 function wireTileMode() {
@@ -251,15 +309,17 @@ function build() {
         if (t.fallback2d) return;
         t.fallback2d = true;
         fallback2dCount++;
-        applyTileVisual(t);
+        applyTileVisual(t, false);
+        syncLoop();
       });
       fig.addEventListener("click", () => openDetail(fx));
       fig.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(fx)));
-      fig.addEventListener("pointerenter", () => (t.hover = true));
-      fig.addEventListener("pointerleave", () => (t.hover = false));
+      fig.addEventListener("pointerenter", () => { t.hover = true; if (reduced) syncLoop(); });
+      fig.addEventListener("pointerleave", () => { t.hover = false; if (reduced) syncLoop(); });
       grid.append(fig);
       tiles.push(t);
       tileByFig.set(fig, t);
+      tileByFx.set(fx, t);
     }
     main.append(sec);
   }
@@ -268,8 +328,10 @@ function build() {
       const t = tileByFig.get(e.target);
       if (!t) continue;
       t.visible = e.isIntersecting;
-      if (t.visible && (tileMode === "2d" || t.fallback2d)) ensurePlayer(t);
+      updateTileActive(t, true);
     }
+    flushImageRendering();
+    syncLoop();
   }, { rootMargin: "200px" });
   tiles.forEach((t) => io.observe(t.fig));
 }
@@ -304,16 +366,18 @@ function filter() {
   for (const s of sections) {
     let any = false;
     for (const fx of s.list) {
-      const t = tiles.find((x) => x.fx === fx);
+      const t = tileByFx.get(fx);
       const hit = (state.cat === "all" || state.cat === s.c.id) && (!q || [fx.id, `#${fx.num}`, `#${String(fx.num).padStart(3, "0")}`, fx.name, fx.meta.desc, ...fx.meta.tags].join(" ").toLowerCase().includes(q));
       t.fig.hidden = !hit;
-      if (hit && t.visible && (tileMode === "2d" || t.fallback2d)) ensurePlayer(t);
+      updateTileActive(t, true);
       any ||= hit;
       shown += hit;
     }
     s.sec.hidden = !any;
   }
   $("#none").hidden = shown > 0;
+  flushImageRendering();
+  syncLoop();
 }
 
 // ---- detail modal & 3-engine bridge (godot3d / godot2d / canvas)
@@ -383,8 +447,8 @@ async function openDetail(fx) {
     return b;
   }));
 
-  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); syncGodot(); }, b === m.bg, "bg")));
-  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; code(detail.fx); syncGodot(); }, s === 1, "speed")));
+  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); syncGodot(); syncLoop(); }, b === m.bg, "bg")));
+  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; code(detail.fx); syncGodot(); syncLoop(); }, s === 1, "speed")));
   const pal = $("#d-pal");
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
   pal.value = "";
@@ -404,8 +468,10 @@ async function openDetail(fx) {
   const pick = (prefs.engine && engines.find((e) => e.id === prefs.engine && e.ok)?.id)
     ?? (godot3dOk ? "godot3d" : godot2dOk ? "godot2d" : "canvas");
   setEngine(pick);
+  document.body.classList.add("is-modal-open");
   if (!d.open) d.showModal();
   d.scrollTop = 0;
+  syncLoop();
 }
 
 function buildGodot3dUrl(fx, { embed = false, physics = true, actcam = true } = {}) {
@@ -495,6 +561,7 @@ function setEngine(engine) {
 
   if (!prefs.langLocked) prefs.lang = defaultLangForEngine(engine);
   code(detail.fx);
+  syncLoop();
 }
 
 function godot3dSend(restart = false) {
@@ -672,6 +739,7 @@ function wireDetail() {
   $("#d-close").addEventListener("click", () => d.close());
   d.addEventListener("close", () => {
     if (d.open) return;
+    document.body.classList.remove("is-modal-open");
     // Pause 3D WebGL2 Boss Arena while keeping its WASM instance warm for instant reopening
     pauseGodot3d();
     const g2 = $("#d-godot");
@@ -680,6 +748,7 @@ function wireDetail() {
     delete g2.dataset.url;
     $("#d-godot3d").hidden = true;
     detail = null;
+    syncLoop();
   });
   d.addEventListener("click", (e) => e.target === d && d.close());
   $("#d-godot").addEventListener("load", () => godot2dSend(true));
@@ -690,10 +759,12 @@ function wireDetail() {
     e.target.setAttribute("aria-pressed", String(detail.playing));
     e.target.textContent = detail.playing ? "pause" : "play";
     syncGodot();
+    syncLoop();
   });
   $("#d-again").addEventListener("click", () => {
     detail.restart();
     syncGodot(true);
+    syncLoop();
   });
   $("#d-flip").addEventListener("click", (e) => {
     detail.flip = !detail.flip;
@@ -701,6 +772,7 @@ function wireDetail() {
     detail.restart();
     code(detail.fx);
     syncGodot();
+    syncLoop();
   });
   $("#d-actor").addEventListener("click", (e) => {
     detail.actor = !detail.actor;
@@ -709,6 +781,7 @@ function wireDetail() {
     if (detail.engine !== "godot3d" && detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
     detail.dirty = true;
     syncGodot();
+    syncLoop();
   });
   $("#d-physics").addEventListener("click", (e) => {
     if (!detail) return;
@@ -746,6 +819,7 @@ function wireDetail() {
     detail.restart();
     code(detail.fx);
     syncGodot(true);
+    syncLoop();
   });
   $("#d-pal").addEventListener("change", (e) => {
     if (e.target.value) detail.opts.palette = PAL[e.target.value];
@@ -753,6 +827,7 @@ function wireDetail() {
     detail.restart();
     code(detail.fx);
     syncGodot(true);
+    syncLoop();
   });
   $("#d-gd3d").addEventListener("click", () => {
     prefs.lang = "gd3d";
@@ -841,21 +916,53 @@ function applyInitialDeepLink() {
   if (target) openDetail(target);
 }
 
-// ---- the clock
-let last = performance.now();
+// ---- on-demand clock (zero idle rAFs in 3D mode, hidden tab, or Godot iframe engines)
+let rafId = 0;
+let last = 0;
+
+function needsLoop() {
+  if (document.hidden) return false;
+  if (detail) {
+    return detail.engine === "canvas" && (detail.playing || detail.dirty);
+  }
+  if (tileMode !== "2d" && fallback2dCount === 0) return false;
+  if (visible2dTiles.size === 0) return false;
+  if (reduced) {
+    for (const t of visible2dTiles) {
+      if (t.hover || t.player?.dirty) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+function syncLoop() {
+  if (needsLoop()) {
+    if (!rafId) {
+      last = performance.now();
+      rafId = requestAnimationFrame(frameLoop);
+    }
+  } else if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+}
+
 function frameLoop(now) {
+  rafId = 0;
+  if (!needsLoop()) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (detail) {
     if (detail.engine === "canvas") detail.tick(dt);
-  } else if (tileMode === "2d" || fallback2dCount > 0) {
-    for (const t of tiles) {
-      if ((tileMode === "2d" || t.fallback2d) && t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) {
+  } else {
+    for (const t of visible2dTiles) {
+      if (t.player && (!reduced || t.hover || t.player.dirty)) {
         t.player.tick(dt);
       }
     }
   }
-  requestAnimationFrame(frameLoop);
+  if (needsLoop()) rafId = requestAnimationFrame(frameLoop);
 }
 
 wireHero();
@@ -869,5 +976,6 @@ $("#q").addEventListener("input", (e) => {
 });
 setCat(location.hash.slice(1) || "all", true);
 addEventListener("hashchange", () => setCat(location.hash.slice(1) || "all", true));
+document.addEventListener("visibilitychange", syncLoop);
 applyInitialDeepLink();
-requestAnimationFrame(frameLoop);
+syncLoop();
