@@ -4,7 +4,7 @@ Pixel art effects in `src/fx/<category>/<name>.js` with 1:1 Godot 4.7 2D ports i
 
 - Types & API signatures: `src/core/types.d.ts` and `src/core/index.js`
 - Scripts & checks (2D): `package.json` (`npm run check:all`, `node tools/check.mjs <id>`, `node tools/check-godot.mjs --parse <id>`, `node tools/godot-diff.mjs [--act] <id>`, `node tools/index.mjs`, `node tools/render.mjs <id>`, `node tools/act.mjs <id>`)
-- Scripts & checks (Godot 3D): `docs/GODOT_3D.md`, `npm run build:native3d`, `npm run check:godot3d`, `npm run check:godot3d:native`, `npm run bench:godot3d`, `node tools/bench-godot3d.mjs --metal`
+- Scripts & checks (Godot 3D & site): `docs/GODOT_3D.md`, `npm run build:native3d`, `npm run build:godot-web3d`, `npm run check:godot3d`, `npm run check:godot3d:native`, `npm run bench:godot3d`, `node tools/bench-godot3d.mjs --metal`, `npm run gallery` (`gallery/index.html`, `gallery/docs.html`)
 - Godot JS↔GDScript semantic traps: `godot/PORTING.md`
 
 ## Visual craft bar

@@ -1,18 +1,21 @@
-// The gallery: every effect playing live from its own code. Tiles start when they scroll into view; a click
-// opens one effect with its options, a sprite sheet and the code to use it.
+// The gallery: 244 Elden Ring-style 3D & 2D code-driven effects.
+// Tiles animate live on 2D Canvas as they scroll into view; clicking any relic opens the detail
+// chamber with the live Godot 4.7 3D WebGL2 Boss Arena, Godot 2D Web, and Canvas 2D engines.
 
 import { effects, categories } from "../src/fx/index.js";
 import { createFrame, clearFrame, createFx, createAct, actBounds, composite, backdrop, drawActor, painterFor, stockActor, actorAlphaOf, PAL, BACKDROPS } from "../src/core/index.js";
 
 const REPO = "https://github.com/ChasLui/pixelfx";
-// godot first: the detail stage renders the GDScript port, the code says GDScript; the canvas engine and the
-// JavaScript snippet stay one click away. Tiles stay on canvas: one Godot runtime per tile is not affordable.
-const prefs = { engine: "godot", lang: "gd" };
-const godotReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+const prefs = { engine: null, lang: null, langLocked: false };
+const godot3dReady = fetch("godot3d/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+const godot2dReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+
 const FX = Object.entries(effects).map(([id, mod]) => {
   const meta = { fps: 30, bg: "dark", loop: false, duration: 1, tags: [], options: {}, ...mod.meta };
   return { id, cat: id.split("/")[0], name: meta.name, mod: { ...mod, meta }, meta };
 });
+const FX_BY_ID = new Map(FX.map((f) => [f.id, f]));
+
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // full-screen effects (transitions, weather, impact frames) fill a 16:9 stage edge to edge instead of floating in it
 const isScreen = (fx) => fx.meta.size[0] >= 320 && Math.abs(fx.meta.size[0] / fx.meta.size[1] - 16 / 9) < 0.05;
@@ -23,29 +26,24 @@ function el(tag, props = {}, kids = []) {
   return e;
 }
 
-// ---- a live effect on a canvas, at an integer scale that fits the stage
+// ---- a live effect on a 2D canvas, at an integer scale that fits the stage
 class Player {
   constructor(canvas, fx, aspect, pad) {
     Object.assign(this, { canvas, fx, ctx: canvas.getContext("2d"), opts: {}, flip: false, actor: true, speed: 1, playing: true });
     this.bg = fx.meta.bg;
     this.layout(aspect, pad);
   }
-  // the art-pixel stage: the effect's canvas plus some room, stretched to the tile's aspect; CSS scales it up
   layout(aspect, pad) {
     Object.assign(this, { aspect, pad });
-    // an act needs room for the whole performance, not just the effect's canvas
     const acted = this.acted, b = acted ? { ...actBounds(this.fx.mod) } : null;
-    // an act happens above the floor: don't spend the tile on bricks
     if (b) b.y1 = Math.min(b.y1, 22);
     const [w, h] = acted ? [b.x1 - b.x0, b.y1 - b.y0] : this.fx.meta.size, [ox, oy] = acted ? [-b.x0, -b.y0] : this.fx.meta.origin;
     this.W = Math.ceil(Math.max(w * (acted ? Math.min(pad, 1.1) : pad), h * (acted ? Math.min(pad, 1.1) : pad) * aspect));
     this.H = Math.ceil(this.W / aspect);
     this.x = Math.floor((this.W - w) / 2) + ox;
-    // an act stands near the bottom of its tile, with the room above it
     this.y = acted ? Math.max(oy + 2, this.H - b.y1 - 2) : Math.floor((this.H - h) / 2) + oy;
     this.canvas.width = this.W;
     this.canvas.height = this.H;
-    // shrinking pixel art nearest-neighbour drops whole 1 px lines; smooth it only when it has to shrink
     const shown = this.canvas.getBoundingClientRect().width * devicePixelRatio;
     this.canvas.style.imageRendering = shown && shown < this.W ? "auto" : "";
     this.frame = createFrame(this.W, this.H);
@@ -58,7 +56,6 @@ class Player {
     this.bgBuf = kind === "none" ? null : backdrop(kind, this.W, this.H, this.y);
     this.dirty = true;
   }
-  // an effect with an act plays it, unless the character is switched off
   get acted() {
     return !!this.fx.mod.act && this.actor;
   }
@@ -108,6 +105,47 @@ class Player {
   }
 }
 
+// ---- hero showcase interactions
+function wireHero() {
+  const hero = $("#hero"), body = $("#hero-body"), toggle = $("#hero-toggle");
+  if (hero && body && toggle) {
+    const applyFold = (folded) => {
+      body.hidden = folded;
+      hero.classList.toggle("is-collapsed", folded);
+      toggle.setAttribute("aria-expanded", String(!folded));
+      toggle.textContent = folded ? "expand 3d showcase" : "fold showcase";
+    };
+    try {
+      if (sessionStorage.getItem("pixelfx_hero_folded") === "1") applyFold(true);
+    } catch { /* ignore storage restrictions */ }
+    toggle.addEventListener("click", () => {
+      const folded = !body.hidden;
+      applyFold(folded);
+      try { sessionStorage.setItem("pixelfx_hero_folded", folded ? "1" : "0"); } catch { /* ignore */ }
+    });
+  }
+  document.querySelectorAll("[data-spotlight]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fx = FX_BY_ID.get(btn.dataset.spotlight);
+      if (fx) openDetail(fx);
+    });
+  });
+  const plate = $("#hero-plate");
+  if (plate) {
+    const openShowcase = () => {
+      const fx = FX_BY_ID.get("explosions/nuke") ?? FX_BY_ID.get("shadow/dark-explosion");
+      if (fx) openDetail(fx);
+    };
+    plate.addEventListener("click", openShowcase);
+    plate.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openShowcase();
+      }
+    });
+  }
+}
+
 // ---- tiles
 const tiles = [];
 const sections = [];
@@ -118,12 +156,21 @@ function build() {
     const list = FX.filter((f) => f.cat === c.id);
     if (!list.length) continue;
     const grid = el("div", { className: "grid" });
-    const sec = el("section", { id: c.id }, [el("div", { className: "section-head" }, [el("h2", { textContent: c.name + "." }), el("p", { textContent: c.blurb })]), grid]);
+    const sec = el("section", { id: c.id }, [
+      el("div", { className: "section-head" }, [
+        el("h2", { textContent: c.name }),
+        el("p", { textContent: c.blurb }),
+      ]),
+      grid,
+    ]);
     sections.push({ c, sec, list });
     for (const fx of list) {
       const cv = el("canvas", { ariaLabel: fx.name });
       const b = fx.mod.act ? actBounds(fx.mod) : null, [fw, fh] = b ? [b.x1 - b.x0, b.y1 - b.y0] : fx.meta.size;
-      const fig = el("figure", { className: isScreen(fx) ? "tile big screen" : fw > 200 || fh > 170 || (b && (fw > 130 || fx.mod.act.target || fx.mod.act.targets)) ? "tile big" : "tile", tabIndex: 0 }, [
+      const fig = el("figure", {
+        className: isScreen(fx) ? "tile big screen" : fw > 200 || fh > 170 || (b && (fw > 130 || fx.mod.act.target || fx.mod.act.targets)) ? "tile big" : "tile",
+        tabIndex: 0,
+      }, [
         el("div", { className: "stage" }, cv),
         el("figcaption", {}, [el("b", { textContent: fx.name }), el("small", { textContent: fx.meta.loop ? "loop" : `${+fx.meta.duration.toFixed(2)}s` })]),
       ]);
@@ -168,7 +215,11 @@ function setCat(id, fromHash = false) {
   document.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cat === state.cat)));
   if (!fromHash) history.replaceState(null, "", state.cat === "all" ? location.pathname : "#" + state.cat);
   filter();
-  if (!fromHash) window.scrollTo({ top: 0 });
+  if (!fromHash) {
+    const bar = $(".bar");
+    const top = bar ? Math.max(0, bar.getBoundingClientRect().top + window.scrollY - 8) : 0;
+    window.scrollTo({ top: state.cat === "all" ? 0 : top });
+  }
 }
 function filter() {
   const q = state.q.trim().toLowerCase();
@@ -187,8 +238,22 @@ function filter() {
   $("#none").hidden = shown > 0;
 }
 
-// ---- detail
-let detail = null, godotOk = null;
+// ---- detail modal & 3-engine bridge (godot3d / godot2d / canvas)
+let detail = null, godot3dOk = null, godot2dOk = null, last3dFxId = "";
+
+function defaultLangForEngine(engine) {
+  if (engine === "godot3d") return "gd3d";
+  if (engine === "godot2d") return "gd";
+  return "js";
+}
+
+function showEngineNote(msg) {
+  const note = $("#d-engine-note");
+  if (!note) return;
+  note.textContent = msg || "";
+  note.hidden = !msg;
+}
+
 async function openDetail(fx) {
   const d = $("#detail");
   const big = $("#big"), screen = isScreen(fx);
@@ -200,60 +265,179 @@ async function openDetail(fx) {
   $("#d-desc").textContent = m.desc;
   const frames = Math.round(m.duration * m.fps) + (m.loop ? 0 : 1);
   $("#d-facts").replaceChildren(
-    ...[["kind", m.loop ? "loop" : "one-shot"], ["length", `${+m.duration.toFixed(2)} s, ${frames} frames at ${m.fps} fps`], ...(fx.mod.act ? [["acted", actFacts(fx.mod)]] : []), ["canvas", `${m.size[0]} × ${m.size[1]} px`], ["tags", m.tags.join(", ")]].flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]),
+    ...[
+      ["kind", m.loop ? "loop" : "one-shot"],
+      ["length", `${+m.duration.toFixed(2)} s, ${frames} frames at ${m.fps} fps`],
+      ...(fx.mod.act ? [["acted", actFacts(fx.mod)]] : []),
+      ["canvas", `${m.size[0]} × ${m.size[1]} px (2D) · 3D procedural`],
+      ["tags", m.tags.join(", ")],
+    ].flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]),
   );
-  // controls
-  $("#d-engine").replaceChildren(...["godot", "canvas"].map((id) => {
-    const b = el("button", { className: "btn", type: "button", textContent: id });
-    b.dataset.engine = id;
+
+  if (godot3dOk === null || godot2dOk === null) {
+    [godot3dOk, godot2dOk] = await Promise.all([godot3dReady, godot2dReady]);
+  }
+
+  const engines = [
+    { id: "godot3d", label: "godot 3d", ok: godot3dOk, hint: "Godot 3D WebGL2 Boss Arena is not exported on this host yet — run `npm run build:godot-web3d` to build `dist/gallery/godot3d/`." },
+    { id: "godot2d", label: "godot 2d", ok: godot2dOk, hint: "Godot 2D Web export is not built on this host yet — run `npm run build:godot-web` to build `dist/gallery/godot/`." },
+    { id: "canvas", label: "canvas 2d", ok: true, hint: "" },
+  ];
+
+  $("#d-engine").replaceChildren(...engines.map((eng) => {
+    const b = el("button", { className: "btn", type: "button", textContent: eng.label });
+    b.dataset.engine = eng.id;
+    if (!eng.ok) {
+      b.dataset.avail = "false";
+      b.title = eng.hint;
+    }
     b.addEventListener("click", () => {
-      prefs.engine = id;
-      setEngine(id);
+      if (!eng.ok) {
+        showEngineNote(eng.hint);
+        return;
+      }
+      prefs.engine = eng.id;
+      showEngineNote("");
+      setEngine(eng.id);
     });
     return b;
   }));
-  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); godotSend(); }, b === m.bg, "bg")));
-  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; godotSend(); }, s === 1, "speed")));
+
+  $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); syncGodot(); }, b === m.bg, "bg")));
+  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; code(detail.fx); syncGodot(); }, s === 1, "speed")));
   const pal = $("#d-pal");
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
   pal.value = "";
-  $("#d-actor").hidden = !m.actor;
   $("#d-actor").setAttribute("aria-pressed", "true");
   $("#d-flip").setAttribute("aria-pressed", "false");
   $("#d-play").setAttribute("aria-pressed", "true");
   $("#d-play").textContent = "pause";
   $("#d-sheet").replaceChildren();
-  if (godotOk === null) godotOk = await godotReady;
-  setEngine(godotOk ? prefs.engine : "canvas");
-  code(fx);
-  d.showModal();
+  showEngineNote("");
+
+  const pick = (prefs.engine && engines.find((e) => e.id === prefs.engine && e.ok)?.id)
+    ?? (godot3dOk ? "godot3d" : godot2dOk ? "godot2d" : "canvas");
+  setEngine(pick);
+  if (!d.open) d.showModal();
   d.scrollTop = 0;
 }
-// the Godot stage: an iframe on the exported viewer, driven by window.pixelfxCmd that the demo polls
+
 function setEngine(engine) {
-  const g = $("#d-godot");
+  if (!detail) return;
+  const g2 = $("#d-godot"), g3 = $("#d-godot3d");
+  const is3d = engine === "godot3d", is2d = engine === "godot2d";
   detail.engine = engine;
+
   $("#d-engine").querySelectorAll(".btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.engine === engine)));
-  $("#big").hidden = engine === "godot";
-  g.hidden = engine !== "godot";
-  if (engine === "godot") {
-    const url = `godot/?fx=${encodeURIComponent(detail.fx.id)}&once=1`;
-    if (g.dataset.url !== url) {
-      g.dataset.url = url;
-      g.src = url;
+
+  // Stage visibility
+  $("#big").hidden = is3d || is2d;
+  g2.hidden = !is2d;
+  g3.hidden = !is3d;
+  $("#d-orbit-hint").hidden = !is3d;
+  const fs = $("#d-fullscreen");
+  fs.hidden = !is3d;
+  if (is3d) fs.href = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}`;
+
+  // Engine-appropriate controls
+  $("#d-bg-row").hidden = is3d;
+  $("#d-flip").hidden = is3d;
+  const actorBtn = $("#d-actor");
+  actorBtn.textContent = is3d ? "knights" : "character";
+  actorBtn.hidden = is3d ? false : !detail.fx.meta.actor;
+  actorBtn.setAttribute("aria-pressed", String(detail.actor));
+
+  if (is3d) {
+    // Keep the 2D iframe unloaded while in 3D mode
+    g2.removeAttribute("src");
+    delete g2.dataset.url;
+    // Mount 3D WebGL2 Boss Arena once and reuse across all 244 effects via hot-swap bridge!
+    if (g3.dataset.loaded !== "1") {
+      g3.dataset.loaded = "1";
+      g3.src = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&embed=1`;
     }
+    godot3dSend(true);
   } else {
-    g.removeAttribute("src");
-    delete g.dataset.url;
+    // Pause 3D engine while hidden without tearing down its WASM instance
+    pauseGodot3d();
+    if (is2d) {
+      const url = `godot/?fx=${encodeURIComponent(detail.fx.id)}&once=1`;
+      if (g2.dataset.url !== url) {
+        g2.dataset.url = url;
+        g2.src = url;
+      }
+      godot2dSend(true);
+    } else {
+      g2.removeAttribute("src");
+      delete g2.dataset.url;
+      detail.dirty = true;
+    }
   }
-  godotSend(true);
+
+  if (!prefs.langLocked) prefs.lang = defaultLangForEngine(engine);
+  code(detail.fx);
 }
-function godotSend(restart = false) {
-  const g = $("#d-godot"), w = g.contentWindow;
-  if (!detail || detail.engine !== "godot" || g.hidden || !w) return;
-  w.pixelfxCmd = { playing: detail.playing, speed: detail.speed, flip: detail.flip, seed: detail.opts.seed ?? 0, palette: detail.opts.palette ?? [], actor: detail.actor, bg: detail.bg, restart };
-  w.pixelfxCmdSeq = (w.pixelfxCmdSeq || 0) + 1;
+
+function godot3dSend(restart = false) {
+  const g3 = $("#d-godot3d"), w = g3.contentWindow;
+  if (!detail || detail.engine !== "godot3d" || g3.hidden || !w) return;
+  last3dFxId = detail.fx.id;
+  try {
+    w.pixelfx3dCmd = {
+      fx: detail.fx.id,
+      playing: detail.playing,
+      speed: detail.speed,
+      seed: detail.opts.seed ?? 0,
+      palette: detail.opts.palette ?? [],
+      knights: detail.actor,
+      restart: Boolean(restart),
+    };
+    w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;
+  } catch { /* iframe still initializing */ }
 }
+
+function pauseGodot3d() {
+  const g3 = $("#d-godot3d");
+  if (!g3 || g3.dataset.loaded !== "1" || !g3.contentWindow) return;
+  try {
+    const w = g3.contentWindow;
+    w.pixelfx3dCmd = {
+      fx: detail?.fx.id || last3dFxId || "melee/sword-slash",
+      playing: false,
+      speed: 1,
+      seed: 0,
+      palette: [],
+      knights: true,
+      restart: false,
+    };
+    w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;
+  } catch { /* ignore */ }
+}
+
+function godot2dSend(restart = false) {
+  const g2 = $("#d-godot"), w = g2.contentWindow;
+  if (!detail || detail.engine !== "godot2d" || g2.hidden || !w) return;
+  try {
+    w.pixelfxCmd = {
+      playing: detail.playing,
+      speed: detail.speed,
+      flip: detail.flip,
+      seed: detail.opts.seed ?? 0,
+      palette: detail.opts.palette ?? [],
+      actor: detail.actor,
+      bg: detail.bg,
+      restart: Boolean(restart),
+    };
+    w.pixelfxCmdSeq = (w.pixelfxCmdSeq || 0) + 1;
+  } catch { /* iframe still initializing */ }
+}
+
+function syncGodot(restart = false) {
+  if (!detail) return;
+  if (detail.engine === "godot3d") godot3dSend(restart);
+  else if (detail.engine === "godot2d") godot2dSend(restart);
+}
+
 // what the body does around the effect, in a line: the wind-up, the freeze, the recovery
 function actFacts(mod) {
   const k = mod.act.poses, lead = Math.max(0, -k[0][0]), end = k[k.length - 1][0] - mod.meta.duration, hits = (mod.act.hits ?? []).filter((h) => h.stop);
@@ -263,6 +447,7 @@ function actFacts(mod) {
   if (!mod.meta.loop && end > 0.02) parts.push(`${end.toFixed(2)} s recovery`);
   return parts.join(", ") || "the body moves with it";
 }
+
 function btn(label, fn, on, group) {
   const b = el("button", { className: "btn", type: "button", textContent: label });
   b.setAttribute("aria-pressed", String(!!on));
@@ -272,17 +457,44 @@ function btn(label, fn, on, group) {
   });
   return b;
 }
+
 function code(fx) {
-  const gd = prefs.lang === "gd";
-  $("#d-gd").setAttribute("aria-pressed", String(gd));
-  $("#d-js").setAttribute("aria-pressed", String(!gd));
-  $("#d-code").textContent = gd ? gdSnippet(fx) : jsSnippet(fx);
-  $("#d-src").href = `${REPO}/blob/main/${gd ? "godot/addons/pixelfx/fx" : "src/fx"}/${fx.id}.${gd ? "gd" : "js"}`;
+  const lang = prefs.lang || defaultLangForEngine(detail?.engine || "godot3d");
+  $("#d-gd3d").setAttribute("aria-pressed", String(lang === "gd3d"));
+  $("#d-gd").setAttribute("aria-pressed", String(lang === "gd"));
+  $("#d-js").setAttribute("aria-pressed", String(lang === "js"));
+  if (lang === "gd3d") {
+    $("#d-code").textContent = gd3dSnippet(fx);
+    $("#d-src").href = `${REPO}/blob/main/godot/addons/pixelfx3d/fx/${fx.id}.gd`;
+  } else if (lang === "gd") {
+    $("#d-code").textContent = gdSnippet(fx);
+    $("#d-src").href = `${REPO}/blob/main/godot/addons/pixelfx/fx/${fx.id}.gd`;
+  } else {
+    $("#d-code").textContent = jsSnippet(fx);
+    $("#d-src").href = `${REPO}/blob/main/src/fx/${fx.id}.js`;
+  }
 }
+
+function gd3dSnippet(fx) {
+  const opts = detail.opts;
+  const lines = [
+    `# godot/addons/pixelfx3d, 3D Elden Ring-style VFX`,
+    `var fx := Pixelfx3DPlayer.new()`,
+    `fx.effect_id = "${fx.id}"`,
+    `fx.fx_scale = 1.0`,
+  ];
+  if (detail.speed !== 1) lines.push(`fx.speed_scale = ${detail.speed}`);
+  if (opts.seed) lines.push(`fx.fx_seed = ${opts.seed}`);
+  if (opts.palette) lines.push(`fx.palette = PackedStringArray(${JSON.stringify(opts.palette).replace(/,/g, ", ")})`);
+  lines.push(`add_child(fx)`);
+  if (!fx.meta.loop) lines.push(`fx.finished.connect(fx.queue_free)`);
+  return lines.join("\n");
+}
+
 function gdSnippet(fx) {
   const acted = !!fx.mod.act, opts = detail.opts;
   const lines = [
-    `# godot/addons/pixelfx, the GDScript port`,
+    `# godot/addons/pixelfx, the 2D GDScript port`,
     `var fx := ${acted ? "PixelfxActPlayer" : "PixelfxPlayer"}.new()`,
     `fx.effect_id = "${fx.id}"`,
     `fx.position = Vector2(160, 120)`,
@@ -295,6 +507,7 @@ function gdSnippet(fx) {
   if (acted) lines.push(`# the body and the target come with it; fx.finished fires at the end`);
   return lines.join("\n");
 }
+
 function jsSnippet(fx) {
   const v = fx.id.split("/")[1].replace(/-(\w)/g, (_, c) => c.toUpperCase());
   const opts = { x: 160, y: 120, ...(detail.opts.palette ? { palette: "[…]" } : {}), ...(detail.flip ? { flip: true } : {}) };
@@ -313,6 +526,7 @@ function jsSnippet(fx) {
     ...(acted ? [``, `// your own character? read the timing: ${v}.act (poses, hits, freezes)`] : []),
   ].join("\n");
 }
+
 function sheet() {
   const fx = detail.fx, m = fx.meta, [w, h] = m.size, n = Math.max(1, Math.round(m.duration * m.fps) + (m.loop ? 0 : 1));
   const cols = Math.min(n, Math.max(1, Math.ceil(Math.sqrt((n * h) / w)))), rows = Math.ceil(n / cols);
@@ -329,62 +543,75 @@ function sheet() {
   const pic = el("img", { src: cv.toDataURL("image/png"), alt: `${m.name} sprite sheet`, width: cols * w * k, height: rows * h * k });
   $("#d-sheet").replaceChildren(pic, el("p", { textContent: `${n} frames of ${w} × ${h} px, ${cols} across, ${m.fps} fps, ${m.loop ? "loops" : "plays once"}. Save the image, or run: node tools/render.mjs ${fx.id} --sheet` }));
 }
+
 function wireDetail() {
   const d = $("#detail");
   $("#d-close").addEventListener("click", () => d.close());
   d.addEventListener("close", () => {
     if (d.open) return;
-    const g = $("#d-godot");
-    g.removeAttribute("src");
-    g.hidden = true;
-    delete g.dataset.url;
+    // Pause 3D WebGL2 Boss Arena while keeping its WASM instance warm for instant reopening
+    pauseGodot3d();
+    const g2 = $("#d-godot");
+    g2.removeAttribute("src");
+    g2.hidden = true;
+    delete g2.dataset.url;
+    $("#d-godot3d").hidden = true;
     detail = null;
   });
   d.addEventListener("click", (e) => e.target === d && d.close());
-  $("#d-godot").addEventListener("load", () => godotSend(true));
+  $("#d-godot").addEventListener("load", () => godot2dSend(true));
+  $("#d-godot3d").addEventListener("load", () => godot3dSend(true));
+
   $("#d-play").addEventListener("click", (e) => {
     detail.playing = !detail.playing;
     e.target.setAttribute("aria-pressed", String(detail.playing));
     e.target.textContent = detail.playing ? "pause" : "play";
-    godotSend();
+    syncGodot();
   });
   $("#d-again").addEventListener("click", () => {
     detail.restart();
-    godotSend(true);
+    syncGodot(true);
   });
   $("#d-flip").addEventListener("click", (e) => {
     detail.flip = !detail.flip;
     e.target.setAttribute("aria-pressed", String(detail.flip));
     detail.restart();
     code(detail.fx);
-    godotSend();
+    syncGodot();
   });
   $("#d-actor").addEventListener("click", (e) => {
     detail.actor = !detail.actor;
     e.target.setAttribute("aria-pressed", String(detail.actor));
-    // with an act, the character is the performance: off shows the effect alone, as a sprite sheet has it
-    if (detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
+    if (detail.engine !== "godot3d" && detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
     detail.dirty = true;
-    godotSend();
+    syncGodot();
   });
   $("#d-seed").addEventListener("click", () => {
     detail.opts.seed = 1 + Math.floor(Math.random() * 9999);
     detail.restart();
-    godotSend();
+    code(detail.fx);
+    syncGodot(true);
   });
   $("#d-pal").addEventListener("change", (e) => {
     if (e.target.value) detail.opts.palette = PAL[e.target.value];
     else delete detail.opts.palette;
     detail.restart();
     code(detail.fx);
-    godotSend();
+    syncGodot(true);
+  });
+  $("#d-gd3d").addEventListener("click", () => {
+    prefs.lang = "gd3d";
+    prefs.langLocked = true;
+    code(detail.fx);
   });
   $("#d-gd").addEventListener("click", () => {
     prefs.lang = "gd";
+    prefs.langLocked = true;
     code(detail.fx);
   });
   $("#d-js").addEventListener("click", () => {
     prefs.lang = "js";
+    prefs.langLocked = true;
     code(detail.fx);
   });
   $("#d-make").addEventListener("click", sheet);
@@ -407,11 +634,16 @@ function frameLoop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (detail) {
-    if (detail.engine !== "godot") detail.tick(dt);
-  } else for (const t of tiles) if (t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) t.player.tick(dt);
+    if (detail.engine === "canvas") detail.tick(dt);
+  } else {
+    for (const t of tiles) {
+      if (t.visible && t.player && !t.fig.hidden && (!reduced || t.hover)) t.player.tick(dt);
+    }
+  }
   requestAnimationFrame(frameLoop);
 }
 
+wireHero();
 build();
 chips();
 wireDetail();

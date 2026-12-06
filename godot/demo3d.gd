@@ -61,12 +61,24 @@ var _capture_fx: Array[String] = []
 var _capture_stress: bool = false
 var _capture_no_hud: bool = false
 
+var _web_embed: bool = false
+var _web_initial_fx: String = ""
+var _web_playing: bool = true
+var _web_speed: float = 1.0
+var _web_seed: int = 0
+var _web_knights: bool = true
+var _web_palette: Array = []
+var _web_stress: bool = false
+var _web_cmd_seq: int = 0
+
 
 func _ready() -> void:
 	_parse_cli_args()
+	_parse_web_query()
 	_build_environment()
 	_build_arena()
 	_build_dummies()
+	_apply_knights_visibility()
 	_build_camera()
 	_build_manager()
 	_build_hud()
@@ -74,9 +86,16 @@ func _ready() -> void:
 
 	if _capture_mode:
 		_run_capture_sequence()
+	elif _web_stress:
+		_enter_stress_mode()
 	else:
 		if not _ids.is_empty():
-			_play_index(0)
+			var start_idx := 0
+			if not _web_initial_fx.is_empty():
+				var found := _ids.find(_web_initial_fx)
+				if found >= 0:
+					start_idx = found
+			_play_index(start_idx)
 
 
 func _parse_cli_args() -> void:
@@ -105,6 +124,163 @@ func _parse_cli_args() -> void:
 			i += 1
 			continue
 		i += 1
+
+
+func _parse_bool_param(val: String, default_val: bool) -> bool:
+	var s := val.strip_edges().to_lower()
+	if s.is_empty():
+		return default_val
+	return not (s == "0" or s == "false" or s == "no" or s == "off")
+
+
+func _sample_palette_4(colors: Array) -> Array:
+	var n := colors.size()
+	if n == 0:
+		return []
+	if n == 4:
+		return colors.duplicate()
+	var out: Array = []
+	for i in 4:
+		var idx := int(round(float(i) * float(n - 1) / 3.0))
+		out.append(colors[clampi(idx, 0, n - 1)])
+	return out
+
+
+func _normalize_palette_override(raw) -> Array:
+	if raw == null:
+		return []
+	if raw is String:
+		var s := str(raw).strip_edges()
+		if s.is_empty():
+			return []
+		if S.PAL.has(s):
+			return (S.PAL[s] as Array).duplicate()
+		var parts: Array = []
+		for item in s.split(",", false):
+			var trimmed := item.strip_edges()
+			if not trimmed.is_empty():
+				parts.append(trimmed)
+		return _sample_palette_4(parts)
+	if raw is Array or raw is PackedStringArray:
+		var parts: Array = []
+		for item in raw:
+			var trimmed := str(item).strip_edges()
+			if not trimmed.is_empty():
+				parts.append(trimmed)
+		if parts.is_empty():
+			return []
+		if parts.size() == 1 and S.PAL.has(parts[0]):
+			return (S.PAL[parts[0]] as Array).duplicate()
+		return _sample_palette_4(parts)
+	return []
+
+
+func _query() -> Dictionary:
+	if not OS.has_feature("web"):
+		return {}
+	var raw: String = str(JavaScriptBridge.eval("location.search", true))
+	var query := {}
+	for part in raw.trim_prefix("?").split("&", false):
+		var pair := part.split("=", true, 1)
+		if pair.size() == 2:
+			query[pair[0]] = pair[1].uri_decode()
+		elif pair.size() == 1 and not pair[0].is_empty():
+			query[pair[0]] = "1"
+	return query
+
+
+func _parse_web_query() -> void:
+	if not OS.has_feature("web"):
+		return
+	var q := _query()
+	_web_initial_fx = str(q.get("fx", "")).strip_edges()
+	_web_embed = _parse_bool_param(str(q.get("embed", "0")), false)
+	_web_playing = _parse_bool_param(str(q.get("playing", "1")), true)
+	if q.has("speed"):
+		var sp := float(str(q["speed"]))
+		if sp > 0.0:
+			_web_speed = clampf(sp, 0.1, 4.0)
+	if q.has("seed"):
+		_web_seed = int(str(q["seed"]))
+	_web_knights = _parse_bool_param(str(q.get("knights", "1")), true)
+	if q.has("palette"):
+		_web_palette = _normalize_palette_override(str(q["palette"]))
+	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
+
+
+func _apply_knights_visibility() -> void:
+	if is_instance_valid(_caster_root):
+		_caster_root.visible = _web_knights
+	if is_instance_valid(_enemy_root):
+		_enemy_root.visible = _web_knights
+
+
+func _poll_web_cmd() -> void:
+	if not OS.has_feature("web") or _manager == null:
+		return
+	var seq = JavaScriptBridge.eval("window.pixelfx3dCmdSeq || 0", true)
+	if seq == null or int(seq) == _web_cmd_seq:
+		return
+	_web_cmd_seq = int(seq)
+	var raw = JavaScriptBridge.eval("JSON.stringify(window.pixelfx3dCmd || null)", true)
+	var cmd = JSON.parse_string(str(raw)) if raw != null else null
+	if typeof(cmd) == TYPE_DICTIONARY:
+		_apply_web_cmd(cmd)
+
+
+func _apply_web_cmd(cmd: Dictionary) -> void:
+	var need_respawn := false
+
+	if cmd.has("playing"):
+		_web_playing = bool(cmd["playing"])
+	if cmd.has("speed"):
+		var sp := float(cmd["speed"])
+		if sp > 0.0:
+			_web_speed = clampf(sp, 0.1, 4.0)
+	if cmd.has("knights"):
+		_web_knights = bool(cmd["knights"])
+		_apply_knights_visibility()
+	if cmd.has("seed"):
+		var new_seed := int(cmd["seed"])
+		if new_seed != _web_seed:
+			_web_seed = new_seed
+			need_respawn = true
+	if cmd.has("palette"):
+		var new_pal := _normalize_palette_override(cmd["palette"])
+		if new_pal != _web_palette:
+			_web_palette = new_pal
+			need_respawn = true
+
+	if cmd.has("stress"):
+		var want_stress := bool(cmd["stress"])
+		if want_stress:
+			if not _stress_mode or bool(cmd.get("restart", false)):
+				_enter_stress_mode(not _stress_mode)
+			return
+		elif _stress_mode:
+			need_respawn = true
+
+	if cmd.has("fx"):
+		var target_fx := str(cmd["fx"]).strip_edges()
+		if not target_fx.is_empty():
+			var new_idx := _ids.find(target_fx)
+			if new_idx >= 0 and (new_idx != _cur_idx or _stress_mode):
+				_play_index(new_idx, true)
+				return
+
+	var want_restart := bool(cmd.get("restart", false))
+	if want_restart:
+		if _stress_mode:
+			_enter_stress_mode(false)
+		else:
+			_play_index(_cur_idx, false)
+	elif need_respawn and not _stress_mode:
+		var prev_elapsed := _cur_fx_elapsed
+		_play_index(_cur_idx, false)
+		if not _web_playing and _cur_handle >= 0 and prev_elapsed > 0.0:
+			_manager.set_fx_time(_cur_handle, prev_elapsed, true)
+			_cur_fx_elapsed = prev_elapsed
+			_replay_timer = prev_elapsed
 
 
 func _make_twilight_sky_material() -> ShaderMaterial:
@@ -415,7 +591,7 @@ func _build_environment() -> void:
 	env.ambient_light_energy = 0.38
 
 	# Lightweight SSAO to ground knights' sabatons, colonnade plinths, fallen drums & braziers
-	env.ssao_enabled = true
+	env.ssao_enabled = not OS.has_feature("web")
 	env.ssao_radius = 0.85
 	env.ssao_intensity = 1.45
 	env.ssao_power = 1.40
@@ -485,8 +661,9 @@ func _bake_stone_pbr_textures() -> Dictionary:
 	# Bake a crisp 512x512 seamless procedural weathered ashlar basalt PBR ImageTexture pair ONCE:
 	# - albedo: RGB weathered dark basalt + chisel mineral grain, A = grime/moss crevice mask
 	# - normal_rough: RGB tangent-space normal map, A = micro-roughness
-	const SZ := 512
-	const N := SZ * SZ
+	var sz: int = 256 if OS.has_feature("web") else 512
+	var n_pix := sz * sz
+	var freq_scale := 512.0 / float(sz)
 
 	var n_macro := FastNoiseLite.new()
 	n_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -494,7 +671,7 @@ func _bake_stone_pbr_textures() -> Dictionary:
 	n_macro.fractal_octaves = 4
 	n_macro.fractal_lacunarity = 2.05
 	n_macro.fractal_gain = 0.52
-	n_macro.frequency = 0.014
+	n_macro.frequency = 0.014 * freq_scale
 	n_macro.seed = 104729
 
 	var n_cell := FastNoiseLite.new()
@@ -502,55 +679,63 @@ func _bake_stone_pbr_textures() -> Dictionary:
 	n_cell.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
 	n_cell.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
 	n_cell.cellular_jitter = 0.85
-	n_cell.frequency = 0.032
+	n_cell.frequency = 0.032 * freq_scale
 	n_cell.seed = 204913
 
 	var n_grain := FastNoiseLite.new()
 	n_grain.noise_type = FastNoiseLite.TYPE_PERLIN
 	n_grain.fractal_type = FastNoiseLite.FRACTAL_FBM
 	n_grain.fractal_octaves = 3
-	n_grain.frequency = 0.095
+	n_grain.frequency = 0.095 * freq_scale
 	n_grain.seed = 309127
 
 	var n_moss := FastNoiseLite.new()
 	n_moss.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n_moss.fractal_type = FastNoiseLite.FRACTAL_FBM
 	n_moss.fractal_octaves = 3
-	n_moss.frequency = 0.020
+	n_moss.frequency = 0.020 * freq_scale
 	n_moss.seed = 419231
 
-	var d_macro := n_macro.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
-	var d_cell := n_cell.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
-	var d_grain := n_grain.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
-	var d_moss := n_moss.get_seamless_image(SZ, SZ, false, false, 0.25).get_data()
+	var d_macro := n_macro.get_seamless_image(sz, sz, false, false, 0.25).get_data()
+	var d_cell := n_cell.get_seamless_image(sz, sz, false, false, 0.25).get_data()
+	var d_grain := n_grain.get_seamless_image(sz, sz, false, false, 0.25).get_data()
+	var d_moss := n_moss.get_seamless_image(sz, sz, false, false, 0.25).get_data()
 
 	var height_bytes := PackedByteArray()
-	height_bytes.resize(N)
+	height_bytes.resize(n_pix)
 	var albedo_bytes := PackedByteArray()
-	albedo_bytes.resize(N * 4)
+	albedo_bytes.resize(n_pix * 4)
 	var rough_bytes := PackedByteArray()
-	rough_bytes.resize(N)
+	rough_bytes.resize(n_pix)
 
 	const INV255 := 1.0 / 255.0
-	for y in SZ:
-		var row_off := y * SZ
-		# Subtle dressed-stone horizontal ashlar tooling courses (4 seamless courses across 512px)
-		var y_mod := y & 127
+	var course := sz >> 2
+	var course_mask := course - 1
+	var half_course := course >> 1
+	var course_shift_bits := 6 if sz == 256 else 7
+	var seam_y_w := 2 if sz == 256 else 4
+	var seam_y_inv := 1.0 / float(seam_y_w)
+	var seam_x_w := 2 if sz == 256 else 3
+	var seam_x_inv := 1.0 / float(seam_x_w)
+	for y in sz:
+		var row_off := y * sz
+		# Subtle dressed-stone horizontal ashlar tooling courses (4 seamless courses across texture)
+		var y_mod := y & course_mask
 		var ashlar_y := 1.0
-		if y_mod < 4:
-			ashlar_y = float(y_mod) * 0.25
-		elif y_mod > 123:
-			ashlar_y = float(127 - y_mod) * 0.25
-		var course_shift := (y >> 7) * 64
+		if y_mod < seam_y_w:
+			ashlar_y = float(y_mod) * seam_y_inv
+		elif y_mod > course_mask - seam_y_w:
+			ashlar_y = float(course_mask - y_mod) * seam_y_inv
+		var course_shift := (y >> course_shift_bits) * half_course
 
-		for x in SZ:
+		for x in sz:
 			var idx := row_off + x
-			var x_mod := (x + course_shift) & 127
+			var x_mod := (x + course_shift) & course_mask
 			var ashlar_x := 1.0
-			if x_mod < 3:
-				ashlar_x = float(x_mod) * 0.3333
-			elif x_mod > 124:
-				ashlar_x = float(127 - x_mod) * 0.3333
+			if x_mod < seam_x_w:
+				ashlar_x = float(x_mod) * seam_x_inv
+			elif x_mod > course_mask - seam_x_w:
+				ashlar_x = float(course_mask - x_mod) * seam_x_inv
 			var block_seam := ashlar_x * ashlar_y
 
 			var mac := float(d_macro[idx]) * INV255
@@ -561,7 +746,7 @@ func _bake_stone_pbr_textures() -> Dictionary:
 			# Pitted basalt cavities & micro-fractures from cellular distance2-sub
 			var pit := clampf((cel - 0.08) * 3.8, 0.0, 1.0)
 			# Subtle horizontal chisel dressing marks
-			var chisel := 0.5 + 0.5 * sin(float(x) * 0.14726 + mac * 5.2 + float(y) * 0.04909)
+			var chisel := 0.5 + 0.5 * sin(float(x) * (0.14726 * freq_scale) + mac * 5.2 + float(y) * (0.04909 * freq_scale))
 			var h_val := (0.42 * mac + 0.28 * pit + 0.22 * grn + 0.08 * chisel) * (0.78 + 0.22 * block_seam)
 			height_bytes[idx] = clampi(int(h_val * 255.0), 0, 255)
 
@@ -585,18 +770,18 @@ func _bake_stone_pbr_textures() -> Dictionary:
 			var rough_f := clampf(0.54 + cavity * 0.24 + (1.0 - block_seam) * 0.22 + (0.5 - grn) * 0.16 + grime_a * 0.14, 0.26, 0.96)
 			rough_bytes[idx] = int(rough_f * 255.0)
 
-	var albedo_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGBA8, albedo_bytes)
+	var albedo_img := Image.create_from_data(sz, sz, false, Image.FORMAT_RGBA8, albedo_bytes)
 	albedo_img.generate_mipmaps()
 	var albedo_tex := ImageTexture.create_from_image(albedo_img)
 
 	# Native C++ Sobel normal-map conversion from seamless height field, then pack roughness into Alpha
-	var norm_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_L8, height_bytes)
+	var norm_img := Image.create_from_data(sz, sz, false, Image.FORMAT_L8, height_bytes)
 	norm_img.bump_map_to_normal_map(4.8)
 	norm_img.convert(Image.FORMAT_RGBA8)
 	var norm_bytes := norm_img.get_data()
-	for i in N:
+	for i in n_pix:
 		norm_bytes[i * 4 + 3] = rough_bytes[i]
-	var norm_rough_img := Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGBA8, norm_bytes)
+	var norm_rough_img := Image.create_from_data(sz, sz, false, Image.FORMAT_RGBA8, norm_bytes)
 	norm_rough_img.generate_mipmaps()
 	var norm_rough_tex := ImageTexture.create_from_image(norm_rough_img)
 
@@ -2919,7 +3104,7 @@ func _build_manager() -> void:
 	var mgr_script = load(MANAGER_PATH)
 	_manager = mgr_script.new()
 	_manager.name = "Pixelfx3DManager"
-	_manager.use_native = true
+	_manager.use_native = not OS.has_feature("web")
 	_manager.auto_process = false
 	add_child(_manager)
 
@@ -3018,7 +3203,7 @@ func _build_hud() -> void:
 	_hud_controls.text = "[Left/Right/Space] Prev/Next   [Tab] Category   [A] All-244 Arena Stress   [N] Native/GDScript   [R] Replay   [Drag/Wheel] Orbit/Zoom"
 	_hud_controls_bar.add_child(_hud_controls)
 
-	if _capture_no_hud:
+	if _capture_no_hud or _web_embed:
 		_hud_layer.visible = false
 	elif _capture_mode:
 		_hud_controls_bar.visible = false
@@ -3075,7 +3260,7 @@ func _frame_for_effect(id: String) -> void:
 	_update_camera_transform(0.0)
 
 
-func _play_index(idx: int) -> void:
+func _play_index(idx: int, reset_camera: bool = true) -> void:
 	if _ids.is_empty() or _manager == null:
 		return
 	_stress_mode = false
@@ -3096,8 +3281,10 @@ func _play_index(idx: int) -> void:
 	var pos := Vector3(0.0, 0.0, 0.0)
 	if id.begins_with("impacts/"):
 		pos = Vector3(2.8, 0.0, 0.0)
-	_cur_handle = _manager.spawn(id, pos, 0.0, 1.0, 1.0, 101 + _cur_idx)
-	_frame_for_effect(id)
+	var fx_seed := _web_seed if _web_seed > 0 else (101 + _cur_idx)
+	_cur_handle = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed, _web_palette)
+	if reset_camera:
+		_frame_for_effect(id)
 	_update_hud(0)
 
 
@@ -3108,6 +3295,15 @@ func _enter_stress_mode(reset_camera := true) -> void:
 	_stress_slots.clear()
 	_manager.clear_all()
 
+	var is_web := OS.has_feature("web")
+	var spawn_indices: Array[int] = []
+	if is_web and _ids.size() > 36:
+		for k in 36:
+			spawn_indices.append(int(floor(float(k) * float(_ids.size()) / 36.0)))
+	else:
+		for i in _ids.size():
+			spawn_indices.append(i)
+
 	var rings := [
 		{"r": 4.8, "n": 18},
 		{"r": 8.4, "n": 30},
@@ -3116,9 +3312,14 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		{"r": 19.8, "n": 52},
 		{"r": 23.6, "n": 56},
 	]
+	if is_web:
+		rings = [
+			{"r": 4.8, "n": 14},
+			{"r": 8.8, "n": 22},
+		]
 	var ring_idx := 0
 	var slot_in_ring := 0
-	for i in _ids.size():
+	for i in spawn_indices:
 		while ring_idx < rings.size() - 1 and slot_in_ring >= int(rings[ring_idx]["n"]):
 			slot_in_ring = 0
 			ring_idx += 1
@@ -3135,7 +3336,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		var pos := Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
 		var yaw := -ang + PI * 0.5
 		var fx_seed := 1000 + i
-		var h: int = _manager.spawn(id, pos, yaw, 1.0, 1.0, fx_seed)
+		var h: int = _manager.spawn(id, pos, yaw, 1.0, 1.0, fx_seed, _web_palette)
 		if h >= 0:
 			var t_stagger := dur * (0.22 + fposmod(float(i) * 0.137, 0.50))
 			_manager.set_fx_time(h, t_stagger, true)
@@ -3151,8 +3352,8 @@ func _enter_stress_mode(reset_camera := true) -> void:
 
 	if reset_camera:
 		_cam_target = Vector3(0.0, 1.8, 0.0)
-		_cam_dist = 31.5
-		_cam_pitch = 0.46
+		_cam_dist = 18.5 if is_web else 31.5
+		_cam_pitch = 0.42 if is_web else 0.46
 		_cam_yaw = 0.35
 		_update_camera_transform(0.0)
 	_update_hud(0)
@@ -3191,9 +3392,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_play_index(_cur_idx - 1)
 			KEY_R:
 				if _stress_mode:
-					_enter_stress_mode()
+					_enter_stress_mode(false)
 				else:
-					_play_index(_cur_idx)
+					_play_index(_cur_idx, false)
 			KEY_TAB:
 				_cycle_category()
 			KEY_A:
@@ -3204,7 +3405,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N:
 				_toggle_native()
 			KEY_ESCAPE:
-				get_tree().quit(0)
+				if not OS.has_feature("web"):
+					get_tree().quit(0)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = event.pressed
@@ -3377,28 +3579,31 @@ func _update_knight_life(t_fx: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_poll_web_cmd()
 	if _capture_mode or _manager == null:
 		return
 
-	var dt := minf(delta, 0.05)
+	var raw_dt := minf(delta, 0.05)
+	var dt := raw_dt * _web_speed if _web_playing else 0.0
 	_shake_phase += dt
 	_cur_fx_elapsed += dt
 	_update_brazier_lights(dt)
 
 	if _stress_mode:
-		if not _dragging:
+		if _web_playing and not _dragging:
 			_cam_yaw += dt * 0.08
-		for slot in _stress_slots:
-			if not bool(slot["loop"]):
-				var h: int = int(slot["handle"])
-				if h < 0 or _manager.is_fx_done(h):
-					var new_seed: int = int(slot["seed"]) + 1009
-					slot["seed"] = new_seed
-					slot["handle"] = _manager.spawn(slot["id"], slot["pos"], float(slot["yaw"]), 1.0, 1.0, new_seed)
-	elif not _cur_loop:
+		if _web_playing:
+			for slot in _stress_slots:
+				if not bool(slot["loop"]):
+					var h: int = int(slot["handle"])
+					if h < 0 or _manager.is_fx_done(h):
+						var new_seed: int = int(slot["seed"]) + 1009
+						slot["seed"] = new_seed
+						slot["handle"] = _manager.spawn(slot["id"], slot["pos"], float(slot["yaw"]), 1.0, 1.0, new_seed, _web_palette)
+	elif not _cur_loop and _web_playing:
 		_replay_timer += dt
 		if _replay_timer > _cur_duration + 0.55:
-			_play_index(_cur_idx)
+			_play_index(_cur_idx, false)
 
 	_update_knight_life(_cur_fx_elapsed)
 
@@ -3406,7 +3611,7 @@ func _process(delta: float) -> void:
 	var total_prims: int = _manager.step(dt, _cam.global_position)
 	var sim_ms := float(Time.get_ticks_usec() - t0_us) / 1000.0
 
-	var shake: float = float(_manager.get_last_shake()) if not _stress_mode else 0.0
+	var shake: float = float(_manager.get_last_shake()) if (_web_playing and not _stress_mode) else 0.0
 	_update_camera_transform(shake)
 
 	var inst_fps := 1.0 / maxf(0.0001, delta)
@@ -3421,7 +3626,10 @@ func _update_hud(total_prims: int) -> void:
 		return
 	var backend := "C++17 Native" if _manager.is_using_native() else "GDScript Fallback"
 	if _stress_mode:
-		_hud_title.text = "ELDEN RING BOSS ARENA — ALL-%d STRESS MODE" % _ids.size()
+		if OS.has_feature("web"):
+			_hud_title.text = "ELDEN RING BOSS ARENA — WEB STRESS (%d FX)" % _stress_slots.size()
+		else:
+			_hud_title.text = "ELDEN RING BOSS ARENA — ALL-%d STRESS MODE" % _ids.size()
 		_hud_meta.text = "Active Effects: %d   |   Backend: %s" % [_manager.active_count(), backend]
 	elif not _ids.is_empty():
 		var id := _ids[_cur_idx]

@@ -42,8 +42,12 @@ const indexOut = lines.join("\n");
 const md = [
   "# Catalog",
   "",
-  `${ids.length} effects in ${categories.filter((c) => metas.some((m) => m.id.startsWith(c.id + "/"))).length} categories. Every one is a file in`,
-  "`src/fx/<category>/<name>.js`; render any of them with `node tools/render.mjs <id> --gif`.",
+  `${ids.length} effects in ${categories.filter((c) => metas.some((m) => m.id.startsWith(c.id + "/"))).length} categories. Every effect is implemented across three engines:`,
+  "- **2D JavaScript**: `src/fx/<category>/<name>.js` (render any with `node tools/render.mjs <id> --gif`)",
+  "- **2D Godot 4.7**: `godot/addons/pixelfx/fx/<category>/<name>.gd`",
+  "- **3D Elden Ring Godot 4.7**: `godot/addons/pixelfx3d/fx/<category>/<name>.gd`",
+  "",
+  "Quick links: [docs/GODOT_3D.md](GODOT_3D.md) · [gallery/docs.html](../gallery/docs.html) ([live Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html))",
   "",
 ];
 for (const c of categories) {

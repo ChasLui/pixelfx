@@ -61,6 +61,8 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
           sudo install -m755 /tmp/godot-bin/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
           godot --version
+      - name: Verify Godot 3D effects
+        run: PFX3D_NO_NATIVE=1 node tools/check-godot3d.mjs --parse
       - uses: actions/cache@v6
         id: templates
         with:

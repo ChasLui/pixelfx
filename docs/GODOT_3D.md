@@ -75,6 +75,54 @@ godot --path godot --resolution 1280x720 res://demo3d.tscn -- \
 
 Supported user args after `--`: `--capture <dir>`, `--fx <id1,id2,...>`, `--stress`, `--no-hud`.
 
+## WebGL2 3D Boss Arena & Elden Ring Demo Site (`gallery/` & `godot3d/`)
+
+The 3D Boss Arena also exports to WebGL2 (`gl_compatibility`) and ships embedded inside the Elden Ring-styled gallery and documentation site.
+
+### Building & Local Preview
+
+```bash
+npm run build:godot-web3d               # node tools/build-godot-web3d.mjs -> dist/gallery/godot3d/
+node tools/build-gallery.mjs            # full static site -> dist/gallery/ (+ docs.html, godot/, godot3d/) & dist/page/
+npm run gallery                         # node tools/serve.mjs: local preview of gallery, docs.html, godot/, godot3d/
+```
+
+- `node tools/build-godot-web3d.mjs` runs Godot's `[preset.1]` `"Web3D"` export from `godot/export_presets.cfg` (`custom_features="web3d"`) and writes the standalone WebGL2 Boss Arena bundle to `dist/gallery/godot3d/`.
+- `node tools/build-gallery.mjs` bundles the full static site into `dist/gallery/` (including `dist/gallery/index.html`, `dist/gallery/docs.html`, `dist/gallery/godot/`, and `dist/gallery/godot3d/`) plus the single-page embed output in `dist/page/`.
+- `npm run gallery` (`node tools/serve.mjs`) serves the interactive gallery (`gallery/index.html`), the styled docs portal (`gallery/docs.html`), and both browser Godot builds (`godot/` and `godot3d/`) locally.
+
+### URL Query Parameters (`godot/demo3d.gd`)
+
+Open `godot3d/index.html` directly or inside an iframe with URL parameters:
+
+```text
+godot3d/?fx=shadow/dark-explosion&embed=1&seed=42&speed=0.5&playing=1&knights=1&palette=%23120820,%235A2EA6,%23B784FF,%23F5ECFF&stress=1
+```
+
+| Parameter | Behavior |
+| --- | --- |
+| `fx` | Initial effect ID (e.g. `shadow/dark-explosion`) or comma-separated subset |
+| `embed=1` | Hides the standalone HUD chrome for clean iframe embedding inside the gallery modal |
+| `seed` | Deterministic integer seed (`fx_seed`) |
+| `palette` | Comma-separated 4-color hex ramp override (dark -> mid -> bright -> white-hot) |
+| `speed` | Playback `speed_scale` multiplier (e.g. `0.5`, `1.0`, `2.0`) |
+| `playing` | `1` to play, `0` to start paused |
+| `knights` | `1` to show the articulated Damascus-steel PBR knights, `0` to hide them |
+| `stress=1` | Starts directly in All-244 simultaneous stress mode |
+
+### Zero-Reload Iframe Control Bridge (`window.pixelfx3dCmd`)
+
+When embedded inside `gallery/index.html` (`gallery/app.js`), the parent modal drives the running WebGL2 iframe without reloading WASM or reinitializing the arena by writing a command payload to `iframe.contentWindow.pixelfx3dCmd` and incrementing `iframe.contentWindow.pixelfx3dCmdSeq`. `godot/demo3d.gd` polls `window.pixelfx3dCmdSeq` on Web builds and applies updates immediately — including zero-reload `fx` hot-swapping, replay, play/pause, `speed`, `seed`, `palette`, `knights`, and `stress` toggles.
+
+### WebGL2 (`gl_compatibility`) Automatic Pure-GDScript Fallback
+
+Browser WebGL2 exports run on Godot's `gl_compatibility` renderer without native C++ GDExtension libraries. At startup, `Pixelfx3DManager` detects that `Pixelfx3DNative` is unavailable and automatically selects the 1:1 analytical pure-GDScript kernel (`godot/addons/pixelfx3d/core/sim_gd.gd`) while preserving the 7-batch `MultiMesh` rendering architecture and shader visual fidelity.
+
+### Styled Web Documentation Portal & GitHub Pages CI
+
+- **Web Docs Portal**: `gallery/docs.html` renders the Elden Ring 3D Grimoire (live architecture guide, API reference, verified M1 Max benchmarks, and authoring workflow) styled to match `gallery/index.html` and `gallery/style.css`, paired with `gallery/assets/godot3d-showcase.jpg`.
+- **GitHub Pages CI**: `.github/workflows/gallery.yml` installs Godot 4.7 web export templates, builds both the 2D (`Web`) and 3D (`Web3D`) browser exports alongside the gallery and `docs.html`, and deploys the complete `dist/gallery/` site to GitHub Pages.
+
 ## Architecture
 
 | Component | Path | Responsibility |
@@ -135,4 +183,4 @@ Each 3D effect lives at `godot/addons/pixelfx3d/fx/<category>/<name>.gd` and exp
 - **Ground decals**: Keep `S.decal` `pos0[1]` and `pos1[1]` >= `0.015` to avoid Z-fighting or burying decals underground.
 - **Smoke & non-streak bursts**: Use `batch_mode: S.MODE_ALPHA`, isotropic scales, and `stretch: 1.0` for `PARTICLE_SMOKE` (and `S.burst` automatically resets `stretch` to `1.0` for non-streak styles unless overridden).
 - **Primitive budget**: Target 6–12 choreographed layers (~55–150 peak primitives) per effect so all 244 effects stay locked at 60 FPS even in simultaneous stress mode.
-- **2D Web Gallery isolation**: `godot/export_presets.cfg` excludes `addons/pixelfx3d/*`, `demo3d.*`, `bench_3d.gd`, and `verify_3d.gd` so the 2D Godot Web Gallery build stays unaffected.
+- **2D / 3D Web Export isolation**: `godot/export_presets.cfg` cleanly isolates both browser targets — `Web` (`preset.0`, `dist/gallery/godot/`) excludes `addons/pixelfx3d/*`, `demo3d.*`, `bench_3d.gd`, and `verify_3d.gd`, while `Web3D` (`preset.1`, `custom_features="web3d"`, `dist/gallery/godot3d/`) excludes the 2D `addons/pixelfx/*` library and 2D demo scenes so each WebAssembly bundle ships only what it needs.

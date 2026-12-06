@@ -1,23 +1,26 @@
 <p align="center">
+  <img src="docs/readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash.">
+  <br>
+  <sub><b>Godot 4.7 3D Elden Ring-Style Boss Arena &amp; VFX</b> — 244 procedural dark-fantasy effects in WebGL2 &amp; native C++17</sub>
+</p>
+
+<p align="center">
   <img src="docs/readme/montage.gif" width="800" alt="A grid of pixel art effects playing at once: a campfire, a burning skull, a waterfall, a plasma ball, a portal, a tornado and more.">
+  <br>
+  <sub><b>2D Pixel Art VFX &amp; Acted Animations</b> — 1:1 parity across JavaScript Canvas &amp; Godot 4.7 GDScript</sub>
 </p>
 
 # pixelfx.
 
-**<!-- count -->244<!-- /count --> pixel art effects and animations, every one a small piece of code.** Fire,
-explosions, magic, weather, UI, pickups, critters and more. Play them live, recolor and mirror them, drop them into
-a browser game, or export sprite sheets for any engine. Plus a Claude Code skill that makes new ones the way a
-picky pixel artist would: draft, render, look, refine.
+**<!-- count -->244<!-- /count --> code-driven VFX across 3D Elden Ring-style Godot 4.7 and 2D pixel art, every one a small piece of code.** Flame of Ruin cataclysms, Destined Death detonations, Hoarfrost refractions, Glintstone slashes, fire, explosions, magic, weather, UI, pickups, critters and more — zero external 3D models or sprite sheets required. Play them live in the WebGL2 3D Boss Arena or 2D pixel stage, recolor and mirror them, drop them into a browser or Godot 4.7+ game, or export sprite sheets for any engine. Plus a Claude Code, Codex, and Antigravity skill that makes new ones the way a picky artist would: draft, render, look, refine.
 
-Every effect that involves a character is **acted out**: he winds up, lets go, freezes on contact and recovers, and a
+Every 2D effect that involves a character is **acted out**: he winds up, lets go, freezes on contact and recovers, and a
 target takes the hit. Twelve whole moves chain the effects into attacks from wind-up to recovery.
 
 It's also a block on Patch: [play pixelfx on Patch](https://patch.gg/patch/pixel-effects), pick an effect and a
 palette, and start a browser game from it.
 
-**[open the gallery](https://patch-gg.github.io/pixelfx/)** · [catalog](docs/CATALOG.md) · [godot 3d](#godot-3d-elden-ring-style) · [acting](#acting) ·
-[the skill](#the-skill) · [make your own](#make-your-own) · [publish it on patch](#publish-it-on-patch) ·
-[how it works](#how-it-works)
+**[live 3d & 2d gallery](https://chaslui.github.io/pixelfx/)** · [3d boss arena (webgl2)](https://chaslui.github.io/pixelfx/godot3d/) · [elden ring 3d grimoire (web docs)](https://chaslui.github.io/pixelfx/docs.html) · [godot 3d guide](docs/GODOT_3D.md) · [catalog](docs/CATALOG.md) · [acting](#acting) · [the skill](#the-skill) · [how it works](#how-it-works)
 
 The method is [Hugo Duprez](https://x.com/HugoDuprez)'s, from [How to make (good) pixel art effects with
 Claude](https://www.spritefusion.com/blog/how-to-make-good-pixel-art-effects-with-claude): code is clay, trust your
@@ -53,7 +56,7 @@ the idea at library scale, with a skill to keep going.
 | **critters** | 12 | bat, bird, butterfly, eyeball, fish school, flying skull… |
 <!-- /catalog -->
 
-Every effect is a file in `src/fx/<category>/<name>.js`. The [catalog](docs/CATALOG.md) lists them all.
+Every effect lives in `src/fx/<category>/<name>.js` (2D JS), `godot/addons/pixelfx/fx/<category>/<name>.gd` (2D Godot 4.7), and `godot/addons/pixelfx3d/fx/<category>/<name>.gd` (3D Elden Ring Godot 4.7). The [catalog](docs/CATALOG.md) lists them all.
 
 ## use one.
 
@@ -98,14 +101,12 @@ diffs every frame pixel by pixel: 244 effects pass. `node tools/godot-diff.mjs -
 character, the target and the freeze in the picture: 73 acts pass. Adding or changing an effect means porting it
 too; the rules are in `godot/PORTING.md`.
 
-Open `godot/` in Godot 4.7 for the gallery, or copy `godot/addons/pixelfx` into a project. The gallery also runs
-in the browser: `node tools/build-godot-web.mjs` exports it to `dist/gallery/godot/` (needs the Godot 4.7.2 web
-export templates), and the site header links it as `godot demo`. The web build shows one effect at a time on the
-gallery's stage: the same backdrop and floor line, the acted-out performance for the 73 acted effects, scaled to
-the window. Click, wheel or the arrow keys to step, or open `?fx=fire/torch` (comma-separated ids work) to pin
-a few. The desktop gallery scrolls the whole grid: drag to pan, wheel to zoom. On the site, an effect's view
-renders the Godot port by default and its code block shows the GDScript; the canvas and the JavaScript snippet
-stay one click away.
+Open `godot/` in Godot 4.7 for the desktop galleries, or copy `godot/addons/pixelfx` (2D) or `godot/addons/pixelfx3d` (3D) into a project. Both Godot viewers also run directly in the browser:
+
+- **3D Elden Ring Boss Arena (WebGL2)**: `node tools/build-godot-web3d.mjs` (`npm run build:godot-web3d`) exports the `Web3D` preset to `dist/gallery/godot3d/` (linked as `godot3d/` on the live site). Pass `?fx=shadow/dark-explosion&embed=1` or drive it live via `window.pixelfx3dCmd` without reloading WebGL2.
+- **2D Godot Viewer**: `node tools/build-godot-web.mjs` exports the `Web` preset to `dist/gallery/godot/` (linked as `godot/`), showing one 2D effect or acted performance at a time on the gallery stage. Click, wheel, or arrow keys step through effects, and `?fx=fire/torch` pins a subset.
+
+Run `node tools/serve.mjs` (`npm run gallery`) to preview the Elden Ring gallery (`gallery/index.html`), the styled web docs portal (`gallery/docs.html`), and both exported Godot Web viewers (`godot3d/` and `godot/`) locally. On the site, every effect modal lets you switch between `godot 3d`, `godot 2d`, and `canvas 2d` engines alongside `gdscript 3d`, `gdscript 2d`, and `javascript` code tabs.
 
 ```gdscript
 var fx := PixelfxPlayer.new()
@@ -133,11 +134,9 @@ node tools/render.mjs fire/torch --gif --opts '{"palette": ["#102","#215","#43a"
 
 ## godot 3d (elden ring style).
 
-<p align="center">
-  <img src="docs/readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash.">
-</p>
-
 `godot/addons/pixelfx3d/` reimagines all **244** effects in **Godot 4.7 3D** with a dark-fantasy Elden Ring aesthetic — code-driven from start to finish with zero external 3D asset files. Every effect compiles into flat 48-float/layer bytecode and renders through 7 `MultiMeshInstance3D` batches backed by a pre-baked 256×256 seamless 4-channel VFX noise atlas, screen-space refraction domes (`hint_screen_texture`), 4-layer parallax molten fissures, 3D normal-mapped volumetric smoke, and calligraphic `dark_core` Ash of War ribbons.
+
+Explore it right in the browser via the **[live 3D & 2D gallery](https://chaslui.github.io/pixelfx/)** (`gallery/index.html`), the standalone **[3D Boss Arena (WebGL2)](https://chaslui.github.io/pixelfx/godot3d/)** (`node tools/build-godot-web3d.mjs` / `npm run build:godot-web3d` -> `dist/gallery/godot3d/`), and the **[Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html)** (`gallery/docs.html`). Inside the gallery modal, switch seamlessly across `godot 3d`, `godot 2d`, and `canvas 2d` engines and copy snippets from the `gdscript 3d`, `gdscript 2d`, and `javascript` code tabs.
 
 ```gdscript
 var fx := Pixelfx3DPlayer.new()
@@ -159,12 +158,14 @@ An optional C++17 GDExtension native kernel (`npm run build:native3d`, with auto
 
 ```bash
 npm run build:native3d                  # optional: compile C++17 GDExtension (macOS/Linux/Windows)
+npm run build:godot-web3d               # export WebGL2 3D Boss Arena -> dist/gallery/godot3d/
 npm run check:godot3d                   # verify all 244 3D effects (works without native lib)
 npm run check:godot3d:native            # verify all 244 3D effects + C++17/GDScript parity
 npm run bench:godot3d                   # headless ABC-CBA benchmark (add --metal for GPU upload)
+npm run gallery                         # local preview of gallery, docs.html, godot/, and godot3d/
 ```
 
-Full architecture, API reference, Boss Arena controls, CLI capture flags, and 3D authoring rules live in [docs/GODOT_3D.md](docs/GODOT_3D.md).
+Full architecture, WebGL2 iframe bridge, API reference, Boss Arena controls, CLI capture flags, and 3D authoring rules live in [docs/GODOT_3D.md](docs/GODOT_3D.md) and the styled [Elden Ring 3D Grimoire](https://chaslui.github.io/pixelfx/docs.html).
 
 ## acting.
 

@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pixelfx — 3D Elden Ring Grimoire &amp; Architecture Codex</title>
+<meta name="description" content="Complete technical guide to pixelfx 3D &amp; 2D VFX: Godot 4.7 7-batch MultiMesh shaders, 48-float flat bytecode, 103x-153x C++17 native benchmarks, WebGL2 JS bridge, and authoring rules.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Funnel+Sans:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='8' fill='%2307060a'/%3E%3Ccircle cx='24' cy='21' r='11.5' stroke='%23e7c87e' stroke-width='2'/%3E%3Ccircle cx='17.5' cy='28' r='8.5' stroke='%23c8a253' stroke-width='1.8'/%3E%3Ccircle cx='30.5' cy='28' r='8.5' stroke='%23c8a253' stroke-width='1.8'/%3E%3Cpath d='M24 5V43' stroke='%23e7c87e' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="head">
+  <div class="title">
+    <a href="index.html" aria-label="Back to pixelfx Gallery" style="display:flex;align-items:center;text-decoration:none;">
+      <svg class="mark" viewBox="0 0 48 48" fill="none" role="img" aria-label="Pixelfx Great Rune Emblem">
+        <circle cx="24" cy="24" r="21" stroke="#c8a253" stroke-opacity="0.45" stroke-width="1"/>
+        <circle cx="24" cy="21" r="11.5" stroke="#e7c87e" stroke-width="1.35"/>
+        <circle cx="17.5" cy="28" r="8.5" stroke="#c8a253" stroke-opacity="0.88" stroke-width="1.15"/>
+        <circle cx="30.5" cy="28" r="8.5" stroke="#c8a253" stroke-opacity="0.88" stroke-width="1.15"/>
+        <path d="M24 4.5V43.5" stroke="#e7c87e" stroke-width="1.35"/>
+        <path d="M10.5 23.5C15.5 20 32.5 20 37.5 23.5" stroke="#e7c87e" stroke-width="1.25"/>
+        <path d="M24 2.5L26.2 5.5L24 8.5L21.8 5.5Z" fill="#e7c87e"/>
+        <path d="M24 39.5L26 42.2L24 44.9L22 42.2Z" fill="#c8a253"/>
+        <circle cx="24" cy="21.5" r="2.1" fill="#f7f1e3"/>
+      </svg>
+    </a>
+    <div class="title-copy">
+      <div class="title-row">
+        <h1><a href="index.html" style="text-decoration:none;">PIXELFX</a></h1>
+        <span class="ver-badge">GRIMOIRE</span>
+      </div>
+      <p class="sub">3D Elden Ring VFX architecture, 100× native kernel, shaders &amp; WebGL2 Boss Arena codex.</p>
+    </div>
+  </div>
+  <nav class="links" aria-label="Primary navigation">
+    <a href="index.html">effect gallery</a>
+    <a class="nav-arena" href="godot3d/" title="Launch the standalone WebGL2 3D Boss Arena in Godot 4.7">3d boss arena</a>
+    <a class="nav-active" href="docs.html" aria-current="page">grimoire &amp; docs</a>
+    <a href="godot/" title="2D Godot 4.7 Web Demo">2d godot</a>
+    <a href="https://github.com/ChasLui/pixelfx" target="_blank" rel="noopener">github</a>
+  </nav>
+</header>
+
+<section class="docs-hero" aria-label="Documentation overview">
+  <div class="docs-hero-copy">
+    <div class="hero-kicker">
+      <span class="diamond" aria-hidden="true"></span>
+      <span>CODEX · GODOT 4.7 3D (PIXELFX3D) &amp; 2D (PIXELFX)</span>
+    </div>
+    <h2>The 3D Grimoire &amp; Architecture Codex</h2>
+    <p>Everything required to integrate, customize, benchmark, embed, and author all <strong>244</strong> code-driven 3D Elden Ring-style and 2D pixel-art visual effects across 21 categories — with zero external meshes or textures.</p>
+    <div class="hero-cta">
+      <a class="cta-primary" href="godot3d/">Enter 3D Boss Arena</a>
+      <a class="cta-secondary" href="index.html">Browse 244 Effects</a>
+    </div>
+  </div>
+  <figure class="docs-hero-plate">
+    <img src="assets/godot3d-showcase.jpg" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash." loading="eager" decoding="async">
+    <figcaption>Flame of Ruin · Destined Death · Hoarfrost Nova · Moonveil Glintstone — rendered live in Godot 4.7</figcaption>
+  </figure>
+</section>
+
+<div class="docs-layout">
+  <aside class="docs-toc" aria-label="Table of contents">
+    <div class="docs-toc-title"><span class="diamond" aria-hidden="true"></span><span>Chapters</span></div>
+    <ul>
+      <li><a href="#overview" class="is-active">I. Overview &amp; Quick Start</a></li>
+      <li><a href="#pipeline">II. The 3D Elden Ring Pipeline</a></li>
+      <li><a href="#benchmarks">III. 100× Performance &amp; Benchmarks</a></li>
+      <li><a href="#arena">IV. Boss Arena, WebGL2 &amp; CLI</a></li>
+      <li><a href="#authoring">V. Authoring &amp; Verification</a></li>
+    </ul>
+    <div class="docs-toc-links">
+      <a href="index.html">← Effect Gallery (244)</a>
+      <a href="godot3d/">Live 3D Boss Arena ↗</a>
+      <a href="godot/">2D Godot Demo ↗</a>
+    </div>
+  </aside>
+
+  <main class="docs-content">
+    <!-- CHAPTER I -->
+    <article class="docs-chapter" id="overview">
+      <div class="chapter-kicker">Chapter I</div>
+      <h2>Overview &amp; Quick Start</h2>
+      <p><code>pixelfx</code> ships every one of its <strong>244 effects</strong> across 21 categories in three 1:1 ID- and <code>loop</code>-compatible runtimes: the <strong>Godot 4.7 3D Elden Ring addon</strong> (<code>godot/addons/pixelfx3d/</code>), the <strong>Godot 4.7 2D pixel-art addon</strong> (<code>godot/addons/pixelfx/</code>), and the zero-dependency <strong>JavaScript Canvas 2D engine</strong> (<code>src/fx/</code>).</p>
+
+      <h3>1. Godot 4.7 3D — Single Effect Node (<code>Pixelfx3DPlayer</code>)</h3>
+      <p>Drop <code>Pixelfx3DPlayer</code> anywhere into a 3D scene tree. It automatically locates a shared <code>Pixelfx3DManager</code> in the tree (or spawns a local one) and exposes <code>restart()</code>, <code>stop()</code>, <code>seek(t)</code>, and <code>meta()</code>.</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>GDScript 3D · godot/addons/pixelfx3d/player_3d.gd</span><button class="copy-btn" type="button">copy</button></div>
+        <pre>var fx := Pixelfx3DPlayer.new()
+fx.effect_id = "melee/sword-slash"     # any of the 244 IDs in docs/CATALOG.md
+fx.fx_scale = 1.2
+fx.fx_seed = 7
+fx.speed_scale = 1.0
+# Optional 4-stop palette override (deep -&gt; mid -&gt; bright -&gt; white-hot)
+# fx.palette = PackedStringArray(["#120820", "#5A2EA6", "#B784FF", "#F5ECFF"])
+add_child(fx)
+fx.finished.connect(fx.queue_free)</pre>
+      </div>
+
+      <h3>2. Godot 4.7 3D — High-Throughput Boss Manager (<code>Pixelfx3DManager</code>)</h3>
+      <p>For combat arenas, boss fights, and bullet hells spawning dozens to hundreds of concurrent 3D effects, drive <code>Pixelfx3DManager</code> directly. It automatically uses the C++17 native kernel when compiled, falling back seamlessly to 1:1 analytical GDScript on WebGL2 or without native builds.</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>GDScript 3D · godot/addons/pixelfx3d/manager_3d.gd</span><button class="copy-btn" type="button">copy</button></div>
+        <pre>var mgr := Pixelfx3DManager.new()
+mgr.use_native = true                  # falls back automatically to sim_gd.gd if absent
+add_child(mgr)
+
+var handle := mgr.spawn("explosions/nuke", Vector3.ZERO, 0.0, 1.0, 1.0, 42)
+mgr.set_fx_transform(handle, Vector3(1.0, 0.0, 0.0), PI * 0.5, 1.25)
+# mgr.set_fx_time(handle, 0.5, true)
+# mgr.despawn(handle) / mgr.clear_all()
+# Live telemetry: mgr.active_count(), mgr.is_using_native(), mgr.get_last_counts(), mgr.get_last_shake()</pre>
+      </div>
+
+      <h3>3. Godot 4.7 2D — <code>PixelfxPlayer</code> &amp; <code>PixelfxActPlayer</code></h3>
+      <p>The 2D Godot addon renders pixel-exact 2D ports with optional choreographed actor wind-up, hit-stop freezes, and follow-through via <code>PixelfxActPlayer</code>.</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>GDScript 2D · godot/addons/pixelfx/</span><button class="copy-btn" type="button">copy</button></div>
+        <pre>var fx := PixelfxActPlayer.new()       # or PixelfxPlayer.new() for effect-only
+fx.effect_id = "melee/sword-slash"
+fx.position = Vector2(160, 120)
+fx.pixel_scale = 2
+fx.fx_seed = 42
+add_child(fx)
+fx.finished.connect(fx.queue_free)</pre>
+      </div>
+
+      <h3>4. JavaScript Canvas 2D Engine</h3>
+      <p>Every effect is also a tiny pure-JS module drawing into a color + additive light buffer pair for HTML5 Canvas or PNG sprite sheet export.</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>JavaScript (ESM) · src/fx/</span><button class="copy-btn" type="button">copy</button></div>
+        <pre>import { createFrame, createFx, composite } from "pixelfx";
+import * as frostNova from "pixelfx/fx/ice/frost-nova";
+
+const frame = createFrame(320, 180);
+const fx = createFx(frostNova, { x: 160, y: 120 });
+
+// per animation tick
+fx.update(dt);
+fx.draw(frame);                         // color + additive light buffers
+composite(frame, imageData.data, null);</pre>
+      </div>
+    </article>
+
+    <!-- CHAPTER II -->
+    <article class="docs-chapter" id="pipeline">
+      <div class="chapter-kicker">Chapter II</div>
+      <h2>The 3D Elden Ring Pipeline</h2>
+      <p>Instead of authoring static `.glb` models or heavy PNG flipbooks, every 3D effect compiles at load time into a compact flat float bytecode stream and executes across <strong>7 GPU-instanced <code>MultiMeshInstance3D</code> batches</strong> backed by custom dark-fantasy HDR spatial shaders and a pre-baked 4-channel seamless noise atlas.</p>
+
+      <div class="table-wrap">
+        <table class="docs-table">
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Module Path</th>
+              <th>Responsibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Bytecode Schema &amp; Palettes</strong></td>
+              <td><code>godot/addons/pixelfx3d/core/schema.gd</code></td>
+              <td>Layer builders (<code>ribbon</code>, <code>shell</code>, <code>solid</code>, <code>beam</code>, <code>decal</code>, <code>burst</code>, <code>stream</code>, <code>bolts</code>, <code>light</code>), 9 emit modes, 7 easings, Elden Ring linear palettes; compiles every layer to <strong>48-float flat bytecode</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>Catalog Loader</strong></td>
+              <td><code>godot/addons/pixelfx3d/core/library_3d.gd</code></td>
+              <td>Discovers and pre-compiles all 244 scripts under <code>godot/addons/pixelfx3d/fx/</code> with zero runtime dictionary allocations.</td>
+            </tr>
+            <tr>
+              <td><strong>7-Batch HDR Shaders + Atlas</strong></td>
+              <td><code>godot/addons/pixelfx3d/core/shaders_3d.gd</code></td>
+              <td><code>WeakRef</code>-cached mipmapped 256×256 RGBA8 seamless noise atlas (R: FBM, G: toroidal Voronoi, B: curl streak, A: grit) driving 7 specialized spatial shaders.</td>
+            </tr>
+            <tr>
+              <td><strong>Procedural Meshes &amp; Knights</strong></td>
+              <td><code>godot/addons/pixelfx3d/core/meshes_3d.gd</code></td>
+              <td>100% CW-outward procedural VFX meshes + cached 256×256 hammered Damascus-steel &amp; riveted chainmail PBR articulated Tarnished Knight &amp; Crucible Adversary.</td>
+            </tr>
+            <tr>
+              <td><strong>C++17 Native Kernel</strong></td>
+              <td><code>godot/addons/pixelfx3d/native/pixelfx3d_native.cpp</code></td>
+              <td>Analytical deterministic physics, P-core worker pool, strict <code>std::isfinite</code> guards, writing 20-float/instance <code>MultiMesh</code> buffers directly.</td>
+            </tr>
+            <tr>
+              <td><strong>GDScript Fallback</strong></td>
+              <td><code>godot/addons/pixelfx3d/core/sim_gd.gd</code></td>
+              <td>1:1 analytical fallback automatically selected on WebGL2 or when no native library is built (<code>PFX3D_NO_NATIVE=1</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Scene Manager &amp; Player</strong></td>
+              <td><code>manager_3d.gd</code> / <code>player_3d.gd</code></td>
+              <td>Manages the 7 <code>MultiMeshInstance3D</code> batches (<code>top_level = true</code>, zero-wipe dynamic resize), Top-8 dynamic <code>OmniLight3D</code> pool, and playback lifecycle.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The 7 GPU-Instanced <code>MultiMeshInstance3D</code> Batches</h3>
+      <p>Every active effect on screen — whether 1 slash or all 244 effects firing at once — merges into the same 7 draw calls with per-instance custom data packing phase, style, seed, and HDR palette colors:</p>
+      <div class="batch-grid">
+        <div class="batch-card">
+          <h4>PARTICLE_ADD <span class="batch-tag">HDR ADD</span></h4>
+          <p>Sparks, embers, velocity-stretched streaks, stars, runes, cross-flares, and plasma motes driven by the 4-channel seamless noise atlas.</p>
+        </div>
+        <div class="batch-card">
+          <h4>PARTICLE_ALPHA <span class="batch-tag">VOLUMETRIC</span></h4>
+          <p>3D normal-mapped self-shadowed volcanic smoke, ash billows, poison miasma, and dust volumes with soft depth fade.</p>
+        </div>
+        <div class="batch-card">
+          <h4>SLASH_RIBBON <span class="batch-tag">504 TRI</span></h4>
+          <p>Beveled 225° calligraphic crescent arcs with needle tip taper, Moonveil Glintstone edge glow, and Maliketh <code>dark_core</code> crimson ribbons.</p>
+        </div>
+        <div class="batch-card">
+          <h4>SHELL_ADD <span class="batch-tag">1,656 TRI</span></h4>
+          <p>Spherical shockwaves, hoarfrost domes, and Destined Death spheres with <code>hint_screen_texture</code> refraction and Fresnel contact rims.</p>
+        </div>
+        <div class="batch-card">
+          <h4>SHELL_SOLID <span class="batch-tag">196 TRI</span></h4>
+          <p>Asymmetric 5-shard faceted crystal &amp; basalt obelisk clusters with crisp specular glints, ice spikes, and parallax magma crusts.</p>
+        </div>
+        <div class="batch-card">
+          <h4>BEAM_CYL <span class="batch-tag">784 TRI</span></h4>
+          <p>Double-helix energy pillars, Dragon Communion torrents, Erdtree Grace god-rays, and swirling tornadoes with soft floor melt fade.</p>
+        </div>
+        <div class="batch-card">
+          <h4>GROUND_DECAL <span class="batch-tag">PARALLAX</span></h4>
+          <p>4-layer parallax molten fissures, 24-glyph Elden Great Rune mandalas, hoarfrost rime blooms, water ripples, and astral hex seals.</p>
+        </div>
+      </div>
+
+      <h3>Procedural Boss Arena &amp; Articulated Damascus-Steel Knights</h3>
+      <p><code>godot/demo3d.gd</code> and <code>meshes_3d.gd</code> construct the entire Leyndell twilight sanctuary procedurally at boot: a colossal Cathedral Erdtree rising over three undulating cloud-sea decks, a cratered silver twilight moon, baked 512×512 ashlar basalt PBR stone tiles with rain-damp puddles and tarnished-gold Great Rune inlays, four flickering wrought-iron braziers, and two articulated knights (Tarnished Knight &amp; Crucible Adversary) with combat-synced <code>torso_pivot</code>/<code>weapon_pivot</code> lunges, blade ember glow, and shockwave cloak gusts.</p>
+    </article>
+
+    <!-- CHAPTER III -->
+    <article class="docs-chapter" id="benchmarks">
+      <div class="chapter-kicker">Chapter III</div>
+      <h2>100× Performance Architecture &amp; Benchmarks</h2>
+      <p>Measured on <strong>Apple M1 Max</strong> (10 cores, macOS arm64, Godot <code>4.7.2.stable.official.ed1daf0bf</code>), ABC-CBA interleaved, 5 warmup + 30 measured ticks per mode (<code>dt = 1/60 s</code>), running <strong>all 244 simultaneous 3D effects</strong> (~15,315 active 3D primitives, 0.23% instance parity vs. Naive).</p>
+
+      <div class="bench-bars">
+        <div class="bench-group">
+          <div class="bench-group-head">
+            <strong>Headless Simulation + MultiMesh Upload (244 Simultaneous 3D FX)</strong>
+            <span class="bench-delta">153.01× faster vs Naive · 204.55× vs GD-MultiMesh</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">A. Naive Node3D (GDScript)</span>
+            <div class="bench-track"><div class="bench-fill is-ember" style="width:74.8%"></div></div>
+            <span class="bench-val">88.132 ms</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">B. MultiMesh (GDScript)</span>
+            <div class="bench-track"><div class="bench-fill" style="width:100%"></div></div>
+            <span class="bench-val">117.821 ms</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">C. MultiMesh (C++17 Native)</span>
+            <div class="bench-track"><div class="bench-fill is-gold" style="width:0.6%"></div></div>
+            <span class="bench-val">0.576 ms</span>
+          </div>
+        </div>
+
+        <div class="bench-group">
+          <div class="bench-group-head">
+            <strong>Metal 4.0 GPU Render + Buffer Upload (244 Simultaneous 3D FX)</strong>
+            <span class="bench-delta">103.03× faster vs Naive · 128.07× vs GD-MultiMesh</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">A. Naive Node3D (GDScript)</span>
+            <div class="bench-track"><div class="bench-fill is-ember" style="width:80.5%"></div></div>
+            <span class="bench-val">95.047 ms</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">B. MultiMesh (GDScript)</span>
+            <div class="bench-track"><div class="bench-fill" style="width:100%"></div></div>
+            <span class="bench-val">118.141 ms</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">C. MultiMesh (C++17 Native)</span>
+            <div class="bench-track"><div class="bench-fill is-gold" style="width:0.9%"></div></div>
+            <span class="bench-val">0.922 ms</span>
+          </div>
+        </div>
+
+        <div class="bench-group">
+          <div class="bench-group-head">
+            <strong>Scene Graph &amp; GPU Draw-Call Compression</strong>
+            <span class="bench-delta">1,337.6× fewer nodes · 2,185.1× fewer draw calls</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">Scene Nodes (Naive → Batched)</span>
+            <div class="bench-track"><div class="bench-fill is-gold" style="width:1.2%"></div></div>
+            <span class="bench-val">21,401 → 16</span>
+          </div>
+          <div class="bench-row">
+            <span class="bench-label">Draw Calls (Naive → Batched)</span>
+            <div class="bench-track"><div class="bench-fill is-gold" style="width:0.8%"></div></div>
+            <span class="bench-val">15,296 → 7</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="docs-table">
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th class="num">Headless (ms)</th>
+              <th class="num">Metal 4.0 (ms)</th>
+              <th class="num">Active 3D Prims</th>
+              <th class="num">Scene Nodes</th>
+              <th class="num">Draw Calls</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>A. Naive <code>Node3D</code> (GDScript)</td>
+              <td class="num">88.132</td>
+              <td class="num">95.047</td>
+              <td class="num">15,280</td>
+              <td class="num">21,401</td>
+              <td class="num">15,296</td>
+            </tr>
+            <tr>
+              <td>B. MultiMesh (GDScript fallback)</td>
+              <td class="num">117.821</td>
+              <td class="num">118.141</td>
+              <td class="num">15,315</td>
+              <td class="num">16</td>
+              <td class="num">7</td>
+            </tr>
+            <tr class="hl">
+              <td>C. MultiMesh (C++17 Native GDExtension)</td>
+              <td class="num">0.576</td>
+              <td class="num">0.922</td>
+              <td class="num">15,315</td>
+              <td class="num">16</td>
+              <td class="num">7</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>C++17 Native vs. Pure GDScript Fallback:</strong> <code>pixelfx3d_native.cpp</code> evaluates deterministic analytical physics (4th-order Taylor expansion for small drag) across a P-core worker pool with <code>seq_cst</code> wake and <code>dispatch_mu_</code> serialization, writing packed 20-float/instance <code>MultiMesh</code> buffers directly. On browsers (WebGL2 / <code>gl_compatibility</code>) or when the shared library is absent, <code>Pixelfx3DManager</code> seamlessly runs <code>sim_gd.gd</code> with identical visual output — and desktop users can hot-toggle backends live via <kbd>N</kbd>.
+      </div>
+    </article>
+
+    <!-- CHAPTER IV -->
+    <article class="docs-chapter" id="arena">
+      <div class="chapter-kicker">Chapter IV</div>
+      <h2>Boss Arena Controls, WebGL2 Embed &amp; CLI Capture</h2>
+
+      <h3>Interactive Boss Arena Controls</h3>
+      <div class="table-wrap">
+        <table class="docs-table">
+          <thead>
+            <tr>
+              <th>Input</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Right</code> / <code>Space</code></td><td>Next effect (cycles all 244 effects)</td></tr>
+            <tr><td><code>Left</code></td><td>Previous effect</td></tr>
+            <tr><td><code>Tab</code></td><td>Jump to next category (21 categories)</td></tr>
+            <tr><td><code>R</code></td><td>Replay current effect from <code>t = 0</code> (or reset 244-effect stress mode)</td></tr>
+            <tr><td><code>A</code></td><td>Toggle All-244 simultaneous stress mode</td></tr>
+            <tr><td><code>N</code></td><td>Hot-toggle C++17 Native vs. pure GDScript fallback backend (desktop)</td></tr>
+            <tr><td><code>Left Drag</code></td><td>Orbit camera freely around the Boss Arena</td></tr>
+            <tr><td><code>Right</code> / <code>Middle Drag</code></td><td>Vertical camera pan</td></tr>
+            <tr><td><code>Mouse Wheel</code></td><td>Zoom camera in / out</td></tr>
+            <tr><td><code>Esc</code></td><td>Quit desktop arena (guarded on WebGL2 so browsers stay open)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>WebGL2 URL Query Parameters</h3>
+      <p>The live WebGL2 export (<code>godot3d/</code>, compiled with Godot's <code>Web3D</code> preset and <code>gl_compatibility</code> renderer) accepts URL parameters on boot for deep-linking or clean iframe embeds:</p>
+      <div class="table-wrap">
+        <table class="docs-table">
+          <thead>
+            <tr>
+              <th>Parameter</th>
+              <th>Example</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>fx</code></td><td><code>?fx=shadow/dark-explosion</code></td><td>Boot directly onto any of the 244 effect IDs</td></tr>
+            <tr><td><code>embed</code></td><td><code>&amp;embed=1</code></td><td>Hide desktop HUD panels for clean edge-to-edge modal framing</td></tr>
+            <tr><td><code>playing</code></td><td><code>&amp;playing=0</code></td><td>Start paused (<code>0</code>) or playing (<code>1</code>)</td></tr>
+            <tr><td><code>speed</code></td><td><code>&amp;speed=0.5</code></td><td>Playback time scale (clamped <code>0.1..4.0</code>)</td></tr>
+            <tr><td><code>seed</code></td><td><code>&amp;seed=42</code></td><td>Deterministic random seed override</td></tr>
+            <tr><td><code>knights</code></td><td><code>&amp;knights=0</code></td><td>Show (<code>1</code>) or hide (<code>0</code>) the Tarnished Knight &amp; Crucible Adversary</td></tr>
+            <tr><td><code>palette</code></td><td><code>&amp;palette=#102,#43a,#8cf,#fff</code></td><td>Comma-separated hex stops overriding the 4-color Elden Ring palette</td></tr>
+            <tr><td><code>stress</code></td><td><code>&amp;stress=1</code></td><td>Enter web-safe simultaneous stress mode</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Zero-Reload JS Command Bridge (<code>window.pixelfx3dCmd</code>)</h3>
+      <p>Host pages (including this gallery's detail modal) keep the WebGL2 iframe warm and hot-swap effects, playback state, palettes, and knight visibility with zero WASM reload by writing <code>window.pixelfx3dCmd</code> and incrementing <code>window.pixelfx3dCmdSeq</code>:</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>JavaScript · Parent -&gt; WebGL2 Iframe Command Bridge</span><button class="copy-btn" type="button">copy</button></div>
+        <pre>// Mount once: &lt;iframe id="d-godot3d" src="godot3d/?fx=shadow/dark-explosion&amp;embed=1"&gt;&lt;/iframe&gt;
+const w = iframe.contentWindow;
+w.pixelfx3dCmd = {
+  fx: "ice/frost-nova",           // hot-switches effect without reloading WASM
+  playing: true,                  // pause / resume simulation &amp; knight motion
+  speed: 1.0,                     // playback rate (0.25, 0.5, 1)
+  seed: 42,                       // deterministic seed (0 = default)
+  palette: ["#102", "#43a", "#8cf", "#fff"], // optional hex palette override
+  knights: true,                  // show/hide Tarnished &amp; Crucible knights
+  restart: true,                  // seek to t = 0
+};
+w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;</pre>
+      </div>
+
+      <h3>Headless &amp; Metal CLI Capture</h3>
+      <p>Launch <code>res://demo3d.tscn</code> directly or capture high-resolution showcase stills from the command line using <code>--capture</code>, <code>--fx</code>, <code>--stress</code>, and <code>--no-hud</code>:</p>
+      <div class="code-block">
+        <div class="code-block-head"><span>Shell · Desktop Launch &amp; CLI Capture</span><button class="copy-btn" type="button">copy</button></div>
+        <pre># Launch interactive 3D Boss Arena locally
+godot --path godot res://demo3d.tscn
+
+# Capture 1280x720 Metal stills for specific effects + 244-FX stress shot
+godot --path godot --resolution 1280x720 res://demo3d.tscn -- \
+  --capture /tmp/pixelfx3d_cap \
+  --fx melee/sword-slash,ice/frost-nova,shadow/dark-explosion \
+  --stress</pre>
+      </div>
+    </article>
+
+    <!-- CHAPTER V -->
+    <article class="docs-chapter" id="authoring">
+      <div class="chapter-kicker">Chapter V</div>
+      <h2>Authoring &amp; Verification</h2>
+
+      <h3>Build, Preview &amp; Verification Commands</h3>
+      <div class="code-block">
+        <div class="code-block-head"><span>Shell · Complete npm &amp; Node Toolchain</span><button class="copy-btn" type="button">copy</button></div>
+        <pre># 1. Build optional C++17 native GDExtension (-O3 -std=c++17, IEEE-safe)
+npm run build:native3d
+
+# 2. Export WebGL2 3D Boss Arena (dist/gallery/godot3d/) &amp; 2D Godot Web (dist/gallery/godot/)
+npm run build:godot-web3d
+npm run build:godot-web
+
+# 3. Build complete static site (dist/gallery/ + docs.html + godot/ + godot3d/ + dist/page/)
+node tools/build-gallery.mjs
+
+# 4. Run local dev server (serves gallery/, docs.html, and falls back to dist/gallery/godot3d/)
+npm run gallery
+
+# 5. Full verification suite (2D JS + 2D Godot + plugins + docs + 3D GDScript + 3D C++17 parity)
+npm run check:all
+PFX3D_NO_NATIVE=1 npm run check:godot3d
+npm run check:godot3d:native
+
+# 6. Reproduce Apple M1 Max 244-effect ABC-CBA benchmarks
+npm run bench:godot3d
+node tools/bench-godot3d.mjs --metal</pre>
+      </div>
+
+      <h3>3D Effect Craft Rules (<code>godot/addons/pixelfx3d/fx/&lt;category&gt;/&lt;name&gt;.gd</code>)</h3>
+      <p>Every 3D recipe exports <code>const META := { ... }</code> and <code>static func spec() -&gt; Dictionary</code> and must pass <code>verify_3d.gd</code> with zero NaN/Inf and strict parity:</p>
+      <ul>
+        <li><strong>Strict 1:1 Parity:</strong> <code>META.id</code> and <code>META.loop</code> must match <code>src/fx/&lt;category&gt;/&lt;name&gt;.js</code> and <code>godot/addons/pixelfx/fx/</code> verbatim.</li>
+        <li><strong>Timing Bounds:</strong> Set <code>hit_time</code> to <code>-1.0</code> for looping/ambient effects, and <code>0.0 &lt; hit_time &lt; duration</code> aligned to the hero climax flash for one-shots. Keep every layer's <code>t0</code> / <code>t1</code> within <code>[0.0, 1.0]</code> with <code>t0 &lt; t1</code>.</li>
+        <li><strong>Ground Decal Elevation:</strong> Keep <code>S.decal</code> <code>pos0[1]</code> and <code>pos1[1]</code> &ge; <code>0.015</code> so fissures and Great Rune seals never Z-fight with the ashlar stone arena floor.</li>
+        <li><strong>Volumetric Smoke Discipline:</strong> Always pair <code>PARTICLE_SMOKE</code> with <code>batch_mode: S.MODE_ALPHA</code>, isotropic scale, and <code>stretch: 1.0</code> (non-streak bursts reset <code>stretch</code> to <code>1.0</code> by default).</li>
+        <li><strong>60 FPS Primitive Budget:</strong> Target <strong>6–12 choreographed layers</strong> (~55–150 peak primitives) per effect so all 244 effects stay locked at 60 FPS even during simultaneous stress mode.</li>
+        <li><strong>Web Export Isolation:</strong> <code>godot/export_presets.cfg</code> isolates <code>Web</code> (<code>preset.0</code>, 2D) from <code>Web3D</code> (<code>preset.1</code>, <code>custom_features="web3d"</code>) so each browser bundle ships only its own runtime.</li>
+      </ul>
+    </article>
+  </main>
+</div>
+
+<footer class="docs-footer">
+  <span>pixelfx — 244 Elden Ring-style 3D &amp; 2D code-driven visual effects (MIT License)</span>
+  <nav class="docs-footer-links" aria-label="Footer navigation">
+    <a href="index.html">Effect Gallery</a>
+    <a href="godot3d/">Live 3D Boss Arena</a>
+    <a href="godot/">2D Godot Demo</a>
+    <a href="https://github.com/ChasLui/pixelfx" target="_blank" rel="noopener">GitHub Repository</a>
+  </nav>
+</footer>
+
+<script>
+// Copy buttons on every code block
+document.querySelectorAll(".code-block").forEach((block) => {
+  const btn = block.querySelector(".copy-btn");
+  const pre = block.querySelector("pre");
+  if (!btn || !pre) return;
+  btn.addEventListener("click", async () => {
+    const text = pre.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "copied";
+      btn.classList.add("is-copied");
+    } catch {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      btn.textContent = "selected";
+    }
+    setTimeout(() => {
+      btn.textContent = "copy";
+      btn.classList.remove("is-copied");
+    }, 1400);
+  });
+});
+
+// Subtle scroll-spy for sticky TOC
+const tocLinks = [...document.querySelectorAll(".docs-toc ul a")];
+const chapters = tocLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+if (chapters.length && "IntersectionObserver" in window) {
+  const io = new IntersectionObserver((entries) => {
+    const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (!visible.length) return;
+    const id = "#" + visible[0].target.id;
+    tocLinks.forEach((a) => a.classList.toggle("is-active", a.getAttribute("href") === id));
+  }, { rootMargin: "-12% 0px -70% 0px", threshold: 0 });
+  chapters.forEach((sec) => io.observe(sec));
+}
+</script>
+</body>
+</html>
