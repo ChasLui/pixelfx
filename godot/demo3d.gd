@@ -145,9 +145,13 @@ var _capture_fx: Array[String] = []
 var _capture_phases: Array[String] = []
 var _capture_stress: bool = false
 var _capture_no_hud: bool = false
+var _capture_previews: bool = false
+var _capture_range_start: int = 0
+var _capture_range_end: int = -1
 
 var _web_embed: bool = false
 var _web_initial_fx: String = ""
+var _web_initial_num: int = 0
 var _web_playing: bool = true
 var _web_speed: float = 1.0
 var _web_seed: int = 0
@@ -155,6 +159,11 @@ var _web_knights: bool = true
 var _web_palette: Array = []
 var _web_stress: bool = false
 var _web_cmd_seq: int = 0
+var _has_synced_url: bool = false
+var _last_synced_url: String = ""
+var _last_synced_title: String = ""
+var _share_toast_timer: float = 0.0
+var _share_toast_text: String = ""
 
 
 func _ready() -> void:
@@ -176,15 +185,15 @@ func _ready() -> void:
 	if _capture_mode:
 		_run_capture_sequence()
 	elif _web_stress:
+		if not _ids.is_empty() and (not _web_initial_fx.is_empty() or (_web_initial_num >= 1 and _web_initial_num <= _ids.size())):
+			var init_idx := _resolve_web_initial_index()
+			_cur_idx = init_idx
+			_cur_fx_id = _ids[init_idx]
+			_cur_fx_cat = _cur_fx_id.get_slice("/", 0)
 		_enter_stress_mode()
 	else:
 		if not _ids.is_empty():
-			var start_idx := 0
-			if not _web_initial_fx.is_empty():
-				var found := _ids.find(_web_initial_fx)
-				if found >= 0:
-					start_idx = found
-			_play_index(start_idx)
+			_play_index(_resolve_web_initial_index())
 
 
 func _load_act3d() -> void:
@@ -220,6 +229,17 @@ func _append_csv_items(raw: String, dst: Array[String]) -> void:
 			dst.append(trimmed)
 
 
+func _parse_capture_range(raw: String) -> void:
+	var parts := raw.strip_edges().split(":", true, 1)
+	if parts.size() == 2:
+		var s_str := parts[0].strip_edges()
+		var e_str := parts[1].strip_edges()
+		if s_str.is_valid_int():
+			_capture_range_start = int(s_str)
+		if e_str.is_valid_int():
+			_capture_range_end = int(e_str)
+
+
 func _parse_cli_args() -> void:
 	var args := OS.get_cmdline_user_args()
 	var i := 0
@@ -246,6 +266,31 @@ func _parse_cli_args() -> void:
 		elif a.begins_with("--capture-dir="):
 			_capture_mode = true
 			_capture_dir = a.substr("--capture-dir=".length()).strip_edges()
+			i += 1
+			continue
+		elif a == "--capture-previews":
+			_capture_previews = true
+			_capture_no_hud = true
+			_capture_mode = true
+			if i + 1 < args.size() and not args[i + 1].begins_with("--"):
+				_capture_dir = args[i + 1]
+				i += 2
+			else:
+				i += 1
+			continue
+		elif a.begins_with("--capture-previews="):
+			_capture_previews = true
+			_capture_no_hud = true
+			_capture_mode = true
+			_capture_dir = a.substr("--capture-previews=".length()).strip_edges()
+			i += 1
+			continue
+		elif a == "--capture-range" and i + 1 < args.size():
+			_parse_capture_range(args[i + 1])
+			i += 2
+			continue
+		elif a.begins_with("--capture-range="):
+			_parse_capture_range(a.substr("--capture-range=".length()))
 			i += 1
 			continue
 		elif (a == "--fx" or a == "--capture-fx") and i + 1 < args.size():
@@ -347,6 +392,23 @@ func _parse_web_query() -> void:
 		return
 	var q := _query()
 	_web_initial_fx = str(q.get("fx", "")).strip_edges()
+	if _web_initial_fx.is_empty():
+		_web_initial_fx = str(q.get("id", "")).strip_edges()
+	_web_initial_num = 0
+	if q.has("n"):
+		var n_str := str(q["n"]).strip_edges()
+		if n_str.is_valid_int():
+			_web_initial_num = int(n_str)
+	if _web_initial_fx.is_empty() and _web_initial_num <= 0:
+		var raw_hash: String = str(JavaScriptBridge.eval("location.hash || ''", true)).strip_edges()
+		if raw_hash.begins_with("#"):
+			raw_hash = raw_hash.substr(1).strip_edges()
+		if not raw_hash.is_empty():
+			raw_hash = raw_hash.uri_decode().strip_edges()
+			if raw_hash.is_valid_int():
+				_web_initial_num = int(raw_hash)
+			else:
+				_web_initial_fx = raw_hash
 	_web_embed = _parse_bool_param(str(q.get("embed", "0")), false)
 	_web_playing = _parse_bool_param(str(q.get("playing", "1")), true)
 	if q.has("speed"):
@@ -361,6 +423,79 @@ func _parse_web_query() -> void:
 	if q.has("palette"):
 		_web_palette = _normalize_palette_override(str(q["palette"]))
 	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
+
+
+func _resolve_web_initial_index() -> int:
+	if _ids.is_empty():
+		return 0
+	if not _web_initial_fx.is_empty():
+		var found := _ids.find(_web_initial_fx)
+		if found >= 0:
+			return found
+	if _web_initial_num >= 1 and _web_initial_num <= _ids.size():
+		return _web_initial_num - 1
+	return 0
+
+
+func _build_share_query() -> String:
+	var parts: Array[String] = []
+	if _stress_mode:
+		parts.append("stress=1")
+		if not _cur_fx_id.is_empty():
+			parts.append("n=%d" % (_cur_idx + 1))
+			parts.append("fx=%s" % _cur_fx_id)
+	elif not _cur_fx_id.is_empty():
+		parts.append("n=%d" % (_cur_idx + 1))
+		parts.append("fx=%s" % _cur_fx_id)
+	if not _phys_enabled:
+		parts.append("physics=0")
+	if not _act_cam_enabled:
+		parts.append("actcam=0")
+	if not _web_knights:
+		parts.append("knights=0")
+	if absf(_web_speed - 1.0) > 0.01:
+		parts.append("speed=%s" % str(snappedf(_web_speed, 0.01)))
+	if _web_seed > 0:
+		parts.append("seed=%d" % _web_seed)
+	if parts.is_empty():
+		return ""
+	return "?" + "&".join(parts)
+
+
+func _sync_web_url() -> void:
+	if not OS.has_feature("web") or _web_embed or _capture_mode:
+		return
+	var query := _build_share_query()
+	var title := "Stress Mode — pixelfx 3D Boss Arena"
+	if not _stress_mode:
+		if not _cur_fx_id.is_empty():
+			title = "[%d/%d] %s — pixelfx 3D Boss Arena" % [_cur_idx + 1, _ids.size(), _cur_fx_id]
+		else:
+			title = "pixelfx 3D Boss Arena"
+	if _has_synced_url and query == _last_synced_url and title == _last_synced_title:
+		return
+	_has_synced_url = true
+	_last_synced_url = query
+	_last_synced_title = title
+	var q_json := JSON.stringify(query)
+	var t_json := JSON.stringify(title)
+	DisplayServer.window_set_title(title)
+	var js := "(function(){try{var q=%s,t=%s;var nextUrl=window.location.pathname+q;window.history.replaceState(null,'',nextUrl);document.title=t;setTimeout(function(){if(window.location.search===q)document.title=t;},150);}catch(e){}})();" % [q_json, t_json]
+	JavaScriptBridge.eval(js, true)
+
+
+func _copy_share_link() -> void:
+	_sync_web_url()
+	var share_q := _build_share_query()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(window.location.href);}}catch(e){}})();", true)
+	else:
+		var clip_text := share_q if not share_q.is_empty() else ("?n=%d&fx=%s" % [_cur_idx + 1, _cur_fx_id])
+		DisplayServer.clipboard_set(clip_text)
+	var shown := share_q if not share_q.is_empty() else ("?n=%d&fx=%s" % [_cur_idx + 1, _cur_fx_id])
+	_share_toast_timer = 1.8
+	_share_toast_text = "  |  Copied %s" % shown
+	_update_controls_hud()
 
 
 func _apply_knights_visibility() -> void:
@@ -427,6 +562,8 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 		if want_stress:
 			if not _stress_mode or bool(cmd.get("restart", false)):
 				_enter_stress_mode(not _stress_mode)
+			else:
+				_sync_web_url()
 			return
 		elif _stress_mode:
 			need_respawn = true
@@ -452,6 +589,7 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 			_manager.set_fx_time(_cur_handle, prev_elapsed, true)
 			_cur_fx_elapsed = prev_elapsed
 			_replay_timer = prev_elapsed
+	_sync_web_url()
 
 
 func _make_twilight_sky_material() -> ShaderMaterial:
@@ -3964,7 +4102,10 @@ func _update_controls_hud() -> void:
 		return
 	var cam_tag := "ON" if _act_cam_enabled else "OFF"
 	var phys_tag := "ON" if _phys_enabled else "OFF"
-	_hud_controls.text = "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [N] Native   [R] Replay   [Drag/Wheel] Orbit" % [cam_tag, phys_tag]
+	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag]
+	if _share_toast_timer > 0.0 and not _share_toast_text.is_empty():
+		txt += _share_toast_text
+	_hud_controls.text = txt
 
 
 func _load_library() -> void:
@@ -4050,6 +4191,7 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 	if reset_camera:
 		_frame_for_effect(id)
 	_update_hud(0)
+	_sync_web_url()
 
 
 func _enter_stress_mode(reset_camera := true) -> void:
@@ -4126,6 +4268,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		_cam_yaw = 0.35
 		_update_camera_transform(0.0)
 	_update_hud(0)
+	_sync_web_url()
 
 
 func _cycle_category() -> void:
@@ -4175,6 +4318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_act_cam_enabled = not _act_cam_enabled
 				_update_controls_hud()
 				_update_hud(0)
+				_sync_web_url()
 			KEY_P:
 				_phys_enabled = not _phys_enabled
 				if _phys3d != null:
@@ -4183,6 +4327,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_reset_phys_cam_offsets()
 				_update_controls_hud()
 				_update_hud(0)
+				_sync_web_url()
+			KEY_L:
+				_copy_share_link()
 			KEY_N:
 				_toggle_native()
 			KEY_ESCAPE:
@@ -4365,6 +4512,11 @@ func _process(delta: float) -> void:
 		return
 
 	var raw_dt := minf(delta, 0.05)
+	if _share_toast_timer > 0.0:
+		_share_toast_timer = maxf(0.0, _share_toast_timer - raw_dt)
+		if _share_toast_timer <= 0.0:
+			_share_toast_text = ""
+			_update_controls_hud()
 	var base_dt := raw_dt * _web_speed if _web_playing else 0.0
 
 	var fx_dt := base_dt
@@ -4566,13 +4718,170 @@ func _presample_capture_pose_and_trails(id: String, meta: Dictionary, t_target: 
 	return last_ev
 
 
+func _compute_preview_timestamps(dur: float, hit_t: float) -> PackedFloat32Array:
+	var ts := PackedFloat32Array()
+	ts.resize(7)
+	var t_max := maxf(0.08, dur * 0.96)
+	var min_gap := minf(0.02, t_max / 8.0)
+
+	if hit_t > 0.0 and hit_t < dur * 0.85:
+		ts[0] = maxf(0.02, hit_t - 0.18)
+		ts[1] = maxf(0.04, hit_t - 0.07)
+		ts[2] = hit_t
+		ts[3] = minf(dur * 0.92, hit_t + 0.12)
+		ts[4] = minf(dur * 0.94, hit_t + 0.28)
+		ts[5] = minf(dur * 0.96, hit_t + 0.48)
+		ts[6] = minf(t_max, maxf(hit_t + 0.72, dur * 0.86))
+
+		if ts[1] > ts[2] - min_gap:
+			ts[1] = maxf(min_gap, ts[2] - min_gap)
+		if ts[0] > ts[1] - min_gap:
+			ts[0] = maxf(0.005, ts[1] - min_gap)
+
+		for k in range(1, 7):
+			if ts[k] < ts[k - 1] + min_gap:
+				ts[k] = ts[k - 1] + min_gap
+
+		if ts[6] > t_max:
+			ts[6] = t_max
+			for k in range(5, -1, -1):
+				if ts[k] > ts[k + 1] - min_gap:
+					ts[k] = maxf(0.005, ts[k + 1] - min_gap)
+	else:
+		var fracs: Array[float] = [0.08, 0.21, 0.34, 0.48, 0.62, 0.76, 0.90]
+		for k in 7:
+			ts[k] = clampf(dur * fracs[k], 0.005, t_max)
+		for k in range(1, 7):
+			if ts[k] < ts[k - 1] + min_gap:
+				ts[k] = minf(t_max, ts[k - 1] + min_gap)
+
+	return ts
+
+
+func _run_capture_previews() -> void:
+	var targets: Array[String] = []
+	if not _capture_fx.is_empty():
+		for id in _capture_fx:
+			if _ids.has(id):
+				targets.append(id)
+			else:
+				printerr("CAPTURE_WARN unknown effect id: %s" % id)
+	else:
+		var r_start := clampi(_capture_range_start, 0, _ids.size())
+		var r_end := _ids.size() if _capture_range_end < 0 else clampi(_capture_range_end, r_start, _ids.size())
+		targets = _ids.slice(r_start, r_end)
+
+	# One warmup frame so viewport/sky radiance is ready before frame 0 of effect 0.
+	await get_tree().process_frame
+
+	for id in targets:
+		var idx := _ids.find(id)
+		if idx >= 0:
+			_cur_idx = idx
+		var meta: Dictionary = _lib.meta_of(id)
+		var dur := maxf(0.1, float(meta.get("duration", 1.0)))
+		var hit_t := float(meta.get("hit_time", -1.0))
+		var pos := Vector3(2.8, 0.0, 0.0) if id.begins_with("impacts/") else Vector3.ZERO
+		var fx_seed := 101 + maxi(0, idx)
+
+		_stress_mode = false
+		_manager.clear_all()
+		_reset_action_state(true)
+		_env_time = 0.0
+		_update_brazier_lights(0.0)
+
+		_cur_fx_id = id
+		_cur_fx_cat = id.get_slice("/", 0)
+		_cur_meta = meta
+		_cur_duration = dur
+		_cur_hit_time = hit_t
+		_cur_fx_elapsed = 0.0
+
+		if _phys3d != null:
+			_phys3d.reset_for_effect(id, meta, fx_seed, pos, false)
+			_phys_last_stats = _phys3d.get_stats()
+
+		_frame_for_effect(id)
+		var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed)
+		var ts := _compute_preview_timestamps(dur, hit_t)
+		var stem := id.replace("/", "__")
+		var t_prev := 0.0
+		var saved_count := 0
+
+		for k in 7:
+			var t_cur: float = ts[k]
+			var span := maxf(0.0, t_cur - t_prev)
+			var n_sub := maxi(1, int(ceil(span / (1.0 / 60.0))))
+			var dt_step := span / float(n_sub)
+			var last_ev: Dictionary = {}
+			var last_phys_res: Dictionary = {}
+
+			for si in n_sub:
+				var t_s := t_prev + dt_step * float(si + 1)
+				_update_brazier_lights(dt_step)
+				if _act3d != null:
+					last_ev = _act3d.evaluate(id, meta, t_s, _env_time, false)
+					_cur_act_name = str(last_ev.get("act_name", ""))
+					_apply_act3d_poses(last_ev)
+					_update_weapon_trails_from_ev(last_ev, dt_step)
+					_update_action_camera_offsets(last_ev, dt_step, false)
+				else:
+					_cur_act_name = ""
+					_update_knight_life(t_s)
+					_update_action_camera_offsets(null, dt_step, false)
+
+				var c_info := _build_knight_phys_info(_caster_root, _caster_knight, _prev_caster_pos, dt_step, _web_knights, _has_prev_knight_pos)
+				var e_info := _build_knight_phys_info(_enemy_root, _enemy_knight, _prev_enemy_pos, dt_step, _web_knights, _has_prev_knight_pos)
+				_prev_caster_pos = c_info["pos"]
+				_prev_enemy_pos = e_info["pos"]
+				_has_prev_knight_pos = true
+
+				if _phys3d != null and _phys_enabled:
+					last_phys_res = _phys3d.step(dt_step, t_s, c_info, e_info, false)
+
+			if _act3d != null:
+				_update_ghosts(last_ev.get("ghosts"))
+			else:
+				_hide_all_ghosts()
+			_cur_fx_elapsed = t_cur
+			_apply_phys_outputs(last_phys_res)
+			_update_camera_transform(0.0)
+			_manager.set_fx_time(h, t_cur, true)
+			_manager.step(0.0001, _cam.global_position)
+			t_prev = t_cur
+
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+
+			var img := get_viewport().get_texture().get_image()
+			var out_path := _capture_dir.path_join("%s_%d.png" % [stem, k])
+			var err := img.save_png(out_path)
+			if err != OK:
+				printerr("CAPTURE_FAIL %s err=%d" % [out_path, err])
+			else:
+				saved_count += 1
+
+		print("PREVIEW_OK %s frames=%d" % [id, saved_count])
+
+
 func _run_capture_sequence() -> void:
 	if _manager == null or _lib == null:
 		printerr("CAPTURE_ERROR missing manager or library")
 		get_tree().quit(1)
 		return
 
+	if _capture_dir.is_empty():
+		printerr("CAPTURE_ERROR missing capture_dir")
+		get_tree().quit(1)
+		return
+
 	DirAccess.make_dir_recursive_absolute(_capture_dir)
+
+	if _capture_previews:
+		await _run_capture_previews()
+		_manager.clear_all()
+		get_tree().quit(0)
+		return
 
 	var targets: Array[String] = []
 	for id in _capture_fx:
