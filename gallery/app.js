@@ -6,7 +6,7 @@ import { effects, categories } from "../src/fx/index.js";
 import { createFrame, clearFrame, createFx, createAct, actBounds, composite, backdrop, drawActor, painterFor, stockActor, actorAlphaOf, PAL, BACKDROPS } from "../src/core/index.js";
 
 const REPO = "https://github.com/ChasLui/pixelfx";
-const prefs = { engine: null, lang: null, langLocked: false };
+const prefs = { engine: null, lang: null, langLocked: false, physics: true, actcam: true };
 const godot3dReady = fetch("godot3d/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 const godot2dReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 
@@ -29,7 +29,7 @@ function el(tag, props = {}, kids = []) {
 // ---- a live effect on a 2D canvas, at an integer scale that fits the stage
 class Player {
   constructor(canvas, fx, aspect, pad) {
-    Object.assign(this, { canvas, fx, ctx: canvas.getContext("2d"), opts: {}, flip: false, actor: true, speed: 1, playing: true });
+    Object.assign(this, { canvas, fx, ctx: canvas.getContext("2d"), opts: {}, flip: false, actor: true, physics: true, actcam: true, speed: 1, playing: true });
     this.bg = fx.meta.bg;
     this.layout(aspect, pad);
   }
@@ -133,7 +133,7 @@ function wireHero() {
   const plate = $("#hero-plate");
   if (plate) {
     const openShowcase = () => {
-      const fx = FX_BY_ID.get("explosions/nuke") ?? FX_BY_ID.get("shadow/dark-explosion");
+      const fx = FX_BY_ID.get("moves/earth-stomp") ?? FX_BY_ID.get("explosions/small-explosion");
       if (fx) openDetail(fx);
     };
     plate.addEventListener("click", openShowcase);
@@ -259,6 +259,8 @@ async function openDetail(fx) {
   const big = $("#big"), screen = isScreen(fx);
   big.parentElement.classList.toggle("screen", screen);
   detail = screen ? new Player(big, fx, 16 / 9, 1) : new Player(big, fx, 16 / 10, 1.6);
+  detail.physics = prefs.physics;
+  detail.actcam = prefs.actcam;
   const m = fx.meta;
   $("#d-name").textContent = m.name;
   $("#d-id").textContent = fx.id;
@@ -309,7 +311,13 @@ async function openDetail(fx) {
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
   pal.value = "";
   $("#d-actor").setAttribute("aria-pressed", "true");
+  $("#d-actor").classList.add("on");
+  $("#d-physics").setAttribute("aria-pressed", String(detail.physics));
+  $("#d-physics").classList.toggle("on", detail.physics);
+  $("#d-actcam").setAttribute("aria-pressed", String(detail.actcam));
+  $("#d-actcam").classList.toggle("on", detail.actcam);
   $("#d-flip").setAttribute("aria-pressed", "false");
+  $("#d-flip").classList.remove("on");
   $("#d-play").setAttribute("aria-pressed", "true");
   $("#d-play").textContent = "pause";
   $("#d-sheet").replaceChildren();
@@ -320,6 +328,15 @@ async function openDetail(fx) {
   setEngine(pick);
   if (!d.open) d.showModal();
   d.scrollTop = 0;
+}
+
+function updateFullscreenHref() {
+  if (!detail || detail.engine !== "godot3d") return;
+  const fs = $("#d-fullscreen");
+  if (!fs) return;
+  const p = detail.physics ? 1 : 0;
+  const c = detail.actcam ? 1 : 0;
+  fs.href = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&physics=${p}&actcam=${c}`;
 }
 
 function setEngine(engine) {
@@ -337,7 +354,7 @@ function setEngine(engine) {
   $("#d-orbit-hint").hidden = !is3d;
   const fs = $("#d-fullscreen");
   fs.hidden = !is3d;
-  if (is3d) fs.href = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}`;
+  if (is3d) updateFullscreenHref();
 
   // Engine-appropriate controls
   $("#d-bg-row").hidden = is3d;
@@ -346,6 +363,17 @@ function setEngine(engine) {
   actorBtn.textContent = is3d ? "knights" : "character";
   actorBtn.hidden = is3d ? false : !detail.fx.meta.actor;
   actorBtn.setAttribute("aria-pressed", String(detail.actor));
+  actorBtn.classList.toggle("on", detail.actor);
+
+  const physBtn = $("#d-physics");
+  physBtn.hidden = !is3d;
+  physBtn.setAttribute("aria-pressed", String(detail.physics));
+  physBtn.classList.toggle("on", detail.physics);
+
+  const actCamBtn = $("#d-actcam");
+  actCamBtn.hidden = !is3d;
+  actCamBtn.setAttribute("aria-pressed", String(detail.actcam));
+  actCamBtn.classList.toggle("on", detail.actcam);
 
   if (is3d) {
     // Keep the 2D iframe unloaded while in 3D mode
@@ -354,7 +382,9 @@ function setEngine(engine) {
     // Mount 3D WebGL2 Boss Arena once and reuse across all 244 effects via hot-swap bridge!
     if (g3.dataset.loaded !== "1") {
       g3.dataset.loaded = "1";
-      g3.src = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&embed=1`;
+      const p = detail.physics ? 1 : 0;
+      const c = detail.actcam ? 1 : 0;
+      g3.src = `godot3d/?fx=${encodeURIComponent(detail.fx.id)}&embed=1&physics=${p}&actcam=${c}`;
     }
     godot3dSend(true);
   } else {
@@ -390,6 +420,8 @@ function godot3dSend(restart = false) {
       seed: detail.opts.seed ?? 0,
       palette: detail.opts.palette ?? [],
       knights: detail.actor,
+      physics: detail.physics,
+      actcam: detail.actcam,
       restart: Boolean(restart),
     };
     w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;
@@ -407,7 +439,9 @@ function pauseGodot3d() {
       speed: 1,
       seed: 0,
       palette: [],
-      knights: true,
+      knights: detail?.actor ?? true,
+      physics: detail?.physics ?? prefs.physics,
+      actcam: detail?.actcam ?? prefs.actcam,
       restart: false,
     };
     w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;
@@ -582,9 +616,41 @@ function wireDetail() {
   $("#d-actor").addEventListener("click", (e) => {
     detail.actor = !detail.actor;
     e.target.setAttribute("aria-pressed", String(detail.actor));
+    e.target.classList.toggle("on", detail.actor);
     if (detail.engine !== "godot3d" && detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
     detail.dirty = true;
     syncGodot();
+  });
+  $("#d-physics").addEventListener("click", (e) => {
+    if (!detail) return;
+    detail.physics = !detail.physics;
+    prefs.physics = detail.physics;
+    e.currentTarget.setAttribute("aria-pressed", String(detail.physics));
+    e.currentTarget.classList.toggle("on", detail.physics);
+    updateFullscreenHref();
+    godot3dSend(false);
+  });
+  $("#d-actcam").addEventListener("click", (e) => {
+    if (!detail) return;
+    detail.actcam = !detail.actcam;
+    prefs.actcam = detail.actcam;
+    e.currentTarget.setAttribute("aria-pressed", String(detail.actcam));
+    e.currentTarget.classList.toggle("on", detail.actcam);
+    updateFullscreenHref();
+    godot3dSend(false);
+  });
+  d.addEventListener("keydown", (e) => {
+    if (!detail || detail.engine !== "godot3d" || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const k = e.key.toLowerCase();
+    if (k === "p") {
+      e.preventDefault();
+      $("#d-physics").click();
+    } else if (k === "c") {
+      e.preventDefault();
+      $("#d-actcam").click();
+    }
   });
   $("#d-seed").addEventListener("click", () => {
     detail.opts.seed = 1 + Math.floor(Math.random() * 9999);

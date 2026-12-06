@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>pixelfx — 3D Elden Ring &amp; 2D Code-Driven VFX</title>
-<meta name="description" content="244 Elden Ring-style 3D and 2D code-driven visual effects for Godot 4.7 and Canvas 2D. Explore the live WebGL2 3D Boss Arena, recolor palettes, and export sprite sheets.">
+<meta name="description" content="244 Elden Ring-style 3D and 2D code-driven visual effects for Godot 4.7 and Canvas 2D — featuring 17-joint 3D combat choreography, real-time 3D rigid debris &amp; Verlet cloth physics, live WebGL2 Boss Arena, and sprite sheet export.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Funnel+Sans:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
@@ -47,7 +47,7 @@
     <div class="hero-top">
       <div class="hero-kicker">
         <span class="diamond" aria-hidden="true"></span>
-        <span>GODOT 4.7 · WEBGL2 BOSS ARENA &amp; C++17 NATIVE KERNEL</span>
+        <span>GODOT 4.7 · 17-JOINT COMBAT ACTS · 100× 3D PHYSICS &amp; C++17 KERNEL</span>
       </div>
       <button class="hero-toggle" id="hero-toggle" type="button" aria-expanded="true" aria-controls="hero-body">fold showcase</button>
     </div>
@@ -55,23 +55,25 @@
       <div class="hero-grid">
         <div class="hero-copy">
           <h2>Elden Ring-Grade 3D VFX,<br>Compiled Purely From Code.</h2>
-          <p class="hero-lead">Every one of the 244 effects runs live in a twilight Leyndell Boss Arena with procedural meshes, a 4-channel seamless noise atlas, screen-space refraction, parallax molten fissures, and 1:1 2D pixel-art parity.</p>
+          <p class="hero-lead">Every one of the 244 effects runs live in a twilight Leyndell Boss Arena with <strong>17-joint 3D combat acts</strong> (36 archetypes, HDR blade trails, hit-stop, Action Cam) and <strong>real-time 3D physics</strong> (sculpted rigid debris, analytic floor bounce, Verlet war banners, 9 force fields) — with zero external assets and 1:1 2D parity.</p>
           <div class="hero-cta">
             <a class="cta-primary" href="godot3d/">Enter 3D Boss Arena</a>
             <a class="cta-secondary" href="docs.html">Read 3D Grimoire</a>
           </div>
-          <div class="spotlights" aria-label="Featured 3D effects">
+          <div class="spotlights" aria-label="Featured 3D action and physics effects">
             <span class="spot-label">inspect live</span>
-            <button class="spot-btn" type="button" data-spotlight="shadow/dark-explosion">Destined Death</button>
-            <button class="spot-btn" type="button" data-spotlight="moves/meteor-call">Meteor Call</button>
-            <button class="spot-btn" type="button" data-spotlight="ice/frost-nova">Hoarfrost Nova</button>
-            <button class="spot-btn" type="button" data-spotlight="melee/sword-slash">Moonveil Slash</button>
+            <button class="spot-btn" type="button" data-spotlight="moves/earth-stomp">Earth Stomp</button>
+            <button class="spot-btn" type="button" data-spotlight="ice/frost-nova">Frost Nova</button>
+            <button class="spot-btn" type="button" data-spotlight="explosions/small-explosion">Explosion</button>
+            <button class="spot-btn" type="button" data-spotlight="impacts/parry">Parry Clash</button>
+            <button class="spot-btn" type="button" data-spotlight="melee/sword-slash">Sword Slash</button>
+            <button class="spot-btn" type="button" data-spotlight="moves/ground-pound">Ground Pound</button>
           </div>
         </div>
-        <figure class="hero-plate" id="hero-plate" tabindex="0" role="button" aria-label="Inspect Flame of Ruin Cataclysm in the live modal">
-          <img src="assets/godot3d-showcase.jpg" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash in the twilight boss arena." loading="eager" decoding="async">
+        <figure class="hero-plate" id="hero-plate" tabindex="0" role="button" aria-label="Inspect Earth Stomp 3D action and physics in the live modal">
+          <img src="assets/godot3d-showcase.jpg" alt="Godot 4.7 3D Elden Ring-style action and physics montage: Earth Stomp shattering volcanic basalt boulders with ricochet sparks, Frost Nova sapphire glacial shards and Verlet banners, Sword Slash Moonveil crescent with 17-joint lunge and HDR blade trail, and Explosion shockwave knocking back the Crucible knight." loading="eager" decoding="async">
           <figcaption class="plate-cap">
-            <span>Flame of Ruin · Destined Death · Hoarfrost · Moonveil</span>
+            <span>Earth Stomp · Frost Nova · Sword Slash · Explosion</span>
             <span class="plate-hint">click to inspect ↗</span>
           </figcaption>
         </figure>
@@ -80,22 +82,22 @@
         <div class="plaque">
           <dt>3D &amp; 2D Effects</dt>
           <dd>244</dd>
-          <span class="plaque-sub">21 categories · 1:1 ID parity</span>
+          <span class="plaque-sub">0 external assets · 21 categories</span>
+        </div>
+        <div class="plaque">
+          <dt>17-Joint Combat Acts</dt>
+          <dd>36</dd>
+          <span class="plaque-sub">archetypes · trails · hit-stop · cam</span>
+        </div>
+        <div class="plaque">
+          <dt>Real-Time 3D Physics</dt>
+          <dd>9 Fields</dd>
+          <span class="plaque-sub">rigid debris · bounce · Verlet cloth</span>
         </div>
         <div class="plaque">
           <dt>C++17 Native Speedup</dt>
-          <dd>103×–153×</dd>
-          <span class="plaque-sub">0.58 ms headless · 0.92 ms Metal</span>
-        </div>
-        <div class="plaque">
-          <dt>MultiMesh Draw Calls</dt>
-          <dd>7</dd>
-          <span class="plaque-sub">15,296 → 7 · 2,185× fewer</span>
-        </div>
-        <div class="plaque">
-          <dt>External 3D Assets</dt>
-          <dd>0</dd>
-          <span class="plaque-sub">procedural meshes, PBR &amp; shaders</span>
+          <dd>147×</dd>
+          <span class="plaque-sub">1.10 ms Metal · 7 draw calls</span>
         </div>
       </dl>
     </div>
@@ -136,7 +138,7 @@
         <div class="row"><label>play</label><button class="btn" id="d-play" type="button">pause</button><button class="btn" id="d-again" type="button">again</button><span id="d-speed" class="row"></span></div>
         <div class="row" id="d-bg-row"><label>backdrop</label><span id="d-bg" class="row"></span></div>
         <div class="row"><label>palette</label><select class="btn" id="d-pal" aria-label="Palette"></select><button class="btn" id="d-seed" type="button">new seed</button></div>
-        <div class="row"><label>show</label><button class="btn" id="d-flip" type="button">mirror</button><button class="btn" id="d-actor" type="button">character</button><button class="btn" id="d-make" type="button">sprite sheet</button></div>
+        <div class="row"><label>show</label><span class="row-btns"><button class="btn" id="d-flip" type="button">mirror</button><button class="btn" id="d-actor" type="button">character</button><button class="btn on" id="d-physics" type="button" aria-pressed="true" title="Toggle 3D rigid debris, ricochet sparks, force fields &amp; Verlet banners [P]" hidden>physics</button><button class="btn on" id="d-actcam" type="button" aria-pressed="true" title="Toggle dynamic 3D combat camera &amp; 6-DOF spring impulses [C]" hidden>action cam</button><button class="btn" id="d-make" type="button">sprite sheet</button></span></div>
       </div>
       <div class="code-head">
         <span class="code-tabs">

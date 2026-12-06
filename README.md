@@ -146,15 +146,17 @@ add_child(fx)                           # auto-binds a shared Pixelfx3DManager (
 fx.finished.connect(fx.queue_free)
 ```
 
-Open `godot/demo3d.tscn` in Godot 4.7+ to explore all 244 effects inside a twilight Leyndell/Farum Azula Boss Arena (Cathedral Erdtree over a sea of clouds, cratered moon, baked 512×512 PBR ashlar basalt floor, SSAO, flickering braziers, and two articulated Damascus-steel PBR knights; press `A` for All-244 simultaneous stress mode).
+Open `godot/demo3d.tscn` in Godot 4.7+ to explore all 244 effects inside a twilight Leyndell/Farum Azula Boss Arena (Cathedral Erdtree over a sea of clouds, cratered moon, baked 512×512 PBR ashlar basalt floor, SSAO, flickering braziers, 2 Gothic Verlet cloth war banners, 160-slot fractured debris + 240-slot ricochet sparks, and two 17-joint articulated Damascus-steel PBR knights performing 36 Elden Ring combat choreography archetypes with dual Catmull-Rom HDR weapon trails, spectral ghost afterimages, real hit-stop time dilation, Action Camera `[C]`, Arena Physics `[P]`, and All-244 simultaneous stress mode `[A]`).
 
-An optional C++17 GDExtension native kernel (`npm run build:native3d`, with automatic pure-GDScript fallback in `godot/addons/pixelfx3d/core/sim_gd.gd`) runs all 244 simultaneous 3D effects (15,315 active primitives) over **100x faster** than naive `Node3D` spawning while cutting scene nodes from `21,401 -> 16` (**1,337.6x**) and draw calls from `15,296 -> 7` (**2,185.1x**):
+Every particle, fluid, and solid layer runs 1:1 analytical multi-bounce ground collision (up to 3 bounces + Coulomb sliding + fluid wall-jet/Kelvin-Helmholtz roll-up) and divergence-free 3D solenoidal curl-noise turbulence (`∇ × ψ`) in both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixelfx3d/core/sim_gd.gd` — with zero extra draw calls and 100% deterministic time-scrubbing — paired with the zero-`RigidBody3D` SOA Arena Physics engine (`godot/addons/pixelfx3d/core/physics_3d.gd`, WebGL2 + Metal safe).
 
-| mode (244 simultaneous 3D FX) | headless median | metal 4.0 median | speedup vs naive | draw calls |
+With full analytical bounce and solenoidal curl physics active, the optional C++17 GDExtension native kernel (`npm run build:native3d`, with automatic pure-GDScript fallback) runs all 244 simultaneous 3D effects **147.03×** faster than GDScript `MultiMesh` and **86.65×** faster than naive `Node3D` spawning on Metal 4.0 (M1 Max, `0.23%` instance parity), while cutting scene nodes from `21,401 -> 16` (**1,337.6×**) and draw calls from `15,296 -> 7` (**2,185.1×**):
+
+| mode (244 simultaneous 3D FX, Metal 4.0) | median frame | scene nodes | draw calls | speedup vs native |
 |---|---:|---:|---:|---:|
-| naive `Node3D` (GDScript) | 88.132 ms | 95.047 ms | 1.0x | 15,296 |
-| 7-batch `MultiMesh` (GDScript) | 117.821 ms | 118.141 ms | 0.8x | 7 |
-| 7-batch `MultiMesh` (C++17 Native) | **0.576 ms** | **0.922 ms** | **153.0x / 103.0x** | **7** |
+| naive `Node3D` (GDScript) | 95.441 ms | 21,401 | 15,296 | **86.65×** |
+| 7-batch `MultiMesh` (GDScript) | 161.952 ms | 16 | 7 | **147.03×** |
+| 7-batch `MultiMesh` (C++17 Native) | **1.101 ms** | **16** | **7** | **1.00×** |
 
 ```bash
 npm run build:native3d                  # optional: compile C++17 GDExtension (macOS/Linux/Windows)
