@@ -1,6 +1,6 @@
 # Godot 4.7 3D Elden Ring-Style VFX (`pixelfx3d`)
 
-`godot/addons/pixelfx3d/` is a self-contained Godot 4.7+ 3D dark-fantasy VFX addon covering all **244** effects from `docs/CATALOG.md` across 21 categories (1:1 ID and `loop` parity with `src/fx/`). Every effect is code-driven with procedural meshes, a pre-baked 4-channel VFX noise atlas, screen-space refraction, parallax fissures, 3D normal-mapped volumetric smoke, a 17-joint articulated knight combat choreography engine across 36 archetypes, a deterministic analytical bounce + solenoidal curl-noise particle physics kernel paired with a zero-`RigidBody3D` SOA arena physics engine, and an optional C++17 GDExtension native kernel that runs 244 simultaneous 3D effects **86.65×** faster than naive `Node3D` spawning and **147.03×** faster than GDScript `MultiMesh` on Metal 4.0.
+`godot/addons/pixelfx3d/` is a self-contained Godot 4.7+ 3D dark-fantasy VFX addon covering all **244** effects from `docs/CATALOG.md` across 21 categories (1:1 ID and `loop` parity with `src/fx/`). Every effect is code-driven with procedural meshes, a pre-baked 4-channel VFX noise atlas, screen-space refraction, parallax fissures, 3D normal-mapped volumetric smoke, a 17-joint articulated knight combat choreography engine across 36 archetypes, a deterministic analytical bounce + scene-collider deflection + tactical particle steering + solenoidal curl-noise kernel paired with zero-`RigidBody3D` SOA arena physics/collision (`physics_3d.gd`) and 100× 3D particle intelligence/Boids swarm (`particle_intel_3d.gd`) engines, and an optional C++17 GDExtension native kernel that runs 244 simultaneous 3D effects **84.27×** faster than naive `Node3D` spawning and **147.71×** faster than GDScript `MultiMesh` on Metal 4.0.
 
 <p align="center">
   <img src="readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash in the Leyndell twilight boss arena.">
@@ -62,6 +62,7 @@ The arena features a custom twilight skybox with cratered lunar shading, a Cathe
 - `A`: toggle All-244 simultaneous stress mode
 - `C`: toggle non-intrusive Action Camera (`actcam`)
 - `P`: toggle real-time Arena Physics (`physics_3d.gd`: debris, ricochet sparks, force fields, Verlet banners, 6-DOF camera impulse)
+- `I`: toggle 100× 3D Particle Intelligence AI (`particle_intel_3d.gd` + `set_intel_state`: 256-agent Reynolds Boids swarm, predictive lead pursuit, obstacle/shield flanking, blade slipstream, chain-arc relays)
 - `N`: toggle C++17 Native vs. pure GDScript fallback backend at runtime
 - `Left Drag`: orbit camera (`Right` / `Middle Drag`: vertical pan, `Wheel`: zoom)
 - `Esc`: quit
@@ -100,7 +101,7 @@ npm run gallery                         # node tools/serve.mjs: local preview of
 Open `godot3d/index.html` directly or inside an iframe with URL parameters:
 
 ```text
-godot3d/?fx=shadow/dark-explosion&embed=1&seed=42&speed=0.5&playing=1&knights=1&actcam=1&physics=1&palette=%23120820,%235A2EA6,%23B784FF,%23F5ECFF&stress=1
+godot3d/?fx=shadow/dark-explosion&embed=1&seed=42&speed=0.5&playing=1&knights=1&actcam=1&physics=1&intel=1&palette=%23120820,%235A2EA6,%23B784FF,%23F5ECFF&stress=1
 ```
 
 | Parameter | Behavior |
@@ -114,6 +115,7 @@ godot3d/?fx=shadow/dark-explosion&embed=1&seed=42&speed=0.5&playing=1&knights=1&
 | `knights` | `1` to show the 17-joint articulated Damascus-steel PBR knights, `0` to hide them |
 | `actcam` | `1` to enable non-intrusive Action Camera framing during combat acts, `0` to disable |
 | `physics` | `1` to enable the real-time SOA Arena Physics engine (debris, sparks, Verlet cloth, 6-DOF camera impulse), `0` to disable |
+| `intel` | `1` to enable the 100× 3D Particle Intelligence & Boids Swarm engine + analytical tactical steering, `0` to disable |
 | `stress=1` | Starts directly in All-244 simultaneous stress mode |
 
 ### Zero-Reload Iframe Control Bridge (`window.pixelfx3dCmd`)
@@ -178,6 +180,22 @@ Both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixe
 - **64-Slot Surface-Aligned Contact Impact Marks `MultiMesh`**: Lightweight additive contact rings, shield parry flares, blade clash stars, and stone chip flashes stamped directly onto the exact 3D collision plane normal.
 - **9 Dynamic 3D Force Field Archetypes & 6-DOF Spring-Damper Camera Rig**: Mapped across all 244 effects with damped recoil, look lag, roll tilt, and FOV impulse.
 
+## 100x 3D Particle Intelligence & Boids Swarm Engine
+
+### A. 1:1 Analytical Tactical Steering (`set_intel_state` / `clear_intel_state`)
+
+Both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixelfx3d/core/sim_gd.gd` implement 1:1 identical analytical particle intelligence steering (24-float packed `INTEL_STRIDE = 24` buffer forwarded through `Pixelfx3DManager.set_intel_state` / `clear_intel_state`) with a zero-overhead fast path when disabled:
+
+- **9 Tactical Combat Profiles (`0..8`)** mapped across all 244 effects: `passive`, `homing_intercept` (predictive lead pursuit toward moving targets), `orbit_lock_swarm` (golden-angle 3D helical orbital lock), `blade_slipstream` (greatsword swing wake entrainment), `vortex_converge` (spiral singularity capture & slingshot), `shield_flow_avoid` (predictive flanking around raised Gothic Heater Shields), `chain_arc_seek` (multi-hop magnetic relay across knights & braziers), `flock_murmuration` (phase-coupled 3D coherent flocking waves), and `tactical_guard_aura` (threat-biased protective orbiters).
+- **Predictive Scene-Collider Potential-Field Avoidance & Adaptive HDR**: Particles proactively curve around pillars, braziers, and raised shields before hard-collider contact, with optional adaptive HDR modulation (`[1.0, 1.38]`) and exact baseline restoration (`0.00000 m`) on `clear_intel_state()`.
+
+### B. Real-Time Autonomous Swarm-AI Engine (`godot/addons/pixelfx3d/core/particle_intel_3d.gd`)
+
+Zero-`RigidBody3D`, zero-hot-loop-alloc SOA swarm intelligence engine (WebGL 2.0 + Metal 4.0 safe, toggled via `I`, `?intel=0/1`, `window.pixelfx3dCmd.toggle_intel`, or mobile `AI` chip):
+
+- **256 Autonomous Micro-Agents + 128 Tactical Trails/Relays (+2 Draw Calls)**: `IntelAgentsMM` renders theme-matched `SCHEMA.PAL` wisps/seekers/sparks; `IntelSynapseLinksMM` renders delicate crimson/gold electric chain-arc relays on `chain_arc_seek`, subtle constellation threads on orbital/guard profiles, and sleek tapered velocity motion-ribbon tails on all other profiles.
+- **Zero-Alloc 3D Spatial-Hash Reynolds Boids & 4-State Tactical FSM**: 256-bucket spatial grid (`1.1 m` cells) computing O(N) Separation + Alignment + Cohesion + Leader-Follow alongside a per-agent 4-state tactical FSM (`GATHER -> HUNT -> EVADE -> DISPERSE`), predictive lead-intercept, look-ahead obstacle & shield-OBB flanking, blade slipstream entrainment, and deterministic `presample_to()` for CLI captures.
+
 ## Architecture
 
 | Component | Path | Responsibility |
@@ -188,9 +206,10 @@ Both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixe
 | Procedural meshes & 17-joint knights | `godot/addons/pixelfx3d/core/meshes_3d.gd` | 100% CW outward procedural meshes (`quad`, 504-tri beveled `ribbon`, 1656-tri `shell`, 196-tri 5-shard `solid`, 784-tri `beam`, `decal`) + 17-joint articulated Damascus-steel PBR knights (`build_tarnished_dummy`) with Gothic Heater Shield, cloned Fresnel `hit_flash`/`status_tint` shader materials, `_SHADER_CLOAK_WIND`, and trail/ghost helpers |
 | 3D combat choreography | `godot/addons/pixelfx3d/core/act_3d.gd` | Deterministic, time-scrubbable keyframe + easing + blade-lag engine mapping all 244 effects across 36 Elden Ring combat & ceremonial archetypes |
 | Real-time SOA arena physics & collision | `godot/addons/pixelfx3d/core/physics_3d.gd` | Zero-`RigidBody3D` SOA collision & physics engine (WebGL2 + Metal safe): 3D spatial-hash broadphase, 256-slot colliding/shattering debris + 28 ambient pebbles, 384-slot swept-CCD sparks/dust, articulated shield/blade/helm & combat contact solver, 56 static arena obstacles, cloth-vs-geometry (`108` verts), 64 surface-aligned contact marks, 9 force fields, and 6-DOF spring camera |
-| C++17 native kernel | `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` | Deterministic analytical multi-bounce ground collision (up to 3 bounces + Coulomb slide + fluid wall-jet/Kelvin-Helmholtz roll-up), 1:1 analytical particle-vs-scene collider deflection (`set_colliders` / `clear_colliders`, Type 1/2/3), 3D solenoidal curl-noise turbulence (`∇ × ψ`), P-core worker pool with `seq_cst` wake & `dispatch_mu_` serialization, strict `std::isfinite` guards |
-| Pure GDScript fallback | `godot/addons/pixelfx3d/core/sim_gd.gd` | 1:1 analytical fallback (matching ground bounce, scene-collider deflection, fluid impingement, and curl-noise physics) automatically selected when no native library is built or when `use_native = false` / `PFX3D_NO_NATIVE=1` |
-| Scene manager & player | `godot/addons/pixelfx3d/manager_3d.gd`, `godot/addons/pixelfx3d/player_3d.gd` | Manages the 7 `MultiMeshInstance3D` batches (`top_level = true`, zero-wipe dynamic resize), `set_arena_colliders` / `clear_arena_colliders`, Top-8 dynamic `OmniLight3D` pool, and per-node playback lifecycle |
+| 100× 3D particle intelligence & Boids swarm | `godot/addons/pixelfx3d/core/particle_intel_3d.gd` | Zero-`RigidBody3D` SOA swarm-AI engine (WebGL2 + Metal safe): 256 autonomous agents + 128 tactical motion-ribbon trails/chain-arc relays, 256-bucket spatial-hash Reynolds Boids, 9 tactical profiles across all 244 effects, 4-state FSM, predictive lead-intercept, obstacle/shield flanking, blade slipstream, and deterministic `presample_to` |
+| C++17 native kernel | `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` | Deterministic analytical multi-bounce ground collision, 1:1 analytical particle-vs-scene collider deflection (`set_colliders`), 1:1 analytical tactical particle intelligence steering (`set_intel_state`, 9 profiles), 3D solenoidal curl-noise turbulence (`∇ × ψ`), P-core worker pool with `seq_cst` wake & `dispatch_mu_` serialization, strict `std::isfinite` guards |
+| Pure GDScript fallback | `godot/addons/pixelfx3d/core/sim_gd.gd` | 1:1 analytical fallback (matching ground bounce, scene-collider deflection, tactical particle steering, fluid impingement, and curl-noise physics) automatically selected when no native library is built or when `use_native = false` / `PFX3D_NO_NATIVE=1` |
+| Scene manager & player | `godot/addons/pixelfx3d/manager_3d.gd`, `godot/addons/pixelfx3d/player_3d.gd` | Manages the 7 `MultiMeshInstance3D` batches (`top_level = true`, zero-wipe dynamic resize), `set_arena_colliders` / `set_intel_state`, Top-8 dynamic `OmniLight3D` pool, and per-node playback lifecycle |
 
 ## Building, Verification & Benchmarks
 
@@ -214,6 +233,7 @@ Both scripts drive `godot/verify_3d.gd` via `tools/check-godot3d.mjs`, verifying
 - `ACT3D_OK checked=244 archetypes=36 rig_joints=17` (all 244 effects mapped to 36 archetypes on the 17-joint rig)
 - `PHYSICS3D_OK checked=244 fields=9 bounces=6984 cloth_verts=108` (`floor_bounce_ok=true`, 9 force field archetypes, 2 Verlet banners)
 - `COLLISION3D_OK math_checks=9 contacts=7055 pairs=92 weapon=25 shatters=7 gd_deflect=104 nat_deflect=104 parity_prim=0.000% parity_med=0.00170m restore_err=0.00000m` (spatial-hash equivalence, 2-rock momentum/separation, `35 m/s` swept CCD anti-tunneling, blade/shield/cloth contacts, and 1:1 GD↔Native analytical collider deflection parity)
+- `INTEL3D_OK checked=244 profiles=9 math_checks=10 agents=68 neighbors=278162 evasions=416 hits=31 gd_steered=1295 nat_steered=1295 parity_prim=0.000% parity_med=0.00121m restore_err=0.00000m` (244-FX 9-profile coverage, 10 swarm/Boids/intercept/flanking math tests, live multi-profile arena sim, and 1:1 GD↔Native analytical tactical steering parity)
 - GD↔Native primitive parity (`0.026%`), `0 NaN/Inf`, and `0` orphan leaks
 
 ### Performance Benchmark (244 Simultaneous 3D Effects)
@@ -223,16 +243,16 @@ npm run bench:godot3d                      # Headless ABC-CBA benchmark
 node tools/bench-godot3d.mjs --metal       # Real Metal GPU MultiMesh buffer upload benchmark
 ```
 
-Measured on Apple M1 Max (10 cores, macOS arm64, Metal 4.0), ABC-CBA interleaved, 5 warmup + 30 measured ticks/mode (`dt = 1/60s`), measuring CPU simulation + `MultiMesh` upload across all 244 simultaneous effects with full analytical multi-bounce, scene-collider fast path, and solenoidal curl-noise physics active (`0.23%` instance parity vs. Naive):
+Measured on Apple M1 Max (10 cores, macOS arm64, Metal 4.0), ABC-CBA interleaved, 5 warmup + 30 measured ticks/mode (`dt = 1/60s`), measuring CPU simulation + `MultiMesh` upload across all 244 simultaneous effects with full analytical multi-bounce, scene-collider & particle-intelligence fast paths, and solenoidal curl-noise physics active (`0.23%` instance parity vs. Naive):
 
 | Mode | Metal 4.0 Median (ms) | Scene Nodes | Draw Calls | Speedup vs. C++17 Native |
 | --- | ---: | ---: | ---: | ---: |
-| A. Naive `Node3D` (GDScript) | 126.578 | 21,401 | 15,296 | **81.11×** |
-| B. `MultiMesh` (GDScript) | 287.418 | 16 | 7 | **184.18×** |
-| C. `MultiMesh` (C++17 Native) | **1.560** | **16** | **7** | **1.00×** |
+| A. Naive `Node3D` (GDScript) | 99.646 | 21,401 | 15,296 | **84.27×** |
+| B. `MultiMesh` (GDScript) | 174.667 | 16 | 7 | **147.71×** |
+| C. `MultiMesh` (C++17 Native) | **1.183** | **16** | **7** | **1.00×** |
 
-- **Speedup (GD-MultiMesh / C++17 Native)**: **184.18×** (Metal 4.0, analytical bounce + solenoidal curl active)
-- **Speedup (Naive / C++17 Native)**: **81.11×** (Metal 4.0, `0.23%` instance parity)
+- **Speedup (GD-MultiMesh / C++17 Native)**: **147.71×** (Metal 4.0, analytical bounce + solenoidal curl active)
+- **Speedup (Naive / C++17 Native)**: **84.27×** (Metal 4.0, `0.23%` instance parity)
 - **Scene Node Reduction**: `21,401 -> 16` (**1,337.6×**)
 - **Draw Call Reduction**: `15,296 -> 7` (**2,185.1×**)
 

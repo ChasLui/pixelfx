@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Flame of Ruin cataclysm, Maliketh Destined Death detonation, Zamor Hoarfrost Nova refraction, and Moonveil Glintstone crescent slash.">
+  <img src="docs/readme/godot3d-showcase.jpg" width="800" alt="Godot 4.7 3D Elden Ring-style VFX showcase: Earth Stomp seismic upheaval with shield-avoiding sparks, Fireball predictive homing embers, Moonveil Glintstone sword slash with blade-slipstream wisps, and Ancient Dragon chain-lightning neural relay.">
   <br>
   <sub><b>Godot 4.7 3D Elden Ring-Style Boss Arena &amp; VFX</b> — 244 procedural dark-fantasy effects in WebGL2 &amp; native C++17</sub>
 </p>
@@ -146,17 +146,17 @@ add_child(fx)                           # auto-binds a shared Pixelfx3DManager (
 fx.finished.connect(fx.queue_free)
 ```
 
-Open `godot/demo3d.tscn` in Godot 4.7+ to explore all 244 effects inside a twilight Leyndell/Farum Azula Boss Arena (Cathedral Erdtree over a sea of clouds, cratered moon, baked 512×512 PBR ashlar basalt floor, SSAO, flickering braziers, 2 Gothic Verlet cloth war banners, 256-slot spatial-hash colliding fractured debris with secondary shattering, 384-slot swept-CCD ricochet sparks, 64-slot surface-aligned contact marks, and two 17-joint articulated Damascus-steel PBR knights performing 36 Elden Ring combat choreography archetypes with dual Catmull-Rom HDR weapon trails, real geometric blade/shield/armor/floor contact detection, spectral ghost afterimages, hit-stop time dilation, Action Camera `[C]`, Arena Physics `[P]`, and All-244 simultaneous stress mode `[A]`).
+Open `godot/demo3d.tscn` in Godot 4.7+ to explore all 244 effects inside a twilight Leyndell/Farum Azula Boss Arena (Cathedral Erdtree over a sea of clouds, cratered moon, baked 512×512 PBR ashlar basalt floor, SSAO, flickering braziers, 2 Gothic Verlet cloth war banners, 256-slot spatial-hash colliding fractured debris with secondary shattering, 384-slot swept-CCD ricochet sparks, 64-slot surface-aligned contact marks, a 256-agent / 9-profile 100× 3D Particle Intelligence & Boids Swarm engine with silky motion trails and electric chain-arc relays, and two 17-joint articulated Damascus-steel PBR knights performing 36 Elden Ring combat choreography archetypes with dual Catmull-Rom HDR weapon trails, real geometric blade/shield/armor/floor contact detection, spectral ghost afterimages, hit-stop time dilation, Action Camera `[C]`, Arena Physics `[P]`, Particle Intelligence AI `[I]`, and All-244 simultaneous stress mode `[A]`).
 
-Every particle, fluid, and solid layer runs 1:1 analytical multi-bounce ground collision (up to 3 bounces + Coulomb sliding + fluid wall-jet/Kelvin-Helmholtz roll-up), 1:1 analytical particle-vs-scene collider deflection (knights, Gothic Heater Shield disc, braziers, pillars, arena curb via `set_arena_colliders`), and divergence-free 3D solenoidal curl-noise turbulence (`∇ × ψ`) in both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixelfx3d/core/sim_gd.gd` — with zero extra draw calls and 100% deterministic time-scrubbing — paired with the zero-`RigidBody3D` SOA Arena Physics & Collision engine (`godot/addons/pixelfx3d/core/physics_3d.gd`, WebGL2 + Metal safe).
+Every particle, fluid, and solid layer runs 1:1 analytical multi-bounce ground collision (up to 3 bounces + Coulomb sliding + fluid wall-jet/Kelvin-Helmholtz roll-up), 1:1 analytical particle-vs-scene collider deflection (knights, Gothic Heater Shield disc, braziers, pillars, arena curb via `set_arena_colliders`), 1:1 analytical tactical particle intelligence steering (9 combat profiles, predictive lead pursuit, obstacle potential-field avoidance, blade slipstream & adaptive HDR via `set_intel_state`), and divergence-free 3D solenoidal curl-noise turbulence (`∇ × ψ`) in both `godot/addons/pixelfx3d/native/pixelfx3d_native.cpp` and `godot/addons/pixelfx3d/core/sim_gd.gd` — with zero extra draw calls and 100% deterministic time-scrubbing — paired with the zero-`RigidBody3D` SOA Arena Physics (`godot/addons/pixelfx3d/core/physics_3d.gd`) and Particle Intelligence (`godot/addons/pixelfx3d/core/particle_intel_3d.gd`) engines (WebGL2 + Metal safe).
 
-With full analytical bounce, scene-collider fast path, and solenoidal curl physics active, the optional C++17 GDExtension native kernel (`npm run build:native3d`, with automatic pure-GDScript fallback) runs all 244 simultaneous 3D effects **184.18×** faster than GDScript `MultiMesh` and **81.11×** faster than naive `Node3D` spawning on Metal 4.0 (M1 Max, `0.23%` instance parity), while cutting scene nodes from `21,401 -> 16` (**1,337.6×**) and draw calls from `15,296 -> 7` (**2,185.1×**):
+With full analytical bounce, scene-collider fast path, particle intelligence fast path, and solenoidal curl physics active, the optional C++17 GDExtension native kernel (`npm run build:native3d`, with automatic pure-GDScript fallback) runs all 244 simultaneous 3D effects **147.71×** faster than GDScript `MultiMesh` and **84.27×** faster than naive `Node3D` spawning on Metal 4.0 (M1 Max, `0.23%` instance parity), while cutting scene nodes from `21,401 -> 16` (**1,337.6×**) and draw calls from `15,296 -> 7` (**2,185.1×**):
 
 | mode (244 simultaneous 3D FX, Metal 4.0) | median frame | scene nodes | draw calls | speedup vs native |
 |---|---:|---:|---:|---:|
-| naive `Node3D` (GDScript) | 126.578 ms | 21,401 | 15,296 | **81.11×** |
-| 7-batch `MultiMesh` (GDScript) | 287.418 ms | 16 | 7 | **184.18×** |
-| 7-batch `MultiMesh` (C++17 Native) | **1.560 ms** | **16** | **7** | **1.00×** |
+| naive `Node3D` (GDScript) | 99.646 ms | 21,401 | 15,296 | **84.27×** |
+| 7-batch `MultiMesh` (GDScript) | 174.667 ms | 16 | 7 | **147.71×** |
+| 7-batch `MultiMesh` (C++17 Native) | **1.183 ms** | **16** | **7** | **1.00×** |
 
 ```bash
 npm run build:native3d                  # optional: compile C++17 GDExtension (macOS/Linux/Windows)

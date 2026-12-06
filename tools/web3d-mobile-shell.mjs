@@ -199,7 +199,7 @@ html, body {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -209,7 +209,7 @@ html, body {
   appearance: none;
   flex: 1 0 auto;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid rgba(200, 162, 83, 0.38);
   background: rgba(14, 12, 18, 0.82);
@@ -453,6 +453,7 @@ ${MARKER}
     <div class="pfx-hint" id="pfx-hint">1-finger orbit · 2-finger pinch zoom · double-tap replay</div>
     <div class="pfx-pills">
       <button class="pfx-pill is-on" id="pfx-phys" type="button">Phys: ON</button>
+      <button class="pfx-pill is-on" id="pfx-intel" type="button" data-cmd="toggle_intel">AI: ON</button>
       <button class="pfx-pill is-on" id="pfx-cam" type="button">Cam: ON</button>
       <button class="pfx-pill" id="pfx-stress" type="button">Stress</button>
       <button class="pfx-pill" id="pfx-reset" type="button">Reset Cam</button>
@@ -494,6 +495,7 @@ ${MARKER}
   var fxidEl = document.getElementById('pfx-fxid');
   var subEl = document.getElementById('pfx-sub');
   var physBtn = document.getElementById('pfx-phys');
+  var intelBtn = document.getElementById('pfx-intel');
   var camBtn = document.getElementById('pfx-cam');
   var stressBtn = document.getElementById('pfx-stress');
   var resetBtn = document.getElementById('pfx-reset');
@@ -516,7 +518,8 @@ ${MARKER}
 
   var state = {
     num: 1, total: 244, id: '', cat: '', theme: '', dur: 1.0,
-    phys: true, actcam: true, stress: false, deb: 0, spk: 0, cnt: 0,
+    phys: true, intel_enabled: true, intel_profile: '', intel_agents: 0, intel_hits: 0, intel_evasions: 0,
+    actcam: true, stress: false, deb: 0, spk: 0, cnt: 0,
     ids: [], categories: []
   };
   var activeCat = 'all';
@@ -641,6 +644,11 @@ ${MARKER}
     state.theme = s.theme || '';
     state.dur = s.dur || state.dur;
     state.phys = s.phys !== undefined ? !!s.phys : state.phys;
+    state.intel_enabled = s.intel_enabled !== undefined ? !!s.intel_enabled : state.intel_enabled;
+    state.intel_profile = s.intel_profile !== undefined ? String(s.intel_profile || '') : state.intel_profile;
+    state.intel_agents = s.intel_agents || 0;
+    state.intel_hits = s.intel_hits || 0;
+    state.intel_evasions = s.intel_evasions || 0;
     state.actcam = s.actcam !== undefined ? !!s.actcam : state.actcam;
     state.stress = !!s.stress;
     state.deb = s.deb || 0;
@@ -654,12 +662,19 @@ ${MARKER}
         subEl.textContent = '36 concurrent 3D FX · ' + (s.fps || 0) + ' FPS · ' + (s.prims || 0) + ' prims';
       } else {
         var physTag = state.phys ? ('Phys ' + state.deb + 'd/' + state.spk + 's/' + state.cnt + 'c') : 'Phys OFF';
-        subEl.textContent = (state.cat || 'fx') + ' · ' + Number(state.dur || 0).toFixed(2) + 's · ' + physTag;
+        var aiTag = state.intel_enabled
+          ? ('AI ' + (state.intel_profile ? (state.intel_profile + ' ') : '') + state.intel_agents + 'a/' + state.intel_hits + 'h')
+          : 'AI OFF';
+        subEl.textContent = (state.cat || 'fx') + ' · ' + Number(state.dur || 0).toFixed(2) + 's · ' + aiTag + ' · ' + physTag;
       }
     }
     if (physBtn) {
       physBtn.textContent = state.phys ? 'Phys: ON' : 'Phys: OFF';
       physBtn.classList.toggle('is-on', state.phys);
+    }
+    if (intelBtn) {
+      intelBtn.textContent = state.intel_enabled ? 'AI: ON' : 'AI: OFF';
+      intelBtn.classList.toggle('is-on', state.intel_enabled);
     }
     if (camBtn) {
       camBtn.textContent = state.actcam ? 'Cam: ON' : 'Cam: OFF';
@@ -733,6 +748,7 @@ ${MARKER}
   nextBtn.addEventListener('click', function () { sendCmd({ action: 'next' }); });
   replayBtn.addEventListener('click', function () { sendCmd({ action: 'replay' }); });
   physBtn.addEventListener('click', function () { sendCmd({ physics: !state.phys }); });
+  if (intelBtn) intelBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_intel' }); });
   camBtn.addEventListener('click', function () { sendCmd({ actcam: !state.actcam }); });
   stressBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_stress' }); });
   resetBtn.addEventListener('click', function () { sendCmd({ action: 'reset_cam' }); showToast('Camera reset'); });

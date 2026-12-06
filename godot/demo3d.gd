@@ -7,6 +7,7 @@ const LIB_PATH := "res://addons/pixelfx3d/core/library_3d.gd"
 const MESHES_PATH := "res://addons/pixelfx3d/core/meshes_3d.gd"
 const ACT3D_PATH := "res://addons/pixelfx3d/core/act_3d.gd"
 const PHYSICS3D_PATH := "res://addons/pixelfx3d/core/physics_3d.gd"
+const INTEL3D_PATH := "res://addons/pixelfx3d/core/particle_intel_3d.gd"
 
 const ERDTREE_ANG := -1.46
 const ERDTREE_DIST := 114.0
@@ -63,6 +64,11 @@ var _meshes_lib = null
 var _act3d = null
 var _phys3d = null
 var _phys_enabled: bool = true
+var _intel3d_script = null
+var _intel3d = null
+var _intel_enabled: bool = true
+var _intel_last_stats: Dictionary = {}
+var _intel_profile_id: int = 0
 var _arena_root: Node3D = null
 var _arena_colliders: Dictionary = {
 	"floor_y": 0.0,
@@ -205,6 +211,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_arena()
 	_load_phys3d()
+	_load_intel3d()
 	_build_dummies()
 	_build_weapon_trails()
 	_build_ghost_pool()
@@ -258,7 +265,25 @@ func _load_phys3d() -> void:
 		_phys3d = null
 
 
+func _load_intel3d() -> void:
+	if ResourceLoader.exists(INTEL3D_PATH):
+		_intel3d_script = load(INTEL3D_PATH)
+		if _intel3d_script != null:
+			_intel3d = _intel3d_script.new()
+			if _intel3d != null and is_instance_valid(_arena_root):
+				_intel3d.attach_to_arena(_arena_root, _arena_colliders)
+				_intel3d.set_enabled(_intel_enabled)
+	else:
+		_intel3d_script = null
+		_intel3d = null
+
+
 func _exit_tree() -> void:
+	if _intel3d != null:
+		if _intel3d.has_method("detach_and_free"):
+			_intel3d.detach_and_free()
+		_intel3d = null
+	_intel3d_script = null
 	if _phys3d != null:
 		if _phys3d.has_method("detach_and_free"):
 			_phys3d.detach_and_free()
@@ -463,6 +488,7 @@ func _parse_web_query() -> void:
 	_web_knights = _parse_bool_param(str(q.get("knights", "1")), true)
 	_act_cam_enabled = _parse_bool_param(str(q.get("actcam", "1")), true)
 	_phys_enabled = _parse_bool_param(str(q.get("physics", "1")), true)
+	_intel_enabled = _parse_bool_param(str(q.get("intel", "1")), true)
 	if q.has("palette"):
 		_web_palette = _normalize_palette_override(str(q["palette"]))
 	_web_stress = _parse_bool_param(str(q.get("stress", "0")), false)
@@ -497,6 +523,8 @@ func _build_share_query() -> String:
 		parts.append("fx=%s" % _cur_fx_id)
 	if not _phys_enabled:
 		parts.append("physics=0")
+	if not _intel_enabled:
+		parts.append("intel=0")
 	if not _act_cam_enabled:
 		parts.append("actcam=0")
 	if not _web_knights:
@@ -574,6 +602,7 @@ func _push_web_state(force_catalog: bool = false) -> void:
 	if not OS.has_feature("web") or _web_embed or _capture_mode:
 		return
 	var pst: Dictionary = _phys_last_stats if not _phys_last_stats.is_empty() else (_phys3d.get_stats() if _phys3d != null else {})
+	var ist: Dictionary = _intel_last_stats if not _intel_last_stats.is_empty() else (_intel3d.get_stats() if _intel3d != null else {})
 	var theme_str := str(_cur_meta.get("theme", ""))
 	var payload := {
 		"idx": _cur_idx,
@@ -586,6 +615,11 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"loop": _cur_loop,
 		"act": _cur_act_name,
 		"phys": _phys_enabled,
+		"intel_enabled": _intel_enabled,
+		"intel_profile": str(ist.get("profile_name", "")),
+		"intel_agents": int(ist.get("active_agents", 0)),
+		"intel_hits": int(ist.get("intercept_hits", 0)),
+		"intel_evasions": int(ist.get("evasions_total", 0)),
 		"actcam": _act_cam_enabled,
 		"stress": _stress_mode,
 		"knights": _web_knights,
@@ -657,6 +691,8 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 			_reset_phys_cam_offsets()
 			_sync_manager_colliders({}, {})
 		_update_controls_hud()
+	if cmd.has("intel"):
+		_set_intel_enabled(bool(cmd["intel"]))
 	if cmd.has("seed"):
 		var new_seed := int(cmd["seed"])
 		if new_seed != _web_seed:
@@ -716,6 +752,9 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 					_play_index(_cur_idx)
 				else:
 					_enter_stress_mode()
+				return
+			"toggle_intel":
+				_toggle_intel()
 				return
 
 	if cmd.has("n"):
@@ -4160,6 +4199,29 @@ func _sync_manager_colliders(caster_info: Dictionary, enemy_info: Dictionary) ->
 	_manager.set_arena_colliders(_packed_scene_colliders)
 
 
+func _sync_manager_intel(caster_info: Dictionary, enemy_info: Dictionary, t_fx: float) -> void:
+	if _manager == null:
+		return
+	if _stress_mode or not _intel_enabled or _intel3d == null or _intel3d_script == null:
+		if _manager.has_method("clear_intel_state"):
+			_manager.clear_intel_state()
+		return
+	if not _manager.has_method("set_intel_state"):
+		return
+	var dur := maxf(0.1, _cur_duration)
+	var fx_phase := fposmod(maxf(0.0, t_fx), dur) / dur if _cur_loop else clampf(t_fx / dur, 0.0, 1.0)
+	var buf: PackedFloat32Array = _intel3d_script.pack_intel_state(
+		true,
+		_intel_profile_id,
+		caster_info,
+		enemy_info,
+		1.0,
+		fx_phase,
+		15
+	)
+	_manager.set_intel_state(buf)
+
+
 func _add_knight_cloak_impulse(wrapper: Node3D, knight: Node3D, gust_add: float, whip_add: float) -> void:
 	var ga := 0.0 if (is_nan(gust_add) or is_inf(gust_add)) else gust_add
 	var wa := 0.0 if (is_nan(whip_add) or is_inf(whip_add)) else whip_add
@@ -4479,7 +4541,8 @@ func _update_controls_hud() -> void:
 		return
 	var cam_tag := "ON" if _act_cam_enabled else "OFF"
 	var phys_tag := "ON" if _phys_enabled else "OFF"
-	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag]
+	var intel_tag := "ON" if _intel_enabled else "OFF"
+	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [I] AI:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag, intel_tag]
 	if _share_toast_timer > 0.0 and not _share_toast_text.is_empty():
 		txt += _share_toast_text
 	_hud_controls.text = txt
@@ -4565,6 +4628,10 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 	if _phys3d != null:
 		_phys3d.reset_for_effect(id, meta, fx_seed, pos, false)
 		_phys_last_stats = _phys3d.get_stats()
+	if _intel3d != null:
+		_intel3d.reset_for_effect(id, meta, fx_seed, pos, false)
+		_intel_last_stats = _intel3d.get_stats()
+		_intel_profile_id = int(_intel_last_stats.get("profile_id", 0))
 	if reset_camera:
 		_frame_for_effect(id)
 	_update_hud(0)
@@ -4579,6 +4646,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 	_stress_slots.clear()
 	_manager.clear_all()
 	_sync_manager_colliders({}, {})
+	_sync_manager_intel({}, {}, 0.0)
 	_cur_act_name = ""
 	_reset_action_state(true)
 
@@ -4640,6 +4708,10 @@ func _enter_stress_mode(reset_camera := true) -> void:
 	if _phys3d != null:
 		_phys3d.reset_for_effect("stress", {}, 1000, Vector3.ZERO, true)
 		_phys_last_stats = _phys3d.get_stats()
+	if _intel3d != null:
+		_intel3d.reset_for_effect("stress", {}, 1000, Vector3.ZERO, true)
+		_intel_last_stats = _intel3d.get_stats()
+		_intel_profile_id = int(_intel_last_stats.get("profile_id", 0))
 	if reset_camera:
 		_cam_target = Vector3(0.0, 1.8, 0.0)
 		_cam_dist = 18.5 if is_web else 31.5
@@ -4661,6 +4733,25 @@ func _cycle_category() -> void:
 		if _ids[i].begins_with(next_cat + "/"):
 			_play_index(i)
 			return
+
+
+func _set_intel_enabled(on: bool) -> void:
+	_intel_enabled = on
+	if _intel3d != null:
+		_intel3d.set_enabled(_intel_enabled)
+		_intel_last_stats = _intel3d.get_stats()
+		_intel_profile_id = int(_intel_last_stats.get("profile_id", _intel_profile_id))
+	if not _intel_enabled:
+		if _manager != null and _manager.has_method("clear_intel_state"):
+			_manager.clear_intel_state()
+	_update_controls_hud()
+	_update_hud(_hud_prims_last)
+	_sync_web_url()
+	_push_web_state(false)
+
+
+func _toggle_intel() -> void:
+	_set_intel_enabled(not _intel_enabled)
 
 
 func _toggle_native() -> void:
@@ -4711,6 +4802,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_hud(0)
 				_sync_web_url()
 				_push_web_state(false)
+			KEY_I:
+				if not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+					_toggle_intel()
 			KEY_L:
 				_copy_share_link()
 			KEY_N:
@@ -5060,7 +5154,14 @@ func _process(delta: float) -> void:
 		var phys_res: Dictionary = _phys3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
 		_apply_phys_outputs(phys_res)
 
+	if _intel3d != null:
+		var intel_res: Dictionary = _intel3d.step(fx_dt, _cur_fx_elapsed, caster_info, enemy_info, _stress_mode)
+		if not intel_res.is_empty():
+			_intel_last_stats = intel_res
+			_intel_profile_id = int(intel_res.get("profile_id", _intel_profile_id))
+
 	_sync_manager_colliders(caster_info, enemy_info)
+	_sync_manager_intel(caster_info, enemy_info, _cur_fx_elapsed)
 
 	var t0_us := Time.get_ticks_usec()
 	var total_prims: int = _manager.step(fx_dt, _cam.global_position)
@@ -5118,6 +5219,16 @@ func _update_hud(total_prims: int) -> void:
 			stats_text += "   |   Phys: %s (%dd/%ds/%dc)" % [fkind, adeb, aspk, contacts]
 		else:
 			stats_text += "   |   Phys: OFF"
+	if _intel3d != null:
+		if _intel_enabled:
+			var ist: Dictionary = _intel_last_stats if not _intel_last_stats.is_empty() else _intel3d.get_stats()
+			var pname := str(ist.get("profile_name", "SWARM"))
+			var a_agents := int(ist.get("active_agents", 0))
+			var i_hits := int(ist.get("intercept_hits", 0))
+			var i_evas := int(ist.get("evasions_total", 0))
+			stats_text += "   |   AI: %s (%da/%dh/%de)" % [pname, a_agents, i_hits, i_evas]
+		else:
+			stats_text += "   |   AI: OFF"
 	_hud_stats.text = stats_text
 
 
@@ -5181,6 +5292,49 @@ func _presample_capture_physics(id: String, meta: Dictionary, fx_seed: int, pos:
 		cb_state["has_prev"] = true
 		return {"caster": c_info, "enemy": e_info}
 	var res = _phys3d.presample_to(id, meta, fx_seed, pos, t_target, pose_cb)
+	return res if res is Dictionary else {}
+
+
+func _presample_capture_intel(id: String, meta: Dictionary, fx_seed: int, pos: Vector3, t_target: float) -> Dictionary:
+	if _intel3d == null or not _intel_enabled:
+		return {}
+	var cb_state := {
+		"has_prev": false,
+		"prev_t": 0.0,
+		"prev_c": _caster_base_pos,
+		"prev_e": _enemy_base_pos,
+		"prev_c_bbase": Vector3.ZERO,
+		"prev_c_btip": Vector3.ZERO,
+		"prev_e_bbase": Vector3.ZERO,
+		"prev_e_btip": Vector3.ZERO,
+	}
+	var pose_cb := func(t_s: float) -> Dictionary:
+		if _act3d != null:
+			var ev_s: Dictionary = _act3d.evaluate(id, meta, t_s, _env_time, false)
+			_apply_act3d_poses(ev_s)
+		else:
+			_update_knight_life(t_s)
+		var dt_s := maxf(0.001, t_s - float(cb_state["prev_t"])) if bool(cb_state["has_prev"]) else 0.0
+		var c_info := _build_knight_phys_info(
+			_caster_root, _caster_knight, cb_state["prev_c"],
+			cb_state["prev_c_bbase"], cb_state["prev_c_btip"],
+			dt_s, _web_knights, bool(cb_state["has_prev"]), false
+		)
+		var e_info := _build_knight_phys_info(
+			_enemy_root, _enemy_knight, cb_state["prev_e"],
+			cb_state["prev_e_bbase"], cb_state["prev_e_btip"],
+			dt_s, _web_knights, bool(cb_state["has_prev"]), true
+		)
+		cb_state["prev_c"] = c_info["pos"]
+		cb_state["prev_e"] = e_info["pos"]
+		cb_state["prev_c_bbase"] = c_info["blade_base"]
+		cb_state["prev_c_btip"] = c_info["blade_tip"]
+		cb_state["prev_e_bbase"] = e_info["blade_base"]
+		cb_state["prev_e_btip"] = e_info["blade_tip"]
+		cb_state["prev_t"] = t_s
+		cb_state["has_prev"] = true
+		return {"caster": c_info, "enemy": e_info}
+	var res = _intel3d.presample_to(id, meta, fx_seed, pos, t_target, pose_cb)
 	return res if res is Dictionary else {}
 
 
@@ -5292,6 +5446,10 @@ func _run_capture_previews() -> void:
 		if _phys3d != null:
 			_phys3d.reset_for_effect(id, meta, fx_seed, pos, false)
 			_phys_last_stats = _phys3d.get_stats()
+		if _intel3d != null:
+			_intel3d.reset_for_effect(id, meta, fx_seed, pos, false)
+			_intel_last_stats = _intel3d.get_stats()
+			_intel_profile_id = int(_intel_last_stats.get("profile_id", 0))
 
 		_frame_for_effect(id)
 		var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed)
@@ -5307,6 +5465,7 @@ func _run_capture_previews() -> void:
 			var dt_step := span / float(n_sub)
 			var last_ev: Dictionary = {}
 			var last_phys_res: Dictionary = {}
+			var last_intel_res: Dictionary = {}
 			var last_c_info: Dictionary = {}
 			var last_e_info: Dictionary = {}
 
@@ -5346,6 +5505,8 @@ func _run_capture_previews() -> void:
 
 				if _phys3d != null and _phys_enabled:
 					last_phys_res = _phys3d.step(dt_step, t_s, c_info, e_info, false)
+				if _intel3d != null and _intel_enabled:
+					last_intel_res = _intel3d.step(dt_step, t_s, c_info, e_info, false)
 
 			if _act3d != null:
 				_update_ghosts(last_ev.get("ghosts"))
@@ -5353,8 +5514,12 @@ func _run_capture_previews() -> void:
 				_hide_all_ghosts()
 			_cur_fx_elapsed = t_cur
 			_apply_phys_outputs(last_phys_res)
+			if not last_intel_res.is_empty():
+				_intel_last_stats = last_intel_res
+				_intel_profile_id = int(last_intel_res.get("profile_id", _intel_profile_id))
 			_update_camera_transform(0.0)
 			_sync_manager_colliders(last_c_info, last_e_info)
+			_sync_manager_intel(last_c_info, last_e_info, t_cur)
 			_manager.set_fx_time(h, t_cur, true)
 			_manager.step(0.0001, _cam.global_position)
 			t_prev = t_cur
@@ -5439,6 +5604,10 @@ func _run_capture_sequence() -> void:
 
 			var fx_seed := 101 + maxi(0, idx)
 			var phys_res := _presample_capture_physics(id, meta, fx_seed, pos, t_target)
+			var intel_res := _presample_capture_intel(id, meta, fx_seed, pos, t_target)
+			if not intel_res.is_empty():
+				_intel_last_stats = intel_res
+				_intel_profile_id = int(intel_res.get("profile_id", _intel_profile_id))
 			var last_ev := _presample_capture_pose_and_trails(id, meta, t_target)
 			_apply_phys_outputs(phys_res)
 			_frame_for_effect(id)
@@ -5456,6 +5625,7 @@ func _run_capture_sequence() -> void:
 				0.0, _web_knights, false, true
 			)
 			_sync_manager_colliders(cap_c_info, cap_e_info)
+			_sync_manager_intel(cap_c_info, cap_e_info, t_target)
 
 			var h: int = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed)
 			_manager.set_fx_time(h, t_target, true)
@@ -5483,22 +5653,30 @@ func _run_capture_sequence() -> void:
 			_apply_act3d_poses(sev)
 		else:
 			_update_knight_life(0.0)
+		var sc_info := _build_knight_phys_info(
+			_caster_root, _caster_knight, _caster_base_pos,
+			Vector3.ZERO, Vector3.ZERO,
+			0.0, false, false, false
+		)
+		var se_info := _build_knight_phys_info(
+			_enemy_root, _enemy_knight, _enemy_base_pos,
+			Vector3.ZERO, Vector3.ZERO,
+			0.0, false, false, true
+		)
 		if _phys3d != null and _phys_enabled:
-			var sc_info := _build_knight_phys_info(
-				_caster_root, _caster_knight, _caster_base_pos,
-				Vector3.ZERO, Vector3.ZERO,
-				0.0, false, false, false
-			)
-			var se_info := _build_knight_phys_info(
-				_enemy_root, _enemy_knight, _enemy_base_pos,
-				Vector3.ZERO, Vector3.ZERO,
-				0.0, false, false, true
-			)
 			var s_res: Dictionary = {}
 			for st_i in 12:
 				s_res = _phys3d.step(1.0 / 30.0, float(st_i + 1) / 30.0, sc_info, se_info, true)
 			_apply_phys_outputs(s_res)
+		if _intel3d != null and _intel_enabled:
+			var is_res: Dictionary = {}
+			for st_i in 12:
+				is_res = _intel3d.step(1.0 / 30.0, float(st_i + 1) / 30.0, sc_info, se_info, true)
+			if not is_res.is_empty():
+				_intel_last_stats = is_res
+				_intel_profile_id = int(is_res.get("profile_id", _intel_profile_id))
 		_sync_manager_colliders({}, {})
+		_sync_manager_intel({}, {}, 0.0)
 		var t0_us := Time.get_ticks_usec()
 		var total_prims: int = _manager.step(0.0001, _cam.global_position)
 		_sim_ms_smooth = float(Time.get_ticks_usec() - t0_us) / 1000.0

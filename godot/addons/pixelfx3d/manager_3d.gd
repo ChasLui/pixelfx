@@ -37,6 +37,7 @@ var _last_counts := PackedInt32Array()
 var _last_shake := 0.0
 var _light_nodes: Array[OmniLight3D] = []
 var _arena_colliders_buf := PackedFloat32Array()
+var _intel_state_buf := PackedFloat32Array()
 
 func _enter_tree() -> void:
 	if not is_in_group("pixelfx3d_manager"):
@@ -61,9 +62,12 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	_clear_backends_and_visuals()
 	if _native != null:
+		if _native.has_method("clear_intel_state"):
+			_native.call("clear_intel_state")
 		_native.call("clear_recipes")
 		_native = null
 	if _sim_gd != null:
+		_sim_gd.clear_intel_state()
 		_sim_gd.clear_recipes()
 		_sim_gd = null
 	_initialized = false
@@ -71,6 +75,7 @@ func _exit_tree() -> void:
 	_uploaded_native = false
 	_uploaded_gd = false
 	_arena_colliders_buf = PackedFloat32Array()
+	_intel_state_buf = PackedFloat32Array()
 
 func _clear_backends_and_visuals() -> void:
 	if _native != null:
@@ -224,6 +229,11 @@ func _select_backend() -> void:
 					_native.call("clear_colliders")
 				else:
 					_native.call("set_colliders", _arena_colliders_buf)
+			if _native.has_method("set_intel_state"):
+				if _intel_state_buf.is_empty():
+					_native.call("clear_intel_state")
+				else:
+					_native.call("set_intel_state", _intel_state_buf)
 			return
 
 	_using_native = false
@@ -236,6 +246,10 @@ func _select_backend() -> void:
 		_sim_gd.clear_colliders()
 	else:
 		_sim_gd.set_colliders(_arena_colliders_buf)
+	if _intel_state_buf.is_empty():
+		_sim_gd.clear_intel_state()
+	else:
+		_sim_gd.set_intel_state(_intel_state_buf)
 
 func _upload_recipes_to(backend: Object) -> void:
 	backend.call("clear_recipes")
@@ -375,6 +389,26 @@ func clear_arena_colliders() -> void:
 		_native.call("clear_colliders")
 	if _sim_gd != null:
 		_sim_gd.clear_colliders()
+
+func set_intel_state(data: PackedFloat32Array) -> void:
+	_intel_state_buf = data.duplicate() if not data.is_empty() else PackedFloat32Array()
+	if _native != null and _native.has_method("set_intel_state"):
+		if _intel_state_buf.is_empty():
+			_native.call("clear_intel_state")
+		else:
+			_native.call("set_intel_state", _intel_state_buf)
+	if _sim_gd != null:
+		if _intel_state_buf.is_empty():
+			_sim_gd.clear_intel_state()
+		else:
+			_sim_gd.set_intel_state(_intel_state_buf)
+
+func clear_intel_state() -> void:
+	_intel_state_buf = PackedFloat32Array()
+	if _native != null and _native.has_method("clear_intel_state"):
+		_native.call("clear_intel_state")
+	if _sim_gd != null:
+		_sim_gd.clear_intel_state()
 
 func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
 	var b := _backend()
