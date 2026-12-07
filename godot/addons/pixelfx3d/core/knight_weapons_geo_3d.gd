@@ -609,8 +609,8 @@ static func _append_enemy_weapon_fittings(
 
 	var guard_pos := o + d * 0.145
 	var quillon_span := 0.255
-	var q_segs := 8 if lod >= U.LOD_HIGH else (5 if lod == U.LOD_WEB else 3)
-	var q_sides := 6 if lod >= U.LOD_HIGH else 4
+	var q_segs := 10 if lod >= U.LOD_HIGH else (5 if lod == U.LOD_WEB else 3)
+	var q_sides := 8 if lod >= U.LOD_HIGH else 4
 
 	var brz_main := U.col_v(0.92, 0.58, 0.85, 1.0)
 	var brz_bright := U.col_v(1.00, 0.88, 0.95, 1.0)
@@ -651,7 +651,7 @@ static func _append_enemy_weapon_fittings(
 				mid_c = q_c
 
 		var horn_apex := tip_c + (tip_tang * 0.55 + d * 0.85).normalized() * 0.048
-		U.append_loft(b_trim, rings, uv_vs, false, true, true, null, horn_apex, brz_main, rcols)
+		U.append_loft(b_trim, rings, uv_vs, lod >= U.LOD_HIGH, true, true, null, horn_apex, brz_main, rcols)
 
 		# Secondary downward/backward bat-wing barb claw spur on each quillon
 		if lod >= U.LOD_WEB:
@@ -665,19 +665,20 @@ static func _append_enemy_weapon_fittings(
 			], [0.0, 0.65], false, true, true, null, b0 + barb_dir * 0.072, brz_bright)
 
 	# 2. Heavy Blackened-Iron Guard Block + Embossed Bronze Crucible Sunburst Boss & Horned Languet
+	var gb_sides := 8 if lod >= U.LOD_HIGH else 6
 	var gb_rings: Array = [
-		U.ellipse_ring(guard_pos - d * 0.032, s, u, 0.030, 0.056, 6),
-		U.ellipse_ring(guard_pos + d * 0.014, s, u, 0.036, 0.074, 6),
-		U.ellipse_ring(guard_pos + d * 0.112, s, u, 0.020, 0.028, 6),
+		U.ellipse_ring(guard_pos - d * 0.032, s, u, 0.030, 0.056, gb_sides),
+		U.ellipse_ring(guard_pos + d * 0.014, s, u, 0.036, 0.074, gb_sides),
+		U.ellipse_ring(guard_pos + d * 0.112, s, u, 0.020, 0.028, gb_sides),
 	]
-	U.append_loft(b_iron, gb_rings, [0.0, 0.38, 1.0], false, true, true,
+	U.append_loft(b_iron, gb_rings, [0.0, 0.38, 1.0], lod >= U.LOD_HIGH, true, true,
 		guard_pos - d * 0.042, guard_pos + d * 0.142, iron_edge, [iron_dark, iron_edge, iron_edge])
 
 	# Central embossed Crucible sunburst boss on both +s and -s guard faces
 	for fsign_v in [-1.0, 1.0]:
 		var fsign: float = fsign_v
 		var boss_c := guard_pos + s * (fsign * 0.033) + d * 0.008
-		U.append_medallion(b_trim, boss_c, s * fsign, d, 0.024, 0.026, 0.015, brz_bright, 8 if lod >= U.LOD_HIGH else 6)
+		U.append_medallion(b_trim, boss_c, s * fsign, d, 0.024, 0.026, 0.014, brz_bright, 12 if lod >= U.LOD_HIGH else 6)
 		if lod >= U.LOD_HIGH:
 			# 8 radiating Crucible sunburst rays around the guard boss
 			for ri in 8:
@@ -749,12 +750,13 @@ static func _append_enemy_weapon_fittings(
 	var pom_end := o - d * 0.238
 	var pom_tip := o - d * 0.282
 
-	# Heavy hexagonal iron mace core (advancing along -d; (-s) x (-d) == +u)
+	# Heavy smooth-turned iron mace core (advancing along -d; (-s) x (-d) == +u)
+	var pom_sides := 12 if lod >= U.LOD_HIGH else 6
 	U.append_loft(b_iron, [
-		U.ellipse_ring(pom_start, -s, u, 0.024, 0.026, 6),
-		U.ellipse_ring(pom_mid, -s, u, 0.040, 0.040, 6),
-		U.ellipse_ring(pom_end, -s, u, 0.024, 0.024, 6),
-	], [0.0, 0.55, 1.0], false, true, true, pom_start + d * 0.008, pom_tip, iron_edge,
+		U.ellipse_ring(pom_start, -s, u, 0.024, 0.026, pom_sides),
+		U.ellipse_ring(pom_mid, -s, u, 0.040, 0.040, pom_sides),
+		U.ellipse_ring(pom_end, -s, u, 0.024, 0.024, pom_sides),
+	], [0.0, 0.55, 1.0], lod >= U.LOD_HIGH, true, true, pom_start + d * 0.008, pom_tip, iron_edge,
 		[iron_dark, iron_edge, iron_edge])
 
 	# 6 radial forged bronze mace flanges (4 at web/ghost LOD)
@@ -1222,9 +1224,9 @@ static func _append_shield_surface_rib(
 		rings.append((rings[0] as PackedVector3Array).duplicate())
 		uv_vs.append(1.0)
 		rcols.append(rcols[0])
-		U.append_loft(b, rings, uv_vs, false, false, false, null, null, col, rcols)
+		U.append_loft(b, rings, uv_vs, sides >= 6, false, false, null, null, col, rcols)
 	else:
-		U.append_loft(b, rings, uv_vs, false, true, true, null, null, col, rcols)
+		U.append_loft(b, rings, uv_vs, sides >= 6, true, true, null, null, col, rcols)
 
 
 static func _clamp_shield_point(p: Vector3, sf: Dictionary) -> Vector3:
@@ -1247,7 +1249,7 @@ static func _append_shield_perimeter_frame(
 ) -> void:
 	var sc: float = sf["scale"]
 	var trim_col := U.col_v(0.96, 0.84, 0.90, 1.0)
-	var rim_sides := 6 if lod >= U.LOD_HIGH else 4
+	var rim_sides := 8 if lod >= U.LOD_HIGH else 4
 	var rim_w := (0.0135 if is_enemy else 0.0115) * sc
 	var rim_d := (0.0125 if is_enemy else 0.0105) * sc
 
@@ -1477,17 +1479,18 @@ static func _append_enemy_shield_heraldry(
 	var avail_out := SHIELD_MAX_OUT - (boss_c - center).dot(sh_out) - 0.002
 	var spike_h := clampf(0.033 * sc, 0.018, maxf(0.018, avail_out))
 
-	# Heavy octagonal iron base flange
-	U.append_medallion(b_iron, boss_c, boss_n, sh_up, 0.068 * sc, 0.072 * sc, 0.010 * sc, iron_dark, 8)
-	# Flanged spiked bronze boss cone
+	# Heavy smooth-chased circular iron base flange + sculpted stepped bronze Crucible umbo dome
+	U.append_medallion(b_iron, boss_c, boss_n, sh_up, 0.068 * sc, 0.072 * sc, 0.010 * sc, iron_dark, 16 if lod >= U.LOD_HIGH else 8)
 	var ax_x := boss_n.cross(sh_up).normalized()
 	var ax_z := ax_x.cross(boss_n).normalized()
-	var b_sides := 8 if lod >= U.LOD_HIGH else 6
-	var r0 := U.ellipse_ring(boss_c + boss_n * (0.005 * sc), ax_x, ax_z, 0.048 * sc, 0.052 * sc, b_sides)
-	var r1 := U.ellipse_ring(boss_c + boss_n * (spike_h * 0.50), ax_x, ax_z, 0.024 * sc, 0.026 * sc, b_sides)
+	var b_sides := 16 if lod >= U.LOD_HIGH else 8
+	var r0 := U.ellipse_ring(boss_c + boss_n * (0.005 * sc), ax_x, ax_z, 0.050 * sc, 0.054 * sc, b_sides)
+	var r1 := U.ellipse_ring(boss_c + boss_n * (spike_h * 0.28), ax_x, ax_z, 0.042 * sc, 0.045 * sc, b_sides)
+	var r2 := U.ellipse_ring(boss_c + boss_n * (spike_h * 0.58), ax_x, ax_z, 0.024 * sc, 0.026 * sc, b_sides)
+	var r3 := U.ellipse_ring(boss_c + boss_n * (spike_h * 0.82), ax_x, ax_z, 0.010 * sc, 0.011 * sc, b_sides)
 	var spike_apex := _clamp_shield_point(boss_c + boss_n * spike_h, sf)
-	U.append_loft(b_trim, [r0, r1], [0.0, 0.55], false, true, true, null, spike_apex, brz_bright,
-		[U.col_v(0.62, 0.35, 0.70, 1.0), brz_bright])
+	U.append_loft(b_trim, [r0, r1, r2, r3], [0.0, 0.28, 0.60, 0.85], true, true, true, null, spike_apex, brz_bright,
+		[U.col_v(0.56, 0.28, 0.68, 1.0), brz_col, brz_bright, brz_bright])
 
 	# 8 Bronze boss flange bolts (LOD_HIGH)
 	if lod >= U.LOD_HIGH:

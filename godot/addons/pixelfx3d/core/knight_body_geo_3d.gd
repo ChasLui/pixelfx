@@ -244,33 +244,46 @@ static func _build_torso(buckets: Dictionary, pose: Dictionary, is_enemy: bool, 
 		U.col_v(0.96, 0.78, 0.90, 1.0), true)
 
 	# Embossed Pectoral Heraldic Sigil (Heroic Gothic Cross vs Crucible Sunburst Ribs)
-	var chest_c := U.cuirass_point(0.64, 0.0, pose, 0.015) + Vector3(0.012, 0.0, 0.0)
+	# Strictly curved onto the breastplate surface (0mm float!)
+	var chest_c := U.cuirass_point(0.64, 0.0, pose, 0.011) + Vector3(0.008, 0.0, 0.0)
 	if is_enemy:
-		U.append_medallion(b_trim, chest_c, Vector3(0.96, 0.26, 0.0).normalized(), Vector3.UP,
-			0.036 * sc, 0.046 * sc, 0.016, U.col_v(0.98, 0.88, 0.95, 1.0), 6)
-		# Crucible radial spiked pectoral ribs
+		U.append_medallion(b_trim, chest_c, Vector3(0.96, 0.24, 0.0).normalized(), Vector3.UP,
+			0.032 * sc, 0.040 * sc, 0.013, U.col_v(0.98, 0.88, 0.95, 1.0), 12)
+		# Crucible curved radial pectoral ribs hugging the breastplate surface
 		for side_v in [-1.0, 1.0]:
 			var s_f: float = side_v
 			for rib_i in 2:
 				var vn_end := 0.78 if rib_i == 0 else 0.50
-				var p_end := U.cuirass_point(vn_end, s_f * 0.66, pose, 0.011)
-				U.append_bevel_strip(b_trim, chest_c + Vector3(-0.004, 0.0, s_f * 0.014), p_end, 0.008, 0.008,
-					U.col_v(0.96, 0.84, 0.90, 1.0))
+				var rib_pts: Array[Vector3] = []
+				for rk in 4:
+					var rt := float(rk) / 3.0
+					var r_vn := lerpf(0.64, vn_end, rt)
+					var r_ang := s_f * lerpf(0.06, 0.64, rt)
+					var r_pt := U.cuirass_point(r_vn, r_ang, pose, 0.007)
+					r_pt.x += 0.005 * (1.0 - rt * 0.5)
+					rib_pts.append(r_pt)
+				U.append_filigree_arch(b_trim, rib_pts, 0.0065, 0.0060, U.lod_seg(6, 4, lod),
+					U.col_v(0.96, 0.84, 0.90, 1.0), true)
 	else:
 		U.append_medallion(b_trim, chest_c, Vector3(0.96, 0.24, 0.0).normalized(), Vector3.UP,
-			0.028 * sc, 0.036 * sc, 0.014, U.col_v(0.98, 0.86, 0.95, 1.0), 4)
-		# Crisp Gothic cross arms framing central sigil
-		var cross_l := U.cuirass_point(0.65, -0.34, pose, 0.012)
-		var cross_r := U.cuirass_point(0.65, 0.34, pose, 0.012)
-		U.append_bevel_strip(b_trim, cross_l, cross_r, 0.007, 0.007, U.col_v(0.98, 0.84, 0.92, 1.0))
+			0.024 * sc, 0.032 * sc, 0.011, U.col_v(0.98, 0.86, 0.95, 1.0), 4)
+		# Crisp curved Gothic cross arms hugging cuirass curvature (0mm float!)
+		var cross_pts: Array[Vector3] = []
+		for ck in 5:
+			var c_ang := lerpf(-0.34, 0.34, float(ck) / 4.0)
+			var c_pt := U.cuirass_point(0.645, c_ang, pose, 0.008)
+			c_pt.x += 0.006 * cos(c_ang * 2.5)
+			cross_pts.append(c_pt)
+		U.append_filigree_arch(b_trim, cross_pts, 0.0062, 0.0058, U.lod_seg(6, 4, lod),
+			U.col_v(0.98, 0.84, 0.92, 1.0), true)
 
-	# Twin shoulder mantle clasps (octagonal brooches)
-	var clasp_l := U.cuirass_point(0.84, -0.78, pose, 0.013) + Vector3(0.008, 0.015, -0.004)
-	var clasp_r := U.cuirass_point(0.84, 0.78, pose, 0.013) + Vector3(0.008, 0.015, 0.004)
+	# Twin shoulder mantle clasps (smooth chased circular brooches hugging upper chest!)
+	var clasp_l := U.cuirass_point(0.84, -0.78, pose, 0.009) + Vector3(0.004, 0.010, -0.003)
+	var clasp_r := U.cuirass_point(0.84, 0.78, pose, 0.009) + Vector3(0.004, 0.010, 0.003)
 	U.append_medallion(b_trim, clasp_l, Vector3(0.75, 0.35, -0.55).normalized(), Vector3.UP,
-		0.026 * sc, 0.028 * sc, 0.013, U.col_v(0.98, 0.85, 0.95, 1.0), 8)
+		0.022 * sc, 0.024 * sc, 0.010, U.col_v(0.98, 0.85, 0.95, 1.0), 12)
 	U.append_medallion(b_trim, clasp_r, Vector3(0.75, 0.35, 0.55).normalized(), Vector3.UP,
-		0.026 * sc, 0.028 * sc, 0.013, U.col_v(0.98, 0.85, 0.95, 1.0), 8)
+		0.022 * sc, 0.024 * sc, 0.010, U.col_v(0.98, 0.85, 0.95, 1.0), 12)
 
 	# 1e. 3D Draped Pectoral Mantle Chain + Domed Perimeter Rivets + Side Leather Straps
 	if lod >= U.LOD_WEB:
@@ -329,16 +342,34 @@ static func _build_torso(buckets: Dictionary, pose: Dictionary, is_enemy: bool, 
 					Vector3(0.0, 0.0, s_f), Vector3.UP, 0.018, 0.020, 0.007,
 					U.col_v(0.96, 0.84, 0.75, 1.0))
 
-	# 1f. Chainmail Neck Aventail & Armpit Seam-Sealing Gussets
-	U.append_fluted_tube(b_mail, Vector3(0.015, 1.46 + hy, 0.0), Vector3(0.025, 1.60 + hy, 0.0),
-		[0.092 * sc, 0.086 * sc, 0.082 * sc], [0.092 * sc, 0.086 * sc, 0.082 * sc],
-		U.lod_seg(14, 10, lod, 8), 0, 0.0, Vector3.ZERO, 0.0, true, true, 0.64, 0.05)
+	# 1f. Soft-Skinned Riveted Chainmail Neck Collar & Armpit Gusset Sleeves
+	# Smooth 2-bone skinning (torso <-> head, torso <-> shoulders) eliminates ALL neck/armpit gaps!
+	U.append_soft_joint_sleeve(
+		b_mail,
+		Vector3(0.014, 1.46 + hy, 0.0), Vector3(0.022, 1.635 + hy, 0.0),
+		0.104 * sc, 0.106 * sc, 0.095 * sc, 0.094 * sc, 0.090 * sc, 0.088 * sc,
+		U.lod_seg(16, 10, lod, 8),
+		U.BONE_HEAD, 0.96, 0.10,
+		U.col_v(0.42, 0.02, 0.0, 1.0), U.col_v(0.72, 0.06, 0.0, 1.0)
+	)
 	if lod >= U.LOD_WEB:
-		var g_s := U.lod_seg(10, 8, lod)
-		U.append_joint_ellipsoid(b_mail, shld_l + Vector3(0.0, -0.015, 0.030),
-			0.084 * sc, 0.082 * sc, 0.072 * sc, g_s, U.col_v(0.55, 0.04, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, shld_r + Vector3(0.0, -0.015, -0.030),
-			0.086 * sc, 0.082 * sc, 0.072 * sc, g_s, U.col_v(0.55, 0.04, 0.0, 1.0))
+		var g_s := U.lod_seg(12, 8, lod)
+		var elbow_l: Vector3 = pose["elbow_l"]
+		var elbow_r: Vector3 = pose["elbow_r"]
+		U.append_soft_joint_sleeve(
+			b_mail,
+			shld_l + Vector3(0.0, 0.012, 0.056), shld_l.lerp(elbow_l, 0.28),
+			0.086 * sc, 0.084 * sc, 0.078 * sc, 0.076 * sc, 0.072 * sc, 0.070 * sc,
+			g_s, U.BONE_SHOULDER_L, 0.95, 0.08,
+			U.col_v(0.40, 0.02, 0.0, 1.0), U.col_v(0.64, 0.05, 0.0, 1.0)
+		)
+		U.append_soft_joint_sleeve(
+			b_mail,
+			shld_r + Vector3(0.0, 0.012, -0.056), shld_r.lerp(elbow_r, 0.28),
+			0.086 * sc, 0.084 * sc, 0.078 * sc, 0.076 * sc, 0.072 * sc, 0.070 * sc,
+			g_s, U.BONE_SHOULDER_R, 0.95, 0.08,
+			U.col_v(0.40, 0.02, 0.0, 1.0), U.col_v(0.64, 0.05, 0.0, 1.0)
+		)
 
 
 # ==============================================================================
@@ -396,51 +427,64 @@ static func _build_shoulder(
 	U.append_loft(b_iron, d_rings, d_vs, true, true, true,
 		null, pivot + dome_tilt * Vector3(0.0, 0.115 * p_sc, 0.0), U.COL_DEFAULT, [], d_pvc)
 
-	# 2b. 4-Tier Overlapping Curved Beveled Gothic Pauldron Lames (true thickness + rolled lower rims!)
+	# 2b. 4-Tier Sleek Contoured Gothic Pauldron Lames (hugging deltoid-to-bicep curvature!)
+	# Tucked tightly under dome with authentic downward-inward anatomical taper (no Venetian-blind shelves!)
 	var n_lames := 4 if lod >= U.LOD_HIGH else (3 if lod == U.LOD_WEB else 2)
 	var l_rows := 3 if lod >= U.LOD_HIGH else 2
-	var l_cols := U.lod_seg(9, 5, lod, 4)
+	var l_cols := U.lod_seg(11, 6, lod, 4)
+	var p_riv_pos: Array = []
+	var p_riv_nrm: Array = []
 	for li in n_lames:
 		var lf := float(li)
-		var y_drop := (-0.022 - lf * 0.036) * p_sc
-		var z_out := (0.068 + lf * 0.013) * p_sc
-		var rx_l := (0.128 - lf * 0.011) * p_sc
-		var rad_z := (0.044 - lf * 0.003) * p_sc
-		var lame_h := 0.046 * p_sc
-		var tilt_l := Basis(Vector3.RIGHT, side * (0.58 + lf * 0.15))
+		var y_drop := (-0.032 - lf * 0.037) * p_sc
+		var z_out := (0.054 - lf * 0.0025) * p_sc
+		var rx_l := (0.118 - lf * 0.010) * p_sc
+		var rad_z := (0.046 - lf * 0.004) * p_sc
+		var lame_h := 0.042 * p_sc
+		var tilt_l := Basis(Vector3.RIGHT, side * (0.24 + lf * 0.055))
 		var l_center := pivot + Vector3(0.0, y_drop, side * z_out)
 		var grid: Array = []
 		for r in l_rows:
-			var vr := float(r) / float(l_rows - 1) # 0 = lower rolled edge, 1 = upper tucked edge
+			var vr := float(r) / float(l_rows - 1) # 0 = lower beveled edge, 1 = upper tucked edge
 			var row := PackedVector3Array()
 			row.resize(l_cols)
-			var flare := lerpf(1.05, 0.88, vr)
+			var flare := lerpf(1.015, 0.90, vr)
 			var y_r := lerpf(-lame_h * 0.5, lame_h * 0.5, vr)
 			for c in l_cols:
 				var uc := float(c) / float(l_cols - 1)
-				# Sweep front (+X) to back (-X) around outer +side*Z face
-				var ang := lerpf(0.22, PI - 0.22, uc)
+				# Sweep front (+X) to back (-X) hugging outer deltoid/bicep contour
+				var ang := lerpf(0.18, PI - 0.18, uc)
 				var px := cos(ang) * rx_l * flare
-				var pz := side * (sin(ang) * rad_z * flare + pow(sin(ang), 2.5) * 0.010 * p_sc)
-				var scallop := -sin(uc * PI) * 0.008 * p_sc * (1.0 - vr)
+				var pz := side * (sin(ang) * rad_z * flare + pow(sin(ang), 2.4) * 0.008 * p_sc)
+				var scallop := -sin(uc * PI) * 0.007 * p_sc * (1.0 - vr)
 				row[c] = l_center + tilt_l * Vector3(px, y_r + scallop, pz)
 			grid.append(row)
-		var ao_tier := clampf(0.95 - lf * 0.05, 0.72, 0.98)
+		var ao_tier := clampf(0.94 - lf * 0.045, 0.74, 0.98)
 		U.append_curved_plate(
-			b_iron, grid, 0.009, 0.0022, 0.0042,
-			U.col_v(ao_tier, 0.24, 0.0, 1.0),
-			U.col_v(0.92, 0.82, 0.30, 1.0),
-			U.col_v(0.38, 0.0, 0.0, 1.0),
+			b_iron, grid, 0.0062, 0.0018, 0.0020,
+			U.col_v(ao_tier, 0.22, 0.0, 1.0),
+			U.col_v(0.92, 0.80, 0.16, 1.0),
+			U.col_v(0.32, 0.0, 0.0, 1.0),
 			side < 0.0
 		)
-		# Gilded rim accent on bottom lame & middle lame
-		if li == n_lames - 1 or (lod >= U.LOD_HIGH and li == 1):
+		if lod >= U.LOD_HIGH:
+			var mid_r: PackedVector3Array = grid[1]
+			for ci in [1, l_cols - 2]:
+				var rp := mid_r[ci]
+				var rn := (rp - l_center).normalized()
+				p_riv_pos.append(rp + rn * 0.004)
+				p_riv_nrm.append(rn)
+		# Crisp gilded rim accent on bottom lame
+		if li == n_lames - 1:
 			var rim_pts: Array[Vector3] = []
 			var bot_row: PackedVector3Array = grid[0]
 			for c in bot_row.size():
-				rim_pts.append(bot_row[c] + Vector3(0.0, -0.003, side * 0.006))
-			U.append_filigree_arch(b_trim, rim_pts, 0.0065, 0.006, U.lod_seg(5, 4, lod),
+				rim_pts.append(bot_row[c] + Vector3(0.0, -0.0025, side * 0.0045))
+			U.append_filigree_arch(b_trim, rim_pts, 0.0052, 0.0048, U.lod_seg(6, 4, lod),
 				U.col_v(0.98, 0.84, 0.90, 1.0), true)
+	if not p_riv_pos.is_empty():
+		U.append_rivet_row(b_trim, p_riv_pos, p_riv_nrm, 0.0038, 0.0028, 6,
+			U.col_v(0.96, 0.86, 0.72, 1.0))
 
 	# 2c. Sculpted Curved Beveled Gothic Haute-Piece Neck Guard
 	var hp_h := (0.128 if is_enemy else 0.092) * p_sc
@@ -487,6 +531,11 @@ static func _build_shoulder(
 	U.append_filigree_arch(b_trim, dorsal_pts, 0.011, 0.010, U.lod_seg(6, 4, lod),
 		U.col_v(0.98, 0.86, 0.92, 1.0), true)
 
+	var arm_dir := (elbow_p - shld_p).normalized()
+	var rer_end := elbow_p - arm_dir * (0.008 * sc)
+	var rer_rxs := [0.078 * sc, 0.076 * sc, 0.070 * sc, 0.059 * sc, 0.052 * sc]
+	var rer_rzs := [0.074 * sc, 0.072 * sc, 0.066 * sc, 0.056 * sc, 0.049 * sc]
+
 	if lod >= U.LOD_HIGH:
 		var riv_p: Array[Vector3] = []
 		var riv_n: Array[Vector3] = []
@@ -498,13 +547,12 @@ static func _build_shoulder(
 		U.append_rivet_row(b_trim, riv_p, riv_n, 0.0052, 0.0040, 5,
 			U.col_v(0.98, 0.88, 0.72, 1.0))
 
-		# Leather pauldron retention strap + mini buckle gripping upper arm (contoured outside rerebrace flutes & keel)
-		var strap_p := shld_p.lerp(elbow_p, 0.42)
+		# Leather pauldron retention strap + mini buckle gripping upper arm (shares exact rerebrace profile!)
+		var strap_p := shld_p.lerp(rer_end, 0.42)
 		var sr_out := _append_contoured_limb_strap(
-			b_leath, shld_p, elbow_p, 0.42,
-			[0.078 * sc, 0.073 * sc, 0.066 * sc, 0.059 * sc],
-			[0.074 * sc, 0.069 * sc, 0.062 * sc, 0.056 * sc],
-			0.0026 * sc, Vector3(0.0, 0.0, side), 0.005 * sc,
+			b_leath, shld_p, rer_end, 0.42,
+			rer_rxs, rer_rzs,
+			0.0024 * sc, Vector3(0.0, 0.0, side), 0.005 * sc,
 			0.010, 0.011, 16, Vector3(0.0, 0.0, side)
 		)
 		U.append_buckle(b_trim, strap_p + Vector3(0.0, 0.0, side * (sr_out + 0.003)),
@@ -514,19 +562,26 @@ static func _build_shoulder(
 	if is_enemy:
 		_append_crucible_shoulder_wings(b_iron, b_trim, shld_p, side, p_sc, lod)
 
-	# 2f. Fluted Rerebrace & Seam-Sealing Balls
-	U.append_fluted_tube(b_iron, shld_p, elbow_p,
-		[0.078 * sc, 0.073 * sc, 0.066 * sc, 0.059 * sc],
-		[0.074 * sc, 0.069 * sc, 0.062 * sc, 0.056 * sc],
-		U.lod_seg(16, 10, lod, 8), 6, 0.0026 * sc, Vector3(0.0, 0.0, side), 0.005 * sc,
+	# 2f. Anatomical Bicep-Sculpted Fluted Rerebrace & Curved Soft-Skinned Elbow Mail Sleeve
+	# Distal end tucks snugly inside the elbow couter so NO flat grey cylinder cap ever pokes out!
+	U.append_fluted_tube(b_iron, shld_p, rer_end,
+		rer_rxs, rer_rzs,
+		U.lod_seg(16, 10, lod, 8), 6, 0.0024 * sc, Vector3(0.0, 0.0, side), 0.005 * sc,
 		true, true, 0.92, 0.62)
 	if lod >= U.LOD_WEB:
 		var js := U.lod_seg(10, 8, lod)
-		U.append_joint_ellipsoid(b_iron, shld_p, 0.082 * sc, 0.080 * sc, 0.080 * sc, js, U.col_v(0.72, 0.08, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, shld_p + Vector3(0.0, -0.012, -side * 0.014),
-			0.076 * sc, 0.074 * sc, 0.078 * sc, js, U.col_v(0.56, 0.04, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, elbow_p, 0.058 * sc, 0.058 * sc, 0.056 * sc, U.lod_seg(8, 6, lod),
-			U.col_v(0.54, 0.04, 0.0, 1.0))
+		var elbow_bone := U.BONE_ELBOW_R if side > 0.0 else U.BONE_ELBOW_L
+		var wrist_p: Vector3 = pose["wrist_r"] if side > 0.0 else pose["wrist_l"]
+		var fore_dir := (wrist_p - elbow_p).normalized()
+		U.append_joint_ellipsoid(b_iron, shld_p, 0.080 * sc, 0.078 * sc, 0.078 * sc, js, U.col_v(0.72, 0.08, 0.0, 1.0))
+		# Quadratic-curved 2-bone soft-skinned elbow mail sleeve passing through elbow_p (zero inner-crook shortcut!)
+		U.append_soft_joint_sleeve(
+			b_mail,
+			elbow_p - arm_dir * (0.068 * sc), elbow_p + fore_dir * (0.064 * sc),
+			0.052 * sc, 0.050 * sc, 0.052 * sc, 0.050 * sc, 0.050 * sc, 0.048 * sc,
+			U.lod_seg(12, 8, lod), elbow_bone, 0.95, 0.05,
+			U.col_v(0.36, 0.02, 0.0, 1.0), U.col_v(0.62, 0.05, 0.0, 1.0), elbow_p
+		)
 
 
 static func _append_crucible_shoulder_wings(
@@ -650,24 +705,30 @@ static func _build_elbow(
 	var elbow_p: Vector3 = pose["elbow_r"] if side > 0.0 else pose["elbow_l"]
 	var wrist_p: Vector3 = pose["wrist_r"] if side > 0.0 else pose["wrist_l"]
 
-	# 3a. Anatomical Fluted Vambrace with sharp outer ulnar keel & rolled cuff lip
-	U.append_fluted_tube(b_iron, elbow_p, wrist_p,
-		[0.059 * sc, 0.068 * sc, 0.063 * sc, 0.055 * sc, 0.052 * sc],
-		[0.056 * sc, 0.064 * sc, 0.059 * sc, 0.052 * sc, 0.049 * sc],
-		U.lod_seg(16, 10, lod, 8), 6, 0.0024 * sc, Vector3(0.0, 0.0, side), 0.006 * sc,
+	# 3a. Anatomical Brachioradialis-Contoured Fluted Vambrace (proximal end seats snugly inside couter!)
+	var vam_dir := (wrist_p - elbow_p).normalized()
+	var vam_start := elbow_p + vam_dir * (0.004 * sc)
+	var v_rxs := [0.055 * sc, 0.068 * sc, 0.064 * sc, 0.055 * sc, 0.051 * sc]
+	var v_rzs := [0.052 * sc, 0.064 * sc, 0.060 * sc, 0.052 * sc, 0.048 * sc]
+	U.append_fluted_tube(b_iron, vam_start, wrist_p,
+		v_rxs, v_rzs,
+		U.lod_seg(16, 10, lod, 8), 6, 0.0022 * sc, Vector3(0.0, 0.0, side), 0.006 * sc,
 		true, true, 0.94, 0.68)
 
 	# Gilded longitudinal vambrace crest strip
-	var vam_dir := (wrist_p - elbow_p).normalized()
 	var vam_out := Vector3(-0.18, 0.05, side).normalized()
 	U.append_bevel_strip(b_trim,
 		elbow_p + vam_dir * 0.05 + vam_out * 0.064 * sc,
 		wrist_p - vam_dir * 0.03 + vam_out * 0.054 * sc,
-		0.006, 0.006, U.col_v(0.98, 0.84, 0.90, 1.0))
+		0.0055, 0.0055, U.col_v(0.98, 0.84, 0.90, 1.0))
 
-	# 3b. Sculpted Pointed Gothic Elbow Couter Shell + Heart-Shaped Fan-Wing Rondel
-	var c_center := elbow_p + Vector3(-0.022, -0.008, side * 0.016 * sc)
-	var c_segs := U.lod_seg(14, 10, lod, 8)
+	# 3b. 50/50 Bisector Soft-Skinned Pointed Gothic Elbow Couter + Heart Fan-Wing Rondel
+	# Hugs the elbow joint tightly & tracks exact biomechanical flexion bisector!
+	var shld_bone := U.BONE_SHOULDER_R if side > 0.0 else U.BONE_SHOULDER_L
+	var couter_iron_v0 := (b_iron["v"] as PackedVector3Array).size()
+	var couter_trim_v0 := (b_trim["v"] as PackedVector3Array).size()
+	var c_center := elbow_p + Vector3(-0.012, -0.004, side * 0.012 * sc)
+	var c_segs := U.lod_seg(16, 10, lod, 8)
 	var c_ys: Array[float] = [-0.052 * sc, -0.024 * sc, 0.0, 0.024 * sc, 0.052 * sc]
 	var c_rxs: Array[float] = [0.028 * sc, 0.048 * sc, 0.056 * sc, 0.048 * sc, 0.030 * sc]
 	var c_rzs: Array[float] = [0.030 * sc, 0.046 * sc, 0.054 * sc, 0.046 * sc, 0.032 * sc]
@@ -697,7 +758,7 @@ static func _build_elbow(
 		var fw_rows := 4 if lod >= U.LOD_HIGH else 3
 		var fw_cols := 5 if lod >= U.LOD_HIGH else 3
 		var fw_grid: Array = []
-		var fw_c := elbow_p + Vector3(-0.005, -0.005, side * 0.062 * sc)
+		var fw_c := elbow_p + Vector3(0.002, -0.004, side * 0.056 * sc)
 		for r in fw_rows:
 			var vr := float(r) / float(fw_rows - 1)
 			var sy := lerpf(-1.0, 1.0, vr)
@@ -706,43 +767,45 @@ static func _build_elbow(
 			for c in fw_cols:
 				var uc := float(c) / float(fw_cols - 1)
 				var sx := lerpf(1.0, -1.0, uc) # front to back
-				# Heart-wing scallop profile flaring gracefully along forearm & upper arm
 				var wing_w := (0.044 + 0.016 * (1.0 - sy * sy)) * sc
 				var wing_h := (0.056 - 0.012 * absf(sx)) * sc
 				var cup_z := side * (0.014 * (1.0 - sx * sx) + 0.008 * (1.0 - sy * sy)) * sc
 				row[c] = fw_c + Vector3(sx * wing_w, sy * wing_h, cup_z)
 			fw_grid.append(row)
 		U.append_curved_plate(
-			b_iron, fw_grid, 0.008, 0.002, 0.002,
-			U.col_v(0.94, 0.28, 0.0, 1.0),
-			U.col_v(0.96, 0.86, 0.35, 1.0),
-			U.col_v(0.42, 0.0, 0.0, 1.0),
+			b_iron, fw_grid, 0.0072, 0.0018, 0.0018,
+			U.col_v(0.94, 0.26, 0.0, 1.0),
+			U.col_v(0.96, 0.86, 0.22, 1.0),
+			U.col_v(0.36, 0.0, 0.0, 1.0),
 			side < 0.0
 		)
-		# Central gold boss medallion on outer fan wing
-		U.append_medallion(b_trim, fw_c + Vector3(0.0, 0.0, side * 0.024 * sc),
-			Vector3(0.0, 0.0, side), Vector3.UP, 0.016 * sc, 0.018 * sc, 0.009,
-			U.col_v(0.98, 0.88, 0.92, 1.0), 4)
+		# Central chased gold rosette boss on outer fan wing
+		U.append_medallion(b_trim, fw_c + Vector3(0.0, 0.0, side * 0.022 * sc),
+			Vector3(0.0, 0.0, side), Vector3.UP, 0.015 * sc, 0.017 * sc, 0.008,
+			U.col_v(0.98, 0.88, 0.92, 1.0), 10)
 
-		# Twin vambrace leather cinch straps + brass buckles (Desktop, contoured cleanly outside flutes & keel)
-		if lod >= U.LOD_HIGH:
-			var v_rxs := [0.059 * sc, 0.068 * sc, 0.063 * sc, 0.055 * sc, 0.052 * sc]
-			var v_rzs := [0.056 * sc, 0.064 * sc, 0.059 * sc, 0.052 * sc, 0.049 * sc]
-			for frac in [0.34, 0.72]:
-				var st_p := elbow_p.lerp(wrist_p, frac)
-				var st_r := _append_contoured_limb_strap(
-					b_leath, elbow_p, wrist_p, frac, v_rxs, v_rzs,
-					0.0024 * sc, Vector3(0.0, 0.0, side), 0.006 * sc,
-					0.010, 0.009, 16, Vector3(0.0, 0.0, side)
-				)
-				U.append_buckle(b_trim, st_p + Vector3(0.0, 0.0, side * (st_r + 0.003)),
-					Vector3(0.0, 0.0, side), Vector3.UP, 0.017, 0.019, 0.006, U.col_v(0.96, 0.84, 0.70, 1.0))
+	# Apply 50/50 biomechanical bisector skinning across couter + fan wing + boss!
+	U.set_soft_skin_range(b_iron, couter_iron_v0, (b_iron["v"] as PackedVector3Array).size(), shld_bone, 0.50)
+	U.set_soft_skin_range(b_trim, couter_trim_v0, (b_trim["v"] as PackedVector3Array).size(), shld_bone, 0.50)
 
-	# 3c. Elbow & Wrist Seam Seals
+	if lod >= U.LOD_HIGH:
+		# Twin vambrace leather cinch straps + brass buckles (shares exact vambrace profile!)
+		for frac in [0.34, 0.72]:
+			var st_p := vam_start.lerp(wrist_p, frac)
+			var st_r := _append_contoured_limb_strap(
+				b_leath, vam_start, wrist_p, frac, v_rxs, v_rzs,
+				0.0022 * sc, Vector3(0.0, 0.0, side), 0.006 * sc,
+				0.010, 0.009, 16, Vector3(0.0, 0.0, side)
+			)
+			U.append_buckle(b_trim, st_p + Vector3(0.0, 0.0, side * (st_r + 0.003)),
+				Vector3(0.0, 0.0, side), Vector3.UP, 0.017, 0.019, 0.006, U.col_v(0.96, 0.84, 0.70, 1.0))
+
+	# 3c. Elbow & Wrist Seam Seals (50/50 elbow ball + recessed dark wrist mail seal)
 	if lod >= U.LOD_WEB:
 		var js := U.lod_seg(10, 8, lod)
-		U.append_joint_ellipsoid(b_iron, elbow_p, 0.060 * sc, 0.060 * sc, 0.058 * sc, js, U.col_v(0.74, 0.08, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, elbow_p, 0.056 * sc, 0.056 * sc, 0.054 * sc, U.lod_seg(8, 6, lod), U.col_v(0.54, 0.04, 0.0, 1.0))
+		var eb_v0 := (b_mail["v"] as PackedVector3Array).size()
+		U.append_joint_ellipsoid(b_mail, elbow_p, 0.055 * sc, 0.055 * sc, 0.053 * sc, js, U.col_v(0.42, 0.03, 0.0, 1.0))
+		U.set_soft_skin_range(b_mail, eb_v0, (b_mail["v"] as PackedVector3Array).size(), shld_bone, 0.50)
 		U.append_joint_ellipsoid(b_mail, wrist_p - vam_dir * (0.022 * sc), 0.036 * sc, 0.036 * sc, 0.036 * sc, U.lod_seg(8, 6, lod), U.col_v(0.56, 0.04, 0.0, 1.0))
 
 
@@ -827,11 +890,11 @@ static func _build_pelvis(buckets: Dictionary, pose: Dictionary, is_enemy: bool,
 	var front_tasset_len := 0.25 if is_enemy else 0.22
 	var side_tasset_len := 0.19 if is_enemy else 0.17
 	var tasset_specs := [
-		# [anchor_pos, euler_rot, is_front, len_m] — Front tassets spaced at z = ±0.146*sc for clean tabard gap!
-		[Vector3(0.158 * sc, hy - 0.218, -0.148 * sc), Vector3(0.05, 0.42, -0.24), true, front_tasset_len],
-		[Vector3(0.144 * sc, hy - 0.218, 0.148 * sc), Vector3(-0.05, -0.42, -0.24), true, front_tasset_len],
-		[Vector3(0.020, hy - 0.226, -0.270 * sc), Vector3(-0.24, 1.42, -0.06), false, side_tasset_len],
-		[Vector3(-0.015, hy - 0.226, 0.270 * sc), Vector3(0.24, -1.42, -0.06), false, side_tasset_len],
+		# [anchor_pos, euler_rot, is_front, len_m, hip_bone_idx]
+		[Vector3(0.158 * sc, hy - 0.214, -0.148 * sc), Vector3(0.05, 0.42, -0.22), true, front_tasset_len, U.BONE_HIP_L],
+		[Vector3(0.144 * sc, hy - 0.214, 0.148 * sc), Vector3(-0.05, -0.42, -0.22), true, front_tasset_len, U.BONE_HIP_R],
+		[Vector3(0.016, hy - 0.222, -0.264 * sc), Vector3(-0.20, 1.42, -0.06), false, side_tasset_len, U.BONE_HIP_L],
+		[Vector3(-0.012, hy - 0.222, 0.264 * sc), Vector3(0.20, -1.42, -0.06), false, side_tasset_len, U.BONE_HIP_R],
 	]
 	var n_tlames := 3 if lod >= U.LOD_HIGH else 2
 	var t_cols := 5 if lod >= U.LOD_HIGH else 3
@@ -840,20 +903,25 @@ static func _build_pelvis(buckets: Dictionary, pose: Dictionary, is_enemy: bool,
 		var rot: Vector3 = spec[1]
 		var is_front_t: bool = bool(spec[2])
 		var tasset_len: float = float(spec[3])
+		var hip_bi: int = int(spec[4])
 		var basis := Basis.from_euler(rot)
 		var lame_h := tasset_len / float(n_tlames) * 1.16
 
-		# Twin vertical leather hanger straps + brass buckles suspending tasset cleanly from fauld hem
+		# Twin compact vertical leather hanger straps soft-skinned cleanly with top tasset lame (zero separation!)
 		if lod >= U.LOD_HIGH:
-			var strap_len := 0.062 if is_front_t else 0.088
-			var strap_up := 0.024 if is_front_t else 0.036
-			for s_off in [-0.036 * sc, 0.036 * sc]:
+			var strap_len := 0.048 if is_front_t else 0.058
+			var strap_up := 0.018 if is_front_t else 0.024
+			var ts_leath_v0 := (b_leath["v"] as PackedVector3Array).size()
+			var ts_trim_v0 := (b_trim["v"] as PackedVector3Array).size()
+			for s_off in [-0.034 * sc, 0.034 * sc]:
 				var s_f: float = s_off
-				var st_c: Vector3 = pos + basis.y * strap_up + basis.z * s_f + basis.x * 0.012
+				var st_c: Vector3 = pos + basis.y * strap_up + basis.z * s_f + basis.x * 0.008
 				U.append_basis_box(b_leath, st_c, basis.x, basis.y, basis.z,
-					Vector3(0.010, strap_len, 0.016), U.col_v(0.70, 0.12, 0.0, 1.0))
-				U.append_buckle(b_trim, st_c + basis.x * 0.006 + basis.y * 0.006,
-					basis.x, basis.y, 0.020, 0.020, 0.007, U.col_v(0.96, 0.84, 0.72, 1.0))
+					Vector3(0.008, strap_len, 0.014), U.col_v(0.70, 0.12, 0.0, 1.0))
+				U.append_buckle(b_trim, st_c + basis.x * 0.005 + basis.y * 0.004,
+					basis.x, basis.y, 0.017, 0.017, 0.006, U.col_v(0.96, 0.84, 0.72, 1.0))
+			U.set_soft_skin_range(b_leath, ts_leath_v0, (b_leath["v"] as PackedVector3Array).size(), hip_bi, 0.94)
+			U.set_soft_skin_range(b_trim, ts_trim_v0, (b_trim["v"] as PackedVector3Array).size(), hip_bi, 0.94)
 
 		for li in n_tlames:
 			var lf := float(li)
@@ -867,32 +935,38 @@ static func _build_pelvis(buckets: Dictionary, pose: Dictionary, is_enemy: bool,
 				var f_y := lerpf(f_bot, f_top, vr)
 				var hw := lerpf(w_bot, w_top, vr)
 				var drop := -f_y * tasset_len
-				var out_flare := (0.012 if not is_front_t else 0.006) + f_y * 0.036 + lf * 0.005
+				var out_flare := (0.010 if not is_front_t else 0.005) + f_y * 0.032 + lf * 0.004
 				var row := PackedVector3Array()
 				row.resize(t_cols)
 				for c in t_cols:
 					var uc := float(c) / float(t_cols - 1)
 					var sz := lerpf(-1.0, 1.0, uc) # -Z to +Z -> d_r(+Y) x d_c(+Z) == +X outward!
-					var keel_x := (1.0 - absf(sz)) * 0.014 * sc
+					var keel_x := (1.0 - absf(sz)) * 0.013 * sc
 					var cup_x := -(sz * sz) * 0.014 * sc
 					var point_y := (-(1.0 - absf(sz)) * 0.024 * (1.0 - vr)) if li == n_tlames - 1 else 0.0
 					row[c] = pos + basis.y * (drop + point_y) + basis.z * (sz * hw) + basis.x * (out_flare + keel_x + cup_x)
 				grid.append(row)
+			# Progressive hip-follow soft skinning (tightly anchored at top, draping organically below!)
+			var lame_w_pelvis := clampf(lerpf(0.95, 0.72, (f_top + f_bot) * 0.5), 0.70, 0.96)
+			var ti_v0 := (b_iron["v"] as PackedVector3Array).size()
 			U.append_curved_plate(
-				b_iron, grid, 0.010, 0.0022, 0.0032,
-				U.col_v(0.94 - lf * 0.04, 0.28, 0.0, 1.0),
-				U.col_v(0.95, 0.84, 0.30, 1.0),
-				U.col_v(0.40, 0.0, 0.0, 1.0),
+				b_iron, grid, 0.0078, 0.0018, 0.0024,
+				U.col_v(0.94 - lf * 0.04, 0.26, 0.0, 1.0),
+				U.col_v(0.95, 0.84, 0.18, 1.0),
+				U.col_v(0.36, 0.0, 0.0, 1.0),
 				false
 			)
+			U.set_soft_skin_range(b_iron, ti_v0, (b_iron["v"] as PackedVector3Array).size(), hip_bi, lame_w_pelvis)
 			# Gold border molding along bottom edge of bottom tasset lame
 			if li == n_tlames - 1:
 				var brow: PackedVector3Array = grid[0]
 				var bpts: Array[Vector3] = []
 				for c in brow.size():
-					bpts.append(brow[c] + basis.x * 0.005)
-				U.append_filigree_arch(b_trim, bpts, 0.006, 0.006, U.lod_seg(5, 4, lod),
+					bpts.append(brow[c] + basis.x * 0.0045)
+				var tt_v0 := (b_trim["v"] as PackedVector3Array).size()
+				U.append_filigree_arch(b_trim, bpts, 0.0052, 0.0050, U.lod_seg(6, 4, lod),
 					U.col_v(0.98, 0.86, 0.90, 1.0), true)
+				U.set_soft_skin_range(b_trim, tt_v0, (b_trim["v"] as PackedVector3Array).size(), hip_bi, lame_w_pelvis)
 
 	# 5c. Double-Layered Leather-and-Iron Sword-Belt + Ornate Buckle + Hanging Belt Tongue
 	var belt_y := hy + 0.018
@@ -1007,15 +1081,20 @@ static func _build_pelvis(buckets: Dictionary, pose: Dictionary, is_enemy: bool,
 		U.append_basis_cylinder(b_leath, dg_hilt - dg_dir * 0.010, sc_start,
 			dg_fr[1], dg_fr[2], dg_fr[0], 0.010, 0.011, 6, U.col_v(0.68, 0.14, 0.0, 1.0), true)
 		U.append_medallion(b_trim, dg_hilt - dg_dir * 0.018, -dg_dir, dg_fr[0],
-			0.014, 0.014, 0.014, U.col_v(0.98, 0.88, 0.92, 1.0), 6)
+			0.014, 0.014, 0.014, U.col_v(0.98, 0.88, 0.92, 1.0), 10 if lod >= U.LOD_HIGH else 6)
 
-	# 5e. Riveted Chainmail Hauberk Skirt & Waist Seam Core
-	U.append_fluted_tube(b_mail, Vector3(0.0, hy - 0.24, 0.0), Vector3(0.0, hy + 0.045, 0.0),
-		[0.168 * sc, 0.164 * sc, 0.150 * sc], [0.204 * sc, 0.196 * sc, 0.180 * sc],
+	# 5e. Soft-Skinned Riveted Chainmail Hauberk Skirt & Waist-to-Torso Flex Core
+	U.append_fluted_tube(b_mail, Vector3(0.0, hy - 0.24, 0.0), Vector3(0.0, hy - 0.01, 0.0),
+		[0.168 * sc, 0.164 * sc, 0.152 * sc], [0.204 * sc, 0.196 * sc, 0.184 * sc],
 		U.lod_seg(16, 12, lod, 10), 0, 0.0, Vector3.ZERO, 0.0, true, true, 0.62, 0.05)
 	if lod >= U.LOD_WEB:
-		U.append_joint_ellipsoid(b_mail, Vector3(0.005, hy + 0.02, 0.0),
-			0.132 * sc, 0.078 * sc, 0.162 * sc, U.lod_seg(12, 8, lod), U.col_v(0.54, 0.04, 0.0, 1.0))
+		U.append_soft_joint_sleeve(
+			b_mail,
+			Vector3(0.004, hy - 0.045, 0.0), Vector3(0.008, hy + 0.115, 0.0),
+			0.146 * sc, 0.178 * sc, 0.136 * sc, 0.166 * sc, 0.132 * sc, 0.162 * sc,
+			U.lod_seg(14, 10, lod), U.BONE_TORSO, 0.92, 0.10,
+			U.col_v(0.40, 0.02, 0.0, 1.0), U.col_v(0.64, 0.05, 0.0, 1.0)
+		)
 
 
 # ==============================================================================
@@ -1037,15 +1116,17 @@ static func _build_hip(
 	var hip_p: Vector3 = pose["hip_r"] if side > 0.0 else pose["hip_l"]
 	var knee_p: Vector3 = pose["knee_r"] if side > 0.0 else pose["knee_l"]
 
-	# 6a. Fluted Anatomical Thigh Cuisse with forward quadriceps keel ridge
-	U.append_fluted_tube(b_iron, knee_p, hip_p,
-		[0.073 * sc, 0.091 * sc, 0.102 * sc, 0.095 * sc],
-		[0.069 * sc, 0.087 * sc, 0.097 * sc, 0.093 * sc],
-		U.lod_seg(18, 12, lod, 8), 8, 0.0028 * sc, Vector3.RIGHT, 0.009 * sc,
+	# 6a. Anatomically Sculpted Quadriceps Thigh Cuisse (muscular upper/mid swell seating snugly into poleyn!)
+	var leg_up := (hip_p - knee_p).normalized()
+	var th_start := knee_p + leg_up * (0.006 * sc)
+	var th_rxs := [0.068 * sc, 0.082 * sc, 0.098 * sc, 0.105 * sc, 0.092 * sc]
+	var th_rzs := [0.064 * sc, 0.078 * sc, 0.092 * sc, 0.099 * sc, 0.090 * sc]
+	U.append_fluted_tube(b_iron, th_start, hip_p,
+		th_rxs, th_rzs,
+		U.lod_seg(18, 12, lod, 8), 8, 0.0024 * sc, Vector3.RIGHT, 0.009 * sc,
 		true, true, 0.94, 0.68)
 
 	# Gilded anterior thigh keel ridge & upper rolled trim lip
-	var leg_up := (hip_p - knee_p).normalized()
 	U.append_bevel_strip(b_trim,
 		knee_p.lerp(hip_p, 0.16) + Vector3(0.090 * sc, 0.0, 0.0),
 		knee_p.lerp(hip_p, 0.78) + Vector3(0.105 * sc, 0.0, 0.0),
@@ -1074,17 +1155,14 @@ static func _build_hip(
 			side < 0.0
 		)
 
-		# Twin leather thigh-harness straps + side brass buckles (Desktop)
-		# Contoured +0.012m outside max fluted cuisse + anterior keel radius -> ZERO Z-fighting!
+		# Twin leather thigh-harness straps + side brass buckles (shares exact 5-station cuisse profile!)
 		if lod >= U.LOD_HIGH:
-			var th_rxs := [0.073 * sc, 0.091 * sc, 0.102 * sc, 0.095 * sc]
-			var th_rzs := [0.069 * sc, 0.087 * sc, 0.097 * sc, 0.093 * sc]
 			for frac in [0.30, 0.64]:
-				var sp := knee_p.lerp(hip_p, frac)
+				var sp := th_start.lerp(hip_p, frac)
 				var bkl_dir := Vector3(-0.2, 0.0, side).normalized()
 				var sr := _append_contoured_limb_strap(
-					b_leath, knee_p, hip_p, frac, th_rxs, th_rzs,
-					0.0028 * sc, Vector3.RIGHT, 0.009 * sc,
+					b_leath, th_start, hip_p, frac, th_rxs, th_rzs,
+					0.0024 * sc, Vector3.RIGHT, 0.009 * sc,
 					0.012, 0.011, 18, bkl_dir
 				)
 				U.append_buckle(b_trim, sp + bkl_dir * (sr + 0.003),
@@ -1113,14 +1191,28 @@ static func _build_hip(
 				false
 			)
 
-	# 6c. Hip & Knee Seam-Sealing Balls
+	# 6c. Soft-Skinned Hip/Groin & Back-of-Knee Chainmail Sleeves
 	if lod >= U.LOD_WEB:
 		var js := U.lod_seg(10, 8, lod)
-		U.append_joint_ellipsoid(b_iron, hip_p, 0.096 * sc, 0.092 * sc, 0.094 * sc, js, U.col_v(0.70, 0.06, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, hip_p + Vector3(0.0, 0.012, -side * 0.016),
-			0.092 * sc, 0.090 * sc, 0.092 * sc, js, U.col_v(0.54, 0.04, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, knee_p, 0.072 * sc, 0.072 * sc, 0.068 * sc, U.lod_seg(8, 6, lod),
-			U.col_v(0.54, 0.04, 0.0, 1.0))
+		var knee_bone := U.BONE_KNEE_R if side > 0.0 else U.BONE_KNEE_L
+		var ankle_p: Vector3 = pose["ankle_r"] if side > 0.0 else pose["ankle_l"]
+		var shin_dn := (ankle_p - knee_p).normalized()
+		U.append_joint_ellipsoid(b_iron, hip_p, 0.094 * sc, 0.090 * sc, 0.092 * sc, js, U.col_v(0.70, 0.06, 0.0, 1.0))
+		U.append_soft_joint_sleeve(
+			b_mail,
+			hip_p + Vector3(0.0, 0.055 * sc, -side * 0.025 * sc), hip_p - leg_up * (0.075 * sc),
+			0.094 * sc, 0.094 * sc, 0.090 * sc, 0.090 * sc, 0.086 * sc, 0.084 * sc,
+			U.lod_seg(12, 8, lod), U.BONE_PELVIS, 0.14, 0.92,
+			U.col_v(0.38, 0.02, 0.0, 1.0), U.col_v(0.60, 0.04, 0.0, 1.0)
+		)
+		# Quadratic-curved 2-bone soft-skinned knee mail sleeve passing through knee_p (zero open knee gap!)
+		U.append_soft_joint_sleeve(
+			b_mail,
+			knee_p + leg_up * (0.070 * sc), knee_p + shin_dn * (0.066 * sc),
+			0.064 * sc, 0.060 * sc, 0.064 * sc, 0.060 * sc, 0.062 * sc, 0.058 * sc,
+			U.lod_seg(12, 8, lod), knee_bone, 0.94, 0.06,
+			U.col_v(0.36, 0.02, 0.0, 1.0), U.col_v(0.58, 0.04, 0.0, 1.0), knee_p
+		)
 
 
 # ==============================================================================
@@ -1142,14 +1234,13 @@ static func _build_knee(
 	var knee_p: Vector3 = pose["knee_r"] if side > 0.0 else pose["knee_l"]
 	var ankle_p: Vector3 = pose["ankle_r"] if side > 0.0 else pose["ankle_l"]
 
-	# 7a. Anatomically Contoured Calf-Sculpted Fluted Greave with crisp front shin keel
-	# Lower ankle bell cuff extends cleanly down to y=0.078 to hood over the dark mail ankle gusset!
-	var gr_bot := ankle_p - Vector3(0.0, 0.022, 0.0)
-	var gr_rxs := [0.064 * sc, 0.060 * sc, 0.069 * sc, 0.084 * sc, 0.082 * sc, 0.070 * sc]
-	var gr_rzs := [0.060 * sc, 0.056 * sc, 0.065 * sc, 0.078 * sc, 0.076 * sc, 0.066 * sc]
+	# 7a. Anatomically Contoured Calf-Sculpted Fluted Greave (distinct gastrocnemius swell + sleek Achilles taper!)
+	var gr_bot := ankle_p - Vector3(0.0, 0.020, 0.0)
+	var gr_rxs := [0.060 * sc, 0.054 * sc, 0.068 * sc, 0.088 * sc, 0.084 * sc, 0.064 * sc]
+	var gr_rzs := [0.056 * sc, 0.050 * sc, 0.063 * sc, 0.080 * sc, 0.077 * sc, 0.061 * sc]
 	U.append_fluted_tube(b_iron, gr_bot, knee_p,
 		gr_rxs, gr_rzs,
-		U.lod_seg(18, 12, lod, 8), 6, 0.0024 * sc, Vector3.RIGHT, 0.013 * sc,
+		U.lod_seg(18, 12, lod, 8), 6, 0.0022 * sc, Vector3.RIGHT, 0.013 * sc,
 		true, true, 0.92, 0.72)
 
 	# Gilded shin keel crest running down greave front
@@ -1163,7 +1254,7 @@ static func _build_knee(
 		for m_s in [-1.0, 1.0]:
 			U.append_medallion(b_iron, ankle_p + Vector3(0.0, 0.010, m_s * 0.058 * sc),
 				Vector3(0.0, 0.0, m_s), Vector3.UP, 0.022 * sc, 0.024 * sc, 0.011,
-				U.col_v(0.90, 0.55, 0.10, 1.0), 6)
+				U.col_v(0.90, 0.55, 0.10, 1.0), 10)
 
 		# Twin greave leather closure straps + lateral buckles (contoured +0.012m outside flutes & shin keel!)
 		var g_up := (knee_p - gr_bot).normalized()
@@ -1172,14 +1263,17 @@ static func _build_knee(
 			var bkl_dir := Vector3(-0.12, 0.0, side).normalized()
 			var sr := _append_contoured_limb_strap(
 				b_leath, gr_bot, knee_p, frac, gr_rxs, gr_rzs,
-				0.0024 * sc, Vector3.RIGHT, 0.013 * sc,
+				0.0022 * sc, Vector3.RIGHT, 0.013 * sc,
 				0.012, 0.009, 18, bkl_dir
 			)
 			U.append_buckle(b_trim, sp + bkl_dir * (sr + 0.003),
 				bkl_dir, g_up, 0.019, 0.020, 0.007,
 				U.col_v(0.96, 0.84, 0.72, 1.0))
 
-	# 7b. Multi-Lame Winged Gothic Poleyn (Zero shading pinch!)
+	# 7b. 50/50 Bisector Soft-Skinned Winged Gothic Poleyn (tracks anatomical patella bisector!)
+	var hip_bone := U.BONE_HIP_R if side > 0.0 else U.BONE_HIP_L
+	var pol_iron_v0 := (b_iron["v"] as PackedVector3Array).size()
+	var pol_trim_v0 := (b_trim["v"] as PackedVector3Array).size()
 	var pol_c := knee_p + Vector3(0.050 * sc, 0.005, side * 0.006)
 	var p_segs := U.lod_seg(16, 10, lod, 8)
 	var p_ys: Array[float] = [-0.068 * sc, -0.036 * sc, 0.0, 0.036 * sc, 0.068 * sc]
@@ -1212,34 +1306,11 @@ static func _build_knee(
 		pol_c + Vector3(0.098 * sc, 0.0, 0.0),
 		pol_c + Vector3(0.048 * sc, 0.066 * sc, 0.0),
 	]
-	U.append_filigree_arch(b_trim, pk_pts, 0.011, 0.012, U.lod_seg(6, 4, lod),
+	U.append_filigree_arch(b_trim, pk_pts, 0.010, 0.011, U.lod_seg(6, 4, lod),
 		U.col_v(0.98, 0.88, 0.94, 1.0), true)
 
-	# Lower Poleyn Articulation Lame (Desktop; upper lame is emitted on hip bone so kneel never detaches!)
-	# + Sculpted Outer Heart-Wing Fan Rondel (Desktop & Web)
+	# Sculpted Outer Heart-Shaped Fan-Wing Rondel (also 50/50 bisector soft-skinned!)
 	if lod >= U.LOD_WEB:
-		if lod >= U.LOD_HIGH:
-			var l_grid: Array = []
-			var lc_cols := 5
-			for r in 2:
-				var vr := float(r)
-				var y_off: float = -lerpf(0.056, 0.088, 1.0 - vr) * sc
-				var row := PackedVector3Array()
-				row.resize(lc_cols)
-				for c in lc_cols:
-					var ang := lerpf(-1.05, 1.05, float(c) / float(lc_cols - 1))
-					var rr := 0.066 * sc
-					row[c] = knee_p + Vector3(cos(ang) * rr + 0.022 * sc, y_off, sin(ang) * rr + side * 0.004)
-				l_grid.append(row)
-			U.append_curved_plate(
-				b_iron, l_grid, 0.008, 0.002, 0.002,
-				U.col_v(0.90, 0.30, 0.0, 1.0),
-				U.col_v(0.94, 0.82, 0.28, 1.0),
-				U.col_v(0.42, 0.0, 0.0, 1.0),
-				false
-			)
-
-		# Sculpted Outer Heart-Shaped Fan-Wing Rondel (clean separate curved plate -> 0 shading artifacts!)
 		var fan_rows := 4 if lod >= U.LOD_HIGH else 3
 		var fan_cols := 5 if lod >= U.LOD_HIGH else 3
 		var fan_grid: Array = []
@@ -1256,29 +1327,61 @@ static func _build_knee(
 				row[c] = fan_c + Vector3(sx * fw, sy * fh, cup_z)
 			fan_grid.append(row)
 		U.append_curved_plate(
-			b_iron, fan_grid, 0.009, 0.0022, 0.0025,
-			U.col_v(0.94, 0.30, 0.0, 1.0),
-			U.col_v(0.96, 0.86, 0.38, 1.0),
-			U.col_v(0.42, 0.0, 0.0, 1.0),
+			b_iron, fan_grid, 0.0078, 0.0020, 0.0020,
+			U.col_v(0.94, 0.28, 0.0, 1.0),
+			U.col_v(0.96, 0.86, 0.24, 1.0),
+			U.col_v(0.36, 0.0, 0.0, 1.0),
 			side < 0.0
 		)
-		U.append_medallion(b_trim, fan_c + Vector3(0.0, 0.0, side * 0.028 * sc),
-			Vector3(0.0, 0.0, side), Vector3.UP, 0.020 * sc, 0.022 * sc, 0.010,
-			U.col_v(0.98, 0.88, 0.94, 1.0), 4)
+		U.append_medallion(b_trim, fan_c + Vector3(0.0, 0.0, side * 0.026 * sc),
+			Vector3(0.0, 0.0, side), Vector3.UP, 0.018 * sc, 0.020 * sc, 0.009,
+			U.col_v(0.98, 0.88, 0.94, 1.0), 10)
 
+	# Bind poleyn dome + keel + heart fan wing + rosette 50% knee / 50% hip!
+	U.set_soft_skin_range(b_iron, pol_iron_v0, (b_iron["v"] as PackedVector3Array).size(), hip_bone, 0.50)
+	U.set_soft_skin_range(b_trim, pol_trim_v0, (b_trim["v"] as PackedVector3Array).size(), hip_bone, 0.50)
+
+	# Lower Poleyn Articulation Lame (100% shin/knee bone) + Rear Knee Hinge Strap
+	if lod >= U.LOD_WEB:
+		if lod >= U.LOD_HIGH:
+			var l_grid: Array = []
+			var lc_cols := 5
+			for r in 2:
+				var vr := float(r)
+				var y_off: float = -lerpf(0.056, 0.088, 1.0 - vr) * sc
+				var row := PackedVector3Array()
+				row.resize(lc_cols)
+				for c in lc_cols:
+					var ang := lerpf(-1.05, 1.05, float(c) / float(lc_cols - 1))
+					var rr := 0.066 * sc
+					row[c] = knee_p + Vector3(cos(ang) * rr + 0.022 * sc, y_off, sin(ang) * rr + side * 0.004)
+				l_grid.append(row)
+			U.append_curved_plate(
+				b_iron, l_grid, 0.0072, 0.0018, 0.0018,
+				U.col_v(0.90, 0.28, 0.0, 1.0),
+				U.col_v(0.94, 0.82, 0.20, 1.0),
+				U.col_v(0.36, 0.0, 0.0, 1.0),
+				false
+			)
 		# Rear knee leather hinge strap
-		U.append_basis_box(b_leath, knee_p + Vector3(-0.068 * sc, 0.0, 0.0),
-			Vector3.LEFT, Vector3.UP, Vector3.BACK, Vector3(0.010, 0.024, 0.112 * sc),
+		U.append_basis_box(b_leath, knee_p + Vector3(-0.066 * sc, 0.0, 0.0),
+			Vector3.LEFT, Vector3.UP, Vector3.BACK, Vector3(0.010, 0.024, 0.110 * sc),
 			U.col_v(0.65, 0.10, 0.0, 1.0))
 
-	# 7c. Knee & Ankle Seam Seals
+	# 7c. Soft-Skinned Knee Seal & Recessed Ankle Mail Sleeve (strictly inside greave Achilles taper!)
 	if lod >= U.LOD_WEB:
-		U.append_joint_ellipsoid(b_iron, knee_p, 0.073 * sc, 0.073 * sc, 0.069 * sc, U.lod_seg(10, 8, lod),
-			U.col_v(0.74, 0.08, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, knee_p + Vector3(-0.014, 0.0, 0.0),
-			0.068 * sc, 0.068 * sc, 0.064 * sc, U.lod_seg(8, 6, lod), U.col_v(0.54, 0.04, 0.0, 1.0))
-		U.append_joint_ellipsoid(b_mail, ankle_p, 0.061 * sc, 0.062 * sc, 0.057 * sc, U.lod_seg(10, 8, lod),
-			U.col_v(0.28, 0.0, 0.0, 1.0))
+		var foot_bone := U.BONE_FOOT_R if side > 0.0 else U.BONE_FOOT_L
+		var kb_v0 := (b_mail["v"] as PackedVector3Array).size()
+		U.append_joint_ellipsoid(b_mail, knee_p + Vector3(-0.012, 0.0, 0.0),
+			0.066 * sc, 0.066 * sc, 0.062 * sc, U.lod_seg(10, 6, lod), U.col_v(0.46, 0.03, 0.0, 1.0))
+		U.set_soft_skin_range(b_mail, kb_v0, (b_mail["v"] as PackedVector3Array).size(), hip_bone, 0.50)
+		U.append_soft_joint_sleeve(
+			b_mail,
+			ankle_p + Vector3(0.0, 0.038 * sc, 0.0), ankle_p - Vector3(0.0, 0.034 * sc, 0.0),
+			0.044 * sc, 0.042 * sc, 0.048 * sc, 0.046 * sc, 0.052 * sc, 0.050 * sc,
+			U.lod_seg(12, 8, lod), foot_bone, 0.92, 0.12,
+			U.col_v(0.32, 0.02, 0.0, 1.0), U.col_v(0.54, 0.04, 0.0, 1.0)
+		)
 
 
 # ==============================================================================
@@ -1402,30 +1505,36 @@ static func _build_foot(
 	U.append_loft(b_iron, hc_rings, [0.0, 0.5, 1.0], true, true, true,
 		heel_base - bx * 0.014 + by * 0.048, null, U.col_v(0.90, 0.35, 0.0, 1.0))
 
-	# 8d. 6 Sleek Curved Overlapping Gothic Instep Lames + Pointed Solleret Toe Cap
+	# 8d. 6 Sleek Curved Overlapping Gothic Instep Lames + Lateral Brass Rivets + Pointed Solleret Toe Cap
 	var n_slames := 6 if lod >= U.LOD_HIGH else (4 if lod == U.LOD_WEB else 3)
 	var foot_start := 0.064 * sc
 	var foot_end := 0.256 * sc
+	var s_riv_pos: Array = []
+	var s_riv_nrm: Array = []
 	for li in n_slames:
 		var f0 := float(li) / float(n_slames)
-		var f1 := minf(1.0, float(li + 1) / float(n_slames) + 0.045)
+		var f1 := minf(1.0, float(li + 1) / float(n_slames) + 0.048)
 		var l_rings: Array = []
 		var l_cols: Array = []
 		for rk in 3:
 			var u_rk := float(rk) * 0.5
 			var f := lerpf(f0, f1, u_rk)
 			var dx := lerpf(foot_start, foot_end, f)
-			# Smooth anatomical instep curve tapering organically from ankle to toe box
 			var yt := lerpf(0.114, 0.042, pow(f, 0.80)) * sc
 			var hw := lerpf(0.064, 0.040, pow(f, 1.32)) * sc
-			# Subtle imbricated Gothic plate overlap step (rear rides smoothly over next lame; zero accordion wedges!)
-			var step_h := (0.0024 if rk == 0 else (0.0020 if rk == 1 else -0.0004)) * sc
-			var step_w := (0.0020 if rk == 0 else (0.0014 if rk == 1 else 0.0)) * sc
-			var keel_h := (0.0045 if rk == 1 else 0.0038) * sc
+			var step_h := (0.0028 if rk == 0 else (0.0020 if rk == 1 else -0.0006)) * sc
+			var step_w := (0.0022 if rk == 0 else (0.0014 if rk == 1 else 0.0)) * sc
+			var keel_h := (0.0046 if rk == 1 else 0.0038) * sc
 			l_rings.append(_sabaton_arch_ring(heel_base + bx * dx, by, bz, hw + step_w, yt + step_h, keel_h, 0.010, use_curved))
-			var col_k := U.col_v(0.94, 0.72, 0.14, 1.0) if rk == 0 else (U.col_v(0.92, 0.42, 0.0, 1.0) if rk == 1 else U.col_v(0.56, 0.12, 0.0, 1.0))
+			var col_k := U.col_v(0.94, 0.78, 0.08, 1.0) if rk == 0 else (U.col_v(0.90, 0.36, 0.0, 1.0) if rk == 1 else U.col_v(0.46, 0.08, 0.0, 1.0))
 			l_cols.append(col_k)
+			if lod >= U.LOD_HIGH and rk == 1:
+				for rs in [-1.0, 1.0]:
+					s_riv_pos.append(heel_base + bx * dx + bz * (rs * (hw + 0.001)) + by * maxf(0.028, yt * 0.42))
+					s_riv_nrm.append((bz * rs + by * 0.25).normalized())
 		U.append_loft(b_iron, l_rings, [0.0, 0.5, 1.0], true, true, true, null, null, U.COL_DEFAULT, l_cols)
+	if not s_riv_pos.is_empty():
+		U.append_rivet_row(b_trim, s_riv_pos, s_riv_nrm, 0.0028, 0.0022, 6, U.col_v(0.96, 0.86, 0.72, 1.0))
 
 	# Pointed Gothic Solleret Toe Cap (strictly y >= 0.006, smooth curved arch tapering to crisp tip)
 	var toe_base := heel_base + bx * (0.244 * sc)
