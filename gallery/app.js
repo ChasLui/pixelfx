@@ -8,7 +8,7 @@ import { createFrame, clearFrame, createFx, createAct, actBounds, composite, bac
 
 const REPO = "https://github.com/ChasLui/pixelfx";
 const TILE_MODE_KEY = "pixelfx_tile_mode";
-const prefs = { engine: null, lang: null, langLocked: false, physics: true, actcam: true };
+const prefs = { engine: null, lang: null, langLocked: false, physics: true, actcam: true, grid2d: false, inspect2d: false, cast2d: true };
 const godot3dReady = fetch("godot3d/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 const godot2dReady = fetch("godot/index.html", { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
 
@@ -63,7 +63,7 @@ class Player {
     const ctx = wantOpaque
       ? (canvas.getContext("2d", { alpha: false, desynchronized: true }) ?? canvas.getContext("2d", { alpha: false }) ?? canvas.getContext("2d"))
       : canvas.getContext("2d");
-    Object.assign(this, { canvas, fx, ctx, opts: {}, flip: false, actor: true, physics: true, actcam: true, speed: 1, playing: true, _ir: "" });
+    Object.assign(this, { canvas, fx, ctx, opts: {}, flip: false, actor: true, physics: true, actcam: true, speed: 1, playing: true, _ir: "", extras: [], elapsed: 0, totalDur: fx.meta.duration, tStart: 0 });
     this.bg = fx.meta.bg;
     this.layout(aspect, pad, deferMeasure);
   }
@@ -90,8 +90,23 @@ class Player {
     }
     this.frame = createFrame(this.W, this.H);
     this.img = this.ctx.createImageData(this.W, this.H);
+    this._computeTiming();
     this.setBg(this.bg);
     this.restart();
+  }
+  _computeTiming() {
+    const m = this.fx.meta;
+    if (this.acted && this.fx.mod.act?.poses?.length) {
+      const poses = this.fx.mod.act.poses;
+      const lead = Math.max(0, -poses[0][0]);
+      const tail = Math.max(m.duration, poses[poses.length - 1][0]);
+      const stops = (this.fx.mod.act.hits ?? []).reduce((s, h) => s + (h.stop || 0), 0);
+      this.tStart = -lead;
+      this.totalDur = Math.max(0.05, lead + tail + stops);
+    } else {
+      this.tStart = 0;
+      this.totalDur = Math.max(0.05, m.duration);
+    }
   }
   setBg(kind) {
     this.bg = kind;
@@ -102,9 +117,24 @@ class Player {
     return !!this.fx.mod.act && this.actor;
   }
   restart() {
+    this._computeTiming();
     this.inst = (this.acted ? createAct : createFx)(this.fx.mod, { x: this.x, y: this.y, flip: this.flip, ...this.opts });
     this.acc = 0;
     this.wait = 0;
+    this.elapsed = 0;
+    this.dirty = true;
+  }
+  spawnExtra(px, py) {
+    const seed = 1 + Math.floor(Math.random() * 99999);
+    const ex = createFx(this.fx.mod, { x: Math.round(px), y: Math.round(py), flip: this.flip, ...this.opts, seed });
+    this.extras.push({ inst: ex, dur: this.fx.meta.duration, loop: !!this.fx.meta.loop, age: 0 });
+    while (this.extras.length > 10) this.extras.shift();
+    this.dirty = true;
+    return this.extras.length;
+  }
+  clearExtras() {
+    if (!this.extras.length) return;
+    this.extras.length = 0;
     this.dirty = true;
   }
   tick(dt) {
@@ -116,20 +146,42 @@ class Player {
       if (!m.loop && (this.acted ? this.inst.done() : this.inst.t >= m.duration)) {
         this.wait += step;
         if (this.wait > 0.45) this.restart();
-      } else this.inst.update(step);
+      } else {
+        this.inst.update(step);
+        this.elapsed = m.loop ? ((this.elapsed + step) % this.totalDur) : Math.min(this.totalDur, this.elapsed + step);
+      }
+      for (let i = this.extras.length - 1; i >= 0; i--) {
+        const ex = this.extras[i];
+        ex.inst.update(step);
+        ex.age += step;
+        if (ex.age >= (ex.loop ? Math.max(ex.dur * 1.5, 1.5) : ex.dur + 0.05)) {
+          this.extras.splice(i, 1);
+        }
+      }
       moved = true;
     }
     if (moved || this.dirty) this.render();
   }
   seek(t) {
+    const m = this.fx.meta, step = 1 / m.fps;
+    const clamped = Math.max(0, Math.min(this.totalDur, t));
     this.restart();
-    this.inst.update(t);
+    const n = Math.max(0, Math.round(clamped * m.fps));
+    for (let i = 0; i < n; i++) {
+      if (!m.loop && (this.acted ? this.inst.done() : this.inst.t >= m.duration)) break;
+      this.inst.update(step);
+    }
+    this.elapsed = Math.min(this.totalDur, n * step);
     this.render();
+  }
+  progress() {
+    return this.totalDur > 0 ? Math.max(0, Math.min(1, this.elapsed / this.totalDur)) : 0;
   }
   render() {
     const f = clearFrame(this.frame);
     if (this.acted) {
       this.inst.draw(f);
+      for (const ex of this.extras) ex.inst.draw(f);
       composite(f, this.img.data, this.bgBuf);
       const [sx, sy] = this.inst.shake;
       if (sx || sy) this.ctx.clearRect(0, 0, this.W, this.H);
@@ -138,9 +190,11 @@ class Player {
       return;
     }
     this.inst.draw(f, "back");
+    for (const ex of this.extras) ex.inst.draw(f, "back");
     const m = this.fx.meta, tt = m.loop ? this.inst.t % m.duration : Math.min(this.inst.t, m.duration);
     if (m.actor && this.actor) drawActor(painterFor(f).place(this.x, this.y, this.flip), this.inst.options.actor ?? stockActor(), actorAlphaOf(this.fx.mod, tt, this.inst.options));
     this.inst.draw(f, "front");
+    for (const ex of this.extras) ex.inst.draw(f, "front");
     composite(f, this.img.data, this.bgBuf);
     this.ctx.putImageData(this.img, 0, 0);
     this.dirty = false;
@@ -382,6 +436,412 @@ function filter() {
 
 // ---- detail modal & 3-engine bridge (godot3d / godot2d / canvas)
 let detail = null, godot3dOk = null, godot2dOk = null, last3dFxId = "";
+const stage2d = {
+  zoom: 1, zoomGoal: 1,
+  panX: 0, panY: 0, panXGoal: 0, panYGoal: 0,
+  vx: 0, vy: 0,
+  pointers: new Map(),
+  panning: false, moved: false,
+  downX: 0, downY: 0, downMs: 0,
+  lastClickMs: 0, lastClickX: 0, lastClickY: 0,
+  pinchDist: 0, pinchMidX: 0, pinchMidY: 0,
+  hoverPx: -1, hoverPy: -1, hoverIn: false,
+  ripples: [],
+  toast: "", toastUntil: 0,
+  spaceHeld: false,
+};
+const stage3d = {
+  camPreset: "default",
+  turntable: false,
+  castMode: false,
+  t: 0,
+  dur: 1,
+  hitTime: -1,
+  progress: 0,
+  scrubbing: false,
+  lastValText: "",
+  sentSeq: 0,
+};
+
+function syncSliderVars(slider) {
+  if (!slider) return;
+  slider.style.setProperty("--attr-min", slider.min || "0");
+  slider.style.setProperty("--attr-max", slider.max || "1000");
+  slider.style.setProperty("--control-value", slider.value || "0");
+}
+
+function setPlayButtonsState(playing) {
+  const b1 = $("#d-play"), b2 = $("#d-t-play");
+  if (b1) {
+    b1.setAttribute("aria-pressed", String(playing));
+    b1.textContent = playing ? "pause" : "play";
+  }
+  if (b2) {
+    b2.setAttribute("aria-pressed", String(playing));
+    b2.textContent = playing ? "❚❚" : "▶";
+    b2.setAttribute("aria-label", playing ? "Pause" : "Play");
+  }
+}
+
+function updateTimelineUI(tSec, durSec, fps = 30) {
+  const scrub = $("#d-scrub"), tc = $("#d-timecode");
+  if (!scrub || !tc) return;
+  const safeDur = Math.max(0.05, durSec || 1);
+  const clamped = Math.max(0, Math.min(safeDur, tSec || 0));
+  const prog = clamped / safeDur;
+  const totalF = Math.max(1, Math.round(safeDur * fps));
+  const curF = Math.min(totalF, Math.round(clamped * fps));
+  if (!stage3d.scrubbing) {
+    scrub.value = String(Math.round(prog * 1000));
+    syncSliderVars(scrub);
+  }
+  const vt = `Frame ${curF} of ${totalF}, ${clamped.toFixed(2)} seconds`;
+  if (stage3d.lastValText !== vt) {
+    stage3d.lastValText = vt;
+    scrub.setAttribute("aria-valuetext", vt);
+  }
+  tc.textContent = `F ${String(curF).padStart(2, "0")}/${String(totalF).padStart(2, "0")} · ${clamped.toFixed(2)}s`;
+}
+
+function renderScrubMarkers(fx, engine) {
+  const box = $("#d-scrub-markers");
+  if (!box || !fx) return;
+  box.replaceChildren();
+  const marks = [];
+  if (engine === "godot3d") {
+    if (stage3d.hitTime > 0 && stage3d.dur > 0) {
+      marks.push(Math.max(0.02, Math.min(0.98, stage3d.hitTime / stage3d.dur)));
+    }
+  } else if (detail && detail.acted && fx.mod.act?.hits?.length) {
+    const lead = -detail.tStart;
+    for (const h of fx.mod.act.hits) {
+      const p = (lead + h.t) / detail.totalDur;
+      if (p > 0.01 && p < 0.99) marks.push(p);
+    }
+  }
+  for (const p of marks) {
+    const m = el("span", { className: "scrub-mark" });
+    m.style.left = `${(p * 100).toFixed(2)}%`;
+    box.append(m);
+  }
+}
+
+function clampStage2dPan(stageRect, panX, panY, zoom) {
+  const w = stageRect.width, h = stageRect.height;
+  if (zoom <= 1.001) return [0, 0];
+  const minX = w - w * zoom, minY = h - h * zoom;
+  return [Math.max(minX, Math.min(0, panX)), Math.max(minY, Math.min(0, panY))];
+}
+
+function resetStage2dView(snap = false) {
+  stage2d.zoomGoal = 1;
+  stage2d.panXGoal = 0;
+  stage2d.panYGoal = 0;
+  stage2d.vx = 0;
+  stage2d.vy = 0;
+  if (snap) {
+    stage2d.zoom = 1;
+    stage2d.panX = 0;
+    stage2d.panY = 0;
+    applyStage2dTransform();
+  }
+  updateStage2dCursorAndHud();
+}
+
+function applyStage2dTransform() {
+  const vp = $("#d-viewport");
+  if (!vp) return;
+  if (Math.abs(stage2d.zoom - 1) < 0.002 && Math.abs(stage2d.panX) < 0.25 && Math.abs(stage2d.panY) < 0.25) {
+    vp.style.transform = "";
+  } else {
+    vp.style.transform = `translate3d(${stage2d.panX.toFixed(2)}px, ${stage2d.panY.toFixed(2)}px, 0) scale(${stage2d.zoom.toFixed(4)})`;
+  }
+  const zb = $("#d-zoom-reset");
+  if (zb) zb.textContent = `${stage2d.zoom.toFixed(1)}×`;
+}
+
+function clientToCanvasPx(clientX, clientY) {
+  const stage = $("#d-stage");
+  if (!stage || !detail) return null;
+  const r = stage.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  const sx = (clientX - r.left - stage2d.panX) / stage2d.zoom;
+  const sy = (clientY - r.top - stage2d.panY) / stage2d.zoom;
+  const px = (sx / r.width) * detail.W;
+  const py = (sy / r.height) * detail.H;
+  return { px, py, sx, sy, rect: r };
+}
+
+function zoomStage2dAt(factor, clientX, clientY) {
+  const stage = $("#d-stage");
+  if (!stage || !detail) return;
+  const r = stage.getBoundingClientRect();
+  const ax = clientX !== undefined ? (clientX - r.left) : r.width * 0.5;
+  const ay = clientY !== undefined ? (clientY - r.top) : r.height * 0.5;
+  const prevZ = stage2d.zoomGoal;
+  const nextZ = Math.max(1, Math.min(12, prevZ * factor));
+  const worldX = (ax - stage2d.panXGoal) / prevZ;
+  const worldY = (ay - stage2d.panYGoal) / prevZ;
+  const rawX = ax - worldX * nextZ;
+  const rawY = ay - worldY * nextZ;
+  const [cx, cy] = clampStage2dPan(r, rawX, rawY, nextZ);
+  stage2d.zoomGoal = nextZ;
+  stage2d.panXGoal = cx;
+  stage2d.panYGoal = cy;
+  stage2d.vx = 0;
+  stage2d.vy = 0;
+  syncLoop();
+}
+
+function sampleStage2dColor(px, py) {
+  if (!detail?.img?.data) return null;
+  const ix = Math.floor(px), iy = Math.floor(py);
+  if (ix < 0 || iy < 0 || ix >= detail.W || iy >= detail.H) return null;
+  const idx = (iy * detail.W + ix) * 4;
+  const d = detail.img.data;
+  const r = d[idx], g = d[idx + 1], b = d[idx + 2], a = d[idx + 3];
+  const hex = "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return { ix, iy, r, g, b, a, hex };
+}
+
+function updateStage2dCursorAndHud() {
+  const stage = $("#d-stage"), hud = $("#d-hud-readout"), clrBtn = $("#d-clear-casts");
+  if (!stage || !hud) return;
+  const is2d = detail && detail.engine === "canvas";
+  stage.classList.toggle("is-2d-panning", is2d && stage2d.panning);
+  stage.classList.toggle("is-2d-pan", is2d && !stage2d.panning && (stage2d.spaceHeld || (stage2d.zoom > 1.05 && !prefs.inspect2d && !prefs.cast2d)));
+  stage.classList.toggle("is-2d-inspect", is2d && !stage2d.panning && !stage2d.spaceHeld && prefs.inspect2d);
+  stage.classList.toggle("is-2d-cast", is2d && !stage2d.panning && !stage2d.spaceHeld && !prefs.inspect2d && prefs.cast2d);
+
+  if (clrBtn) clrBtn.hidden = !(is2d && detail.extras.length > 0);
+  if (!is2d) {
+    hud.hidden = true;
+    return;
+  }
+  const now = performance.now();
+  const hasToast = stage2d.toast && now < stage2d.toastUntil;
+  const showHud = hasToast || stage2d.zoom > 1.03 || prefs.inspect2d || detail.extras.length > 0;
+  hud.hidden = !showHud;
+  if (!showHud) return;
+  if (hasToast) {
+    hud.textContent = stage2d.toast;
+    return;
+  }
+  const parts = [];
+  if (stage2d.zoom > 1.03) parts.push(`${stage2d.zoom.toFixed(1)}×`);
+  if (prefs.inspect2d && stage2d.hoverIn) {
+    const c = sampleStage2dColor(stage2d.hoverPx, stage2d.hoverPy);
+    if (c) {
+      const sw = el("span", { className: "hud-swatch" });
+      sw.style.background = c.hex;
+      hud.replaceChildren(sw, document.createTextNode(`(${c.ix}, ${c.iy}) ${c.hex}${parts.length ? " · " + parts.join(" · ") : ""}`));
+      return;
+    }
+  }
+  if (detail.extras.length > 0) parts.push(`${detail.extras.length} burst${detail.extras.length > 1 ? "s" : ""}`);
+  hud.textContent = parts.join(" · ");
+}
+
+function drawStage2dOverlay() {
+  const ov = $("#big-overlay"), stage = $("#d-stage");
+  if (!ov || !stage) return;
+  const ctx = ov.getContext("2d");
+  if (!ctx) return;
+  if (!detail || detail.engine !== "canvas") {
+    if (ov.width && ov.height) ctx.clearRect(0, 0, ov.width, ov.height);
+    return;
+  }
+  const needGrid = prefs.grid2d;
+  const needInspect = prefs.inspect2d && stage2d.hoverIn;
+  const needRipples = stage2d.ripples.length > 0;
+  if (!needGrid && !needInspect && !needRipples) {
+    if (ov.width && ov.height) ctx.clearRect(0, 0, ov.width, ov.height);
+    return;
+  }
+  const dpr = window.devicePixelRatio || 1;
+  const r = stage.getBoundingClientRect();
+  const cw = Math.max(1, Math.round(r.width * dpr));
+  const ch = Math.max(1, Math.round(r.height * dpr));
+  if (ov.width !== cw || ov.height !== ch) {
+    ov.width = cw;
+    ov.height = ch;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+
+  const scaleX = (r.width * stage2d.zoom) / detail.W;
+  const scaleY = (r.height * stage2d.zoom) / detail.H;
+  const ox = stage2d.panX;
+  const oy = stage2d.panY;
+
+  if (needGrid) {
+    if (scaleX >= 3.2 && scaleY >= 3.2) {
+      ctx.strokeStyle = "rgba(231, 200, 126, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const x0 = Math.max(0, Math.floor(-ox / scaleX));
+      const x1 = Math.min(detail.W, Math.ceil((r.width - ox) / scaleX));
+      for (let x = x0; x <= x1; x++) {
+        const sx = Math.round(ox + x * scaleX) + 0.5;
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, r.height);
+      }
+      const y0 = Math.max(0, Math.floor(-oy / scaleY));
+      const y1 = Math.min(detail.H, Math.ceil((r.height - oy) / scaleY));
+      for (let y = y0; y <= y1; y++) {
+        const sy = Math.round(oy + y * scaleY) + 0.5;
+        ctx.moveTo(0, sy);
+        ctx.lineTo(r.width, sy);
+      }
+      ctx.stroke();
+    }
+    // Origin crosshair
+    const cx = ox + detail.x * scaleX;
+    const cy = oy + detail.y * scaleY;
+    ctx.strokeStyle = "rgba(231, 200, 126, 0.62)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, r.height);
+    ctx.moveTo(0, cy);
+    ctx.lineTo(r.width, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (needInspect) {
+    const ix = Math.floor(stage2d.hoverPx);
+    const iy = Math.floor(stage2d.hoverPy);
+    if (ix >= 0 && iy >= 0 && ix < detail.W && iy < detail.H) {
+      const rx = ox + ix * scaleX;
+      const ry = oy + iy * scaleY;
+      ctx.strokeStyle = "#f7f1e3";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rx + 0.5, ry + 0.5, Math.max(2, scaleX - 1), Math.max(2, scaleY - 1));
+    }
+  }
+
+  if (needRipples) {
+    const now = performance.now();
+    for (let i = stage2d.ripples.length - 1; i >= 0; i--) {
+      const rp = stage2d.ripples[i];
+      const u = (now - rp.t0) / 360;
+      if (u >= 1) {
+        stage2d.ripples.splice(i, 1);
+        continue;
+      }
+      const sx = ox + rp.px * scaleX;
+      const sy = oy + rp.py * scaleY;
+      const rad = 5 + u * 26;
+      ctx.strokeStyle = `rgba(231, 200, 126, ${(1 - u) * 0.85})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+function stepStage2dPhysics(dt) {
+  if (!detail || detail.engine !== "canvas") return false;
+  let moving = false;
+  const stage = $("#d-stage");
+  const r = stage ? stage.getBoundingClientRect() : null;
+  if (!stage2d.panning && stage2d.pointers.size === 0 && (Math.abs(stage2d.vx) > 0.5 || Math.abs(stage2d.vy) > 0.5)) {
+    stage2d.panXGoal += stage2d.vx * dt;
+    stage2d.panYGoal += stage2d.vy * dt;
+    const decay = Math.exp(-dt * 8.5);
+    stage2d.vx *= decay;
+    stage2d.vy *= decay;
+    if (r) {
+      const [cx, cy] = clampStage2dPan(r, stage2d.panXGoal, stage2d.panYGoal, stage2d.zoomGoal);
+      stage2d.panXGoal = cx;
+      stage2d.panYGoal = cy;
+    }
+    moving = true;
+  }
+  const alpha = 1 - Math.exp(-dt * 18);
+  const dz = Math.abs(stage2d.zoomGoal - stage2d.zoom);
+  const dx = Math.abs(stage2d.panXGoal - stage2d.panX);
+  const dy = Math.abs(stage2d.panYGoal - stage2d.panY);
+  if (dz > 0.001 || dx > 0.1 || dy > 0.1) {
+    stage2d.zoom += (stage2d.zoomGoal - stage2d.zoom) * alpha;
+    stage2d.panX += (stage2d.panXGoal - stage2d.panX) * alpha;
+    stage2d.panY += (stage2d.panYGoal - stage2d.panY) * alpha;
+    applyStage2dTransform();
+    moving = true;
+  } else if (stage2d.zoom !== stage2d.zoomGoal || stage2d.panX !== stage2d.panXGoal || stage2d.panY !== stage2d.panYGoal) {
+    stage2d.zoom = stage2d.zoomGoal;
+    stage2d.panX = stage2d.panXGoal;
+    stage2d.panY = stage2d.panYGoal;
+    applyStage2dTransform();
+  }
+  if (stage2d.ripples.length > 0) moving = true;
+  if (stage2d.toast && performance.now() < stage2d.toastUntil) moving = true;
+  drawStage2dOverlay();
+  updateStage2dCursorAndHud();
+  return moving;
+}
+
+function getBrowsableList() {
+  const visible = tiles.filter((t) => !t.fig.hidden).map((t) => t.fx);
+  return visible.length ? visible : FX;
+}
+
+function navigateDetail(step) {
+  if (!detail) return;
+  const list = getBrowsableList();
+  const idx = list.findIndex((f) => f.id === detail.fx.id);
+  const nextIdx = (idx < 0 ? 0 : idx + step + list.length) % list.length;
+  openDetail(list[nextIdx]);
+}
+
+function sync3dToolbarFromState(s) {
+  if (!s || !detail || detail.engine !== "godot3d") return;
+  if (typeof s.cmd_seq === "number" && s.cmd_seq < stage3d.sentSeq) return;
+  if (s.id && s.id !== detail.fx.id) return;
+  if (typeof s.dur === "number" && s.dur > 0) stage3d.dur = s.dur;
+  if (typeof s.t === "number") stage3d.t = s.t;
+  if (typeof s.hit_time === "number" && s.hit_time !== stage3d.hitTime) {
+    stage3d.hitTime = s.hit_time;
+    renderScrubMarkers(detail.fx, "godot3d");
+  }
+  if (typeof s.playing === "boolean" && s.playing !== detail.playing) {
+    detail.playing = s.playing;
+    setPlayButtonsState(detail.playing);
+  }
+  if (typeof s.cam_preset === "string") {
+    stage3d.camPreset = s.cam_preset;
+    document.querySelectorAll("[data-cam-preset]").forEach((b) => {
+      const on = b.dataset.camPreset === stage3d.camPreset;
+      b.setAttribute("aria-pressed", String(on));
+      b.classList.toggle("is-on", on);
+    });
+  }
+  if (typeof s.turntable === "boolean") {
+    stage3d.turntable = s.turntable;
+    const tb = $("#d-turntable");
+    if (tb) { tb.setAttribute("aria-pressed", String(s.turntable)); tb.classList.toggle("is-on", s.turntable); }
+  }
+  if (typeof s.cast_mode === "boolean") {
+    stage3d.castMode = s.cast_mode;
+    const cb = $("#d-cast3d");
+    if (cb) { cb.setAttribute("aria-pressed", String(s.cast_mode)); cb.classList.toggle("is-on", s.cast_mode); }
+  }
+  updateTimelineUI(stage3d.t, stage3d.dur, detail.fx.meta.fps || 30);
+}
+
+function attachGodot3dStateBridge() {
+  const g3 = $("#d-godot3d"), w = g3?.contentWindow;
+  if (!w) return;
+  try {
+    w.__pfx3dOnState = (s) => sync3dToolbarFromState(s);
+    if (w.pixelfx3dState && (!w.pixelfx3dState.cmd_seq || w.pixelfx3dState.cmd_seq >= stage3d.sentSeq)) {
+      sync3dToolbarFromState(w.pixelfx3dState);
+    }
+  } catch { /* iframe still initializing */ }
+}
 
 function defaultLangForEngine(engine) {
   if (engine === "godot3d") return "gd3d";
@@ -399,7 +859,7 @@ function showEngineNote(msg) {
 async function openDetail(fx) {
   const d = $("#detail");
   const big = $("#big"), screen = isScreen(fx);
-  big.parentElement.classList.toggle("screen", screen);
+  $("#d-stage").classList.toggle("screen", screen);
   detail = screen ? new Player(big, fx, 16 / 9, 1) : new Player(big, fx, 16 / 10, 1.6);
   detail.physics = prefs.physics;
   detail.actcam = prefs.actcam;
@@ -448,7 +908,7 @@ async function openDetail(fx) {
   }));
 
   $("#d-bg").replaceChildren(...BACKDROPS.concat("none").map((b) => btn(b, () => { detail.setBg(b); syncGodot(); syncLoop(); }, b === m.bg, "bg")));
-  $("#d-speed").replaceChildren(...[0.25, 0.5, 1].map((s) => btn(`${s}×`, () => { detail.speed = s; code(detail.fx); syncGodot(); syncLoop(); }, s === 1, "speed")));
+  $("#d-speed").replaceChildren(...[0.1, 0.25, 0.5, 1, 1.5].map((s) => btn(`${s}×`, () => { detail.speed = s; code(detail.fx); syncGodot(); syncLoop(); }, s === 1, "speed")));
   const pal = $("#d-pal");
   pal.replaceChildren(el("option", { value: "", textContent: "its own" }), ...Object.keys(PAL).map((k) => el("option", { value: k, textContent: k })));
   pal.value = "";
@@ -460,8 +920,20 @@ async function openDetail(fx) {
   $("#d-actcam").classList.toggle("on", detail.actcam);
   $("#d-flip").setAttribute("aria-pressed", "false");
   $("#d-flip").classList.remove("on");
-  $("#d-play").setAttribute("aria-pressed", "true");
-  $("#d-play").textContent = "pause";
+  setPlayButtonsState(true);
+  stage3d.t = 0;
+  stage3d.dur = m.duration;
+  stage3d.hitTime = -1;
+  stage3d.camPreset = "default";
+  resetStage2dView(true);
+  $("#d-grid").setAttribute("aria-pressed", String(prefs.grid2d));
+  $("#d-grid").classList.toggle("is-on", prefs.grid2d);
+  $("#d-inspect").setAttribute("aria-pressed", String(prefs.inspect2d));
+  $("#d-inspect").classList.toggle("is-on", prefs.inspect2d);
+  $("#d-cast2d").setAttribute("aria-pressed", String(prefs.cast2d));
+  $("#d-cast2d").classList.toggle("is-on", prefs.cast2d);
+  $("#d-shortcuts").hidden = true;
+  $("#d-help-btn").setAttribute("aria-pressed", "false");
   $("#d-sheet").replaceChildren();
   showEngineNote("");
 
@@ -499,10 +971,23 @@ function setEngine(engine) {
   $("#d-engine").querySelectorAll(".btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.engine === engine)));
 
   // Stage visibility
+  const vp = $("#d-viewport");
+  if (vp) vp.hidden = is3d || is2d;
   $("#big").hidden = is3d || is2d;
+  $("#big-overlay").hidden = is3d || is2d;
   g2.hidden = !is2d;
   g3.hidden = !is3d;
-  $("#d-orbit-hint").hidden = !is3d;
+  const hint = $("#d-orbit-hint");
+  if (hint) {
+    hint.hidden = is2d;
+    hint.classList.remove("is-subtle");
+    hint.textContent = is3d
+      ? "drag orbit · shift/right pan · wheel zoom · alt+click cast · dbl-click focus"
+      : "click canvas to cast · wheel zoom · drag pan · dbl-click reset";
+  }
+  $("#d-tools-3d").hidden = !is3d;
+  $("#d-tools-2d").hidden = is3d || is2d;
+  $("#d-tools-g2").hidden = !is2d;
   const fs = $("#d-fullscreen");
   fs.hidden = !is3d;
   const shareBtn = $("#d-share");
@@ -512,6 +997,10 @@ function setEngine(engine) {
     shareBtn.classList.remove("is-copied");
   }
   if (is3d) updateFullscreenHref();
+  renderScrubMarkers(detail.fx, engine);
+  updateTimelineUI(is3d ? stage3d.t : detail.elapsed, is3d ? stage3d.dur : detail.totalDur, detail.fx.meta.fps || 30);
+  updateStage2dCursorAndHud();
+  drawStage2dOverlay();
 
   // Engine-appropriate controls
   $("#d-bg-row").hidden = is3d;
@@ -564,7 +1053,7 @@ function setEngine(engine) {
   syncLoop();
 }
 
-function godot3dSend(restart = false) {
+function godot3dSend(restart = false, extra = null) {
   const g3 = $("#d-godot3d"), w = g3.contentWindow;
   if (!detail || detail.engine !== "godot3d" || g3.hidden || !w) return;
   last3dFxId = detail.fx.id;
@@ -579,9 +1068,13 @@ function godot3dSend(restart = false) {
       physics: detail.physics,
       actcam: detail.actcam,
       restart: Boolean(restart),
+      ...(extra || {}),
     };
-    w.pixelfx3dCmdSeq = (w.pixelfx3dCmdSeq || 0) + 1;
+    const nextSeq = (w.pixelfx3dCmdSeq || 0) + 1;
+    w.pixelfx3dCmdSeq = nextSeq;
+    stage3d.sentSeq = nextSeq;
   } catch { /* iframe still initializing */ }
+  attachGodot3dStateBridge();
 }
 
 function pauseGodot3d() {
@@ -604,7 +1097,7 @@ function pauseGodot3d() {
   } catch { /* ignore */ }
 }
 
-function godot2dSend(restart = false) {
+function godot2dSend(restart = false, extra = null) {
   const g2 = $("#d-godot"), w = g2.contentWindow;
   if (!detail || detail.engine !== "godot2d" || g2.hidden || !w) return;
   try {
@@ -617,15 +1110,16 @@ function godot2dSend(restart = false) {
       actor: detail.actor,
       bg: detail.bg,
       restart: Boolean(restart),
+      ...(extra || {}),
     };
     w.pixelfxCmdSeq = (w.pixelfxCmdSeq || 0) + 1;
   } catch { /* iframe still initializing */ }
 }
 
-function syncGodot(restart = false) {
+function syncGodot(restart = false, extra = null) {
   if (!detail) return;
-  if (detail.engine === "godot3d") godot3dSend(restart);
-  else if (detail.engine === "godot2d") godot2dSend(restart);
+  if (detail.engine === "godot3d") godot3dSend(restart, extra);
+  else if (detail.engine === "godot2d") godot2dSend(restart, extra);
 }
 
 // what the body does around the effect, in a line: the wind-up, the freeze, the recovery
@@ -747,19 +1241,314 @@ function wireDetail() {
     g2.hidden = true;
     delete g2.dataset.url;
     $("#d-godot3d").hidden = true;
+    stage2d.pointers.clear();
+    stage2d.panning = false;
+    stage2d.spaceHeld = false;
+    stage2d.ripples.length = 0;
+    stage3d.scrubbing = false;
+    $("#d-sheet-wrap")?.classList.remove("is-expanded");
+    $("#d-expand")?.setAttribute("aria-pressed", "false");
     detail = null;
     syncLoop();
   });
-  d.addEventListener("click", (e) => e.target === d && d.close());
+  // Mandatory light-dismiss fallback for browsers without native dialog closedBy (e.g. Safari)
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    d.addEventListener("click", (e) => {
+      if (e.target !== d) return;
+      const sheet = $("#d-sheet-wrap");
+      if (sheet) {
+        const rect = sheet.getBoundingClientRect();
+        const inside = rect.top <= e.clientY && e.clientY <= rect.bottom && rect.left <= e.clientX && e.clientX <= rect.right;
+        if (inside) return;
+      }
+      d.close();
+    });
+  }
   $("#d-godot").addEventListener("load", () => godot2dSend(true));
-  $("#d-godot3d").addEventListener("load", () => godot3dSend(true));
+  $("#d-godot3d").addEventListener("load", () => {
+    attachGodot3dStateBridge();
+    godot3dSend(true);
+  });
 
-  $("#d-play").addEventListener("click", (e) => {
+  const togglePlay = () => {
+    if (!detail) return;
     detail.playing = !detail.playing;
-    e.target.setAttribute("aria-pressed", String(detail.playing));
-    e.target.textContent = detail.playing ? "pause" : "play";
+    setPlayButtonsState(detail.playing);
     syncGodot();
     syncLoop();
+  };
+  const stepFrames = (delta) => {
+    if (!detail) return;
+    detail.playing = false;
+    setPlayButtonsState(false);
+    const fps = detail.fx.meta.fps || 30;
+    if (detail.engine === "godot3d") {
+      godot3dSend(false, { step_frames: delta });
+      return;
+    }
+    if (detail.engine === "godot2d") {
+      godot2dSend(false, { step_frames: delta });
+      return;
+    }
+    const nextT = detail.fx.meta.loop
+      ? ((detail.elapsed + delta / fps) % detail.totalDur + detail.totalDur) % detail.totalDur
+      : Math.max(0, Math.min(detail.totalDur, detail.elapsed + delta / fps));
+    detail.seek(nextT);
+    updateTimelineUI(detail.elapsed, detail.totalDur, fps);
+    syncLoop();
+  };
+
+  $("#d-play").addEventListener("click", togglePlay);
+  $("#d-t-play").addEventListener("click", togglePlay);
+  $("#d-step-prev").addEventListener("click", () => stepFrames(-1));
+  $("#d-step-next").addEventListener("click", () => stepFrames(1));
+  $("#d-prev").addEventListener("click", () => navigateDetail(-1));
+  $("#d-next").addEventListener("click", () => navigateDetail(1));
+  $("#d-expand").addEventListener("click", (e) => {
+    const sheet = $("#d-sheet-wrap");
+    if (!sheet) return;
+    const on = !sheet.classList.contains("is-expanded");
+    sheet.classList.toggle("is-expanded", on);
+    e.currentTarget.setAttribute("aria-pressed", String(on));
+    drawStage2dOverlay();
+  });
+  const setHelpOpen = (open) => {
+    const pop = $("#d-shortcuts"), hb = $("#d-help-btn");
+    if (!pop || !hb) return;
+    pop.hidden = !open;
+    hb.setAttribute("aria-pressed", String(open));
+  };
+  $("#d-help-btn").addEventListener("click", () => setHelpOpen($("#d-shortcuts").hidden));
+  $("#d-help-close").addEventListener("click", () => setHelpOpen(false));
+
+  // Native accessible timeline scrubber
+  const scrub = $("#d-scrub");
+  const handleScrub = () => {
+    if (!detail) return;
+    syncSliderVars(scrub);
+    const norm = Number(scrub.value) / 1000;
+    detail.playing = false;
+    setPlayButtonsState(false);
+    const fps = detail.fx.meta.fps || 30;
+    if (detail.engine === "godot3d") {
+      stage3d.t = norm * stage3d.dur;
+      updateTimelineUI(stage3d.t, stage3d.dur, fps);
+      godot3dSend(false, { seek_norm: norm });
+    } else if (detail.engine === "godot2d") {
+      const tSec = norm * detail.totalDur;
+      updateTimelineUI(tSec, detail.totalDur, fps);
+      godot2dSend(false, { seek: tSec });
+    } else {
+      detail.seek(norm * detail.totalDur);
+      updateTimelineUI(detail.elapsed, detail.totalDur, fps);
+      syncLoop();
+    }
+  };
+  scrub.addEventListener("pointerdown", () => { stage3d.scrubbing = true; });
+  scrub.addEventListener("pointerup", () => { stage3d.scrubbing = false; });
+  scrub.addEventListener("change", () => { stage3d.scrubbing = false; });
+  scrub.addEventListener("input", handleScrub);
+
+  // 3D Stage Toolbar controls
+  document.querySelectorAll("[data-cam-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (!detail || detail.engine !== "godot3d") return;
+      const p = b.dataset.camPreset;
+      stage3d.camPreset = p;
+      document.querySelectorAll("[data-cam-preset]").forEach((x) => {
+        const on = x === b;
+        x.setAttribute("aria-pressed", String(on));
+        x.classList.toggle("is-on", on);
+      });
+      godot3dSend(false, { cam_preset: p });
+    });
+  });
+  $("#d-turntable").addEventListener("click", (e) => {
+    if (!detail || detail.engine !== "godot3d") return;
+    stage3d.turntable = !stage3d.turntable;
+    e.currentTarget.setAttribute("aria-pressed", String(stage3d.turntable));
+    e.currentTarget.classList.toggle("is-on", stage3d.turntable);
+    godot3dSend(false, { turntable: stage3d.turntable });
+  });
+  $("#d-cast3d").addEventListener("click", (e) => {
+    if (!detail || detail.engine !== "godot3d") return;
+    stage3d.castMode = !stage3d.castMode;
+    e.currentTarget.setAttribute("aria-pressed", String(stage3d.castMode));
+    e.currentTarget.classList.toggle("is-on", stage3d.castMode);
+    godot3dSend(false, { cast_mode: stage3d.castMode });
+  });
+
+  // 2D Stage Toolbar controls
+  $("#d-zoom-in").addEventListener("click", () => zoomStage2dAt(1.35));
+  $("#d-zoom-out").addEventListener("click", () => zoomStage2dAt(1 / 1.35));
+  $("#d-zoom-reset").addEventListener("click", () => { resetStage2dView(false); syncLoop(); });
+  $("#d-grid").addEventListener("click", (e) => {
+    prefs.grid2d = !prefs.grid2d;
+    e.currentTarget.setAttribute("aria-pressed", String(prefs.grid2d));
+    e.currentTarget.classList.toggle("is-on", prefs.grid2d);
+    drawStage2dOverlay();
+  });
+  $("#d-inspect").addEventListener("click", (e) => {
+    prefs.inspect2d = !prefs.inspect2d;
+    e.currentTarget.setAttribute("aria-pressed", String(prefs.inspect2d));
+    e.currentTarget.classList.toggle("is-on", prefs.inspect2d);
+    updateStage2dCursorAndHud();
+    drawStage2dOverlay();
+  });
+  $("#d-cast2d").addEventListener("click", (e) => {
+    prefs.cast2d = !prefs.cast2d;
+    e.currentTarget.setAttribute("aria-pressed", String(prefs.cast2d));
+    e.currentTarget.classList.toggle("is-on", prefs.cast2d);
+    updateStage2dCursorAndHud();
+  });
+  $("#d-clear-casts").addEventListener("click", () => {
+    if (!detail) return;
+    detail.clearExtras();
+    updateStage2dCursorAndHud();
+    syncLoop();
+  });
+
+  // Direct 2D Canvas Pointer / Wheel / Pinch / Click-to-Cast / Eyedropper engine
+  const stage = $("#d-stage");
+  stage.addEventListener("wheel", (e) => {
+    if (!detail || detail.engine !== "canvas") return;
+    e.preventDefault();
+    const hint = $("#d-orbit-hint");
+    if (hint) hint.classList.add("is-subtle");
+    const factor = Math.exp(-e.deltaY * 0.0022);
+    zoomStage2dAt(factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  stage.addEventListener("pointerdown", (e) => {
+    if (!detail || detail.engine !== "canvas") return;
+    if (e.target.closest("button, a, .shortcuts-pop")) return;
+    stage.setPointerCapture(e.pointerId);
+    stage2d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage2d.vx = 0;
+    stage2d.vy = 0;
+    if (stage2d.pointers.size === 1) {
+      stage2d.downX = e.clientX;
+      stage2d.downY = e.clientY;
+      stage2d.downMs = performance.now();
+      stage2d.moved = false;
+      stage2d.panning = e.button === 1 || e.button === 2 || stage2d.spaceHeld || (stage2d.zoom > 1.03 && !prefs.inspect2d);
+      updateStage2dCursorAndHud();
+    } else if (stage2d.pointers.size === 2) {
+      const pts = Array.from(stage2d.pointers.values());
+      stage2d.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      stage2d.pinchMidX = (pts[0].x + pts[1].x) * 0.5;
+      stage2d.pinchMidY = (pts[0].y + pts[1].y) * 0.5;
+      stage2d.moved = true;
+      stage2d.panning = true;
+    }
+  });
+
+  stage.addEventListener("pointermove", (e) => {
+    if (!detail || detail.engine !== "canvas") return;
+    const hit = clientToCanvasPx(e.clientX, e.clientY);
+    if (hit) {
+      stage2d.hoverPx = hit.px;
+      stage2d.hoverPy = hit.py;
+      stage2d.hoverIn = true;
+    }
+    if (stage2d.pointers.has(e.pointerId)) {
+      const prev = stage2d.pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      stage2d.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (stage2d.pointers.size === 1) {
+        if (Math.hypot(e.clientX - stage2d.downX, e.clientY - stage2d.downY) > 6) {
+          stage2d.moved = true;
+        }
+        if (stage2d.panning && stage2d.zoomGoal > 1.01) {
+          const r = stage.getBoundingClientRect();
+          const [cx, cy] = clampStage2dPan(r, stage2d.panXGoal + dx, stage2d.panYGoal + dy, stage2d.zoomGoal);
+          stage2d.panXGoal = cx;
+          stage2d.panYGoal = cy;
+          stage2d.vx = dx * 28;
+          stage2d.vy = dy * 28;
+          syncLoop();
+        }
+      } else if (stage2d.pointers.size >= 2) {
+        const pts = Array.from(stage2d.pointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        if (stage2d.pinchDist > 8 && dist > 8) {
+          zoomStage2dAt(dist / stage2d.pinchDist, midX, midY);
+          const r = stage.getBoundingClientRect();
+          const [cx, cy] = clampStage2dPan(r, stage2d.panXGoal + (midX - stage2d.pinchMidX), stage2d.panYGoal + (midY - stage2d.pinchMidY), stage2d.zoomGoal);
+          stage2d.panXGoal = cx;
+          stage2d.panYGoal = cy;
+        }
+        stage2d.pinchDist = dist;
+        stage2d.pinchMidX = midX;
+        stage2d.pinchMidY = midY;
+        syncLoop();
+      }
+    }
+    if (prefs.inspect2d) {
+      drawStage2dOverlay();
+      updateStage2dCursorAndHud();
+    }
+  });
+
+  const endPointer = async (e) => {
+    if (!stage2d.pointers.has(e.pointerId)) return;
+    const wasSingle = stage2d.pointers.size === 1;
+    stage2d.pointers.delete(e.pointerId);
+    if (stage2d.pointers.size === 0) stage2d.panning = false;
+    if (!detail || detail.engine !== "canvas") return;
+    if (wasSingle && !stage2d.moved && e.button === 0) {
+      const now = performance.now();
+      const isDouble = (now - stage2d.lastClickMs <= 320) && Math.hypot(e.clientX - stage2d.lastClickX, e.clientY - stage2d.lastClickY) < 18;
+      const hint = $("#d-orbit-hint");
+      if (hint) hint.classList.add("is-subtle");
+      if (isDouble) {
+        stage2d.lastClickMs = 0;
+        if (stage2d.zoomGoal > 1.05) {
+          resetStage2dView(false);
+        } else {
+          zoomStage2dAt(3.5, e.clientX, e.clientY);
+        }
+        syncLoop();
+      } else {
+        stage2d.lastClickMs = now;
+        stage2d.lastClickX = e.clientX;
+        stage2d.lastClickY = e.clientY;
+        const hit = clientToCanvasPx(e.clientX, e.clientY);
+        if (hit && prefs.inspect2d) {
+          const c = sampleStage2dColor(hit.px, hit.py);
+          if (c) {
+            try { await navigator.clipboard.writeText(c.hex); } catch { /* ignore */ }
+            stage2d.toast = `Copied ${c.hex} at (${c.ix}, ${c.iy})`;
+            stage2d.toastUntil = now + 1500;
+            syncLoop();
+          }
+        } else if (hit && prefs.cast2d) {
+          detail.spawnExtra(hit.px, hit.py);
+          stage2d.ripples.push({ px: hit.px, py: hit.py, t0: now });
+          if (!detail.playing) {
+            detail.playing = true;
+            setPlayButtonsState(true);
+          }
+          syncLoop();
+        }
+      }
+    }
+    updateStage2dCursorAndHud();
+  };
+  stage.addEventListener("pointerup", endPointer);
+  stage.addEventListener("pointercancel", endPointer);
+  stage.addEventListener("pointerleave", () => {
+    stage2d.hoverIn = false;
+    if (prefs.inspect2d) {
+      drawStage2dOverlay();
+      updateStage2dCursorAndHud();
+    }
+  });
+  stage.addEventListener("contextmenu", (e) => {
+    if (detail && detail.engine === "canvas") e.preventDefault();
   });
   $("#d-again").addEventListener("click", () => {
     detail.restart();
@@ -778,7 +1567,11 @@ function wireDetail() {
     detail.actor = !detail.actor;
     e.target.setAttribute("aria-pressed", String(detail.actor));
     e.target.classList.toggle("on", detail.actor);
-    if (detail.engine !== "godot3d" && detail.fx.mod.act) detail.layout(detail.aspect, detail.pad);
+    if (detail.engine !== "godot3d" && detail.fx.mod.act) {
+      detail.layout(detail.aspect, detail.pad);
+      renderScrubMarkers(detail.fx, detail.engine);
+      updateTimelineUI(detail.elapsed, detail.totalDur, detail.fx.meta.fps || 30);
+    }
     detail.dirty = true;
     syncGodot();
     syncLoop();
@@ -802,16 +1595,67 @@ function wireDetail() {
     godot3dSend(false);
   });
   d.addEventListener("keydown", (e) => {
-    if (!detail || detail.engine !== "godot3d" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!detail) return;
+    if (e.key === "Escape" && !$("#d-shortcuts").hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      setHelpOpen(false);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
     const k = e.key.toLowerCase();
-    if (k === "p") {
+    if (e.key === " ") {
       e.preventDefault();
-      $("#d-physics").click();
-    } else if (k === "c") {
+      if (!e.repeat) togglePlay();
+      return;
+    }
+    if (e.repeat) return;
+    if (k === "?" || (e.shiftKey && e.key === "/")) {
       e.preventDefault();
-      $("#d-actcam").click();
+      setHelpOpen($("#d-shortcuts").hidden);
+    } else if (k === "r") {
+      e.preventDefault();
+      $("#d-again").click();
+    } else if (k === "f") {
+      e.preventDefault();
+      $("#d-expand").click();
+    } else if (k === "j" || (e.shiftKey && e.key === "ArrowLeft")) {
+      e.preventDefault();
+      navigateDetail(-1);
+    } else if (k === "k" || (e.shiftKey && e.key === "ArrowRight")) {
+      e.preventDefault();
+      navigateDetail(1);
+    } else if (e.key === "," || e.key === "[") {
+      e.preventDefault();
+      stepFrames(-1);
+    } else if (e.key === "." || e.key === "]") {
+      e.preventDefault();
+      stepFrames(1);
+    } else if (detail.engine === "godot3d") {
+      if (k === "p") { e.preventDefault(); $("#d-physics").click(); }
+      else if (k === "c") { e.preventDefault(); $("#d-actcam").click(); }
+      else if (k === "o") { e.preventDefault(); $("#d-turntable").click(); }
+      else if (k === "g") { e.preventDefault(); $("#d-cast3d").click(); }
+      else if (["1", "2", "3", "4", "5", "0"].includes(k)) {
+        e.preventDefault();
+        const map = { "1": "default", "2": "caster", "3": "enemy", "4": "low", "5": "top", "0": "default" };
+        document.querySelector(`[data-cam-preset="${map[k]}"]`)?.click();
+      }
+    } else if (detail.engine === "canvas") {
+      if (k === "g") { e.preventDefault(); $("#d-grid").click(); }
+      else if (k === "i") { e.preventDefault(); $("#d-inspect").click(); }
+      else if (k === "x") { e.preventDefault(); $("#d-cast2d").click(); }
+      else if (k === "0") { e.preventDefault(); resetStage2dView(false); syncLoop(); }
+      else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomStage2dAt(1.35); }
+      else if (e.key === "-") { e.preventDefault(); zoomStage2dAt(1 / 1.35); }
+    }
+  });
+  d.addEventListener("keyup", (e) => {
+    if (e.key === " " && stage2d.spaceHeld) {
+      stage2d.spaceHeld = false;
+      updateStage2dCursorAndHud();
     }
   });
   $("#d-seed").addEventListener("click", () => {
@@ -923,7 +1767,9 @@ let last = 0;
 function needsLoop() {
   if (document.hidden) return false;
   if (detail) {
-    return detail.engine === "canvas" && (detail.playing || detail.dirty);
+    if (detail.engine !== "canvas") return false;
+    const animView = Math.abs(stage2d.zoomGoal - stage2d.zoom) > 0.001 || Math.abs(stage2d.panXGoal - stage2d.panX) > 0.1 || Math.abs(stage2d.panYGoal - stage2d.panY) > 0.1 || Math.abs(stage2d.vx) > 0.5 || Math.abs(stage2d.vy) > 0.5 || stage2d.ripples.length > 0 || (stage2d.toast && performance.now() < stage2d.toastUntil);
+    return detail.playing || detail.dirty || animView;
   }
   if (tileMode !== "2d" && fallback2dCount === 0) return false;
   if (visible2dTiles.size === 0) return false;
@@ -954,7 +1800,11 @@ function frameLoop(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (detail) {
-    if (detail.engine === "canvas") detail.tick(dt);
+    if (detail.engine === "canvas") {
+      detail.tick(dt);
+      stepStage2dPhysics(dt);
+      updateTimelineUI(detail.elapsed, detail.totalDur, detail.fx.meta.fps || 30);
+    }
   } else {
     for (const t of visible2dTiles) {
       if (t.player && (!reduced || t.hover || t.player.dirty)) {
