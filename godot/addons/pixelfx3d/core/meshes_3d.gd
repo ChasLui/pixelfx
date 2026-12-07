@@ -441,8 +441,8 @@ static func _get_or_build_knight_meshes(enemy_mode: bool, is_web: bool) -> Dicti
 		out["visor"] = U.build_bucket_mesh(b_visor, -neck_origin, false, true)
 		out["weapon_blade"] = U.build_bucket_mesh(b_blade, -hand_r, true, true)
 		out["weapon_grip"] = U.build_bucket_mesh(b_grip, -hand_r, true, true)
-		out["shield_iron"] = U.build_bucket_mesh(sh_bks["iron"], Vector3.ZERO, true, true)
-		out["shield_trim"] = U.build_bucket_mesh(sh_bks["trim"], Vector3.ZERO, true, true)
+		out["shield_iron"] = U.build_bucket_mesh(sh_bks["iron"], Vector3.ZERO, true, true, U.PHYS_UV_FREQ_PLATE)
+		out["shield_trim"] = U.build_bucket_mesh(sh_bks["trim"], Vector3.ZERO, true, true, U.PHYS_UV_FREQ_PLATE)
 		out["shield_leather"] = U.build_bucket_mesh(sh_bks["leather"], Vector3.ZERO, true, true)
 
 	for k in out:

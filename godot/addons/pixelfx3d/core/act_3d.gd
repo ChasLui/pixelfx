@@ -350,22 +350,36 @@ static func _eval_track(track: Array, t: float, base: Dictionary) -> Dictionary:
 # ==============================================================================
 
 static func _legs(depth: float, stride_f: float = 0.0, stride_b: float = 0.0, twist: float = 0.0) -> Dictionary:
-	# Grounded lower-body squat & lunge kinematics:
-	# - pelvis drops by `depth`
-	# - hips flex forward (+Z) and knees bend backward (-Z) to keep sabatons planted on floor
-	# - ankles dorsiflex (+Z) to keep boots level with stone arena
+	# Anatomically grounded lower-body squat & lunge kinematics:
+	# - pelvis drops by `depth` and pitches slightly forward (-depth * 0.35)
+	# - hips flex forward (+Z) and knees bend backward (-Z)
+	# - ankles cancel parent chain angle so BOTH sabaton soles plant firmly on stone,
+	#   with positive-only rear heel lift and roll compensation for the baked boot yaw (+12 / -26 deg)
 	var knee_bend := clampf(depth * 3.15, 0.0, 1.12)
 	var hip_flex := knee_bend * 0.62
-	var ankle_comp := knee_bend * 0.36
+	var pelvis_z := -depth * 0.35
+	var hip_l_z := hip_flex + stride_f
+	var knee_l_z := -(knee_bend + stride_f * 0.65)
+	var flat_l_z := -(pelvis_z + hip_l_z + knee_l_z)
+	var foot_l_z := clampf(flat_l_z, -0.35, 0.62)
+	var tilt_l := foot_l_z - flat_l_z
+	var foot_l_x := clampf(tilt_l * sin(deg_to_rad(12.0)) * 0.85, -0.15, 0.15)
+	var hip_r_z := hip_flex - stride_b
+	var knee_r_z := -(knee_bend + stride_b * 0.45)
+	var flat_r_z := -(pelvis_z + hip_r_z + knee_r_z)
+	# Subtle athletic heel lift ONLY for rearward trailing leg (maxf(0.0, stride_b) prevents sign flip on stomps!)
+	var foot_r_z := clampf(flat_r_z - maxf(0.0, stride_b) * 0.18, -0.32, 0.72)
+	var tilt_r := foot_r_z - flat_r_z
+	var foot_r_x := clampf(tilt_r * sin(deg_to_rad(-26.0)) * 0.85, -0.22, 0.22)
 	return {
 		"pelvis_offset": Vector3(0.0, -depth, 0.0),
-		"pelvis_rot": Vector3(0.0, twist, -depth * 0.35),
-		"hip_l": Vector3(0.04, 0.0, hip_flex + stride_f),
-		"knee_l": Vector3(0.0, 0.0, -(knee_bend + stride_f * 0.65)),
-		"foot_l": Vector3(0.0, 0.0, ankle_comp + stride_f * 0.25),
-		"hip_r": Vector3(-0.04, 0.0, hip_flex - stride_b),
-		"knee_r": Vector3(0.0, 0.0, -(knee_bend + stride_b * 0.45)),
-		"foot_r": Vector3(0.0, 0.0, ankle_comp - stride_b * 0.22),
+		"pelvis_rot": Vector3(0.0, twist, pelvis_z),
+		"hip_l": Vector3(0.04, 0.0, hip_l_z),
+		"knee_l": Vector3(0.0, 0.0, knee_l_z),
+		"foot_l": Vector3(foot_l_x, 0.0, foot_l_z),
+		"hip_r": Vector3(-0.04, 0.0, hip_r_z),
+		"knee_r": Vector3(0.0, 0.0, knee_r_z),
+		"foot_r": Vector3(foot_r_x, 0.0, foot_r_z),
 	}
 
 
@@ -1332,24 +1346,94 @@ static func _status_act_name(fx_id: String) -> String:
 # Continuous Living Motion Layer (Breathing, Shiver, Cloak Wind)
 # ==============================================================================
 
-static func _apply_living_breath(pose: Dictionary, env_time: float, is_enemy: bool, wind_scale: float = 1.0) -> void:
-	var phase := env_time * (1.82 if is_enemy else 2.18) + (1.6 if is_enemy else 0.0)
-	var b := sin(phase)
-	var b2 := sin(phase * 0.5 + 0.7)
-	var po: Vector3 = pose["pelvis_offset"]
-	pose["pelvis_offset"] = Vector3(po.x, po.y + b * 0.010, po.z)
-	var tr: Vector3 = pose["torso_rot"]
-	pose["torso_rot"] = Vector3(tr.x + b2 * 0.012, tr.y, tr.z + b * 0.014)
-	var hr: Vector3 = pose["head_rot"]
-	pose["head_rot"] = Vector3(hr.x, hr.y - b2 * 0.014, hr.z - b * 0.010)
-	var sr: Vector3 = pose["shoulder_r"]
-	pose["shoulder_r"] = Vector3(sr.x, sr.y, sr.z + b * 0.016)
-	var sl: Vector3 = pose["shoulder_l"]
-	pose["shoulder_l"] = Vector3(sl.x, sl.y, sl.z + b * 0.014)
+static func _apply_living_breath(
+	pose: Dictionary,
+	env_time: float,
+	is_enemy: bool,
+	wind_scale: float = 1.0,
+	breath_scale: float = 1.0
+) -> void:
+	# Multi-harmonic biomechanical living presence:
+	# - Asymmetric physiological breathing (suppressed cleanly when frozen/petrified rigid)
+	# - Grounded weight-transfer micro-sway with knee hyperextension guard & ankle compensation
+	# - Vestibulo-ocular head gaze stabilization locking eyes onto opponent
+	# - Subtle heavy greatsword & shield readiness inertia
+	# - Layered multi-frequency arena wind cloak turbulence
+	var bs := clampf(breath_scale, 0.0, 1.5)
+	if bs > 0.005:
+		var freq := 1.72 if is_enemy else 2.08
+		var phase := env_time * freq + (1.65 if is_enemy else 0.0)
+		var breath := (sin(phase) + 0.18 * sin(phase * 2.0 - 0.55)) * bs
+		var sway := sin(phase * 0.44 + 0.72) * bs
+		var micro := sin(phase * 1.37 + 1.9) * 0.35 * bs
+
+		var rpos: Vector3 = pose["root_pos"]
+		var grounded := rpos.y <= 0.10
+		var leg_k := 1.0 if grounded else 0.0
+
+		var po: Vector3 = pose["pelvis_offset"]
+		pose["pelvis_offset"] = Vector3(po.x + sway * 0.003 * leg_k, po.y + breath * 0.008, po.z + sway * 0.005 * leg_k)
+		var pr: Vector3 = pose["pelvis_rot"]
+		var p_roll_d := sway * 0.005 * leg_k
+		var p_yaw_d := sway * 0.012 * leg_k
+		var p_pitch_d := -breath * 0.006
+		pose["pelvis_rot"] = Vector3(pr.x + p_roll_d, pr.y + p_yaw_d, pr.z + p_pitch_d)
+
+		var tr: Vector3 = pose["torso_rot"]
+		var torso_pitch_d := breath * 0.018
+		var torso_roll_d := -sway * 0.010
+		var torso_yaw_d := -sway * 0.012 + micro * 0.006
+		pose["torso_rot"] = Vector3(tr.x + torso_roll_d, tr.y + torso_yaw_d, tr.z + torso_pitch_d)
+
+		# Vestibulo-ocular stabilization: head counter-balances torso breath & sway to hold steady gaze
+		var hr: Vector3 = pose["head_rot"]
+		pose["head_rot"] = Vector3(
+			hr.x - (p_roll_d + torso_roll_d) * 0.72,
+			hr.y - (p_yaw_d + torso_yaw_d) * 0.85,
+			hr.z - (p_pitch_d + torso_pitch_d) * 0.78 + micro * 0.005
+		)
+
+		# Thoracic shoulder rise + natural elbow/wrist weapon weight settle
+		var sr: Vector3 = pose["shoulder_r"]
+		pose["shoulder_r"] = Vector3(sr.x - breath * 0.012, sr.y, sr.z + breath * 0.015 + sway * 0.008)
+		var er: Vector3 = pose["elbow_r"]
+		pose["elbow_r"] = Vector3(er.x, er.y, er.z - breath * 0.010)
+		var wr: Vector3 = pose["weapon_rot"]
+		pose["weapon_rot"] = Vector3(wr.x + sway * 0.008, wr.y, wr.z - breath * 0.012 + micro * 0.006)
+
+		var sl: Vector3 = pose["shoulder_l"]
+		pose["shoulder_l"] = Vector3(sl.x + breath * 0.012, sl.y, sl.z + breath * 0.014 - sway * 0.008)
+		var el: Vector3 = pose["elbow_l"]
+		pose["elbow_l"] = Vector3(el.x, el.y, el.z - breath * 0.009)
+		var oh: Vector3 = pose["offhand_rot"]
+		pose["offhand_rot"] = Vector3(oh.x, oh.y - sway * 0.010, oh.z + breath * 0.008)
+
+		# Grounded leg micro-flex with knee hyperextension guard (knee.z <= 0) & exact ankle compensation
+		if grounded:
+			var hl: Vector3 = pose["hip_l"]
+			var kl: Vector3 = pose["knee_l"]
+			var fl: Vector3 = pose["foot_l"]
+			var hr_l: Vector3 = pose["hip_r"]
+			var kr_l: Vector3 = pose["knee_r"]
+			var fr_l: Vector3 = pose["foot_r"]
+			var leg_abs := -breath * 0.016
+			var hl_z_d := leg_abs * 0.55
+			var new_kl_z := minf(0.0, kl.z - leg_abs)
+			var kl_z_d := new_kl_z - kl.z
+			var new_kr_z := minf(0.0, kr_l.z - leg_abs)
+			var kr_z_d := new_kr_z - kr_l.z
+			pose["hip_l"] = Vector3(hl.x - p_roll_d, hl.y - p_yaw_d, hl.z + hl_z_d)
+			pose["knee_l"] = Vector3(kl.x, kl.y, new_kl_z)
+			pose["foot_l"] = Vector3(fl.x, fl.y, fl.z - (p_pitch_d + hl_z_d + kl_z_d))
+			pose["hip_r"] = Vector3(hr_l.x - p_roll_d, hr_l.y - p_yaw_d, hr_l.z + hl_z_d)
+			pose["knee_r"] = Vector3(kr_l.x, kr_l.y, new_kr_z)
+			pose["foot_r"] = Vector3(fr_l.x, fr_l.y, fr_l.z - (p_pitch_d + hl_z_d + kr_z_d))
+
 	var cr: Vector3 = pose["cloak_rot"]
-	var wind_wave := (sin(env_time * 3.1 + (0.9 if is_enemy else 0.0)) * 0.04 + 0.03) * wind_scale
-	pose["cloak_rot"] = Vector3(cr.x, cr.y, cr.z - wind_wave)
-	pose["cloak_gust"] = maxf(float(pose["cloak_gust"]), 0.14 * wind_scale + 0.06 * absf(sin(env_time * 1.9)))
+	var w_p := env_time * 2.85 + (0.95 if is_enemy else 0.0)
+	var wind_wave := (sin(w_p) * 0.036 + sin(w_p * 1.73 + 1.2) * 0.016 + 0.032) * wind_scale
+	pose["cloak_rot"] = Vector3(cr.x + sin(w_p * 0.68) * 0.018 * wind_scale, cr.y, cr.z - wind_wave)
+	pose["cloak_gust"] = maxf(float(pose["cloak_gust"]), 0.14 * wind_scale + 0.06 * absf(sin(env_time * 1.9)) + 0.03 * absf(sin(env_time * 3.7)))
 
 
 static func _make_ghosts_from_track(
@@ -2584,11 +2668,14 @@ static func evaluate(
 	var caster_pose := _eval_track(c_track, t, c_base)
 	var enemy_pose := _eval_track(e_track, t, e_base)
 
-	# Continuous organic breathing & wind ripple (suppressed while vanished or frozen rigid)
+	# Continuous organic breathing & wind ripple (suppressed while vanished or frozen/petrified rigid)
+	var rigid_fx := fx_id in ["ice/freeze", "status/frozen", "status/petrified"]
 	if float(caster_pose["alpha"]) > 0.2:
-		_apply_living_breath(caster_pose, et, false, wind_scale)
+		var c_rigid := rigid_fx and float(caster_pose["status_strength"]) > 0.9
+		_apply_living_breath(caster_pose, et, false, wind_scale, 0.0 if c_rigid else 1.0)
 	if float(enemy_pose["alpha"]) > 0.2:
-		_apply_living_breath(enemy_pose, et, true, wind_scale)
+		var e_rigid := rigid_fx and float(enemy_pose["status_strength"]) > 0.9
+		_apply_living_breath(enemy_pose, et, true, wind_scale, 0.0 if e_rigid else 1.0)
 
 	# High-frequency frost/shock micro-shiver
 	if caster_shiver > 0.01:

@@ -461,11 +461,12 @@ static func _append_caster_brow_and_circlet(
 		var lat_n := out_n.cross(up_d).normalized()
 		var ax_d := up_d.cross(lat_n).normalized()
 
-		# Central fleur-de-lis spear blade (ax_x = ax_d, ax_y = up_d, ax_z = lat_n -> ax_d x up_d = lat_n)
-		var sr0 := U.ellipse_ring(base_p - up_d * 0.003, ax_d, lat_n, sp_w * 0.42, sp_w * 0.85, 4)
-		var sr1 := U.ellipse_ring(base_p + up_d * (sp_h * 0.48), ax_d, lat_n, sp_w * 0.34, sp_w * 0.62, 4)
-		var sr2 := U.ellipse_ring(base_p + up_d * (sp_h * 0.78), ax_d, lat_n, sp_w * 0.22, sp_w * 0.32, 4)
-		U.append_loft(b_trim, [sr0, sr1, sr2], [0.0, 0.5, 0.8], false, false, true,
+		# Sculpted beveled fleur-de-lis spear blade (6-sided smooth Gothic finial instead of 4-sided pyramid!)
+		var sp_sides := 6 if lod >= U.LOD_HIGH else 4
+		var sr0 := U.ellipse_ring(base_p - up_d * 0.003, ax_d, lat_n, sp_w * 0.44, sp_w * 0.86, sp_sides)
+		var sr1 := U.ellipse_ring(base_p + up_d * (sp_h * 0.44), ax_d, lat_n, sp_w * 0.34, sp_w * 0.62, sp_sides)
+		var sr2 := U.ellipse_ring(base_p + up_d * (sp_h * 0.78), ax_d, lat_n, sp_w * 0.20, sp_w * 0.28, sp_sides)
+		U.append_loft(b_trim, [sr0, sr1, sr2], [0.0, 0.46, 0.80], lod >= U.LOD_HIGH, false, true,
 			null, base_p + up_d * sp_h, U.col_v(1.0, 0.90, 0.96, 1.0))
 
 		# Side trefoil petals on hero front spires
@@ -475,9 +476,9 @@ static func _append_caster_brow_and_circlet(
 				var p_dir := (up_d * 0.74 + lat_n * (s_f * 0.66) + ax_d * 0.10).normalized()
 				var p_fr := U.ortho_frame_from_up(p_dir, ax_d)
 				var pb := base_p + up_d * (sp_h * 0.26) + lat_n * (s_f * sp_w * 0.34)
-				var pr0 := U.ellipse_ring(pb, p_fr[0], p_fr[2], sp_w * 0.24, sp_w * 0.36, 4)
-				var pr1 := U.ellipse_ring(pb + p_dir * (sp_h * 0.32), p_fr[0], p_fr[2], sp_w * 0.16, sp_w * 0.24, 4)
-				U.append_loft(b_trim, [pr0, pr1], [0.0, 0.7], false, false, true,
+				var pr0 := U.ellipse_ring(pb, p_fr[0], p_fr[2], sp_w * 0.24, sp_w * 0.36, sp_sides)
+				var pr1 := U.ellipse_ring(pb + p_dir * (sp_h * 0.32), p_fr[0], p_fr[2], sp_w * 0.16, sp_w * 0.24, sp_sides)
+				U.append_loft(b_trim, [pr0, pr1], [0.0, 0.7], lod >= U.LOD_HIGH, false, true,
 					null, pb + p_dir * (sp_h * 0.48), U.col_v(0.98, 0.86, 0.94, 1.0))
 
 	# 4. Domed brass rivets along the circlet brow band
@@ -641,13 +642,13 @@ static func _append_caster_bevor_and_nape(
 		row.resize(bev_c)
 		for c in bev_c:
 			var u := float(c) / float(bev_c - 1)
-			var ang := lerpf(-1.18, 1.18, u)
+			var ang := lerpf(-1.34, 1.34, u)
 			var ca := cos(ang)
 			var sa := sin(ang)
 			var front := maxf(0.0, ca)
-			var y := lerpf(1.564, 1.628, v) + hy - 0.008 * pow(front, 2.0) * (1.0 - v)
-			var rx := lerpf(0.114, 0.119, v)
-			var rz := lerpf(0.105, 0.111, v)
+			var y := lerpf(1.560, 1.632, v) + hy - 0.008 * pow(front, 2.0) * (1.0 - v)
+			var rx := lerpf(0.115, 0.120, v)
+			var rz := lerpf(0.108, 0.114, v)
 			var chin_prow := lerpf(0.016, 0.030, v) * pow(front, 2.4)
 			row[c] = Vector3(0.020 + ca * rx + chin_prow, y, sa * rz)
 		bev_grid.append(row)
@@ -733,24 +734,29 @@ static func _append_caster_plume(
 	var hy: float = pose["head_y"]
 	var root := Vector3(-0.048, 1.918 + hy, 0.0)
 
-	# 1. Layered horsehair locks: central voluminous crest + twin flanking sweeping locks
+	# 1. Lush cohesive 7-lock cascading horsehair crest plume (tightly bundled emerging from gold cup,
+	# fanning organically into silky overlapping S-curved locks — zero stiff separated banana spikes!)
 	var lock_specs: Array
 	if lod >= U.LOD_HIGH:
 		lock_specs = [
 			# [z_spread, y_lift, x_reach, y_drop, w_base, h_base, segs, sides]
-			[0.000, 0.072, 0.255, 0.325, 0.034, 0.028, 16, 10],
-			[-0.046, 0.046, 0.228, 0.285, 0.022, 0.018, 12, 8],
-			[0.046, 0.046, 0.228, 0.285, 0.022, 0.018, 12, 8],
+			[0.000, 0.080, 0.258, 0.345, 0.034, 0.028, 18, 10],
+			[-0.024, 0.068, 0.248, 0.330, 0.024, 0.020, 16, 8],
+			[0.024, 0.068, 0.248, 0.330, 0.024, 0.020, 16, 8],
+			[-0.046, 0.052, 0.232, 0.305, 0.019, 0.016, 14, 8],
+			[0.046, 0.052, 0.232, 0.305, 0.019, 0.016, 14, 8],
+			[-0.016, 0.042, 0.275, 0.365, 0.016, 0.014, 14, 6],
+			[0.016, 0.042, 0.275, 0.365, 0.016, 0.014, 14, 6],
 		]
 	elif lod == U.LOD_WEB:
 		lock_specs = [
-			[0.000, 0.072, 0.255, 0.325, 0.034, 0.028, 9, 6],
-			[-0.044, 0.044, 0.220, 0.275, 0.020, 0.017, 7, 5],
-			[0.044, 0.044, 0.220, 0.275, 0.020, 0.017, 7, 5],
+			[0.000, 0.078, 0.255, 0.335, 0.036, 0.028, 10, 6],
+			[-0.032, 0.056, 0.236, 0.300, 0.022, 0.018, 8, 6],
+			[0.032, 0.056, 0.236, 0.300, 0.022, 0.018, 8, 6],
 		]
 	else:
 		lock_specs = [
-			[0.000, 0.070, 0.250, 0.315, 0.036, 0.028, 8, 6],
+			[0.000, 0.072, 0.250, 0.320, 0.038, 0.028, 8, 6],
 		]
 
 	for ls in lock_specs:
@@ -766,40 +772,39 @@ static func _append_caster_plume(
 		var spine: Array[Vector3] = []
 		for k in range(segs + 1):
 			var t := float(k) / float(segs)
-			# Graceful S-arch rising cleanly out of crown socket then flowing down behind nape
-			var arch := sin(t * PI * 0.92) * y_lift * (1.0 - 0.35 * t)
-			var drop := pow(t, 1.55) * y_drop
-			var sway := sin(t * PI * 2.0 + absf(z_spr) * 14.0) * 0.012 * t
-			var x := root.x - (pow(t, 0.78) * x_reach) - sin(t * PI) * 0.028
+			# Graceful S-arch rising cleanly out of crown socket then cascading tightly down behind nape
+			var arch := sin(t * PI * 0.90) * y_lift * (1.0 - 0.38 * t)
+			var drop := pow(t, 1.50) * y_drop
+			var sway := sin(t * PI * 2.1 + z_spr * 28.0) * 0.008 * t
+			var x := root.x - (pow(t, 0.80) * x_reach) - sin(t * PI) * 0.024
 			var y := root.y + arch - drop
-			var z := z_spr * pow(t, 0.65) + sway
+			var z := z_spr * pow(t, 0.82) + sway
 			spine.append(Vector3(x, y, z))
 
 		_append_plume_lock_loft(b_cloth, spine, w_base, h_base, sides)
 
-	# 2. Twin trailing tattered-silk swallowtail crest ribbons flanking the horsehair plume
+	# 2. Delicate paired silk swallowtail ribbons tucking gracefully along the horsehair plume flanks
 	if lod >= U.LOD_WEB:
-		var rib_r := 11 if lod >= U.LOD_HIGH else 7
+		var rib_r := 13 if lod >= U.LOD_HIGH else 7
 		var rib_c := 4 if lod >= U.LOD_HIGH else 3
 		for side_v in [-1.0, 1.0]:
 			var s_f: float = side_v
 			var r_grid: Array = []
 			for r in rib_r:
 				var v := float(r) / float(rib_r - 1)
-				var arch := sin(v * PI * 0.88) * 0.052
-				var drop := pow(v, 1.48) * 0.310
-				var cx := root.x - pow(v, 0.76) * 0.275 - sin(v * PI) * 0.020
-				var cy := root.y + arch - drop - 0.010 * v
-				var cz := s_f * (0.014 + 0.068 * pow(v, 0.72)) + sin(v * PI * 2.2) * 0.010 * s_f * v
-				var half_w := lerpf(0.008, 0.024, sin(v * PI * 0.75)) * (1.0 - 0.72 * pow(v, 2.2))
+				var arch := sin(v * PI * 0.86) * 0.056
+				var drop := pow(v, 1.48) * 0.330
+				var cx := root.x - pow(v, 0.78) * 0.278 - sin(v * PI) * 0.020
+				var cy := root.y + arch - drop - 0.008 * v
+				var cz := s_f * (0.012 + 0.052 * pow(v, 0.78)) + sin(v * PI * 2.2) * 0.008 * s_f * v
+				var half_w := lerpf(0.006, 0.018, sin(v * PI * 0.72)) * (1.0 - 0.78 * pow(v, 2.0))
 				var row := PackedVector3Array()
 				row.resize(rib_c)
 				for c in rib_c:
 					var u := float(c) / float(rib_c - 1)
 					var su := (u - 0.5) * 2.0
-					# Slight organic ribbon curl + notched swallowtail tip
-					var curl := (1.0 - su * su) * 0.006 * sin(v * PI)
-					var tip_notch := 0.016 * (1.0 - absf(su)) * smoothstep(0.72, 1.0, v)
+					var curl := (1.0 - su * su) * 0.005 * sin(v * PI)
+					var tip_notch := 0.014 * (1.0 - absf(su)) * smoothstep(0.74, 1.0, v)
 					row[c] = Vector3(cx - curl + tip_notch * 0.4, cy + tip_notch, cz + su * half_w)
 				r_grid.append(row)
 			_append_plume_ribbon_sheet(b_cloth, r_grid, false)
@@ -1417,11 +1422,12 @@ static func _append_enemy_diadem_and_crest(
 		var lat_n := out_n.cross(up_d).normalized()
 		var ax_d := up_d.cross(lat_n).normalized()
 
-		# Faceted jagged spear-spike
-		var sr0 := U.ellipse_ring(base_p - up_d * 0.006, ax_d, lat_n, sp_w * 0.52, sp_w, 4)
-		var sr1 := U.ellipse_ring(base_p + up_d * (sp_h * 0.36) + ax_d * 0.005, ax_d, lat_n, sp_w * 0.44, sp_w * 0.78, 4)
-		var sr2 := U.ellipse_ring(base_p + up_d * (sp_h * 0.72), ax_d, lat_n, sp_w * 0.26, sp_w * 0.40, 4)
-		U.append_loft(b_trim, [sr0, sr1, sr2], [0.0, 0.42, 0.76], false, false, true,
+		# Sculpted beveled Crucible crown spire (6-sided smooth on Desktop!)
+		var esp_sides := 6 if lod >= U.LOD_HIGH else 4
+		var sr0 := U.ellipse_ring(base_p - up_d * 0.006, ax_d, lat_n, sp_w * 0.50, sp_w * 0.96, esp_sides)
+		var sr1 := U.ellipse_ring(base_p + up_d * (sp_h * 0.36) + ax_d * 0.005, ax_d, lat_n, sp_w * 0.42, sp_w * 0.74, esp_sides)
+		var sr2 := U.ellipse_ring(base_p + up_d * (sp_h * 0.72), ax_d, lat_n, sp_w * 0.24, sp_w * 0.36, esp_sides)
+		U.append_loft(b_trim, [sr0, sr1, sr2], [0.0, 0.42, 0.76], lod >= U.LOD_HIGH, false, true,
 			null, base_p + up_d * sp_h + ax_d * 0.004, U.col_v(1.0, 0.92, 0.96, 1.0))
 
 		# Jagged side barbs on front Crucible spikes (desktop)
@@ -1431,9 +1437,9 @@ static func _append_enemy_diadem_and_crest(
 				var b_dir := (up_d * 0.62 + lat_n * (bf * 0.76) + ax_d * 0.14).normalized()
 				var b_fr := U.ortho_frame_from_up(b_dir, ax_d)
 				var bp := base_p + up_d * (sp_h * 0.28) + lat_n * (bf * sp_w * 0.48)
-				var br0 := U.ellipse_ring(bp, b_fr[0], b_fr[2], sp_w * 0.22, sp_w * 0.32, 4)
-				var br1 := U.ellipse_ring(bp + b_dir * (sp_h * 0.24), b_fr[0], b_fr[2], sp_w * 0.14, sp_w * 0.18, 4)
-				U.append_loft(b_trim, [br0, br1], [0.0, 0.7], false, false, true,
+				var br0 := U.ellipse_ring(bp, b_fr[0], b_fr[2], sp_w * 0.22, sp_w * 0.32, esp_sides)
+				var br1 := U.ellipse_ring(bp + b_dir * (sp_h * 0.24), b_fr[0], b_fr[2], sp_w * 0.14, sp_w * 0.18, esp_sides)
+				U.append_loft(b_trim, [br0, br1], [0.0, 0.7], lod >= U.LOD_HIGH, false, true,
 					null, bp + b_dir * (sp_h * 0.38), U.col_v(0.98, 0.88, 0.95, 1.0))
 
 	# 3. Bladed Dorsal Crucible Helmet Crest (tall axe-bladed sovereign fin!)
@@ -1725,17 +1731,19 @@ static func _append_mail_aventail(
 	var sides := U.lod_seg(20, 12, lod, 10)
 
 	# 4 height stations from gorget flare (bottom) up inside the bevor/nape cavity
+	# Soft-skinned smoothly from torso (bone 1) at bottom to head (bone 2) at top -> ZERO neck gap!
 	var levels := [
-		# [y, x_off, rx, rz, drape_wave, ao]
-		[1.512 + hy, 0.014, 0.112 * sc, 0.116 * sc, 0.006, 0.56],
-		[1.546 + hy, 0.016, 0.105 * sc, 0.106 * sc, 0.005, 0.72],
-		[1.584 + hy, 0.018, 0.098 * sc, 0.096 * sc, 0.003, 0.82],
-		[1.628 + hy, 0.018, 0.094 * sc, 0.090 * sc, 0.000, 0.52],
+		# [y, x_off, rx, rz, drape_wave, ao, w_head]
+		[1.508 + hy, 0.014, 0.120 * sc, 0.122 * sc, 0.006, 0.56, 0.14],
+		[1.546 + hy, 0.016, 0.112 * sc, 0.114 * sc, 0.005, 0.72, 0.48],
+		[1.592 + hy, 0.018, 0.108 * sc, 0.106 * sc, 0.003, 0.80, 0.86],
+		[1.648 + hy, 0.018, 0.102 * sc, 0.100 * sc, 0.000, 0.44, 1.00],
 	]
 	var keep := [0, 1, 2, 3] if lod >= U.LOD_WEB else [0, 2, 3]
 	var rings: Array = []
 	var uv_vs: Array[float] = []
 	var pvc: Array = []
+	var w_heads: Array[float] = []
 	var step := TAU / float(sides)
 	var freq := 7.0 if is_enemy else 8.0
 
@@ -1747,6 +1755,7 @@ static func _append_mail_aventail(
 		var rz: float = lv[3]
 		var wave: float = lv[4]
 		var ao_b: float = lv[5]
+		w_heads.append(float(lv[6]))
 
 		var ring := PackedVector3Array()
 		var rcol := PackedColorArray()
@@ -1765,9 +1774,15 @@ static func _append_mail_aventail(
 		uv_vs.append(float(r) / float(keep.size() - 1))
 		pvc.append(rcol)
 
-	U.append_loft(b_mail, rings, uv_vs, true, true, true,
-		Vector3(0.016, 1.505 + hy, 0.0), Vector3(0.018, 1.638 + hy, 0.0),
+	var v_av0 := (b_mail["v"] as PackedVector3Array).size()
+	# Open-ended sleeve tucked cleanly inside gorget & helmet cavity (zero pointed-cap skinning shear!)
+	U.append_loft(b_mail, rings, uv_vs, true, false, false, null, null,
 		U.COL_DEFAULT, [], pvc)
+	var stride := sides + 1
+	for r in keep.size():
+		var wh := w_heads[r]
+		if wh < 0.999:
+			U.set_soft_skin_range(b_mail, v_av0 + r * stride, v_av0 + (r + 1) * stride, U.BONE_TORSO, wh)
 
 
 static func _append_leather_chin_straps(

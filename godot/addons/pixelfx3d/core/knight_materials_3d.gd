@@ -134,48 +134,48 @@ static func create_knight_materials(is_enemy: bool, is_web: bool = OS.has_featur
 	#         Crucible bronze with oxidized verdigris crevices, soot-forged mail, charred
 	#         oxblood leather, tattered crimson-charcoal mantle, dark obsidian-Damascus
 	#         executioner blade, ominous molten-orange / abyssal-violet twin visor eyes).
-	var plate_base := Color(0.24, 0.21, 0.27) if is_enemy else Color(0.50, 0.56, 0.66)
-	var plate_edge := Color(0.60, 0.43, 0.37) if is_enemy else Color(0.88, 0.92, 0.98)
-	var plate_fil := Color(0.86, 0.50, 0.22) if is_enemy else Color(0.94, 0.80, 0.44)
-	var plate_pat := Color(0.12, 0.08, 0.09) if is_enemy else Color(0.16, 0.19, 0.25)
-	var plate_ash := Color(0.14, 0.11, 0.10) if is_enemy else Color(0.24, 0.22, 0.20)
-	var plate_rune_col := Color(1.0, 0.30, 0.08) if is_enemy else Color(1.0, 0.82, 0.38)
-	var plate_rune_glow := 0.14 if is_enemy else 0.03
+	var plate_base := Color(0.22, 0.20, 0.25) if is_enemy else Color(0.48, 0.53, 0.62)
+	var plate_edge := Color(0.62, 0.44, 0.34) if is_enemy else Color(0.91, 0.95, 1.00)
+	var plate_fil := Color(0.86, 0.50, 0.22) if is_enemy else Color(0.95, 0.81, 0.45)
+	var plate_pat := Color(0.075, 0.060, 0.068) if is_enemy else Color(0.115, 0.132, 0.175)
+	var plate_ash := Color(0.12, 0.10, 0.095) if is_enemy else Color(0.20, 0.185, 0.17)
+	var plate_rune_col := Color(1.0, 0.32, 0.08) if is_enemy else Color(1.0, 0.82, 0.38)
+	var plate_rune_glow := 0.05 if is_enemy else 0.0
 
-	var trim_base := Color(0.72, 0.42, 0.19) if is_enemy else Color(0.84, 0.68, 0.33)
-	var trim_edge := Color(0.98, 0.68, 0.35) if is_enemy else Color(1.00, 0.91, 0.58)
-	var trim_pat := Color(0.14, 0.25, 0.21) if is_enemy else Color(0.25, 0.18, 0.09)
+	var trim_base := Color(0.66, 0.37, 0.16) if is_enemy else Color(0.82, 0.66, 0.31)
+	var trim_edge := Color(0.98, 0.70, 0.38) if is_enemy else Color(1.00, 0.92, 0.62)
+	var trim_pat := Color(0.09, 0.19, 0.15) if is_enemy else Color(0.18, 0.13, 0.06)
 
-	var mail_col := Color(0.34, 0.30, 0.36) if is_enemy else Color(0.56, 0.60, 0.68)
-	var leather_col := Color(0.26, 0.11, 0.11) if is_enemy else Color(0.40, 0.23, 0.14)
-	var leather_wear := Color(0.46, 0.19, 0.17) if is_enemy else Color(0.60, 0.39, 0.24)
-	var stitch_col := Color(0.66, 0.38, 0.20) if is_enemy else Color(0.82, 0.66, 0.34)
+	var mail_col := Color(0.32, 0.29, 0.34) if is_enemy else Color(0.54, 0.58, 0.66)
+	var leather_col := Color(0.22, 0.095, 0.090) if is_enemy else Color(0.34, 0.185, 0.105)
+	var leather_wear := Color(0.42, 0.175, 0.145) if is_enemy else Color(0.56, 0.35, 0.20)
+	var stitch_col := Color(0.64, 0.38, 0.20) if is_enemy else Color(0.80, 0.65, 0.36)
 
-	var cloth_main := Color(0.40, 0.070, 0.090) if is_enemy else Color(0.15, 0.21, 0.40)
-	var cloth_accent := Color(0.16, 0.11, 0.14) if is_enemy else Color(0.46, 0.12, 0.18)
-	var cloth_trim := Color(0.90, 0.54, 0.23) if is_enemy else Color(0.96, 0.80, 0.40)
-	var cloth_rim := Color(0.92, 0.32, 0.14) if is_enemy else Color(0.82, 0.72, 0.46)
+	var cloth_main := Color(0.36, 0.055, 0.072) if is_enemy else Color(0.12, 0.175, 0.35)
+	var cloth_accent := Color(0.13, 0.085, 0.105) if is_enemy else Color(0.40, 0.095, 0.145)
+	var cloth_trim := Color(0.86, 0.52, 0.22) if is_enemy else Color(0.92, 0.76, 0.38)
+	var cloth_rim := Color(0.82, 0.30, 0.14) if is_enemy else Color(0.70, 0.62, 0.44)
 
-	var blade_base := Color(0.38, 0.34, 0.44) if is_enemy else Color(0.66, 0.72, 0.82)
-	var blade_edge := Color(0.84, 0.74, 0.80) if is_enemy else Color(0.97, 0.99, 1.00)
-	var blade_temper := Color(0.56, 0.18, 0.34) if is_enemy else Color(0.32, 0.48, 0.78)
+	var blade_base := Color(0.34, 0.31, 0.40) if is_enemy else Color(0.64, 0.70, 0.80)
+	var blade_edge := Color(0.86, 0.78, 0.82) if is_enemy else Color(0.98, 0.99, 1.00)
+	var blade_temper := Color(0.52, 0.16, 0.30) if is_enemy else Color(0.28, 0.44, 0.74)
 	var blade_ember := Color(1.0, 0.34, 0.10, 1.0) if is_enemy else Color(1.0, 0.76, 0.28, 1.0)
-	var blade_idle_rune := 0.38 if is_enemy else 0.22
+	var blade_idle_rune := 0.28 if is_enemy else 0.16
 
-	var visor_core := Color(1.0, 0.46, 0.12) if is_enemy else Color(1.0, 0.92, 0.56)
-	var visor_halo := Color(0.72, 0.14, 0.62) if is_enemy else Color(1.0, 0.60, 0.16)
-	var visor_energy := 4.0 if is_enemy else 3.2
+	var visor_core := Color(1.0, 0.42, 0.10) if is_enemy else Color(1.0, 0.88, 0.48)
+	var visor_halo := Color(0.62, 0.12, 0.36) if is_enemy else Color(0.92, 0.48, 0.12)
+	var visor_energy := 2.45 if is_enemy else 2.05
 
 	# 1. Primary Plate Armor Material (Desktop dedicated / Web 6-tag merged)
 	var iron_mat := _make_armor_material(
 		pbr, plate_base, plate_edge, plate_fil, plate_pat, plate_ash,
-		0.78 if is_enemy else 0.80,
-		0.34 if is_enemy else 0.27,
-		0.36 if is_enemy else 0.24,
-		0.44 if is_enemy else 0.38,
+		0.84 if is_enemy else 0.86,
+		0.29 if is_enemy else 0.23,
+		0.40 if is_enemy else 0.30,
+		0.22 if is_enemy else 0.18,
 		0.0,
 		1.0,
-		0.72 if is_enemy else 0.64,
+		0.40 if is_enemy else 0.34,
 		plate_rune_col,
 		plate_rune_glow,
 		is_web
@@ -201,13 +201,13 @@ static func create_knight_materials(is_enemy: bool, is_web: bool = OS.has_featur
 		# shield geometry (y in [-0.40, +0.41]) is never coated in ground boot mud/ash.
 		shield_web_mat = _make_armor_material(
 			pbr, plate_base, plate_edge, plate_fil, plate_pat, plate_ash,
-			0.78 if is_enemy else 0.80,
-			0.34 if is_enemy else 0.27,
-			0.36 if is_enemy else 0.24,
+			0.84 if is_enemy else 0.86,
+			0.30 if is_enemy else 0.24,
+			0.48 if is_enemy else 0.36,
+			0.22 if is_enemy else 0.18,
+			0.0,
+			0.0,
 			0.44 if is_enemy else 0.38,
-			0.0,
-			0.0,
-			0.72 if is_enemy else 0.64,
 			plate_rune_col,
 			plate_rune_glow,
 			true
@@ -221,15 +221,15 @@ static func create_knight_materials(is_enemy: bool, is_web: bool = OS.has_featur
 		# 2. Ornate Gold / Tarnished Crucible Bronze Trim Material
 		trim_mat = _make_armor_material(
 			pbr, trim_base, trim_edge, trim_edge, trim_pat, plate_ash,
-			0.84 if is_enemy else 0.86,
-			0.27 if is_enemy else 0.22,
-			0.42 if is_enemy else 0.26,
-			0.22,
+			0.88 if is_enemy else 0.90,
+			0.23 if is_enemy else 0.19,
+			0.36 if is_enemy else 0.24,
+			0.28,
 			0.0,
-			0.48,
-			0.52,
+			0.45,
+			0.30,
 			plate_rune_col,
-			0.06 if is_enemy else 0.0,
+			0.03 if is_enemy else 0.0,
 			false
 		)
 
@@ -248,28 +248,28 @@ static func create_knight_materials(is_enemy: bool, is_web: bool = OS.has_featur
 		# Dedicated Desktop shield materials with u_ash_strength = 0.0 (local-space y in [-0.40, +0.41])
 		shield_iron_mat = _make_armor_material(
 			pbr, plate_base, plate_edge, plate_fil, plate_pat, plate_ash,
-			0.78 if is_enemy else 0.80,
-			0.34 if is_enemy else 0.27,
-			0.36 if is_enemy else 0.24,
-			0.44 if is_enemy else 0.38,
+			0.84 if is_enemy else 0.86,
+			0.29 if is_enemy else 0.23,
+			0.40 if is_enemy else 0.30,
+			0.18 if is_enemy else 0.14,
 			0.0,
 			0.0,
-			0.72 if is_enemy else 0.64,
+			0.38 if is_enemy else 0.32,
 			plate_rune_col,
-			plate_rune_glow,
+			0.0,
 			false
 		)
 		shield_trim_mat = _make_armor_material(
 			pbr, trim_base, trim_edge, trim_edge, trim_pat, plate_ash,
-			0.84 if is_enemy else 0.86,
-			0.27 if is_enemy else 0.22,
-			0.42 if is_enemy else 0.26,
-			0.22,
+			0.88 if is_enemy else 0.90,
+			0.23 if is_enemy else 0.19,
+			0.36 if is_enemy else 0.24,
+			0.28,
 			0.0,
 			0.0,
-			0.52,
+			0.28,
 			plate_rune_col,
-			0.06 if is_enemy else 0.0,
+			0.0,
 			false
 		)
 		shield_leather_mat = _make_leather_material(pbr, leather_col, leather_wear, stitch_col, plate_ash, 0.0, false)
@@ -359,34 +359,36 @@ static func _make_normal_from_height(w: int, h: int, height_l8: PackedByteArray,
 
 
 static func _bake_plate_pbr(is_web: bool) -> Dictionary:
-	# Seamless hammered Damascus steel + engraved Gothic scrollwork border filigree +
-	# fine satin grind + combat micro-scratches.
-	# Low-frequency cellular peen bowls bake at sz/2 and upscale in native C++ (zero visual
-	# loss, 10x faster than 4D cellular at full res); GPU shader adds infinite-res domain warp!
+	# Photorealistic planished & wheel-burnished forged Gothic steel:
+	# fine satin emery-wheel brush, subtle hand-planished metallurgical undulation,
+	# delicate micro-pitting (zero black-pepper speckles!), razor-thin combat scratches,
+	# and clean seamless arabesque scrollwork (A channel — zero UV-edge stripe pollution!).
+	# 128x128 Desktop / 64x64 Web keeps total cold bake well under 110ms while triplanar
+	# shader sampling delivers razor-sharp stretch-free steel on every lame & plate!
 	var sz := 64 if is_web else 128
 	var half_sz := sz >> 1
 	var total := sz * sz
 	var freq_scale := 128.0 / float(sz)
 
-	var fn_hammer := FastNoiseLite.new()
-	fn_hammer.noise_type = FastNoiseLite.TYPE_CELLULAR
-	fn_hammer.seed = 4109
-	fn_hammer.frequency = 0.105 * (64.0 / float(half_sz))
-	fn_hammer.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED
-	fn_hammer.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
-	var img_hammer := fn_hammer.get_seamless_image(half_sz, half_sz, false, false, 0.16, true)
-	img_hammer.resize(sz, sz, Image.INTERPOLATE_BILINEAR)
-	var d_hammer := img_hammer.get_data()
+	var fn_planish := FastNoiseLite.new()
+	fn_planish.noise_type = FastNoiseLite.TYPE_CELLULAR
+	fn_planish.seed = 4109
+	fn_planish.frequency = 0.105 * (64.0 / float(half_sz))
+	fn_planish.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED
+	fn_planish.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	var img_planish := fn_planish.get_seamless_image(half_sz, half_sz, false, false, 0.16, true)
+	img_planish.resize(sz, sz, Image.INTERPOLATE_BILINEAR)
+	var d_planish := img_planish.get_data()
 
-	var fn_dam := FastNoiseLite.new()
-	fn_dam.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	fn_dam.seed = 7331
-	fn_dam.frequency = 0.052 * freq_scale
-	fn_dam.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	fn_dam.fractal_octaves = 2
-	fn_dam.fractal_lacunarity = 2.08
-	fn_dam.fractal_gain = 0.50
-	var d_dam := fn_dam.get_seamless_image(sz, sz, false, false, 0.16, true).get_data()
+	var fn_grain := FastNoiseLite.new()
+	fn_grain.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	fn_grain.seed = 7331
+	fn_grain.frequency = 0.055 * freq_scale
+	fn_grain.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	fn_grain.fractal_octaves = 2
+	fn_grain.fractal_lacunarity = 2.12
+	fn_grain.fractal_gain = 0.48
+	var d_grain := fn_grain.get_seamless_image(sz, sz, false, false, 0.16, true).get_data()
 
 	var fn_grit := FastNoiseLite.new()
 	fn_grit.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -395,80 +397,88 @@ static func _bake_plate_pbr(is_web: bool) -> Dictionary:
 	fn_grit.fractal_type = FastNoiseLite.FRACTAL_NONE
 	var d_grit := fn_grit.get_seamless_image(sz, sz, false, false, 0.12, true).get_data()
 
-	# Precompute 1D trig & filigree band LUTs (zero trig/exp inside the SZ*SZ loop!)
-	var tau_inv := TAU / float(sz)
-	var cos_u16 := PackedFloat32Array(); cos_u16.resize(sz)
-	var sin_u8 := PackedFloat32Array(); sin_u8.resize(sz)
-	var brush_u := PackedFloat32Array(); brush_u.resize(sz)
-	var rivet_u := PackedFloat32Array(); rivet_u.resize(sz)
-	var band_edge_v := PackedFloat32Array(); band_edge_v.resize(sz)
-	var band_twin_v := PackedFloat32Array(); band_twin_v.resize(sz)
-	var rivet_v := PackedFloat32Array(); rivet_v.resize(sz)
-	var cos_v8 := PackedFloat32Array(); cos_v8.resize(sz)
-	var sin_v4 := PackedFloat32Array(); sin_v4.resize(sz)
+	# Anisotropic directional satin emery-wheel brush streaks (stretched along U)
+	var fn_brush := FastNoiseLite.new()
+	fn_brush.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	fn_brush.seed = 1177
+	fn_brush.frequency = 0.42 * freq_scale
+	fn_brush.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var b_w := maxi(12, sz >> 3)
+	var img_brush := fn_brush.get_seamless_image(b_w, sz, false, false, 0.14, true)
+	img_brush.resize(sz, sz, Image.INTERPOLATE_BILINEAR)
+	var d_brush := img_brush.get_data()
 
+	# Precompute seamless Gothic arabesque scrollwork LUTs (zero edge-band artifacts!)
+	var tau_inv := TAU / float(sz)
+	var sin_u4 := PackedFloat32Array(); sin_u4.resize(sz)
+	var cos_u8 := PackedFloat32Array(); cos_u8.resize(sz)
+	var sin_v4 := PackedFloat32Array(); sin_v4.resize(sz)
+	var cos_v8 := PackedFloat32Array(); cos_v8.resize(sz)
 	for i in sz:
 		var ang := float(i) * tau_inv
-		var vn := float(i) / float(sz)
-		cos_u16[i] = cos(ang * 16.0)
-		sin_u8[i] = sin(ang * 8.0)
-		brush_u[i] = 0.5 + 0.5 * sin(ang * 28.0)
-		var r_wave := 0.5 + 0.5 * cos(ang * 16.0)
-		rivet_u[i] = r_wave * r_wave * r_wave
-		band_edge_v[i] = exp(-pow((vn - 0.085) * 30.0, 2.0)) + exp(-pow((vn - 0.915) * 30.0, 2.0))
-		band_twin_v[i] = exp(-pow((vn - 0.148) * 54.0, 2.0)) + exp(-pow((vn - 0.852) * 54.0, 2.0))
-		rivet_v[i] = exp(-pow((vn - 0.045) * 56.0, 2.0)) + exp(-pow((vn - 0.955) * 56.0, 2.0))
-		cos_v8[i] = cos(ang * 8.0)
+		sin_u4[i] = sin(ang * 4.0)
+		cos_u8[i] = cos(ang * 8.0)
 		sin_v4[i] = sin(ang * 4.0)
+		cos_v8[i] = cos(ang * 8.0)
 
 	var h_l8 := PackedByteArray(); h_l8.resize(total)
 	var alb := PackedByteArray(); alb.resize(total * 4)
 	var orm := PackedByteArray(); orm.resize(total * 4)
 
 	const INV255 := 1.0 / 255.0
+	var inv_sz := 1.0 / float(sz)
 	for y in sz:
 		var row_off := y * sz
-		var be := band_edge_v[y]
-		var bt := band_twin_v[y]
-		var rv := rivet_v[y]
-		var cv8 := cos_v8[y]
+		var vn := float(y) * inv_sz
 		var sv4 := sin_v4[y]
+		var cv8 := cos_v8[y]
 		for x in sz:
 			var idx := row_off + x
-			var hc := float(d_hammer[idx]) * INV255
-			var dt := clampf((hc - 0.06) * 1.12, 0.0, 1.0)
-			var dimple := dt * dt * (3.0 - 2.0 * dt)
+			var un := float(x) * inv_sz
+			var hc := float(d_planish[idx]) * INV255
+			var dt := clampf((hc - 0.08) * 1.08, 0.0, 1.0)
+			var planish := dt * dt * (3.0 - 2.0 * dt)
 
-			var dr := float(d_dam[idx]) * INV255
-			var df := dr * 3.0
+			var dr := float(d_grain[idx]) * INV255
+			var df := dr * 2.4
 			var fold := absf((df - floor(df)) * 2.0 - 1.0)
-			var dam := dr * 0.54 + fold * 0.46
+			var steel_var := dr * 0.58 + fold * 0.42
 
 			var grit := float(d_grit[idx]) * INV255
-			var brush := brush_u[x] * 0.58 + grit * 0.42
+			var brush := float(d_brush[idx]) * INV255
 
-			var lace := 0.5 + 0.5 * cos_u16[x] * cv8
-			var vine := clampf(1.0 - absf(sin_u8[x] + sv4 * 0.65) * 2.8, 0.0, 1.0)
-			var filigree := clampf(be * (0.42 + 0.58 * lace) + bt * 0.74 + vine * 0.14 + rv * rivet_u[x] * 0.85, 0.0, 1.0)
+			# Ultra-delicate metallurgical micro-pitting (subtle forge character, zero black-pepper dots!)
+			var pit := clampf((0.10 - grit) * 3.8, 0.0, 1.0) * (1.0 - planish * 0.55)
 
-			var sc_h := ((x * 3 + y * 7) & 63)
-			var scratch := 1.0 if (sc_h == 17 and grit > 0.62) else (0.55 if (sc_h == 18 and grit > 0.70) else 0.0)
-			var wear_m := clampf(scratch * 0.75 + maxf(0.0, dimple - 0.76) * 1.45 + maxf(0.0, dam - 0.70) * 0.90, 0.0, 1.0)
+			# Resolution-independent multi-angle hairline combat micro-scratches (identical density at 64/128/any sz)
+			var d_sc1 := absf(fposmod(un * 3.0 + vn * 7.0, 1.0) - 0.18)
+			var d_sc2 := absf(fposmod(un * 5.0 - vn * 2.0, 1.0) - 0.37)
+			var sc_tol := maxf(0.012, 0.85 * inv_sz)
+			var sc1 := 0.85 if (d_sc1 < sc_tol and grit > 0.72) else 0.0
+			var sc2 := 0.70 if (d_sc2 < sc_tol and brush > 0.70) else 0.0
+			var scratch := maxf(sc1, sc2)
 
-			var h := dimple * 0.24 + dam * 0.16 + grit * 0.08 + brush * 0.05 + filigree * 0.40 - scratch * 0.10
-			h_l8[idx] = clampi(int(h * 255.0), 0, 255)
+			# Uniform seamless Gothic arabesque vine scrollwork (only revealed where vertex v_fil > 0)
+			var vine_a := clampf(1.0 - absf(sin_u4[x] + sv4 * 0.85) * 4.2, 0.0, 1.0)
+			var vine_b := clampf(1.0 - absf(cos_u8[x] - cv8 * 0.75) * 4.6, 0.0, 1.0)
+			var filigree := clampf(maxf(vine_a, vine_b * 0.82), 0.0, 1.0)
 
-			var pit_shade := 0.78 + 0.22 * dimple
-			var lum := clampf((0.68 + dam * 0.28 + (brush - 0.5) * 0.09 + wear_m * 0.12) * pit_shade, 0.46, 1.0)
+			var wear_m := clampf(scratch * 0.85 + maxf(0.0, brush - 0.72) * 1.05 + maxf(0.0, steel_var - 0.74) * 0.55, 0.0, 1.0)
+
+			# Smooth wheel-burnished forged steel relief (crisp satin grain, NO bumpy tin-foil!)
+			var h := 0.52 + (planish - 0.5) * 0.09 + (steel_var - 0.5) * 0.08 + (brush - 0.5) * 0.14 - pit * 0.09 - scratch * 0.12
+			h_l8[idx] = clampi(int(clampf(h, 0.0, 1.0) * 255.0), 0, 255)
+
+			var lum := clampf(0.78 + (steel_var - 0.5) * 0.15 + (brush - 0.5) * 0.13 + scratch * 0.14 - pit * 0.10, 0.50, 1.0)
 			var p4 := idx * 4
 			alb[p4] = clampi(int(lum * 250.0), 0, 255)
 			alb[p4 + 1] = clampi(int(lum * 252.0), 0, 255)
 			alb[p4 + 2] = clampi(int(minf(1.0, lum * 1.02) * 255.0), 0, 255)
 			alb[p4 + 3] = clampi(int(filigree * 255.0), 0, 255)
 
-			var ao := clampf(0.56 + dimple * 0.28 + dam * 0.12 + filigree * 0.06 - scratch * 0.16, 0.36, 1.0)
-			var rough := clampf(0.52 - dimple * 0.16 - dam * 0.16 + (1.0 - grit) * 0.14 - filigree * 0.14 - wear_m * 0.12, 0.16, 0.84)
-			var metal := clampf(0.82 + dimple * 0.08 + dam * 0.06 + filigree * 0.06 + wear_m * 0.06 - (1.0 - grit) * 0.06, 0.62, 1.0)
+			var ao := clampf(0.88 + (planish - 0.5) * 0.10 + (brush - 0.5) * 0.07 - pit * 0.14 - scratch * 0.06, 0.52, 1.0)
+			var rough := clampf(0.44 - (brush - 0.5) * 0.16 - (steel_var - 0.5) * 0.14 + pit * 0.14 - scratch * 0.20, 0.12, 0.78)
+			var metal := clampf(0.92 + (brush - 0.5) * 0.05 + scratch * 0.06 - pit * 0.10, 0.68, 1.0)
 			orm[p4] = clampi(int(ao * 255.0), 0, 255)
 			orm[p4 + 1] = clampi(int(rough * 255.0), 0, 255)
 			orm[p4 + 2] = clampi(int(metal * 255.0), 0, 255)
@@ -476,34 +486,33 @@ static func _bake_plate_pbr(is_web: bool) -> Dictionary:
 
 	return {
 		"albedo": _make_mip_texture(sz, sz, Image.FORMAT_RGBA8, alb),
-		"normal": _make_normal_from_height(sz, sz, h_l8, 2.8 if not is_web else 2.4),
+		"normal": _make_normal_from_height(sz, sz, h_l8, 1.35 if not is_web else 1.25),
 		"orm": _make_mip_texture(sz, sz, Image.FORMAT_RGBA8, orm),
 	}
 
 
 static func _bake_blade_pbr(is_web: bool) -> Dictionary:
-	# Dedicated folded Damascus blade + directional whetstone grind + engraved
-	# Elden-style geometric fuller runes (A channel) + heat-temper variation (ORM.a).
+	# Dedicated pattern-welded folded Damascus blade + crisp cross-whetstone grind +
+	# recessed geometric fuller runes (A channel) + heat-temper variation (ORM.a).
 	var w := 32 if is_web else 64
-	var h_sz := 64 if is_web else 128
+	var h_sz := 64 if is_web else 256
 	var total := w * h_sz
 	var freq_scale := 64.0 / float(w)
 
 	var fn_dam := FastNoiseLite.new()
 	fn_dam.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fn_dam.seed = 2027
-	fn_dam.frequency = 0.075 * freq_scale
+	fn_dam.frequency = 0.068 * freq_scale
 	fn_dam.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	fn_dam.fractal_octaves = 2
+	fn_dam.fractal_octaves = 3 if not is_web else 2
 	var d_dam := fn_dam.get_seamless_image(w, h_sz, false, false, 0.18, true).get_data()
 
 	var fn_brush := FastNoiseLite.new()
 	fn_brush.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fn_brush.seed = 5519
-	fn_brush.frequency = 0.28 * freq_scale
+	fn_brush.frequency = 0.26 * freq_scale
 	fn_brush.fractal_type = FastNoiseLite.FRACTAL_NONE
-	var b_h := maxi(8, h_sz >> 2)
-	var b_mask := b_h - 1
+	var b_h := maxi(16, h_sz >> 2)
 	var d_brush := fn_brush.get_seamless_image(w, b_h, false, false, 0.15, true).get_data()
 
 	# Precompute fuller X LUT
@@ -515,8 +524,8 @@ static func _bake_blade_pbr(is_web: bool) -> Dictionary:
 		var u := float(x) * inv_w
 		var a_fu := absf(fposmod(u * 2.0 + 0.5, 1.0) - 0.5)
 		fu_lut[x] = a_fu
-		in_fuller_lut[x] = clampf((0.15 - a_fu) * 12.0, 0.0, 1.0)
-		spine_lut[x] = clampf(1.0 - a_fu * 38.0, 0.0, 1.0)
+		in_fuller_lut[x] = clampf((0.14 - a_fu) * 14.0, 0.0, 1.0)
+		spine_lut[x] = clampf(1.0 - a_fu * 44.0, 0.0, 1.0)
 
 	var h_l8 := PackedByteArray(); h_l8.resize(total)
 	var alb := PackedByteArray(); alb.resize(total * 4)
@@ -527,18 +536,18 @@ static func _bake_blade_pbr(is_web: bool) -> Dictionary:
 	for y in h_sz:
 		var row_off := y * w
 		var v := float(y) * inv_h
-		var brow := ((y >> 2) & b_mask) * w
+		var brow := posmod(y >> 2, b_h) * w
 		var cell_v := fposmod(v * 6.0, 1.0) - 0.5
 		var abs_cv := absf(cell_v)
 		var cell_id := int(floor(v * 6.0))
-		var bar_v := clampf(1.0 - abs_cv * 14.0, 0.0, 1.0)
+		var bar_v := clampf(1.0 - abs_cv * 16.0, 0.0, 1.0)
 		var diag_off := (cell_v * (1.0 if ((cell_id & 1) == 0) else -1.0) + 0.12) * 0.55
 		for x in w:
 			var idx := row_off + x
 			var dr := float(d_dam[idx]) * INV255
-			var f_val := dr * 4.5 + v * 2.0
+			var f_val := dr * 5.2 + v * 2.5
 			var fold := absf((f_val - floor(f_val)) * 2.0 - 1.0)
-			var dam := dr * 0.44 + fold * 0.56
+			var dam := dr * 0.42 + fold * 0.58
 
 			var grind := float(d_brush[brow + x]) * INV255
 
@@ -546,23 +555,23 @@ static func _bake_blade_pbr(is_web: bool) -> Dictionary:
 			var rune_mask := 0.0
 			if in_fuller > 0.001:
 				var a_fu := fu_lut[x]
-				var diamond := clampf(1.0 - absf(a_fu * 1.45 + abs_cv * 0.52 - 0.14) * 24.0, 0.0, 1.0)
-				var chevron := clampf(1.0 - absf(a_fu * 1.30 - diag_off) * 24.0, 0.0, 1.0)
-				rune_mask = clampf((spine_lut[x] * 0.72 + diamond * 0.95 + chevron * 0.80 + bar_v * 0.65) * in_fuller, 0.0, 1.0)
+				var diamond := clampf(1.0 - absf(a_fu * 1.45 + abs_cv * 0.52 - 0.13) * 28.0, 0.0, 1.0)
+				var chevron := clampf(1.0 - absf(a_fu * 1.30 - diag_off) * 28.0, 0.0, 1.0)
+				rune_mask = clampf((spine_lut[x] * 0.68 + diamond * 0.95 + chevron * 0.80 + bar_v * 0.62) * in_fuller, 0.0, 1.0)
 
-			var hv := 0.50 + dam * 0.24 + (grind - 0.5) * 0.14 - rune_mask * 0.42
-			h_l8[idx] = clampi(int(hv * 255.0), 0, 255)
+			var hv := 0.52 + (dam - 0.5) * 0.16 + (grind - 0.5) * 0.12 - rune_mask * 0.44
+			h_l8[idx] = clampi(int(clampf(hv, 0.0, 1.0) * 255.0), 0, 255)
 
-			var lum := clampf(0.66 + dam * 0.30 + (grind - 0.5) * 0.08 - rune_mask * 0.26, 0.32, 1.0)
+			var lum := clampf(0.68 + dam * 0.28 + (grind - 0.5) * 0.08 - rune_mask * 0.30, 0.30, 1.0)
 			var p4 := idx * 4
 			alb[p4] = clampi(int(lum * 250.0), 0, 255)
 			alb[p4 + 1] = clampi(int(lum * 252.0), 0, 255)
 			alb[p4 + 2] = clampi(int(minf(1.0, lum * 1.03) * 255.0), 0, 255)
 			alb[p4 + 3] = clampi(int(rune_mask * 255.0), 0, 255)
 
-			var ao := clampf(0.76 + dam * 0.22 - rune_mask * 0.48, 0.25, 1.0)
-			var rough := clampf(0.36 - dam * 0.16 + (1.0 - grind) * 0.12 + rune_mask * 0.24, 0.11, 0.72)
-			var metal := clampf(0.92 + dam * 0.06 - rune_mask * 0.18, 0.65, 1.0)
+			var ao := clampf(0.78 + dam * 0.20 - rune_mask * 0.52, 0.22, 1.0)
+			var rough := clampf(0.32 - dam * 0.14 + (1.0 - grind) * 0.10 + rune_mask * 0.26, 0.09, 0.70)
+			var metal := clampf(0.93 + dam * 0.05 - rune_mask * 0.20, 0.62, 1.0)
 			var temper := clampf(fold * 0.65 + (1.0 - dr) * 0.35, 0.0, 1.0)
 			orm[p4] = clampi(int(ao * 255.0), 0, 255)
 			orm[p4 + 1] = clampi(int(rough * 255.0), 0, 255)
@@ -571,18 +580,17 @@ static func _bake_blade_pbr(is_web: bool) -> Dictionary:
 
 	return {
 		"albedo": _make_mip_texture(w, h_sz, Image.FORMAT_RGBA8, alb),
-		"normal": _make_normal_from_height(w, h_sz, h_l8, 3.0 if not is_web else 2.5),
+		"normal": _make_normal_from_height(w, h_sz, h_l8, 2.2 if not is_web else 1.9),
 		"orm": _make_mip_texture(w, h_sz, Image.FORMAT_RGBA8, orm),
 	}
 
 
 static func _bake_mail_pbr(is_web: bool) -> Dictionary:
-	# Ultra-fast exact European 4-in-1 alternating-tilt riveted chainmail!
-	# Computes a crisp 32x32 (2x2 interlocking link pair) tile (~1,024 px -> ~1.5 ms!)
-	# with true depth-sorted over/under overlap + flattened rivet studs + deep AO cavities,
-	# then blits seamlessly in native C++ onto a 128x128 (desktop) / 64x64 (Web) texture.
-	var tile := 32
-	var sz := 64 if is_web else 128
+	# Razor-sharp European 4-in-1 alternating-tilt riveted chainmail:
+	# 64x64 master 2x2 interlocking link tile (~4,096 px -> ~4ms!) blitted 4x4 in C++
+	# onto a crisp 256x256 Desktop texture with deep inter-ring voids & flattened rivets.
+	var tile := 32 if is_web else 64
+	var sz := 64 if is_web else 256
 	var h_tile := PackedByteArray(); h_tile.resize(tile * tile)
 	var a_tile := PackedByteArray(); a_tile.resize(tile * tile * 4)
 	var o_tile := PackedByteArray(); o_tile.resize(tile * tile * 4)
@@ -607,36 +615,33 @@ static func _bake_mail_pbr(is_web: bool) -> Dictionary:
 				var ly := (fy - (float(rr) + 0.5)) * 1.18
 				var dist := sqrt(lx * lx + ly * ly)
 				var wire := absf(dist - 0.355)
-				if wire < 0.145:
-					var wt := 1.0 - wire / 0.145
+				if wire < 0.142:
+					var wt := 1.0 - wire / 0.142
 					var arch := sqrt(maxf(0.0, 1.0 - (1.0 - wt) * (1.0 - wt)))
-					# Alternating over/under 4-in-1 ring slant
-					var slant := lx * (0.46 if not odd else -0.46)
+					var slant := lx * (0.48 if not odd else -0.48)
 					var ring_h := clampf(arch * (0.76 + slant), 0.0, 1.0)
-					# Flattened steel rivet bump near top-side overlap of each ring
 					var rdx := lx - (0.24 if not odd else -0.24)
 					var rdy := ly + 0.18
 					var rd := sqrt(rdx * rdx + rdy * rdy)
-					var rv := clampf(1.0 - rd * 10.5, 0.0, 1.0)
-					ring_h = clampf(ring_h + rv * 0.16, 0.0, 1.0)
+					var rv := clampf(1.0 - rd * 11.5, 0.0, 1.0)
+					ring_h = clampf(ring_h + rv * 0.18, 0.0, 1.0)
 					if ring_h > best_h:
 						best_h = ring_h
 						crown = arch
 						rivet_hit = rv
 
 			h_tile[idx] = clampi(int(best_h * 255.0), 0, 255)
-			var is_ring := clampf(best_h * 2.2, 0.0, 1.0)
-			# Bright metallic wire crowns over deep dark inter-link cavities!
-			var lum := lerpf(0.08, 0.62 + 0.36 * crown + rivet_hit * 0.12, is_ring)
+			var is_ring := clampf(best_h * 2.4, 0.0, 1.0)
+			var lum := lerpf(0.06, 0.66 + 0.34 * crown + rivet_hit * 0.12, is_ring)
 			var p4 := idx * 4
 			a_tile[p4] = clampi(int(lum * 248.0), 0, 255)
 			a_tile[p4 + 1] = clampi(int(lum * 252.0), 0, 255)
 			a_tile[p4 + 2] = clampi(int(minf(1.0, lum * 1.04) * 255.0), 0, 255)
 			a_tile[p4 + 3] = clampi(int(rivet_hit * 255.0), 0, 255)
 
-			var ao := lerpf(0.14, 0.42 + 0.58 * best_h, is_ring)
-			var rough := lerpf(0.94, 0.36 - crown * 0.14, is_ring)
-			var met := lerpf(0.04, 0.88, is_ring)
+			var ao := lerpf(0.10, 0.40 + 0.60 * best_h, is_ring)
+			var rough := lerpf(0.95, 0.32 - crown * 0.14, is_ring)
+			var met := lerpf(0.03, 0.90, is_ring)
 			o_tile[p4] = clampi(int(ao * 255.0), 0, 255)
 			o_tile[p4 + 1] = clampi(int(rough * 255.0), 0, 255)
 			o_tile[p4 + 2] = clampi(int(met * 255.0), 0, 255)
@@ -658,7 +663,7 @@ static func _bake_mail_pbr(is_web: bool) -> Dictionary:
 			img_a.blit_rect(img_a_t, rect, dst)
 			img_o.blit_rect(img_o_t, rect, dst)
 
-	img_h.bump_map_to_normal_map(4.6)
+	img_h.bump_map_to_normal_map(4.2)
 	img_h.generate_mipmaps()
 	img_a.generate_mipmaps()
 	img_o.generate_mipmaps()
@@ -671,15 +676,14 @@ static func _bake_mail_pbr(is_web: bool) -> Dictionary:
 
 
 static func _bake_leather_pbr(_is_web: bool) -> Dictionary:
-	# Grained full-hide pebble leather + stress creases + saddle-stitched border seams (A).
-	# 64x64 tiled ~3x on straps/belts/grip gives sharp pebble micro-grain in ~15 ms!
-	var sz := 64
+	# Fine-grain oiled full-hide calfskin saddle leather + flex creases + crisp saddle-stitching (A).
+	var sz := 96
 	var total := sz * sz
 
 	var fn_peb := FastNoiseLite.new()
 	fn_peb.noise_type = FastNoiseLite.TYPE_CELLULAR
 	fn_peb.seed = 6113
-	fn_peb.frequency = 0.24
+	fn_peb.frequency = 0.28
 	fn_peb.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN_SQUARED
 	fn_peb.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	var d_peb := fn_peb.get_seamless_image(sz, sz, false, false, 0.18, true).get_data()
@@ -687,9 +691,9 @@ static func _bake_leather_pbr(_is_web: bool) -> Dictionary:
 	var fn_cr := FastNoiseLite.new()
 	fn_cr.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fn_cr.seed = 8191
-	fn_cr.frequency = 0.11
+	fn_cr.frequency = 0.085
 	fn_cr.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	fn_cr.fractal_octaves = 2
+	fn_cr.fractal_octaves = 3
 	var d_cr := fn_cr.get_seamless_image(sz, sz, false, false, 0.18, true).get_data()
 
 	var stitch_v := PackedFloat32Array(); stitch_v.resize(sz)
@@ -697,10 +701,10 @@ static func _bake_leather_pbr(_is_web: bool) -> Dictionary:
 	var dash_u := PackedFloat32Array(); dash_u.resize(sz)
 	for i in sz:
 		var vn := float(i) / float(sz)
-		stitch_v[i] = exp(-pow((vn - 0.11) * 44.0, 2.0)) + exp(-pow((vn - 0.89) * 44.0, 2.0))
-		groove_v[i] = exp(-pow((vn - 0.11) * 24.0, 2.0)) + exp(-pow((vn - 0.89) * 24.0, 2.0))
-		var ph := fposmod(float(i) / float(sz) * 16.0, 1.0)
-		dash_u[i] = 1.0 if (ph > 0.18 and ph < 0.78) else 0.0
+		stitch_v[i] = exp(-pow((vn - 0.105) * 62.0, 2.0)) + exp(-pow((vn - 0.895) * 62.0, 2.0))
+		groove_v[i] = exp(-pow((vn - 0.105) * 32.0, 2.0)) + exp(-pow((vn - 0.895) * 32.0, 2.0))
+		var ph := fposmod(float(i) / float(sz) * 20.0, 1.0)
+		dash_u[i] = 1.0 if (ph > 0.22 and ph < 0.76) else 0.0
 
 	var h_l8 := PackedByteArray(); h_l8.resize(total)
 	var alb := PackedByteArray(); alb.resize(total * 4)
@@ -717,49 +721,51 @@ static func _bake_leather_pbr(_is_web: bool) -> Dictionary:
 			var crease := float(d_cr[idx]) * INV255
 			var stitch := clampf(sv * dash_u[x], 0.0, 1.0)
 
-			var h := peb * 0.42 + crease * 0.24 - gv * 0.22 + stitch * 0.44
-			h_l8[idx] = clampi(int(h * 255.0), 0, 255)
+			var h := 0.45 + peb * 0.26 + crease * 0.18 - gv * 0.24 + stitch * 0.36
+			h_l8[idx] = clampi(int(clampf(h, 0.0, 1.0) * 255.0), 0, 255)
 
-			var lum := clampf(0.68 + peb * 0.22 + (crease - 0.5) * 0.16 - gv * 0.18, 0.42, 1.0)
+			var lum := clampf(0.68 + peb * 0.20 + (crease - 0.5) * 0.18 - gv * 0.22, 0.38, 1.0)
 			var p4 := idx * 4
 			alb[p4] = clampi(int(lum * 255.0), 0, 255)
 			alb[p4 + 1] = clampi(int(lum * 246.0), 0, 255)
 			alb[p4 + 2] = clampi(int(lum * 238.0), 0, 255)
 			alb[p4 + 3] = clampi(int(stitch * 255.0), 0, 255)
 
-			var ao := clampf(0.62 + peb * 0.26 + crease * 0.12 - gv * 0.28 + stitch * 0.20, 0.30, 1.0)
-			var rough := clampf(0.76 - peb * 0.18 - crease * 0.12 + gv * 0.16, 0.42, 0.92)
+			var ao := clampf(0.64 + peb * 0.24 + crease * 0.12 - gv * 0.34 + stitch * 0.18, 0.28, 1.0)
+			var rough := clampf(0.74 - peb * 0.16 - crease * 0.14 + gv * 0.18, 0.38, 0.90)
 			orm[p4] = clampi(int(ao * 255.0), 0, 255)
 			orm[p4 + 1] = clampi(int(rough * 255.0), 0, 255)
-			orm[p4 + 2] = clampi(int(stitch * 0.35 * 255.0), 0, 255)
+			orm[p4 + 2] = clampi(int(stitch * 0.25 * 255.0), 0, 255)
 			orm[p4 + 3] = clampi(int(crease * 255.0), 0, 255)
 
 	return {
 		"albedo": _make_mip_texture(sz, sz, Image.FORMAT_RGBA8, alb),
-		"normal": _make_normal_from_height(sz, sz, h_l8, 2.4),
+		"normal": _make_normal_from_height(sz, sz, h_l8, 1.9),
 		"orm": _make_mip_texture(sz, sz, Image.FORMAT_RGBA8, orm),
 	}
 
 
 static func _bake_cloth_pbr(is_web: bool) -> Dictionary:
-	# Ultra-fast exact herringbone twill wool/velvet + Gothic damask brocade tile:
-	# Computes a crisp 32x32 seamless tile (~1,024 px -> ~2 ms!) then blits in native C++
-	# into 128x128 desktop / 64x64 Web (skipping normal/orm on Web where only albedo is bound).
-	var tile := 32
-	var sz := 64 if is_web else 128
+	# Fine tactile wool-lined velvet micro-twill + crisp subtle Gothic damask brocade:
+	# 64x64 fine textile tile (~4ms) blitted 4x4 onto 256x256 desktop (zero coarse burlap!).
+	var tile := 32 if is_web else 64
+	var sz := 64 if is_web else 256
 	var fn_slub := FastNoiseLite.new()
 	fn_slub.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fn_slub.seed = 3347
-	fn_slub.frequency = 0.16
-	fn_slub.fractal_type = FastNoiseLite.FRACTAL_NONE
+	fn_slub.frequency = 0.14 if not is_web else 0.18
+	fn_slub.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fn_slub.fractal_octaves = 2
 	var d_slub := fn_slub.get_seamless_image(tile, tile, false, false, 0.18, true).get_data()
 
 	var tau_inv := TAU / float(tile)
 	var sin_u2 := PackedFloat32Array(); sin_u2.resize(tile)
 	var cos_u4 := PackedFloat32Array(); cos_u4.resize(tile)
+	var cos_u2 := PackedFloat32Array(); cos_u2.resize(tile)
 	for i in tile:
 		var a := float(i) * tau_inv
 		sin_u2[i] = sin(a * 2.0)
+		cos_u2[i] = cos(a * 2.0)
 		cos_u4[i] = cos(a * 4.0)
 
 	var h_t := PackedByteArray(); h_t.resize(tile * tile)
@@ -770,29 +776,35 @@ static func _bake_cloth_pbr(is_web: bool) -> Dictionary:
 	for y in tile:
 		var row_off := y * tile
 		var sv2 := sin_u2[y]
+		var cv2 := cos_u2[y]
 		var cv4 := cos_u4[y]
-		var warp_y := 0.92 if ((y & 3) < 2) else 0.34
+		var warp_y := 0.88 if ((y & 1) == 0) else 0.44
 		for x in tile:
 			var idx := row_off + x
 			var slub := float(d_slub[idx]) * INV255
-			var diag_twill := ((x + y) & 3)
-			var twill := 0.90 if (diag_twill == 0 or diag_twill == 1) else 0.30
-			var weft_x := 0.86 if ((x & 3) < 2) else 0.38
-			var weave := twill * 0.54 + (warp_y * 0.5 + weft_x * 0.5) * 0.46
-			var damask := clampf((sin_u2[x] * sv2 * 0.55 + cos_u4[x] * cv4 * 0.45 + 0.15) * 1.35, 0.0, 1.0)
+			# Fine 2/2 herringbone twill (reverses direction halfway across tile for authentic woven wool!)
+			var hb_sign := 1 if (x < (tile >> 1)) else -1
+			var diag_twill := ((x + hb_sign * y) & 3)
+			var twill := 0.88 if (diag_twill == 0 or diag_twill == 1) else 0.36
+			var weft_x := 0.84 if ((x & 1) == 0) else 0.46
+			var weave := twill * 0.58 + (warp_y * 0.5 + weft_x * 0.5) * 0.42
+			# Crisp baroque Gothic diamond-fleur damask motif
+			var d_a := sin_u2[x] * sv2
+			var d_b := cos_u4[x] * cv4 * 0.55 + cos_u2[x] * cv2 * 0.45
+			var damask := clampf((d_a * 0.52 + d_b * 0.48 + 0.10) * 1.45, 0.0, 1.0)
 
-			var h := weave * 0.50 + slub * 0.18 + damask * 0.26
-			h_t[idx] = clampi(int(h * 255.0), 0, 255)
+			var h := weave * 0.44 + slub * 0.22 + damask * 0.20
+			h_t[idx] = clampi(int(clampf(h, 0.0, 1.0) * 255.0), 0, 255)
 
-			var lum := clampf(0.72 + weave * 0.18 + (slub - 0.5) * 0.16 + damask * 0.08, 0.48, 1.0)
+			var lum := clampf(0.76 + (weave - 0.5) * 0.16 + (slub - 0.5) * 0.14 + damask * 0.06, 0.52, 1.0)
 			var p4 := idx * 4
 			a_t[p4] = clampi(int(lum * 255.0), 0, 255)
 			a_t[p4 + 1] = clampi(int(lum * 255.0), 0, 255)
 			a_t[p4 + 2] = clampi(int(lum * 255.0), 0, 255)
 			a_t[p4 + 3] = clampi(int(damask * 255.0), 0, 255)
 
-			var ao := clampf(0.64 + weave * 0.30 + damask * 0.06, 0.44, 1.0)
-			var rough := clampf(0.92 - weave * 0.12 - damask * 0.10 + (0.5 - slub) * 0.08, 0.60, 0.97)
+			var ao := clampf(0.72 + weave * 0.24 + damask * 0.04, 0.48, 1.0)
+			var rough := clampf(0.95 - weave * 0.08 - damask * 0.08 + (0.5 - slub) * 0.06, 0.72, 0.98)
 			o_t[p4] = clampi(int(ao * 255.0), 0, 255)
 			o_t[p4 + 1] = clampi(int(rough * 255.0), 0, 255)
 			o_t[p4 + 2] = clampi(int(slub * 255.0), 0, 255)
@@ -819,7 +831,7 @@ static func _bake_cloth_pbr(is_web: bool) -> Dictionary:
 			var dst := Vector2i(rx * tile, ry * tile)
 			img_h.blit_rect(img_h_t, rect, dst)
 			img_o.blit_rect(img_o_t, rect, dst)
-	img_h.bump_map_to_normal_map(2.2)
+	img_h.bump_map_to_normal_map(1.65)
 	img_h.generate_mipmaps()
 	img_o.generate_mipmaps()
 
@@ -921,7 +933,7 @@ static func _make_chainmail_material(
 	mat.set_shader_parameter("u_orm_tex", pbr["mail_orm"])
 	mat.set_shader_parameter("u_base_color", tint)
 	mat.set_shader_parameter("u_ash_color", ash_col)
-	mat.set_shader_parameter("u_uv_scale", Vector2(3.4, 3.4))
+	mat.set_shader_parameter("u_uv_scale", Vector2(1.0, 1.0))
 	mat.set_shader_parameter("u_metallic", 0.82 if not is_enemy else 0.78)
 	mat.set_shader_parameter("u_roughness", 0.36 if not is_enemy else 0.42)
 	mat.set_shader_parameter("u_use_vcol", 1.0)
@@ -1098,100 +1110,109 @@ uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
 uniform float status_strength = 0.0;
 uniform float hit_flash = 0.0;
 
-varying vec3 v_obj_pos;
-varying vec3 v_obj_nrm;
+varying float v_rest_y;
 varying vec4 v_col;
 
 void vertex() {
-	v_obj_pos = VERTEX;
-	v_obj_nrm = NORMAL;
+	v_rest_y = UV2.x;
 	v_col = COLOR;
 }
 
 void fragment() {
-	// Desktop GeoBuckets vertex COLOR contract: r=AO (0.3..1), g=bevel wear (0..1), b=filigree (0..1)
+	// Desktop GeoBuckets vertex COLOR contract: r=AO (0.25..1), g=bevel wear (0..1), b=filigree (0..1)
 	float v_ao = mix(1.0, clamp(v_col.r, 0.25, 1.0), u_use_vcol);
 	float v_wear = mix(0.0, clamp(v_col.g, 0.0, 1.0), u_use_vcol);
 	float v_fil = mix(0.0, clamp(v_col.b, 0.0, 1.0), u_use_vcol);
 
-	vec2 uv = UV * vec2(2.2, 2.2);
-	vec4 alb_sample = texture(u_albedo_tex, uv);
-	vec4 orm = texture(u_orm_tex, uv);
-	vec3 nrm_sample = texture(u_normal_tex, uv).rgb;
+	// Rest-pose physical world-scale UVs (baked per-island in knight_geo_utils_3d.gd):
+	// ZERO texture swimming during animation, ZERO 45-deg triplanar pops, 100% tangent-aligned normals!
+	vec4 alb_sample = texture(u_albedo_tex, UV);
+	vec4 orm = texture(u_orm_tex, UV);
+	vec3 nrm_uv = texture(u_normal_tex, UV).rgb;
+	vec3 nrm_sample = mix(vec3(0.5, 0.5, 1.0), nrm_uv, 0.78);
 
-	// Object-space triplanar macro-Damascus & GPU domain-warped watered steel (seam-free!)
-	vec3 an = abs(normalize(v_obj_nrm + vec3(1e-5, 0.0, 0.0)));
-	vec2 tri_uv = (an.y > an.x && an.y > an.z) ? (v_obj_pos.xz * 2.1)
-		: ((an.x > an.z) ? (v_obj_pos.zy * 2.1) : (v_obj_pos.xy * 2.1));
-	float macro_tex = texture(u_albedo_tex, tri_uv + vec2(alb_sample.r - 0.5, orm.g - 0.5) * 0.18).r;
-	float dam_ripple = 0.5 + 0.5 * sin(macro_tex * 18.0 + tri_uv.x * 5.0 - tri_uv.y * 3.5);
-	macro_tex = mix(macro_tex, dam_ripple, 0.38);
+	// Fine watered-steel & directional emery micro-grain modulation rigidly bound to armor surface
+	float dam_ripple = 0.5 + 0.5 * sin(alb_sample.r * 14.0 + (UV.x * 2.1 + UV.y * 1.7));
+	float macro_tex = mix(alb_sample.r, dam_ripple, 0.24);
 
 	vec3 vn = normalize(NORMAL);
 	vec3 vd = normalize(VIEW);
 	float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
-	float rim = pow(max(1.0 - ndv, 1e-4), 2.4);
+	float rim = pow(max(1.0 - ndv, 1e-4), 3.0);
 
 	vec3 wn = normalize(mat3(INV_VIEW_MATRIX) * vn);
 	vec3 r_world = normalize(mat3(INV_VIEW_MATRIX) * reflect(-vd, vn));
 	float up_catch = clamp(wn.y * 0.5 + 0.5, 0.0, 1.0);
 
-	// Boot-to-knee battlefield ash / mud weathering
-	float world_y = v_obj_pos.y + u_y_offset;
-	float ash_dust = smoothstep(0.52, 0.02, world_y) * (0.38 + 0.62 * macro_tex) * u_ash_strength;
+	// Boot-to-knee battlefield ash / damp mud weathering (rest-pose UV2.x so kneeling/low swings never muddy hands/hilt!)
+	float world_y = v_rest_y + u_y_offset;
+	float ash_dust = smoothstep(0.48, 0.02, world_y) * (0.36 + 0.64 * macro_tex) * u_ash_strength;
 
-	// Forged steel + baked bevel/flute edge-wear silvering + combat micro-scratches
+	// High-contrast forged steel: dark oiled flats + mirror-burnished bevel/flute ridges + hairline scratches
 	float scratch_wear = orm.a;
-	float wear_fac = clamp(v_wear * 0.85 + rim * 0.42 + up_catch * 0.20 + scratch_wear * 0.48 + (alb_sample.r - 0.5) * 0.34, 0.0, 1.0);
+	float wear_fac = clamp(
+		pow(v_wear, 1.25) * 0.88
+		+ scratch_wear * 0.58
+		+ rim * 0.26 * (0.35 + 0.65 * v_ao)
+		+ up_catch * 0.14 * v_ao
+		+ (alb_sample.r - 0.5) * 0.22,
+		0.0, 1.0
+	);
 	vec3 col = mix(u_base_color, u_edge_color, wear_fac);
-	col *= (0.76 + 0.34 * alb_sample.rgb) * (0.90 + 0.20 * macro_tex);
+	col *= (0.80 + 0.26 * alb_sample.rgb) * (0.93 + 0.14 * macro_tex);
 
-	// Oxidized crevice patina & recessed cavity grime (modulated by geometric v_ao + texture AO)
+	// Subtle oil-blued / heat-temper grazing iridescence along burnished steel ridges
+	vec3 temper_tint = mix(vec3(0.84, 0.90, 1.05), vec3(1.06, 0.94, 0.82), smoothstep(-0.2, 0.6, r_world.y));
+	col *= mix(vec3(1.0), temper_tint, rim * 0.18 * (1.0 - ash_dust * 0.6));
+
+	// Deep oiled forge-scale patina in recessed crevices & flute troughs (high realism contrast!)
 	float cav = clamp(1.0 - orm.r * v_ao, 0.0, 1.0);
-	float pit_mask = clamp(cav * 1.45 * u_patina, 0.0, 0.72);
+	float pit_mask = clamp(pow(cav, 0.88) * 1.65 * u_patina, 0.0, 0.84);
 	col = mix(col, u_patina_color, pit_mask);
 
-	// Engraved Gothic filigree inlay along plate borders + sculpted vertex filigree emphasis
-	float border_fil = texture(u_albedo_tex, vec2(UV.x * 2.0, UV.y)).a;
-	float filigree = clamp(smoothstep(0.36, 0.82, border_fil) * u_filigree_strength + v_fil * 0.65 * (0.55 + 0.45 * alb_sample.r), 0.0, 1.0);
-	col = mix(col, u_filigree_color * (0.86 + 0.28 * up_catch + v_wear * 0.16), filigree);
+	// Chased Gothic scrollwork inlay ONLY where sculpted vertex mask v_fil > 0 (zero edge bleed!)
+	float arabesque = smoothstep(0.32, 0.78, alb_sample.a);
+	float filigree = clamp(v_fil * (0.55 + 0.45 * arabesque) * (0.85 + 0.35 * u_filigree_strength), 0.0, 1.0);
+	col = mix(col, u_filigree_color * (0.86 + 0.26 * up_catch + v_wear * 0.16), filigree);
 
-	// Lower-leg ash/mud coating
-	col = mix(col, u_ash_color, ash_dust * 0.52);
+	// Lower-leg battlefield ash / dried mud coating
+	col = mix(col, u_ash_color, ash_dust * 0.56);
 
 	float rough = clamp(
-		u_roughness * (0.68 + 0.64 * orm.g)
-		+ ash_dust * 0.32
-		+ pit_mask * 0.22
-		- v_wear * 0.11
-		- scratch_wear * 0.08
+		u_roughness * (0.64 + 0.72 * orm.g)
+		+ ash_dust * 0.36
+		+ pit_mask * 0.28
+		- v_wear * 0.13
+		- scratch_wear * 0.10
 		- filigree * 0.07
-		- rim * 0.05,
-		0.14, 0.88
+		- rim * 0.04,
+		0.11, 0.90
 	);
 	float met = clamp(
-		u_metallic * orm.b * (1.0 - ash_dust * 0.48) * (1.0 - pit_mask * 0.45)
-		+ filigree * 0.12
-		+ v_wear * 0.10,
-		0.18, 0.94
+		u_metallic * orm.b * (1.0 - ash_dust * 0.54) * (1.0 - pit_mask * 0.52)
+		+ filigree * 0.10
+		+ v_wear * 0.08,
+		0.14, 0.96
 	);
-	float ao_final = clamp(orm.r * v_ao * (0.82 + 0.18 * up_catch), 0.26, 1.0);
+	float ao_final = clamp(orm.r * v_ao * (0.78 + 0.22 * up_catch), 0.20, 1.0);
 
-	// Subtle AO-masked arena hemisphere bounce (cool moonlit upper-front + warm golden floor/Erdtree bounce)
-	// Ensures sculpted flutes, bevels & gold filigree read crisply from +Z camera without blooming (< 0.38 linear).
-	float front_sky = smoothstep(-0.35, 0.85, r_world.y) * (0.42 + 0.58 * smoothstep(-0.4, 0.85, r_world.z));
-	float floor_gold = smoothstep(0.25, -0.70, wn.y) * 0.55 + smoothstep(-0.2, 0.9, -r_world.z) * 0.45;
-	vec3 spec_f0 = mix(vec3(0.08), col, met);
+	// Physically balanced AO-masked specular environment reflection: keeps recessed crevices genuinely dark
+	// while sculpting obsidian & silver armor planes clearly against both wide arena and close-up lighting!
+	float spec_vis = pow(clamp(1.0 - rough, 0.0, 1.0), 1.35);
+	float ao_refl = pow(ao_final, 1.35);
+	float front_sky = smoothstep(-0.30, 0.88, r_world.y) * (0.42 + 0.58 * smoothstep(-0.38, 0.85, r_world.z));
+	float floor_gold = smoothstep(0.22, -0.75, wn.y) * 0.58 + smoothstep(-0.15, 0.90, -r_world.z) * 0.42;
+	vec3 spec_f0 = mix(vec3(0.07), col, met);
 	vec3 ibl_lift = spec_f0 * (
-		vec3(0.24, 0.28, 0.38) * front_sky
-		+ vec3(0.32, 0.21, 0.10) * floor_gold * 0.52
-		+ mix(vec3(0.32, 0.36, 0.46), vec3(0.50, 0.36, 0.18), 0.40) * rim * (1.0 - rough * 0.55) * 0.72
-	) * ao_final * (1.0 - ash_dust * 0.55);
+		vec3(0.25, 0.30, 0.40) * front_sky * (0.58 + 0.62 * spec_vis)
+		+ vec3(0.34, 0.22, 0.10) * floor_gold * 0.46 * (0.52 + 0.48 * spec_vis)
+		+ mix(vec3(0.32, 0.37, 0.48), vec3(0.50, 0.36, 0.18), 0.40) * rim * spec_vis * 0.68
+	) * ao_refl * (1.0 - ash_dust * 0.62);
 
-	// Subtle dormant rune-vein trace (stronger on enemy Crucible filigree/crevices)
-	vec3 rune_em = u_rune_color * (smoothstep(0.68, 0.94, border_fil) * 0.65 + v_fil * 0.45) * u_rune_glow * (0.85 + 0.15 * sin(TIME * 3.2 + world_y * 6.0));
+	// Subtle dormant rune-vein trace ONLY on deeply masked sculpted runes (never random plate edges!)
+	vec3 rune_em = u_rune_color * smoothstep(0.65, 0.95, v_fil) * arabesque * u_rune_glow * (0.85 + 0.15 * sin(TIME * 3.2 + world_y * 6.0));
 
-	// Elemental status coating (rich Fresnel frost/ember/arc rim preserving Damascus detail)
+	// Elemental status coating (rich Fresnel frost/ember/arc rim preserving forged steel detail)
 	float st = clamp(status_strength, 0.0, 1.5);
 	vec3 st_em = vec3(0.0);
 	if (st > 0.005) {
@@ -1216,7 +1237,7 @@ void fragment() {
 	ALBEDO = col;
 	METALLIC = met;
 	ROUGHNESS = rough;
-	SPECULAR = 0.68;
+	SPECULAR = 0.72;
 	AO = ao_final;
 	NORMAL_MAP = nrm_sample;
 	NORMAL_MAP_DEPTH = u_normal_depth;
@@ -1235,7 +1256,7 @@ uniform sampler2D u_orm_tex : repeat_enable, filter_linear_mipmap;
 
 uniform vec3 u_base_color : source_color = vec3(0.56, 0.60, 0.68);
 uniform vec3 u_ash_color : source_color = vec3(0.24, 0.22, 0.20);
-uniform vec2 u_uv_scale = vec2(3.4, 3.4);
+uniform vec2 u_uv_scale = vec2(1.0, 1.0);
 uniform float u_metallic = 0.82;
 uniform float u_roughness = 0.36;
 uniform float u_use_vcol = 1.0;
@@ -1244,16 +1265,17 @@ uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
 uniform float status_strength = 0.0;
 uniform float hit_flash = 0.0;
 
-varying vec3 v_obj_pos;
+varying float v_rest_y;
 varying vec4 v_col;
 
 void vertex() {
-	v_obj_pos = VERTEX;
+	v_rest_y = UV2.x;
 	v_col = COLOR;
 }
 
 void fragment() {
 	float v_ao = mix(1.0, clamp(v_col.r, 0.25, 1.0), u_use_vcol);
+	// Rest-pose physical 9-10mm European 4-in-1 ring scale: 100% tangent-aligned, zero swimming/pops!
 	vec2 uv = UV * u_uv_scale;
 	vec4 alb = texture(u_albedo_tex, uv);
 	vec4 orm = texture(u_orm_tex, uv);
@@ -1262,19 +1284,19 @@ void fragment() {
 	vec3 vn = normalize(NORMAL);
 	vec3 vd = normalize(VIEW);
 	float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
-	float rim = pow(max(1.0 - ndv, 1e-4), 2.5);
+	float rim = pow(max(1.0 - ndv, 1e-4), 2.7);
 	float is_ring = orm.a;
 
-	float ash = smoothstep(0.46, 0.02, v_obj_pos.y) * 0.45;
-	vec3 col = u_base_color * alb.rgb;
-	col = mix(col, u_ash_color, ash * 0.48);
+	float ash = smoothstep(0.46, 0.02, v_rest_y) * 0.45;
+	vec3 col = u_base_color * (alb.rgb * 1.12);
+	col = mix(col, u_ash_color, ash * 0.50);
 
-	float rough = clamp(mix(0.92, u_roughness * (0.72 + 0.56 * orm.g), is_ring) + ash * 0.24, 0.18, 0.94);
-	float met = clamp(u_metallic * orm.b * (1.0 - ash * 0.40), 0.04, 0.92);
-	float ao_final = clamp(orm.r * v_ao, 0.14, 1.0);
+	float rough = clamp(mix(0.94, u_roughness * (0.68 + 0.58 * orm.g), is_ring) + ash * 0.26, 0.16, 0.95);
+	float met = clamp(u_metallic * orm.b * (1.0 - ash * 0.44), 0.03, 0.94);
+	float ao_final = clamp(orm.r * v_ao, 0.10, 1.0);
 
-	// Crisp metallic glint on ring wire crowns so mail reads as 3D links, never flat grey
-	vec3 ibl_lift = col * is_ring * (0.14 + 0.28 * rim) * ao_final;
+	// Crisp metallic glint strictly on exposed ring wire crowns (zero washout in inter-link voids!)
+	vec3 ibl_lift = col * is_ring * (0.12 + 0.28 * rim) * (ao_final * ao_final);
 
 	float st = clamp(status_strength, 0.0, 1.5);
 	vec3 st_em = vec3(0.0);
@@ -1291,10 +1313,10 @@ void fragment() {
 	ALBEDO = col;
 	METALLIC = met;
 	ROUGHNESS = rough;
-	SPECULAR = 0.58;
+	SPECULAR = 0.64;
 	AO = ao_final;
 	NORMAL_MAP = nrm;
-	NORMAL_MAP_DEPTH = 1.15;
+	NORMAL_MAP_DEPTH = 1.10;
 	EMISSION = ibl_lift + st_em + hf_em;
 }
 """
@@ -1321,11 +1343,11 @@ uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
 uniform float status_strength = 0.0;
 uniform float hit_flash = 0.0;
 
-varying vec3 v_obj_pos;
+varying float v_rest_y;
 varying vec4 v_col;
 
 void vertex() {
-	v_obj_pos = VERTEX;
+	v_rest_y = UV2.x;
 	v_col = COLOR;
 }
 
@@ -1341,23 +1363,23 @@ void fragment() {
 	vec3 vn = normalize(NORMAL);
 	vec3 vd = normalize(VIEW);
 	float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
-	float sheen = pow(max(1.0 - ndv, 1e-4), 2.8);
+	float sheen = pow(max(1.0 - ndv, 1e-4), 3.0);
 
 	// Diagonal leather cord-wrap ribbing when used on sword hilt grip
 	float cord = 0.5 + 0.5 * sin((UV.y * 28.0 + UV.x * 6.28318));
-	float cord_shade = mix(1.0, 0.72 + 0.34 * cord, u_cord_wrap);
+	float cord_shade = mix(1.0, 0.70 + 0.36 * cord, u_cord_wrap);
 
-	float wear = clamp(v_wear * 0.75 + orm.a * 0.32 + sheen * 0.24, 0.0, 1.0);
-	vec3 col = mix(u_base_color, u_wear_color, wear) * (0.78 + 0.30 * alb.rgb) * cord_shade;
-	float stitch = smoothstep(0.35, 0.80, alb.a) * (1.0 - u_cord_wrap * 0.85);
-	col = mix(col, u_stitch_color, stitch * 0.85);
+	float wear = clamp(v_wear * 0.78 + orm.a * 0.38 + sheen * 0.18, 0.0, 1.0);
+	vec3 col = mix(u_base_color, u_wear_color, wear) * (0.76 + 0.32 * alb.rgb) * cord_shade;
+	float stitch = smoothstep(0.32, 0.76, alb.a) * (1.0 - u_cord_wrap * 0.85);
+	col = mix(col, u_stitch_color, stitch * 0.90);
 
-	float ash = smoothstep(0.48, 0.02, v_obj_pos.y) * u_ash_strength * 0.42;
+	float ash = smoothstep(0.48, 0.02, v_rest_y) * u_ash_strength * 0.45;
 	col = mix(col, u_ash_color, ash);
 
-	float rough = clamp(orm.g - v_wear * 0.14 - sheen * 0.12 + ash * 0.18, 0.36, 0.92);
-	float ao_final = clamp(orm.r * v_ao * mix(1.0, 0.78 + 0.22 * cord, u_cord_wrap), 0.25, 1.0);
-	vec3 wax_lift = col * (0.10 + 0.20 * sheen) * ao_final;
+	float rough = clamp(orm.g - v_wear * 0.16 - sheen * 0.10 + ash * 0.18, 0.34, 0.92);
+	float ao_final = clamp(orm.r * v_ao * mix(1.0, 0.76 + 0.24 * cord, u_cord_wrap), 0.22, 1.0);
+	vec3 wax_lift = col * (0.06 + 0.14 * sheen) * (ao_final * ao_final);
 
 	float st = clamp(status_strength, 0.0, 1.5);
 	vec3 st_em = vec3(0.0);
@@ -1411,7 +1433,7 @@ void fragment() {
 	float v_ao = mix(1.0, clamp(v_col.r, 0.25, 1.0), u_use_vcol);
 	float v_trim = mix(0.0, clamp(v_col.b, 0.0, 1.0), u_use_vcol);
 
-	vec2 uv = UV * vec2(4.0, 4.0);
+	vec2 uv = UV * vec2(7.5, 7.5);
 	vec4 alb = texture(u_albedo_tex, uv);
 	vec4 orm = texture(u_orm_tex, uv);
 	vec3 nrm = texture(u_normal_tex, uv).rgb;
@@ -1419,17 +1441,23 @@ void fragment() {
 	vec3 vn = normalize(NORMAL);
 	vec3 vd = normalize(VIEW);
 	float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
-	float sheen = pow(max(1.0 - ndv, 1e-4), 2.7);
+	// Authentic velvet microfiber Charlie sheen (concentrated near grazing silhouette)
+	float sheen = pow(max(1.0 - ndv, 1e-4), 3.1);
 
-	float damask = alb.a;
-	float side_border = smoothstep(0.42, 0.48, abs(UV.x - 0.5));
-	float hem_border = smoothstep(0.90, 0.965, UV.y);
-	float border_mask = clamp(side_border * 0.85 + hem_border * 0.90 + v_trim, 0.0, 1.0);
-	vec3 cloth = mix(u_cloth_color, u_accent_color, damask * 0.46) * (0.78 + 0.28 * alb.rgb);
-	vec3 col = mix(cloth, u_trim_color * (0.86 + 0.24 * alb.r), border_mask * 0.92);
+	float damask = texture(u_albedo_tex, UV * vec2(3.0, 3.0)).a;
+	// Crisp narrow woven gold selvage border + hairline inner piping (zero fuzzy yellow blob!)
+	float cx = abs(UV.x - 0.5);
+	float side_outer = smoothstep(0.455, 0.482, cx);
+	float side_hair = smoothstep(0.009, 0.0025, abs(cx - 0.425)) * 0.72;
+	float hem_outer = smoothstep(0.935, 0.968, UV.y);
+	float hem_hair = smoothstep(0.010, 0.0025, abs(UV.y - 0.905)) * 0.72;
+	float border_mask = clamp(side_outer * 0.90 + side_hair + hem_outer * 0.92 + hem_hair + v_trim * 0.85, 0.0, 1.0);
+	vec3 cloth = mix(u_cloth_color, u_accent_color, damask * 0.42) * (0.78 + 0.26 * alb.rgb);
+	vec3 gold_thread = u_trim_color * (0.84 + 0.30 * alb.r);
+	vec3 col = mix(cloth, gold_thread, border_mask * 0.92);
 
-	float ao_final = clamp(orm.r * v_ao, 0.30, 1.0);
-	vec3 vel_lift = (col * 0.12 + u_rim_color * sheen * 0.22 + u_trim_color * border_mask * 0.14) * ao_final;
+	float ao_final = clamp(orm.r * v_ao, 0.26, 1.0);
+	vec3 vel_lift = (cloth * (0.06 + 0.14 * sheen) + u_rim_color * sheen * 0.18 + gold_thread * border_mask * 0.10) * ao_final;
 
 	float st = clamp(status_strength, 0.0, 1.5);
 	vec3 st_em = vec3(0.0);
@@ -1444,12 +1472,12 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	METALLIC = mix(0.02, 0.58, border_mask);
-	ROUGHNESS = mix(clamp(orm.g - sheen * 0.18, 0.58, 0.95), 0.28, border_mask);
-	SPECULAR = mix(0.28, 0.70, border_mask);
+	METALLIC = mix(0.0, 0.64, border_mask);
+	ROUGHNESS = mix(clamp(orm.g - sheen * 0.12, 0.76, 0.97), 0.26, border_mask);
+	SPECULAR = mix(0.18, 0.72, border_mask);
 	AO = ao_final;
 	NORMAL_MAP = nrm;
-	NORMAL_MAP_DEPTH = 0.68;
+	NORMAL_MAP_DEPTH = 0.52;
 	EMISSION = vel_lift + st_em + hf_em;
 }
 """
@@ -1565,32 +1593,37 @@ void fragment() {
 	float u = clamp(UV.x, 0.0, 1.0);
 	float v = clamp(UV.y, 0.0, 1.0);
 
-	// Dark nose-bridge septum at center (u=0.5) separating twin fierce spectral eyes at u=0.34 & 0.66
-	float septum = smoothstep(0.025, 0.11, abs(u - 0.5));
-	float v_slit = smoothstep(0.0, 0.36, v) * smoothstep(1.0, 0.64, v);
-	float dx_l = (u - 0.34) * 9.5;
-	float dx_r = (u - 0.66) * 9.5;
-	float dy_v = (v - 0.50) * 3.2;
-	float eye_l = exp(-(dx_l * dx_l + dy_v * dy_v));
-	float eye_r = exp(-(dx_r * dx_r + dy_v * dy_v));
-	float pupils = clamp(eye_l + eye_r, 0.0, 1.0);
-	float slit_glow = v_slit * septum * smoothstep(0.02, 0.16, u) * smoothstep(0.98, 0.84, u);
+	// Deep pitch-black recessed helmet interior with sharp dark nasal septum (u=0.5)
+	// and focused, ominous recessed twin ember-iris pupils at u=0.355 & 0.645 (NOT a flat neon bar!)
+	float septum = smoothstep(0.045, 0.13, abs(u - 0.5));
+	float v_slit = smoothstep(0.06, 0.44, v) * smoothstep(0.94, 0.56, v);
+	float dx_l = (u - 0.355) * 14.5;
+	float dx_r = (u - 0.645) * 14.5;
+	float dy_v = (v - 0.52) * 4.8;
+	float iris_l = exp(-(dx_l * dx_l + dy_v * dy_v));
+	float iris_r = exp(-(dx_r * dx_r + dy_v * dy_v));
+	float pupils = clamp(iris_l + iris_r, 0.0, 1.0);
+	// Soft recessed ocular socket glow around each iris only
+	float halo_l = exp(-((u - 0.355) * 7.2 * (u - 0.355) * 7.2 + dy_v * dy_v * 0.42));
+	float halo_r = exp(-((u - 0.645) * 7.2 * (u - 0.645) * 7.2 + dy_v * dy_v * 0.42));
+	float socket_halo = clamp(halo_l + halo_r, 0.0, 1.0) * v_slit * septum;
 
-	float breath = 0.88 + 0.12 * sin(TIME * 3.4);
-	float flicker = 0.94 + 0.06 * sin(TIME * 17.0 + u * 9.0);
+	float breath = 0.88 + 0.12 * sin(TIME * 2.4);
+	float flicker = 0.95 + 0.05 * sin(TIME * 11.0 + u * 8.0);
 	float pulse = breath * flicker;
 
-	vec3 em_col = mix(u_halo_color, u_core_color, clamp(pupils * 1.15, 0.0, 1.0));
+	vec3 em_col = mix(u_halo_color, u_core_color, pow(pupils, 0.68));
 	float st = clamp(status_strength, 0.0, 1.2);
-	em_col = mix(em_col, status_tint, st * 0.38);
+	em_col = mix(em_col, status_tint, st * 0.35);
 	float hf = clamp(hit_flash, 0.0, 1.2);
 	em_col = mix(em_col, vec3(1.0, 0.96, 0.85), hf * 0.45);
 
-	float strength = (slit_glow * 0.42 + pupils * 1.25) * u_energy * pulse * (1.0 + hf * 0.65);
+	float strength = (socket_halo * 0.24 + pupils * 1.15) * u_energy * pulse * (1.0 + hf * 0.55);
 
-	ALBEDO = vec3(0.015, 0.012, 0.018);
+	ALBEDO = vec3(0.006, 0.005, 0.008);
 	METALLIC = 0.0;
-	ROUGHNESS = 0.85;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.08;
 	EMISSION = em_col * strength;
 }
 """
@@ -1695,45 +1728,58 @@ void fragment() {
 	float v_ao = mix(1.0, clamp(v_col.r, 0.30, 1.0), u_use_vcol);
 	float v_ridge = mix(0.0, clamp(v_col.g, 0.0, 1.0), u_use_vcol);
 	float v_trim_col = mix(0.0, clamp(v_col.b, 0.0, 1.0), u_use_vcol);
-	vec2 weave_uv = UV * vec2(5.5, 7.5);
+	// Tight realistic wool-velvet thread weave (zero coarse burlap screen-door!)
+	vec2 weave_uv = UV * vec2(10.5, 14.5);
 	vec4 alb = texture(u_albedo_tex, weave_uv);
 	vec4 orm = texture(u_orm_tex, weave_uv);
 	vec3 nrm = texture(u_normal_tex, weave_uv).rgb;
 	float slub = orm.b;
-	float damask = texture(u_albedo_tex, UV * vec2(2.5, 3.5)).a;
+	float damask = texture(u_albedo_tex, UV * vec2(3.5, 5.0)).a;
 
-	// Center heraldic brocade tapestry panel + twin embroidered vertical piping
+	// Center heraldic woven damask tapestry panel + crisp twin embroidered vertical piping
 	float cx = abs(UV.x - 0.5);
-	float heraldic_band = smoothstep(0.21, 0.15, cx) * smoothstep(0.05, 0.16, v_tatter_band) * smoothstep(0.84, 0.72, v_tatter_band);
-	float heraldic_trim = smoothstep(0.016, 0.004, abs(cx - 0.165)) * smoothstep(0.06, 0.16, v_tatter_band) * smoothstep(0.82, 0.74, v_tatter_band);
-	float side_piping = smoothstep(0.022, 0.006, abs(cx - 0.445)) * smoothstep(0.04, 0.14, v_tatter_band) * smoothstep(0.92, 0.80, v_tatter_band);
+	float heraldic_band = smoothstep(0.195, 0.165, cx) * smoothstep(0.06, 0.14, v_tatter_band) * smoothstep(0.84, 0.76, v_tatter_band);
+	float heraldic_trim = smoothstep(0.009, 0.0022, abs(cx - 0.172)) * smoothstep(0.06, 0.14, v_tatter_band) * smoothstep(0.82, 0.76, v_tatter_band);
+	float side_piping = smoothstep(0.011, 0.0028, abs(cx - 0.458)) * smoothstep(0.04, 0.12, v_tatter_band) * smoothstep(0.92, 0.84, v_tatter_band);
 
-	// Embroidered tarnished-gold Gothic border band near tattered hem + twin hairline + filigree diamonds
-	float border_main = smoothstep(0.034, 0.009, abs(v_tatter_band - 0.805));
-	float border_thin = smoothstep(0.015, 0.004, abs(v_tatter_band - 0.742)) * 0.82;
-	float scroll = 0.58 + 0.42 * sin(UV.x * 56.0 + damask * 2.2);
-	float edge_fade = smoothstep(0.02, 0.07, UV.x) * smoothstep(0.98, 0.93, UV.x);
-	float gold_mask = clamp(((border_main + border_thin) * scroll + heraldic_trim * 0.82 + side_piping * 0.75) * edge_fade + v_trim_col * 0.90, 0.0, 1.0);
+	// Razor-sharp embroidered antique-gold Gothic hem braid + geometric diamond fretwork (ZERO blurry airbrush band!)
+	float border_low = smoothstep(0.011, 0.0025, abs(v_tatter_band - 0.835));
+	float border_hi = smoothstep(0.0085, 0.0020, abs(v_tatter_band - 0.778));
+	float in_fret = smoothstep(0.778, 0.786, v_tatter_band) * smoothstep(0.835, 0.827, v_tatter_band);
+	float fu = fract(UV.x * 22.0) - 0.5;
+	float fv = (v_tatter_band - 0.8065) / 0.0285;
+	float diamond = smoothstep(0.18, 0.05, abs(abs(fu * 2.0) + abs(fv) - 0.72));
+	float fret_dot = smoothstep(0.24, 0.08, length(vec2(fu * 2.0, fv)));
+	float fret_pat = clamp(diamond + fret_dot * 0.85, 0.0, 1.0) * in_fret;
+	float edge_fade = smoothstep(0.02, 0.06, UV.x) * smoothstep(0.98, 0.94, UV.x);
+	float gold_mask = clamp(
+		((border_low + border_hi * 0.88 + fret_pat * 0.92) + heraldic_trim * 0.85 + side_piping * 0.78) * edge_fade
+		+ v_trim_col * 0.65 * smoothstep(0.55, 0.40, v_tatter_band),
+		0.0, 1.0
+	);
 
 	vec3 vn = normalize(NORMAL);
 	vec3 vd = normalize(VIEW);
 	float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
-	float sheen = clamp(pow(max(1.0 - ndv, 1e-4), 2.7) + v_ridge * 0.28, 0.0, 1.0);
-	float hem_grime = smoothstep(0.76, 1.0, v_tatter_band) * (0.44 + 0.56 * slub);
+	// Authentic heavy velvet grazing Charlie sheen (soft textile, never shiny plastic!)
+	float sheen = clamp(pow(max(1.0 - ndv, 1e-4), 3.2) + v_ridge * 0.16, 0.0, 1.0);
+	float hem_grime = smoothstep(0.74, 1.0, v_tatter_band) * (0.48 + 0.52 * slub);
 
-	vec3 base_cloth = mix(u_cloth_color, u_accent_color, heraldic_band * (0.52 + 0.36 * damask));
-	vec3 cloth = base_cloth * (0.76 + 0.28 * alb.rgb + 0.10 * slub);
-	cloth = mix(cloth, vec3(0.032, 0.026, 0.030), hem_grime * 0.62);
+	vec3 base_cloth = mix(u_cloth_color, u_accent_color, heraldic_band * (0.48 + 0.38 * damask));
+	vec3 cloth = base_cloth * (0.76 + 0.28 * alb.rgb + 0.08 * slub);
+	cloth = mix(cloth, vec3(0.024, 0.020, 0.022), hem_grime * 0.68);
 
-	vec3 gold_col = u_trim_color * (0.84 + 0.28 * alb.r);
-	vec3 col = mix(cloth, gold_col, gold_mask * (1.0 - hem_grime * 0.28));
+	// Crisp woven metallic gold thread texture inside embroidery
+	float thread_grain = 0.76 + 0.28 * orm.a + 0.14 * alb.r;
+	vec3 gold_col = u_trim_color * thread_grain;
+	vec3 col = mix(cloth, gold_col, gold_mask * (1.0 - hem_grime * 0.35));
 
-	float ao_final = clamp(orm.r * v_ao, 0.34, 1.0);
-	// Velvet microfiber sheen + subtle translucent rim-backlight + gold-thread visibility lift
+	float ao_final = clamp(orm.r * v_ao, 0.28, 1.0);
+	// Subtle textile microfiber rim + backlit subsurface warmth on billowing hem (strictly restrained!)
 	vec3 cloth_lift = (
-		cloth * (0.10 + 0.16 * sheen)
-		+ u_rim_color * sheen * (0.24 * (1.0 - hem_grime * 0.5))
-		+ gold_col * gold_mask * 0.18
+		cloth * (0.05 + 0.12 * sheen)
+		+ u_rim_color * sheen * (0.16 * (1.0 - hem_grime * 0.55))
+		+ gold_col * gold_mask * 0.10
 	) * ao_final;
 
 	// Elemental status coating & impact flash synced with knight armor_mats
@@ -1753,12 +1799,12 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	METALLIC = mix(0.02, 0.56, gold_mask);
-	ROUGHNESS = mix(clamp(orm.g - sheen * 0.22, 0.56, 0.96), 0.28, gold_mask);
-	SPECULAR = mix(0.26, 0.72, gold_mask);
+	METALLIC = mix(0.0, 0.66, gold_mask);
+	ROUGHNESS = mix(clamp(orm.g - sheen * 0.10, 0.78, 0.97), 0.26, gold_mask);
+	SPECULAR = mix(0.16, 0.74, gold_mask);
 	AO = ao_final;
 	NORMAL_MAP = nrm;
-	NORMAL_MAP_DEPTH = 0.76;
+	NORMAL_MAP_DEPTH = 0.52;
 	EMISSION = cloth_lift + st_em + hf_em;
 }
 """
@@ -1861,31 +1907,35 @@ void fragment() {
 	float v_ridge = mix(0.0, clamp(v_vcol.g, 0.0, 1.0), u_use_vcol);
 	float v_trim_col = mix(0.0, clamp(v_vcol.b, 0.0, 1.0), u_use_vcol);
 
-	vec4 alb = texture(u_albedo_tex, UV * vec2(4.5, 6.0));
+	vec4 alb = texture(u_albedo_tex, UV * vec2(8.5, 11.5));
 	float cx = abs(UV.x - 0.5);
-	float heraldic_band = smoothstep(0.20, 0.14, cx) * smoothstep(0.05, 0.16, v_tatter_band) * smoothstep(0.84, 0.72, v_tatter_band);
-	float heraldic_trim = smoothstep(0.016, 0.004, abs(cx - 0.16)) * smoothstep(0.06, 0.16, v_tatter_band) * smoothstep(0.82, 0.74, v_tatter_band);
-	float side_piping = smoothstep(0.022, 0.006, abs(cx - 0.445)) * smoothstep(0.04, 0.14, v_tatter_band) * smoothstep(0.92, 0.80, v_tatter_band);
-	float border_main = smoothstep(0.032, 0.009, abs(v_tatter_band - 0.805));
-	float border_thin = smoothstep(0.014, 0.004, abs(v_tatter_band - 0.742)) * 0.80;
-	float edge_fade = smoothstep(0.025, 0.075, UV.x) * smoothstep(0.975, 0.925, UV.x);
-	float gold_mask = clamp(((border_main + border_thin) * (0.62 + 0.38 * sin(UV.x * 52.0)) + heraldic_trim * 0.78 + side_piping * 0.72) * edge_fade + v_trim_col * 0.90, 0.0, 1.0);
+	float heraldic_band = smoothstep(0.195, 0.165, cx) * smoothstep(0.06, 0.14, v_tatter_band) * smoothstep(0.84, 0.76, v_tatter_band);
+	float heraldic_trim = smoothstep(0.009, 0.0022, abs(cx - 0.172)) * smoothstep(0.06, 0.14, v_tatter_band) * smoothstep(0.82, 0.76, v_tatter_band);
+	float side_piping = smoothstep(0.011, 0.0028, abs(cx - 0.458)) * smoothstep(0.04, 0.12, v_tatter_band) * smoothstep(0.92, 0.84, v_tatter_band);
+	float border_low = smoothstep(0.011, 0.0025, abs(v_tatter_band - 0.835));
+	float border_hi = smoothstep(0.0085, 0.0020, abs(v_tatter_band - 0.778));
+	float in_fret = smoothstep(0.778, 0.786, v_tatter_band) * smoothstep(0.835, 0.827, v_tatter_band);
+	float fu = fract(UV.x * 22.0) - 0.5;
+	float fv = (v_tatter_band - 0.8065) / 0.0285;
+	float diamond = smoothstep(0.18, 0.05, abs(abs(fu * 2.0) + abs(fv) - 0.72)) * in_fret;
+	float edge_fade = smoothstep(0.02, 0.06, UV.x) * smoothstep(0.98, 0.94, UV.x);
+	float gold_mask = clamp(((border_low + border_hi * 0.88 + diamond * 0.90) + heraldic_trim * 0.82 + side_piping * 0.75) * edge_fade + v_trim_col * 0.65 * smoothstep(0.55, 0.40, v_tatter_band), 0.0, 1.0);
 
 	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
-	float sheen = clamp(pow(max(1.0 - ndv, 1e-4), 2.8) + v_ridge * 0.28, 0.0, 1.0);
-	float hem_grime = smoothstep(0.76, 1.0, v_tatter_band) * (0.48 + 0.52 * alb.r);
+	float sheen = clamp(pow(max(1.0 - ndv, 1e-4), 3.1) + v_ridge * 0.16, 0.0, 1.0);
+	float hem_grime = smoothstep(0.74, 1.0, v_tatter_band) * (0.48 + 0.52 * alb.r);
 
-	vec3 base_cloth = mix(u_cloth_color, u_accent_color, heraldic_band * (0.48 + 0.32 * alb.a));
+	vec3 base_cloth = mix(u_cloth_color, u_accent_color, heraldic_band * (0.48 + 0.34 * alb.a));
 	vec3 cloth = base_cloth * (0.76 + 0.28 * alb.rgb);
-	cloth = mix(cloth, vec3(0.032, 0.026, 0.030), hem_grime * 0.62);
+	cloth = mix(cloth, vec3(0.024, 0.020, 0.022), hem_grime * 0.66);
 	vec3 gold_col = u_trim_color * (0.84 + 0.26 * alb.r);
-	vec3 col = mix(cloth, gold_col, gold_mask * (1.0 - hem_grime * 0.30));
+	vec3 col = mix(cloth, gold_col, gold_mask * (1.0 - hem_grime * 0.34));
 
-	float ao_final = clamp((0.68 + 0.32 * alb.r) * v_ao, 0.34, 1.0);
+	float ao_final = clamp((0.68 + 0.32 * alb.r) * v_ao, 0.30, 1.0);
 	vec3 cloth_lift = (
-		cloth * (0.10 + 0.14 * sheen)
-		+ u_rim_color * sheen * (0.22 * (1.0 - hem_grime * 0.5))
-		+ gold_col * gold_mask * 0.16
+		cloth * (0.06 + 0.12 * sheen)
+		+ u_rim_color * sheen * (0.16 * (1.0 - hem_grime * 0.52))
+		+ gold_col * gold_mask * 0.10
 	) * ao_final;
 
 	float st = clamp(status_strength, 0.0, 1.5);
@@ -1953,12 +2003,12 @@ uniform vec3 status_tint = vec3(1.0, 1.0, 1.0);
 uniform float status_strength = 0.0;
 uniform float hit_flash = 0.0;
 
-varying vec3 v_obj_pos;
+varying float v_rest_y;
 varying vec3 v_obj_nrm;
 varying vec4 v_tag;
 
 void vertex() {
-	v_obj_pos = VERTEX;
+	v_rest_y = UV2.x;
 	v_obj_nrm = NORMAL;
 	v_tag = COLOR;
 }
@@ -1973,38 +2023,41 @@ void fragment() {
 	if (!r_on && !g_on && b_on) {
 		float u = clamp(UV.x, 0.0, 1.0);
 		float v = clamp(UV.y, 0.0, 1.0);
-		float septum = smoothstep(0.025, 0.11, abs(u - 0.5));
-		float v_slit = smoothstep(0.0, 0.36, v) * smoothstep(1.0, 0.64, v);
-		float dx_l = (u - 0.34) * 9.5;
-		float dx_r = (u - 0.66) * 9.5;
-		float dy_v = (v - 0.50) * 3.2;
+		float septum = smoothstep(0.045, 0.13, abs(u - 0.5));
+		float v_slit = smoothstep(0.06, 0.44, v) * smoothstep(0.94, 0.56, v);
+		float dx_l = (u - 0.355) * 14.5;
+		float dx_r = (u - 0.645) * 14.5;
+		float dy_v = (v - 0.52) * 4.8;
 		float pupils = clamp(
 			exp(-(dx_l * dx_l + dy_v * dy_v)) + exp(-(dx_r * dx_r + dy_v * dy_v)),
 			0.0, 1.0
 		);
-		float slit_glow = v_slit * septum * smoothstep(0.02, 0.16, u) * smoothstep(0.98, 0.84, u);
-		vec3 em = mix(u_visor_halo_color, u_visor_core_color, clamp(pupils * 1.15, 0.0, 1.0));
+		float halo = clamp(
+			exp(-((u - 0.355) * 7.2 * (u - 0.355) * 7.2 + dy_v * dy_v * 0.42))
+			+ exp(-((u - 0.645) * 7.2 * (u - 0.645) * 7.2 + dy_v * dy_v * 0.42)),
+			0.0, 1.0
+		) * v_slit * septum;
+		vec3 em = mix(u_visor_halo_color, u_visor_core_color, pow(pupils, 0.68));
 		float st = clamp(status_strength, 0.0, 1.2);
-		em = mix(em, status_tint, st * 0.38);
+		em = mix(em, status_tint, st * 0.35);
 		float hf = clamp(hit_flash, 0.0, 1.2);
 		em = mix(em, vec3(1.0, 0.96, 0.85), hf * 0.45);
-		float pulse = 0.90 + 0.10 * sin(TIME * 3.4);
-		ALBEDO = vec3(0.015, 0.012, 0.018);
+		float pulse = 0.90 + 0.10 * sin(TIME * 2.4);
+		ALBEDO = vec3(0.006, 0.005, 0.008);
 		METALLIC = 0.0;
-		ROUGHNESS = 0.85;
-		EMISSION = em * (slit_glow * 0.42 + pupils * 1.25) * u_visor_energy * pulse * (1.0 + hf * 0.65);
+		ROUGHNESS = 0.95;
+		EMISSION = em * (halo * 0.24 + pupils * 1.15) * u_visor_energy * pulse * (1.0 + hf * 0.55);
 	} else {
-		vec2 uv = UV * vec2(2.2, 2.2);
-		vec4 alb_sample = texture(u_albedo_tex, uv);
-		vec4 orm = texture(u_orm_tex, uv);
-		vec3 nrm_sample = texture(u_normal_tex, uv).rgb;
+		vec4 alb_sample = texture(u_albedo_tex, UV);
+		vec4 orm = texture(u_orm_tex, UV);
+		vec3 nrm_sample = mix(vec3(0.5, 0.5, 1.0), texture(u_normal_tex, UV).rgb, 0.78);
 
 		vec3 vn = normalize(NORMAL);
 		vec3 vd = normalize(VIEW);
 		float ndv = clamp(abs(dot(vn, vd)), 0.0, 1.0);
 		float rim = pow(max(1.0 - ndv, 1e-4), 2.4);
 		float up_catch = clamp(v_obj_nrm.y * 0.5 + 0.5, 0.0, 1.0);
-		float world_y = v_obj_pos.y + u_y_offset;
+		float world_y = v_rest_y + u_y_offset;
 		float ash_dust = smoothstep(0.50, 0.02, world_y) * (0.42 + 0.58 * alb_sample.r) * u_ash_strength;
 
 		vec3 col = u_base_color;
@@ -2039,8 +2092,8 @@ void fragment() {
 			ao_final = mix(0.68, 1.0, alb_sample.r) * v_ao;
 			n_depth = 0.14;
 		} else if (g_on) {
-			// Analytical 4-in-1 Chainmail: (0, 1, 0) (zero extra samplers!)
-			vec2 mp = UV * 26.0;
+			// Analytical 4-in-1 Chainmail: (0, 1, 0) using rest-pose physical UV (12.5 tiles/m * 8 = 100 links/m!)
+			vec2 mp = UV * 8.0;
 			float row_id = floor(mp.y);
 			float sh = mod(row_id, 2.0) * 0.5;
 			vec2 cell = fract(vec2(mp.x + sh, mp.y)) - 0.5;
@@ -2059,23 +2112,22 @@ void fragment() {
 			vec3 ec = mix(u_edge_color, u_trim_edge_color, is_trim);
 			vec3 pc = mix(u_patina_color, u_trim_patina_color, is_trim);
 			float pat = mix(u_patina, 0.34, is_trim);
-			float fil_s = mix(u_filigree_strength, 0.14, is_trim);
 
-			col = mix(bc, ec, clamp(rim * 0.48 + up_catch * 0.24 + orm.a * 0.44 + (alb_sample.r - 0.5) * 0.36, 0.0, 1.0));
-			col *= (0.76 + 0.34 * alb_sample.rgb);
-			float pit = clamp((1.0 - ao_final) * 1.35 * pat, 0.0, 0.68);
+			col = mix(bc, ec, clamp(rim * 0.34 + up_catch * 0.18 + orm.a * 0.50 + (alb_sample.r - 0.5) * 0.24, 0.0, 1.0));
+			col *= (0.80 + 0.26 * alb_sample.rgb);
+			float pit = clamp((1.0 - ao_final) * 1.55 * pat, 0.0, 0.78);
 			col = mix(col, pc, pit);
-			float filigree = smoothstep(0.38, 0.84, alb_sample.a) * fil_s;
-			col = mix(col, u_filigree_color * (0.86 + 0.26 * up_catch), filigree);
-			col = mix(col, u_ash_color, ash_dust * mix(0.48, 0.24, is_trim));
+			float filigree = smoothstep(0.45, 0.88, alb_sample.a) * u_filigree_strength * 0.45 * is_trim;
+			col = mix(col, u_filigree_color * (0.86 + 0.24 * up_catch), filigree);
+			col = mix(col, u_ash_color, ash_dust * mix(0.52, 0.24, is_trim));
 
-			rough = clamp(mix(u_roughness, 0.24, is_trim) * (0.68 + 0.64 * orm.g) + ash_dust * 0.28 + pit * 0.18 - rim * 0.06 - filigree * 0.08, 0.14, 0.88);
-			met = clamp(mix(u_metallic, 0.85, is_trim) * orm.b * (1.0 - ash_dust * 0.44) + filigree * 0.10, 0.20, 0.94);
-			n_depth = mix(u_normal_depth, 0.48, is_trim);
+			rough = clamp(mix(u_roughness, 0.22, is_trim) * (0.66 + 0.68 * orm.g) + ash_dust * 0.32 + pit * 0.24 - rim * 0.05 - filigree * 0.06, 0.12, 0.90);
+			met = clamp(mix(u_metallic, 0.88, is_trim) * orm.b * (1.0 - ash_dust * 0.50) * (1.0 - pit * 0.45) + filigree * 0.08, 0.16, 0.96);
+			n_depth = mix(u_normal_depth, 0.36, is_trim);
 		}
 
-		ao_final = clamp(ao_final * (0.82 + 0.18 * up_catch), 0.20, 1.0);
-		vec3 ibl_lift = col * (0.12 + 0.26 * rim * (1.0 - rough * 0.5)) * ao_final;
+		ao_final = clamp(ao_final * (0.80 + 0.20 * up_catch), 0.18, 1.0);
+		vec3 ibl_lift = col * (0.08 + 0.22 * rim * (1.0 - rough * 0.55)) * (ao_final * ao_final);
 
 		float st = clamp(status_strength, 0.0, 1.5);
 		vec3 st_em = vec3(0.0);

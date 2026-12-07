@@ -31,6 +31,29 @@ const LOD_GHOST := 0
 const LOD_WEB := 1
 const LOD_HIGH := 2
 
+# Canonical Skeleton3D bone indices (single source of truth locked 1:1 with meshes_3d.gd bone_specs)
+const BONE_PELVIS     := 0
+const BONE_TORSO      := 1
+const BONE_HEAD       := 2
+const BONE_SHOULDER_R := 3
+const BONE_ELBOW_R    := 4
+const BONE_HAND_R     := 5
+const BONE_WEAPON     := 6
+const BONE_SHOULDER_L := 7
+const BONE_ELBOW_L    := 8
+const BONE_HAND_L     := 9
+const BONE_OFFHAND    := 10
+const BONE_HIP_L      := 11
+const BONE_KNEE_L     := 12
+const BONE_FOOT_L     := 13
+const BONE_HIP_R      := 14
+const BONE_KNEE_R     := 15
+const BONE_FOOT_R     := 16
+const BONE_COUNT      := 17
+
+const PHYS_UV_FREQ_PLATE := 3.4
+const PHYS_UV_FREQ_MAIL  := 12.5
+
 const COL_DEFAULT := Color(1.0, 0.0, 0.0, 1.0)
 const BUCKET_NAMES := ["iron", "trim", "mail", "leather", "cloth", "visor"]
 
@@ -321,6 +344,9 @@ static func set_soft_skin_range(
 	bone1_idx: int,
 	primary_weight: float
 ) -> void:
+	if bone1_idx < 0 or bone1_idx >= BONE_COUNT:
+		push_error("knight_geo_utils_3d: invalid bone1_idx %d (must be in 0..%d)" % [bone1_idx, BONE_COUNT - 1])
+		return
 	var vc := (b["v"] as PackedVector3Array).size()
 	var s := clampi(v_start, 0, vc)
 	var e := clampi(v_end, s, vc)
@@ -343,6 +369,9 @@ static func set_soft_skin_vertex(
 	bone1_idx: int,
 	primary_weight: float
 ) -> void:
+	if bone1_idx < 0 or bone1_idx >= BONE_COUNT:
+		push_error("knight_geo_utils_3d: invalid bone1_idx %d (must be in 0..%d)" % [bone1_idx, BONE_COUNT - 1])
+		return
 	var vc := (b["v"] as PackedVector3Array).size()
 	if vi < 0 or vi >= vc:
 		return
@@ -433,13 +462,138 @@ static func append_bucket(dst: Dictionary, src: Dictionary, offset: Vector3 = Ve
 		dst["w0"] = dw0
 
 
+static func _phys_uv_freq_for_tag(tag_key: String) -> float:
+	if tag_key == "iron" or tag_key == "trim":
+		return PHYS_UV_FREQ_PLATE
+	if tag_key == "mail":
+		return PHYS_UV_FREQ_MAIL
+	return 0.0
+
+
+static func normalize_physical_uvs(
+	sv: PackedVector3Array,
+	suv: PackedVector2Array,
+	sidx: PackedInt32Array,
+	tiles_per_meter: float
+) -> PackedVector2Array:
+	# Re-scales per-island UVs to uniform physical rest-pose meters * tiles_per_meter.
+	# Eliminates horizontal stretching on gorgets/faulds/lames/mail sleeves, guarantees
+	# ZERO post-skinning texture swimming or 45-deg triplanar pops, and aligns 1:1 with
+	# compute_tangents() for exact tangent-space normal mapping on Desktop & WebGL2!
+	var svc := sv.size()
+	if svc == 0 or tiles_per_meter <= 0.0 or suv.size() != svc:
+		return suv
+
+	var parent := PackedInt32Array()
+	parent.resize(svc)
+	for i in svc:
+		parent[i] = i
+
+	var ic := sidx.size()
+	var ti := 0
+	while ti + 2 < ic:
+		var a := sidx[ti]
+		var b := sidx[ti + 1]
+		var c := sidx[ti + 2]
+		while parent[a] != a:
+			parent[a] = parent[parent[a]]
+			a = parent[a]
+		while parent[b] != b:
+			parent[b] = parent[parent[b]]
+			b = parent[b]
+		if a != b:
+			parent[b] = a
+		while parent[c] != c:
+			parent[c] = parent[parent[c]]
+			c = parent[c]
+		if a != c:
+			parent[c] = a
+		ti += 3
+
+	for i in svc:
+		var r := i
+		while parent[r] != r:
+			r = parent[r]
+		parent[i] = r
+
+	var sum_u := PackedFloat32Array(); sum_u.resize(svc)
+	var sum_v := PackedFloat32Array(); sum_v.resize(svc)
+	var sum_a := PackedFloat32Array(); sum_a.resize(svc)
+	var min_u := PackedFloat32Array(); min_u.resize(svc)
+	var max_u := PackedFloat32Array(); max_u.resize(svc)
+	for i in svc:
+		min_u[i] = 1e9
+		max_u[i] = -1e9
+
+	for i in svc:
+		var r := parent[i]
+		var ux := suv[i].x
+		if ux < min_u[r]:
+			min_u[r] = ux
+		if ux > max_u[r]:
+			max_u[r] = ux
+
+	ti = 0
+	while ti + 2 < ic:
+		var i0 := sidx[ti]
+		var i1 := sidx[ti + 1]
+		var i2 := sidx[ti + 2]
+		var e1 := sv[i1] - sv[i0]
+		var e2 := sv[i2] - sv[i0]
+		var area := e1.cross(e2).length() * 0.5
+		if area > 1e-10:
+			var w0 := suv[i0]
+			var w1 := suv[i1]
+			var w2 := suv[i2]
+			var du1 := w1.x - w0.x
+			var dv1 := w1.y - w0.y
+			var du2 := w2.x - w0.x
+			var dv2 := w2.y - w0.y
+			var det := du1 * dv2 - du2 * dv1
+			if absf(det) > 1e-8:
+				var inv_d := 1.0 / det
+				var lu := (e1 * dv2 - e2 * dv1).length() * absf(inv_d)
+				var lv := (e2 * du1 - e1 * du2).length() * absf(inv_d)
+				if is_finite(lu) and is_finite(lv) and lu < 20.0 and lv < 20.0:
+					var r := parent[i0]
+					sum_u[r] += lu * area
+					sum_v[r] += lv * area
+					sum_a[r] += area
+		ti += 3
+
+	var scale_u := PackedFloat32Array(); scale_u.resize(svc)
+	var scale_v := PackedFloat32Array(); scale_v.resize(svc)
+	for i in svc:
+		if parent[i] != i:
+			continue
+		var a_tot := sum_a[i]
+		if a_tot > 1e-10:
+			var raw_su := (sum_u[i] / a_tot) * tiles_per_meter
+			var raw_sv := (sum_v[i] / a_tot) * tiles_per_meter
+			# Snap periodic [0..1] U-wrapped rings/lofts to an exact integer tile count for 100% seamless wrap
+			var u_wraps := min_u[i] >= -0.02 and min_u[i] <= 0.02 and max_u[i] >= 0.98 and max_u[i] <= 1.02
+			scale_u[i] = maxf(1.0, round(clampf(raw_su, 0.5, 24.0))) if u_wraps else clampf(raw_su, 0.25, 24.0)
+			scale_v[i] = clampf(raw_sv, 0.08, 24.0)
+		else:
+			scale_u[i] = 1.0
+			scale_v[i] = 1.0
+
+	var out := PackedVector2Array()
+	out.resize(svc)
+	for i in svc:
+		var r := parent[i]
+		out[i] = Vector2(suv[i].x * scale_u[r], suv[i].y * scale_v[r])
+	return out
+
+
 static func build_mesh(
 	verts: PackedVector3Array,
 	norms: PackedVector3Array,
 	uvs: PackedVector2Array,
 	indices: PackedInt32Array,
 	with_tangents: bool = false,
-	colors: PackedColorArray = PackedColorArray()
+	colors: PackedColorArray = PackedColorArray(),
+	uv2s: PackedVector2Array = PackedVector2Array()
 ) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -447,6 +601,8 @@ static func build_mesh(
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if uv2s.size() == verts.size() and verts.size() > 0:
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	if colors.size() == verts.size() and verts.size() > 0:
 		arrays[Mesh.ARRAY_COLOR] = colors
 	if with_tangents and verts.size() > 0:
@@ -461,7 +617,8 @@ static func build_bucket_mesh(
 	b: Dictionary,
 	offset: Vector3 = Vector3.ZERO,
 	with_tangents: bool = true,
-	with_colors: bool = true
+	with_colors: bool = true,
+	phys_uv_freq: float = 0.0
 ) -> ArrayMesh:
 	var v: PackedVector3Array = b["v"]
 	if v.is_empty():
@@ -469,8 +626,16 @@ static func build_bucket_mesh(
 	var v_out := v.duplicate() if offset != Vector3.ZERO else v
 	if offset != Vector3.ZERO:
 		offset_verts(v_out, offset)
+	var uv_out: PackedVector2Array = (
+		normalize_physical_uvs(v, b["uv"], b["idx"], phys_uv_freq)
+		if phys_uv_freq > 0.0 else b["uv"]
+	)
+	var uv2_out := PackedVector2Array()
+	uv2_out.resize(v_out.size())
+	for i in v_out.size():
+		uv2_out[i] = Vector2(v_out[i].y, 0.0)
 	var col_out: PackedColorArray = b["col"] if with_colors else PackedColorArray()
-	return build_mesh(v_out, b["n"], b["uv"], b["idx"], with_tangents, col_out)
+	return build_mesh(v_out, b["n"], uv_out, b["idx"], with_tangents, col_out, uv2_out)
 
 
 static func merge_buckets_to_mesh(
@@ -484,6 +649,7 @@ static func merge_buckets_to_mesh(
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var use_web_tags := not web_tag_map.is_empty()
@@ -497,24 +663,31 @@ static func merge_buckets_to_mesh(
 		if svc == 0:
 			continue
 		var sn: PackedVector3Array = src["n"]
-		var suv: PackedVector2Array = src["uv"]
-		var scol: PackedColorArray = src["col"]
 		var sidx: PackedInt32Array = src["idx"]
+		var phys_freq := 0.0 if weapon_alpha_mode else _phys_uv_freq_for_tag(tag_key)
+		var suv: PackedVector2Array = (
+			normalize_physical_uvs(sv, src["uv"], sidx, phys_freq)
+			if phys_freq > 0.0 else src["uv"]
+		)
+		var scol: PackedColorArray = src["col"]
 		var has_scol := scol.size() == svc
 
 		var base_v := verts.size()
 		verts.resize(base_v + svc)
 		norms.resize(base_v + svc)
 		uvs.resize(base_v + svc)
+		uv2s.resize(base_v + svc)
 		colors.resize(base_v + svc)
 
 		var tag_c: Color = web_tag_map.get(tag_key, Color(0.0, 0.0, 0.0, 1.0)) if use_web_tags else COL_DEFAULT
 		var wp_a := 1.0 if tag_key == "blade" else 0.0
 
 		for i in svc:
-			verts[base_v + i] = (sv[i] + offset) if do_off else sv[i]
+			var vp := (sv[i] + offset) if do_off else sv[i]
+			verts[base_v + i] = vp
 			norms[base_v + i] = sn[i]
 			uvs[base_v + i] = suv[i]
+			uv2s[base_v + i] = Vector2(vp.y, 0.0)
 			var c_in := scol[i] if has_scol else COL_DEFAULT
 			if weapon_alpha_mode:
 				colors[base_v + i] = Color(c_in.r, c_in.g, c_in.b, wp_a)
@@ -529,7 +702,7 @@ static func merge_buckets_to_mesh(
 		for i in sic:
 			indices[base_i + i] = base_v + sidx[i]
 
-	return build_mesh(verts, norms, uvs, indices, with_tangents, colors)
+	return build_mesh(verts, norms, uvs, indices, with_tangents, colors, uv2s)
 
 
 static func merge_buckets_to_skinned_arrays(
@@ -539,9 +712,11 @@ static func merge_buckets_to_skinned_arrays(
 ) -> ArrayMesh:
 	# entries: Array of [bucket: Dictionary, bone_idx: int, tag_key: String]
 	# Supports rigid 1-bone AND soft 2-bone skinning (via bucket["b1"] / bucket["w0"]).
+	# Encodes rest-pose height in UV2.x and world-scale physical UVs for iron/trim/mail!
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var bones := PackedInt32Array()
@@ -557,9 +732,13 @@ static func merge_buckets_to_skinned_arrays(
 		if svc == 0:
 			continue
 		var sn: PackedVector3Array = src["n"]
-		var suv: PackedVector2Array = src["uv"]
-		var scol: PackedColorArray = src["col"]
 		var sidx: PackedInt32Array = src["idx"]
+		var phys_freq := _phys_uv_freq_for_tag(tag_key)
+		var suv: PackedVector2Array = (
+			normalize_physical_uvs(sv, src["uv"], sidx, phys_freq)
+			if phys_freq > 0.0 else src["uv"]
+		)
+		var scol: PackedColorArray = src["col"]
 		var sb1: PackedInt32Array = src["b1"]
 		var sw0: PackedFloat32Array = src["w0"]
 		var has_scol := scol.size() == svc
@@ -569,6 +748,7 @@ static func merge_buckets_to_skinned_arrays(
 		verts.resize(base_v + svc)
 		norms.resize(base_v + svc)
 		uvs.resize(base_v + svc)
+		uv2s.resize(base_v + svc)
 		colors.resize(base_v + svc)
 
 		var tag_c: Color = web_tag_map.get(tag_key, Color(0.0, 0.0, 0.0, 1.0)) if use_web_tags else COL_DEFAULT
@@ -576,6 +756,7 @@ static func merge_buckets_to_skinned_arrays(
 			verts[base_v + i] = sv[i]
 			norms[base_v + i] = sn[i]
 			uvs[base_v + i] = suv[i]
+			uv2s[base_v + i] = Vector2(sv[i].y, 0.0)
 			var c_in := scol[i] if has_scol else COL_DEFAULT
 			if use_web_tags:
 				colors[base_v + i] = Color(tag_c.r, tag_c.g, tag_c.b, clampf(c_in.r, 0.3, 1.0))
@@ -618,6 +799,7 @@ static func merge_buckets_to_skinned_arrays(
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	arrays[Mesh.ARRAY_BONES] = bones
@@ -1484,22 +1666,119 @@ static func append_medallion(
 	col: Color = Color(0.98, 0.80, 0.92, 1.0),
 	sides: int = 4
 ) -> void:
-	# Oriented beveled Gothic diamond / octagonal brooch or shield boss facing +ax_out
+	# Museum-grade multi-tiered chased Gothic brooch / rosette / diamond cabochon facing +ax_out.
+	# Eliminates raw low-poly PS1 flat pyramids with a recessed flanged bezel, stepped shoulder,
+	# and smooth-shaded domed crown (keeping 4-sided Gothic lozenge crisp when sides == 4).
 	var out_n := ax_out.normalized()
 	var up_n := (ax_up - out_n * out_n.dot(ax_up)).normalized()
 	if up_n.length_squared() < 1e-8:
 		var fr := ortho_frame_from_up(out_n)
 		up_n = fr[0]
-	# Advancing along +out_n: right-handed requires ax_x.cross(out_n) == ax_z.
-	# Let ax_z = up_n, then ax_x = out_n.cross(up_n) -> ax_x.cross(out_n) == +up_n!
 	var ax_x := out_n.cross(up_n).normalized()
 	var ax_z := ax_x.cross(out_n).normalized()
-	var r0 := ellipse_ring(center - out_n * (half_d * 0.35), ax_x, ax_z, half_w, half_h, sides)
-	var r1 := ellipse_ring(center + out_n * (half_d * 0.55), ax_x, ax_z, half_w * 0.62, half_h * 0.62, sides)
-	var base_c := col_v(0.62, 0.25, col.b * 0.6, 1.0)
-	var crown_c := col_v(1.0, maxf(col.g, 0.85), col.b, 1.0)
-	append_loft(b, [r0, r1], [0.0, 0.72], false, true, true,
-		center - out_n * (half_d * 0.55), center + out_n * half_d, crown_c, [base_c, crown_c])
+
+	var eff_sides := maxi(4, sides)
+	var use_smooth := eff_sides >= 6
+
+	var base_c := col_v(0.46, 0.18, col.b * 0.55, 1.0)
+	var rim_c := col_v(0.94, maxf(col.g, 0.78), col.b, 1.0)
+	var groove_c := col_v(0.58, 0.30, col.b * 0.70, 1.0)
+	var crown_c := col_v(1.0, maxf(col.g, 0.90), col.b, 1.0)
+	if eff_sides >= 8:
+		# High-LOD multi-tier chased bezel profile: flanged base -> recessed groove -> shoulder -> domed cabochon
+		var r0 := ellipse_ring(center - out_n * (half_d * 0.28), ax_x, ax_z, half_w * 1.04, half_h * 1.04, eff_sides)
+		var r1 := ellipse_ring(center + out_n * (half_d * 0.14), ax_x, ax_z, half_w * 0.92, half_h * 0.92, eff_sides)
+		var r2 := ellipse_ring(center + out_n * (half_d * 0.30), ax_x, ax_z, half_w * 0.74, half_h * 0.74, eff_sides)
+		var r3 := ellipse_ring(center + out_n * (half_d * 0.74), ax_x, ax_z, half_w * 0.42, half_h * 0.42, eff_sides)
+		append_loft(b, [r0, r1, r2, r3], [0.0, 0.26, 0.48, 0.80], use_smooth, true, true,
+			center - out_n * (half_d * 0.45), center + out_n * half_d, crown_c,
+			[base_c, rim_c, groove_c, crown_c])
+	else:
+		# Compact Web/Ghost/4-sided lozenge profile honoring caller's low-LOD `sides` budget
+		var r0 := ellipse_ring(center - out_n * (half_d * 0.26), ax_x, ax_z, half_w * 1.02, half_h * 1.02, eff_sides)
+		var r1 := ellipse_ring(center + out_n * (half_d * 0.22), ax_x, ax_z, half_w * 0.84, half_h * 0.84, eff_sides)
+		var r2 := ellipse_ring(center + out_n * (half_d * 0.70), ax_x, ax_z, half_w * 0.44, half_h * 0.44, eff_sides)
+		append_loft(b, [r0, r1, r2], [0.0, 0.38, 0.78], use_smooth, true, true,
+			center - out_n * (half_d * 0.42), center + out_n * half_d, crown_c,
+			[base_c, rim_c, crown_c])
+
+
+static func append_soft_joint_sleeve(
+	b: Dictionary,
+	p0: Vector3,
+	p1: Vector3,
+	r0_x: float,
+	r0_z: float,
+	r_mid_x: float,
+	r_mid_z: float,
+	r1_x: float,
+	r1_z: float,
+	sides: int,
+	bone1_idx: int,
+	w0_start: float,
+	w0_end: float,
+	col_end: Color = Color(0.42, 0.02, 0.0, 1.0),
+	col_mid: Color = Color(0.68, 0.06, 0.0, 1.0),
+	p_mid = null
+) -> void:
+	# Continuous 5-ring 2-bone soft-skinned under-armor chainmail/gambeson joint sleeve.
+	# Supports optional quadratic Bezier midpoint `p_mid` (passes exactly through `p_mid` at t=0.5)
+	# with parallel-transported ring frames so pre-bent elbows & knees hug anatomy with zero chord shortcut!
+	if sides < 3:
+		return
+	var diff := p1 - p0
+	if diff.length_squared() < 1e-8:
+		return
+	var use_curve := p_mid is Vector3
+	var p_ctrl: Vector3 = (p_mid as Vector3) * 2.0 - (p0 + p1) * 0.5 if use_curve else (p0 + p1) * 0.5
+	var t0_vec := (p_ctrl - p0) if use_curve else diff
+	if t0_vec.length_squared() < 1e-8:
+		t0_vec = diff
+	var fr := ortho_frame_from_up(t0_vec.normalized())
+	var cur_x: Vector3 = fr[0]
+	var cur_y: Vector3 = fr[1]
+	var cur_z: Vector3 = fr[2]
+	var n_rings := 5
+	var rings: Array = []
+	var uv_vs: Array[float] = []
+	var rcols: Array = []
+	var weights: Array[float] = []
+	for k in n_rings:
+		var t := float(k) / float(n_rings - 1)
+		var pt: Vector3
+		if use_curve:
+			var it := 1.0 - t
+			pt = p0 * (it * it) + p_ctrl * (2.0 * it * t) + p1 * (t * t)
+			var tang := (p_ctrl - p0) * (2.0 * it) + (p1 - p_ctrl) * (2.0 * t)
+			if tang.length_squared() > 1e-10:
+				tang = tang.normalized()
+				var rot_axis := cur_y.cross(tang)
+				var sin_a := rot_axis.length()
+				if sin_a > 1e-6:
+					var cos_a := clampf(cur_y.dot(tang), -1.0, 1.0)
+					var q := Quaternion(rot_axis / sin_a, atan2(sin_a, cos_a))
+					cur_x = (q * cur_x).normalized()
+					cur_y = tang
+					cur_z = cur_x.cross(cur_y).normalized()
+					cur_x = cur_y.cross(cur_z).normalized()
+		else:
+			pt = p0.lerp(p1, t)
+		var belly := sin(t * PI)
+		var rx := lerpf(r0_x, r1_x, t) * (1.0 - 0.5 * belly) + r_mid_x * (0.5 * belly)
+		var rz := lerpf(r0_z, r1_z, t) * (1.0 - 0.5 * belly) + r_mid_z * (0.5 * belly)
+		rings.append(ellipse_ring(pt, cur_x, cur_z, rx, rz, sides))
+		uv_vs.append(t)
+		rcols.append(col_end.lerp(col_mid, belly))
+		var st := t * t * (3.0 - 2.0 * t)
+		weights.append(clampf(lerpf(w0_start, w0_end, st), 0.0, 1.0))
+
+	var v_start := (b["v"] as PackedVector3Array).size()
+	append_loft(b, rings, uv_vs, true, false, false, null, null, col_mid, rcols)
+	var stride := sides + 1
+	for k in n_rings:
+		var wk := weights[k]
+		if wk < 0.999:
+			set_soft_skin_range(b, v_start + k * stride, v_start + (k + 1) * stride, bone1_idx, wk)
 
 
 static func append_diamond_medallion(
