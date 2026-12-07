@@ -120,20 +120,97 @@
 <main id="grid"></main>
 <p class="empty" id="none" hidden>No relic matches that query. Try fire, slash, frost, or loop.</p>
 
-<dialog class="detail" id="detail" aria-labelledby="d-name">
-  <div class="sheet">
+<dialog class="detail" id="detail" closedby="any" aria-labelledby="d-name">
+  <div class="sheet" id="d-sheet-wrap">
     <div class="stage-col">
-      <div class="big">
-        <canvas id="big"></canvas>
+      <div class="big" id="d-stage">
+        <div class="stage-viewport" id="d-viewport">
+          <canvas id="big"></canvas>
+        </div>
+        <canvas class="stage-overlay" id="big-overlay" aria-hidden="true"></canvas>
         <iframe id="d-godot" title="Godot 2D render" hidden></iframe>
         <iframe id="d-godot3d" title="Godot 4.7 3D Boss Arena" allow="fullscreen" hidden></iframe>
         <div class="stage-actions">
+          <span class="stage-nav" role="group" aria-label="Browse effects">
+            <button class="stage-btn" id="d-prev" type="button" title="Previous effect [Shift+← or J]" aria-label="Previous effect">‹</button>
+            <button class="stage-btn" id="d-next" type="button" title="Next effect [Shift+→ or K]" aria-label="Next effect">›</button>
+          </span>
           <a class="stage-fs" id="d-fullscreen" href="godot3d/" target="_blank" rel="noopener" hidden>full arena ↗</a>
           <button class="stage-share" id="d-share" type="button" title="Copy canonical shareable 3D Boss Arena link" hidden>share 3d link</button>
         </div>
-        <span class="orbit-hint" id="d-orbit-hint" hidden>drag to orbit · wheel to zoom</span>
-        <button class="close" id="d-close" type="button">close</button>
+        <div class="stage-top-right">
+          <button class="stage-btn" id="d-expand" type="button" aria-pressed="false" title="Toggle theater wide stage [F]" aria-label="Toggle wide stage">⤢</button>
+          <button class="stage-btn" id="d-help-btn" type="button" aria-pressed="false" title="Canvas controls &amp; shortcuts [?]" aria-label="Show canvas shortcuts">?</button>
+          <button class="close" id="d-close" type="button">close</button>
+        </div>
+        <span class="orbit-hint" id="d-orbit-hint" hidden>drag to orbit · right/shift-drag pan · wheel zoom · alt+click cast</span>
+        <div class="hud-readout" id="d-hud-readout" hidden aria-live="polite"></div>
+        <div class="shortcuts-pop" id="d-shortcuts" role="region" aria-label="Canvas keyboard shortcuts" hidden>
+          <div class="shortcuts-head">
+            <strong>Canvas Controls</strong>
+            <button class="stage-btn" id="d-help-close" type="button" aria-label="Close shortcuts">✕</button>
+          </div>
+          <div class="shortcuts-grid">
+            <div><kbd>Space</kbd> Play / Pause</div>
+            <div><kbd>,</kbd> <kbd>.</kbd> Frame Step ±1</div>
+            <div><kbd>R</kbd> Replay Effect</div>
+            <div><kbd>J</kbd> <kbd>K</kbd> Prev / Next FX</div>
+            <div><kbd>F</kbd> Theater Stage</div>
+            <div><kbd>1</kbd>–<kbd>5</kbd> 3D Cam Presets</div>
+            <div><kbd>0</kbd> Reset View / Cam</div>
+            <div><kbd>O</kbd> 3D Turntable Orbit</div>
+            <div><kbd>G</kbd> 3D Cast / 2D Grid</div>
+            <div><kbd>I</kbd> 2D Pixel Inspector</div>
+            <div><kbd>Alt+Click</kbd> Cast on 3D Floor</div>
+            <div><kbd>Click</kbd> Multi-Cast on 2D</div>
+            <div><kbd>Wheel</kbd> Smooth Zoom</div>
+            <div><kbd>Dbl-Click</kbd> Focus / Reset</div>
+          </div>
+        </div>
       </div>
+
+      <div class="stage-dock" id="d-dock">
+        <div class="stage-timeline" role="group" aria-label="Playback timeline">
+          <button class="dock-btn dock-icon" id="d-t-play" type="button" aria-pressed="true" title="Play / Pause [Space]" aria-label="Pause">❚❚</button>
+          <button class="dock-btn dock-icon" id="d-step-prev" type="button" title="Previous frame [,]" aria-label="Previous frame">‹|</button>
+          <button class="dock-btn dock-icon" id="d-step-next" type="button" title="Next frame [.]" aria-label="Next frame">|›</button>
+          <div class="scrub-wrap">
+            <div class="scrub-markers" id="d-scrub-markers" aria-hidden="true"></div>
+            <input class="scrub-slider" id="d-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Effect timeline">
+          </div>
+          <span class="timecode" id="d-timecode">F 0/0 · 0.00s</span>
+        </div>
+
+        <div class="stage-toolbar" id="d-tools-3d" role="toolbar" aria-label="3D camera and arena tools" hidden>
+          <span class="toolbar-label">cam</span>
+          <button class="dock-btn is-on" type="button" data-cam-preset="default" aria-pressed="true" title="Duel framing [1]">duel</button>
+          <button class="dock-btn" type="button" data-cam-preset="caster" aria-pressed="false" title="Tarnished Knight close-up [2]">knight</button>
+          <button class="dock-btn" type="button" data-cam-preset="enemy" aria-pressed="false" title="Crucible Knight close-up [3]">boss</button>
+          <button class="dock-btn" type="button" data-cam-preset="low" aria-pressed="false" title="Low heroic angle [4]">low</button>
+          <button class="dock-btn" type="button" data-cam-preset="top" aria-pressed="false" title="Overhead tactical view [5]">top</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button class="dock-btn" id="d-turntable" type="button" aria-pressed="false" title="360° smooth turntable orbit [O]">orbit</button>
+          <button class="dock-btn" id="d-cast3d" type="button" aria-pressed="false" title="Click anywhere on 3D arena floor to cast [G]">floor cast</button>
+        </div>
+
+        <div class="stage-toolbar" id="d-tools-2d" role="toolbar" aria-label="2D canvas inspection tools" hidden>
+          <span class="toolbar-label">view</span>
+          <button class="dock-btn dock-icon" id="d-zoom-out" type="button" title="Zoom out [-]" aria-label="Zoom out">−</button>
+          <button class="dock-btn" id="d-zoom-reset" type="button" title="Reset zoom &amp; pan [0]">1.0×</button>
+          <button class="dock-btn dock-icon" id="d-zoom-in" type="button" title="Zoom in [+]" aria-label="Zoom in">+</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button class="dock-btn" id="d-grid" type="button" aria-pressed="false" title="Toggle pixel grid &amp; origin crosshair [G]">grid</button>
+          <button class="dock-btn" id="d-inspect" type="button" aria-pressed="false" title="Toggle pixel RGBA inspector &amp; color copy [I]">inspect</button>
+          <button class="dock-btn is-on" id="d-cast2d" type="button" aria-pressed="true" title="Click anywhere on 2D canvas to cast live bursts [X]">click-cast</button>
+          <button class="dock-btn" id="d-clear-casts" type="button" title="Clear spawned bursts" hidden>clear</button>
+        </div>
+
+        <div class="stage-toolbar" id="d-tools-g2" role="status" hidden>
+          <span class="toolbar-label">godot 2d</span>
+          <span class="toolbar-note">Timeline scrub &amp; frame stepping synced to live Godot 2D Web canvas</span>
+        </div>
+      </div>
+
       <p class="engine-note" id="d-engine-note" hidden></p>
     </div>
     <div class="info">

@@ -15,6 +15,9 @@ const LABEL_H := 18.0
 
 var _camera: Camera2D
 var _drag := false
+var _cam_pos_goal := Vector2(ROW_WIDTH / 2.0, 300.0)
+var _cam_zoom_goal := 1.0
+var _cam_vel := Vector2.ZERO
 var _tiles: Array = []
 var _viewer_ids: Array = []
 var _viewer_at := 0
@@ -128,6 +131,8 @@ func _build_grid(ids: Array) -> void:
 	add_child(_camera)
 	_camera.make_current()
 	_camera.position = Vector2(ROW_WIDTH / 2.0, 300)
+	_cam_pos_goal = _camera.position
+	_cam_zoom_goal = 1.0
 	print("pixelfx demo: %d built of %d, %d missing" % [layout.size(), ids.size(), missing.size()])
 	if DisplayServer.get_name() == "headless":
 		get_tree().quit(0 if layout.size() == ids.size() else 1)
@@ -655,6 +660,62 @@ func _apply_cmd(cmd: Dictionary) -> void:
 			_rec_clip = null
 			_viewer_step_acc = 0.0
 			_viewer_need_render = true
+	if cmd.has("seek"):
+		_scrub_viewer(float(cmd["seek"]))
+	elif cmd.has("step_frames"):
+		_step_viewer_frames(int(cmd["step_frames"]))
+
+func _scrub_viewer(t_sec: float) -> void:
+	var player = _viewer_player
+	if player == null:
+		return
+	_viewer_playing = false
+	player.playing = false
+	var t := maxf(0.0, t_sec)
+	if player._clip != null:
+		var clip = player._clip
+		var dur := maxf(0.05, float(clip.duration))
+		var tc := fposmod(t, dur) if clip.loop else clampf(t, 0.0, dur)
+		player._clock = tc
+		if clip.frames.size() > 0:
+			var fi := clampi(int(floor(tc * maxf(1.0, float(clip.fps)))), 0, clip.frames.size() - 1)
+			player._shown = fi
+			player._sprite.texture = clip.frames[fi]
+		return
+	_rec_clip = null
+	player.restart()
+	player.playing = false
+	var step := 1.0 / maxf(1.0, _viewer_fps)
+	var n := clampi(int(round(t * _viewer_fps)), 0, 360)
+	if _viewer_acted and player._act != null:
+		for _i in n:
+			if player._act.done():
+				break
+			player._act.update(step)
+			player._elapsed += step
+		player._render()
+	elif not _viewer_acted and player._fx != null:
+		for _i in n:
+			if player._fx.done():
+				break
+			player._fx.update(step)
+		player._render()
+	_viewer_step_acc = 0.0
+	_viewer_need_render = false
+
+func _step_viewer_frames(delta_frames: int) -> void:
+	var player = _viewer_player
+	if player == null:
+		return
+	var step := 1.0 / maxf(1.0, _viewer_fps)
+	var cur_t := 0.0
+	if player._clip != null:
+		cur_t = float(player._clock)
+	elif _viewer_acted:
+		cur_t = float(player._elapsed)
+	elif player._fx != null:
+		cur_t = float(player._fx.t)
+	_scrub_viewer(maxf(0.0, cur_t + float(delta_frames) * step))
 
 func _apply_viewer() -> void:
 	var player = _viewer_player
@@ -771,17 +832,47 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN):
 		pan.y += 1
 	if pan != Vector2.ZERO:
-		_camera.position += pan * 600.0 * delta / _camera.zoom.x
+		_cam_pos_goal += pan * 600.0 * delta / maxf(0.25, _cam_zoom_goal)
+		_cam_vel = Vector2.ZERO
+	elif not _drag and _cam_vel.length_squared() > 1.0:
+		_cam_pos_goal += _cam_vel * delta
+		_cam_vel *= exp(-delta * 8.0)
+	if _camera != null:
+		var a := 1.0 - exp(-delta * 16.0)
+		_camera.position = _camera.position.lerp(_cam_pos_goal, a)
+		var z := lerpf(_camera.zoom.x, _cam_zoom_goal, a)
+		_camera.zoom = Vector2(z, z)
+
+func _zoom_grid_at(factor: float, mouse_vp: Vector2) -> void:
+	if _camera == null:
+		return
+	var vp_sz := get_viewport().get_visible_rect().size
+	var offset_vp := mouse_vp - vp_sz * 0.5
+	var prev_z := _cam_zoom_goal
+	var next_z := clampf(prev_z * factor, 0.35, 8.0)
+	# Keep the world point directly under the cursor anchored while zooming
+	_cam_pos_goal += offset_vp * (1.0 / prev_z - 1.0 / next_z)
+	_cam_zoom_goal = next_z
+	_cam_vel = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
 	var viewer := not _viewer_ids.is_empty()
 	if viewer and _viewer_once:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and viewer:
-		if event.keycode == KEY_RIGHT or event.keycode == KEY_SPACE:
-			_next_viewer()
-		elif event.keycode == KEY_LEFT:
-			_next_viewer(-1)
+	if event is InputEventKey and event.pressed and not event.echo:
+		if viewer:
+			if event.keycode == KEY_RIGHT or event.keycode == KEY_SPACE:
+				_next_viewer()
+			elif event.keycode == KEY_LEFT:
+				_next_viewer(-1)
+		elif event.keycode == KEY_0 or event.keycode == KEY_HOME:
+			_cam_pos_goal = Vector2(ROW_WIDTH / 2.0, 300.0)
+			_cam_zoom_goal = 1.0
+			_cam_vel = Vector2.ZERO
+	elif event is InputEventMagnifyGesture and not viewer:
+		_zoom_grid_at(clampf(float(event.factor), 0.72, 1.38), event.position)
+	elif event is InputEventPanGesture and not viewer:
+		_cam_pos_goal += event.delta * 24.0 / maxf(0.25, _cam_zoom_goal)
 	elif event is InputEventMouseButton:
 		if viewer:
 			if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -795,9 +886,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_drag = event.pressed
+			if event.pressed:
+				_cam_vel = Vector2.ZERO
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_camera.zoom = (_camera.zoom * 1.15).clamp(Vector2.ONE * 0.4, Vector2.ONE * 6.0)
+			_zoom_grid_at(1.16, event.position)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_camera.zoom = (_camera.zoom / 1.15).clamp(Vector2.ONE * 0.4, Vector2.ONE * 6.0)
+			_zoom_grid_at(1.0 / 1.16, event.position)
 	elif event is InputEventMouseMotion and _drag and not viewer:
-		_camera.position -= event.relative / _camera.zoom
+		var ev_rel: Vector2 = event.relative
+		var delta_world: Vector2 = -ev_rel / maxf(0.25, _cam_zoom_goal)
+		_cam_pos_goal += delta_world
+		_cam_vel = delta_world * 24.0

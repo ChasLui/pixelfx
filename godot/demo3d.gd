@@ -209,8 +209,34 @@ var _cam_yaw: float = 0.42
 var _cam_pitch: float = 0.28
 var _cam_dist: float = 7.4
 var _cam_target: Vector3 = Vector3(1.1, 1.15, 0.0)
+var _cam_yaw_goal: float = 0.42
+var _cam_pitch_goal: float = 0.28
+var _cam_dist_goal: float = 7.4
+var _cam_target_goal: Vector3 = Vector3(1.1, 1.15, 0.0)
+var _cam_yaw_vel: float = 0.0
+var _cam_pitch_vel: float = 0.0
+var _cam_preset: String = "default"
+var _cam_turntable: bool = false
 var _dragging: bool = false
 var _panning: bool = false
+var _mouse_down_pos: Vector2 = Vector2.ZERO
+var _mouse_down_ms: int = 0
+var _mouse_moved: bool = false
+var _last_click_ms: int = 0
+var _last_click_pos: Vector2 = Vector2.ZERO
+var _last_hover_pos: Vector2 = Vector2.ZERO
+var _has_hover: bool = false
+var _cast_mode: bool = false
+var _user_cast_handles: Array[int] = []
+var _cast_reticle: Node3D = null
+var _cast_reticle_mat: StandardMaterial3D = null
+var _cast_reticle_pos: Vector3 = Vector3.ZERO
+var _cast_reticle_valid: bool = false
+var _cast_reticle_pulse: float = 0.0
+var _hud_user_hidden: bool = false
+var _hud_scrubber: HSlider = null
+var _hud_time_lbl: Label = null
+var _hud_scrub_syncing: bool = false
 var _touch_points: Dictionary = {}
 var _touch_prev_pinch: float = 0.0
 var _touch_prev_mid: Vector2 = Vector2.ZERO
@@ -317,6 +343,7 @@ func _ready() -> void:
 	_build_dummies()
 	_build_weapon_trails()
 	_build_ghost_pool()
+	_build_cast_reticle()
 	_apply_knights_visibility()
 	_build_camera()
 	_build_manager()
@@ -718,7 +745,7 @@ func _refresh_web_mobile_ui() -> void:
 			want_mobile = int(probe) != 0 if probe != null else false
 	_web_mobile_ui = want_mobile
 	if _hud_layer != null:
-		_hud_layer.visible = not _web_mobile_ui
+		_hud_layer.visible = (not _web_mobile_ui) and (not _hud_user_hidden)
 	_push_web_state(false)
 
 
@@ -733,11 +760,13 @@ func _on_viewport_resized() -> void:
 
 
 func _push_web_state(force_catalog: bool = false) -> void:
-	if not OS.has_feature("web") or _web_embed or _capture_mode:
+	if not OS.has_feature("web") or _capture_mode:
 		return
 	var pst: Dictionary = _phys_last_stats if not _phys_last_stats.is_empty() else (_phys3d.get_stats() if _phys3d != null else {})
 	var ist: Dictionary = _intel_last_stats if not _intel_last_stats.is_empty() else (_intel3d.get_stats() if _intel3d != null else {})
 	var theme_str := str(_cur_meta.get("theme", ""))
+	var t_display := fposmod(_cur_fx_elapsed, _cur_duration) if (_cur_loop and _cur_duration > 0.0) else clampf(_cur_fx_elapsed, 0.0, _cur_duration)
+	var prog := clampf(t_display / maxf(0.001, _cur_duration), 0.0, 1.0)
 	var payload := {
 		"idx": _cur_idx,
 		"num": _cur_idx + 1,
@@ -745,7 +774,11 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"id": _cur_fx_id,
 		"cat": _cur_fx_cat,
 		"theme": theme_str,
+		"t": snappedf(t_display, 0.001),
 		"dur": snappedf(_cur_duration, 0.01),
+		"hit_time": snappedf(_cur_hit_time, 0.001),
+		"progress": snappedf(prog, 0.001),
+		"speed": snappedf(_web_speed, 0.01),
 		"loop": _cur_loop,
 		"act": _cur_act_name,
 		"phys": _phys_enabled,
@@ -756,6 +789,9 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"intel_hits": int(ist.get("intercept_hits", 0)),
 		"intel_evasions": int(ist.get("evasions_total", 0)),
 		"actcam": _act_cam_enabled,
+		"cam_preset": _cam_preset,
+		"turntable": _cam_turntable,
+		"cast_mode": _cast_mode,
 		"stress": _stress_mode,
 		"knights": _web_knights,
 		"playing": _web_playing,
@@ -771,10 +807,11 @@ func _push_web_state(force_catalog: bool = false) -> void:
 		"cnt": int(pst.get("contacts_total", 0)),
 		"field": str(pst.get("field_kind", "none")),
 		"query": _build_share_query(),
+		"cmd_seq": _web_cmd_seq,
 		"mobile_ui": _web_mobile_ui,
 		"ui_mode": _web_ui_mode,
 	}
-	if (force_catalog or not _web_catalog_pushed) and not _ids.is_empty():
+	if not _web_embed and (force_catalog or not _web_catalog_pushed) and not _ids.is_empty():
 		_web_catalog_pushed = true
 		payload["ids"] = _ids
 		payload["categories"] = _categories
@@ -843,6 +880,12 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 		_set_intel_enabled(bool(cmd["intel"]))
 	if cmd.has("declip"):
 		_set_declip_enabled(bool(cmd["declip"]))
+	if cmd.has("turntable"):
+		_set_turntable(bool(cmd["turntable"]), false)
+	if cmd.has("cast_mode"):
+		_set_cast_mode(bool(cmd["cast_mode"]), false)
+	if cmd.has("cam_preset"):
+		_apply_camera_preset(str(cmd["cam_preset"]), false)
 	if cmd.has("seed"):
 		var new_seed := int(cmd["seed"])
 		if new_seed != _web_seed:
@@ -880,19 +923,35 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 				else:
 					_play_index(_cur_idx, false)
 				return
+			"toggle_play":
+				_toggle_playing()
+				return
+			"cycle_speed":
+				_cycle_speed()
+				return
+			"toggle_turntable":
+				_set_turntable(not _cam_turntable, true)
+				return
+			"toggle_cast":
+				_set_cast_mode(not _cast_mode, true)
+				return
+			"cycle_cam_preset":
+				_cycle_camera_preset()
+				return
+			"step_prev":
+				_step_frames(-1)
+				return
+			"step_next":
+				_step_frames(1)
+				return
+			"clear_casts":
+				_clear_user_casts()
+				return
 			"cycle_cat":
 				_cycle_category()
 				return
 			"reset_cam":
-				if _stress_mode:
-					var is_web_cam := OS.has_feature("web")
-					_cam_target = Vector3(0.0, 1.8, 0.0)
-					_cam_dist = 18.5 if is_web_cam else 31.5
-					_cam_pitch = 0.42 if is_web_cam else 0.46
-					_cam_yaw = 0.35
-					_update_camera_transform(0.0)
-				else:
-					_frame_for_effect(_cur_fx_id)
+				_apply_camera_preset("default", false)
 				return
 			"share":
 				_copy_share_link()
@@ -923,6 +982,16 @@ func _apply_web_cmd(cmd: Dictionary) -> void:
 			if new_idx >= 0 and (new_idx != _cur_idx or _stress_mode):
 				_play_index(new_idx, true)
 				return
+
+	if cmd.has("seek"):
+		_scrub_to(float(cmd["seek"]))
+		return
+	if cmd.has("seek_norm"):
+		_scrub_to(clampf(float(cmd["seek_norm"]), 0.0, 1.0) * _cur_duration)
+		return
+	if cmd.has("step_frames"):
+		_step_frames(int(cmd["step_frames"]))
+		return
 
 	var want_restart := bool(cmd.get("restart", false))
 	if want_restart:
@@ -5055,6 +5124,403 @@ func _update_action_camera_offsets(ev, dt_wall: float, snap: bool = false) -> vo
 	_act_cam_target_off = _act_cam_target_off.lerp(Vector3.ZERO, damp)
 
 
+func _build_cast_reticle() -> void:
+	if _capture_mode or is_instance_valid(_cast_reticle):
+		return
+	var root := Node3D.new()
+	root.name = "FloorCastReticle"
+	root.visible = false
+	add_child(root)
+
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idxs := PackedInt32Array()
+	var ring_radii := [Vector2(0.46, 0.52), Vector2(0.18, 0.22)]
+	var segs := 36
+	for rr in ring_radii:
+		var r0: float = rr.x
+		var r1: float = rr.y
+		var base := verts.size()
+		for i in segs:
+			var a := float(i) / float(segs) * TAU
+			var ca := cos(a)
+			var sa := sin(a)
+			verts.append(Vector3(ca * r0, 0.025, sa * r0))
+			verts.append(Vector3(ca * r1, 0.025, sa * r1))
+			norms.append(Vector3.UP)
+			norms.append(Vector3.UP)
+		for i in segs:
+			var i0 := base + i * 2
+			var i1 := base + ((i + 1) % segs) * 2
+			idxs.append(i0)
+			idxs.append(i1)
+			idxs.append(i0 + 1)
+			idxs.append(i0 + 1)
+			idxs.append(i1)
+			idxs.append(i1 + 1)
+
+	# 4 cardinal rune ticks
+	for k in 4:
+		var a := float(k) * PI * 0.5
+		var ca := cos(a)
+		var sa := sin(a)
+		var px := -sa * 0.032
+		var pz := ca * 0.032
+		var b := verts.size()
+		verts.append(Vector3(ca * 0.30 - px, 0.028, sa * 0.30 - pz))
+		verts.append(Vector3(ca * 0.30 + px, 0.028, sa * 0.30 + pz))
+		verts.append(Vector3(ca * 0.68 + px * 0.55, 0.028, sa * 0.68 + pz * 0.55))
+		verts.append(Vector3(ca * 0.68 - px * 0.55, 0.028, sa * 0.68 - pz * 0.55))
+		for _n in 4:
+			norms.append(Vector3.UP)
+		idxs.append(b)
+		idxs.append(b + 1)
+		idxs.append(b + 2)
+		idxs.append(b)
+		idxs.append(b + 2)
+		idxs.append(b + 3)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = idxs
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.96, 0.80, 0.36, 0.78)
+	mat.no_depth_test = false
+
+	var mi := MeshInstance3D.new()
+	mi.name = "ReticleMesh"
+	mi.mesh = am
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+	_cast_reticle = root
+	_cast_reticle_mat = mat
+
+
+func _show_toast(msg: String, duration: float = 1.6) -> void:
+	if msg.is_empty():
+		return
+	_share_toast_timer = duration
+	_share_toast_text = "  |  %s" % msg
+	_update_controls_hud()
+	if _is_web_cached and not _web_embed:
+		JavaScriptBridge.eval("(function(m){try{if(window.__pfx3dOnToast)window.__pfx3dOnToast(m);}catch(e){}})(%s);" % JSON.stringify(msg), true)
+
+
+func _set_cam_goal(target: Vector3, dist: float, pitch: float, yaw: float, snap: bool = false) -> void:
+	_cam_target_goal = target
+	_cam_dist_goal = clampf(dist, 1.8, 62.0)
+	_cam_pitch_goal = clampf(pitch, 0.04, 1.42)
+	if snap or _capture_mode:
+		_cam_yaw_goal = yaw
+		_cam_yaw = yaw
+		_cam_pitch = _cam_pitch_goal
+		_cam_dist = _cam_dist_goal
+		_cam_target = _cam_target_goal
+		_cam_yaw_vel = 0.0
+		_cam_pitch_vel = 0.0
+		_update_camera_transform(0.0)
+	else:
+		# Always take the shortest angular arc around Y so presets never spin the long way
+		_cam_yaw_goal = _cam_yaw + wrapf(yaw - _cam_yaw, -PI, PI)
+		_cam_yaw_vel = 0.0
+		_cam_pitch_vel = 0.0
+
+
+func _pan_camera_screen(delta_px: Vector2) -> void:
+	var cy := cos(_cam_yaw)
+	var sy := sin(_cam_yaw)
+	var cp := cos(_cam_pitch)
+	var sp := sin(_cam_pitch)
+	var cam_r := Vector3(cy, 0.0, -sy)
+	var cam_u := Vector3(-sy * sp, cp, -cy * sp)
+	var scale := clampf(_cam_dist_goal, 2.0, 48.0) * 0.00145
+	_cam_target_goal += (-cam_r * delta_px.x + cam_u * delta_px.y) * scale
+	_cam_target_goal.y = clampf(_cam_target_goal.y, 0.15, 8.5)
+	var horiz := Vector2(_cam_target_goal.x, _cam_target_goal.z)
+	if horiz.length() > 18.0:
+		horiz = horiz.normalized() * 18.0
+		_cam_target_goal.x = horiz.x
+		_cam_target_goal.z = horiz.y
+	_cam_preset = "custom"
+
+
+func _step_camera_motion(raw_dt: float) -> void:
+	if _capture_mode or raw_dt <= 0.0:
+		return
+	var active_input := _dragging or _panning or not _touch_points.is_empty()
+	if not active_input:
+		if absf(_cam_yaw_vel) > 1e-4 or absf(_cam_pitch_vel) > 1e-4:
+			_cam_yaw_goal += _cam_yaw_vel * raw_dt
+			_cam_pitch_goal = clampf(_cam_pitch_goal + _cam_pitch_vel * raw_dt, 0.04, 1.42)
+			var decay := exp(-raw_dt * 7.2)
+			_cam_yaw_vel *= decay
+			_cam_pitch_vel *= decay
+			if absf(_cam_yaw_vel) < 1e-4:
+				_cam_yaw_vel = 0.0
+			if absf(_cam_pitch_vel) < 1e-4:
+				_cam_pitch_vel = 0.0
+		if _cam_turntable and not _stress_mode:
+			_cam_yaw_goal += raw_dt * 0.44
+	var k := 16.5 if active_input else 9.5
+	var alpha := 1.0 - exp(-raw_dt * k)
+	_cam_yaw = lerpf(_cam_yaw, _cam_yaw_goal, alpha)
+	_cam_pitch = clampf(lerpf(_cam_pitch, _cam_pitch_goal, alpha), 0.04, 1.42)
+	_cam_dist = clampf(lerpf(_cam_dist, _cam_dist_goal, alpha), 1.8, 62.0)
+	_cam_target = _cam_target.lerp(_cam_target_goal, alpha)
+
+
+func _raycast_arena_floor(screen_pos: Vector2) -> Dictionary:
+	if _cam == null:
+		return {"hit": false}
+	var origin := _cam.project_ray_origin(screen_pos)
+	var dir := _cam.project_ray_normal(screen_pos)
+	if absf(dir.y) < 1e-4:
+		return {"hit": false}
+	var t := (0.02 - origin.y) / dir.y
+	if t < 0.05 or t > 120.0:
+		return {"hit": false}
+	var p := origin + dir * t
+	if Vector2(p.x, p.z).length() > 19.5:
+		return {"hit": false}
+	return {"hit": true, "pos": Vector3(p.x, 0.0, p.z)}
+
+
+func _ray_hits_cylinder(origin: Vector3, dir: Vector3, base_pos: Vector3, height: float, rad: float) -> float:
+	# Analytic ray-vs-upright-capsule distance check (zero PhysicsServer3D dependency)
+	var seg_a := base_pos + Vector3(0.0, 0.35, 0.0)
+	var seg_b := base_pos + Vector3(0.0, height, 0.0)
+	var ab := seg_b - seg_a
+	var ao := origin - seg_a
+	var d_dot_ab := dir.dot(ab)
+	var ab_len2 := maxf(1e-5, ab.length_squared())
+	var denom := ab_len2 - d_dot_ab * d_dot_ab
+	var t_ray := 0.0
+	var s_seg := 0.5
+	if absf(denom) > 1e-5:
+		t_ray = (d_dot_ab * ao.dot(ab) - ab_len2 * ao.dot(dir)) / denom
+		s_seg = clampf((d_dot_ab * t_ray + ao.dot(ab)) / ab_len2, 0.0, 1.0)
+		t_ray = maxf(0.05, ((seg_a + ab * s_seg) - origin).dot(dir))
+	else:
+		t_ray = maxf(0.05, ((seg_a + ab * 0.5) - origin).dot(dir))
+	var p_ray := origin + dir * t_ray
+	var p_seg := seg_a + ab * s_seg
+	if p_ray.distance_to(p_seg) <= rad:
+		return t_ray
+	return -1.0
+
+
+func _raycast_knights(screen_pos: Vector2) -> String:
+	if _cam == null or _stress_mode or not _web_knights:
+		return ""
+	var origin := _cam.project_ray_origin(screen_pos)
+	var dir := _cam.project_ray_normal(screen_pos)
+	var best_t := 1e9
+	var hit := ""
+	if is_instance_valid(_caster_root) and _caster_root.visible:
+		var tc := _ray_hits_cylinder(origin, dir, _caster_root.global_position, 1.92, 0.58)
+		if tc > 0.0 and tc < best_t:
+			best_t = tc
+			hit = "caster"
+	if is_instance_valid(_enemy_root) and _enemy_root.visible:
+		var te := _ray_hits_cylinder(origin, dir, _enemy_root.global_position, 2.08, 0.64)
+		if te > 0.0 and te < best_t:
+			best_t = te
+			hit = "enemy"
+	return hit
+
+
+func _clear_user_casts() -> void:
+	if _manager != null:
+		for h in _user_cast_handles:
+			if h >= 0 and not _manager.is_fx_done(h):
+				_manager.despawn(h)
+	_user_cast_handles.clear()
+
+
+func _cast_effect_at_floor(hit_pos: Vector3) -> void:
+	if _manager == null or _cur_fx_id.is_empty():
+		return
+	var alive: Array[int] = []
+	for h in _user_cast_handles:
+		if h >= 0 and not _manager.is_fx_done(h):
+			alive.append(h)
+	_user_cast_handles = alive
+	while _user_cast_handles.size() >= 12:
+		var old_h: int = _user_cast_handles.pop_front()
+		_manager.despawn(old_h)
+	var to_enemy := _enemy_base_pos - hit_pos
+	var yaw := atan2(-to_enemy.z, to_enemy.x) if to_enemy.length_squared() > 0.25 else 0.0
+	var cast_seed := 1000 + int(Time.get_ticks_msec() % 8999)
+	var h_new: int = _manager.spawn(_cur_fx_id, hit_pos, yaw, 1.0, 1.0, cast_seed, _web_palette)
+	if h_new >= 0:
+		_user_cast_handles.append(h_new)
+	_cast_reticle_pos = hit_pos
+	_cast_reticle_valid = true
+	_cast_reticle_pulse = 1.0
+	if not _web_playing:
+		_web_playing = true
+	_show_toast("Cast %s (%.1f, %.1f)" % [_cur_fx_id.get_slice("/", 1), hit_pos.x, hit_pos.z], 1.2)
+	_push_web_state(false)
+
+
+func _update_cast_reticle(raw_dt: float) -> void:
+	if not is_instance_valid(_cast_reticle):
+		return
+	var alt_held := Input.is_key_pressed(KEY_ALT)
+	var want_show := (not _capture_mode) and (not _stress_mode) and (_cast_mode or alt_held or _cast_reticle_pulse > 0.01)
+	if want_show and (_cast_mode or alt_held) and _has_hover and not _dragging and not _panning:
+		var hit := _raycast_arena_floor(_last_hover_pos)
+		if bool(hit.get("hit", false)):
+			_cast_reticle_pos = hit["pos"]
+			_cast_reticle_valid = true
+		else:
+			_cast_reticle_valid = false
+	elif not _cast_mode and not alt_held and _cast_reticle_pulse <= 0.01:
+		_cast_reticle_valid = false
+
+	_cast_reticle.visible = want_show and _cast_reticle_valid
+	if _cast_reticle.visible:
+		_cast_reticle.global_position = _cast_reticle_pos
+		_cast_reticle.rotation.y = _env_time * 1.15
+		if _cast_reticle_pulse > 0.0:
+			_cast_reticle_pulse = maxf(0.0, _cast_reticle_pulse - raw_dt * 3.2)
+		var sc := 1.0 + _cast_reticle_pulse * 0.42 + sin(_env_time * 4.5) * 0.03
+		_cast_reticle.scale = Vector3(sc, 1.0, sc)
+		if _cast_reticle_mat != null:
+			var a := clampf(0.68 + _cast_reticle_pulse * 0.30, 0.0, 0.98)
+			_cast_reticle_mat.albedo_color = Color(1.0, 0.84 + _cast_reticle_pulse * 0.14, 0.42 + _cast_reticle_pulse * 0.25, a)
+
+
+func _apply_camera_preset(preset_name: String, snap: bool = false) -> void:
+	var p := preset_name.strip_edges().to_lower()
+	_cam_preset = p
+	match p:
+		"caster", "knight":
+			_cam_preset = "caster"
+			var cpos := _caster_root.global_position if is_instance_valid(_caster_root) else _caster_base_pos
+			_set_cam_goal(cpos + Vector3(0.0, 1.12, 0.0), 2.95, 0.18, 0.62, snap)
+			_show_toast("Cam: Tarnished Knight")
+		"enemy", "boss":
+			_cam_preset = "enemy"
+			var epos := _enemy_root.global_position if is_instance_valid(_enemy_root) else _enemy_base_pos
+			_set_cam_goal(epos + Vector3(0.0, 1.22, 0.0), 3.15, 0.16, -2.48, snap)
+			_show_toast("Cam: Crucible Knight")
+		"low", "heroic":
+			_cam_preset = "low"
+			_set_cam_goal(Vector3(1.15, 0.92, 0.0), 6.2, 0.07, 0.56, snap)
+			_show_toast("Cam: Low Heroic")
+		"top", "overhead":
+			_cam_preset = "top"
+			_set_cam_goal(Vector3(1.1, 0.6, 0.0), 11.4, 1.24, 0.02, snap)
+			_show_toast("Cam: Overhead Tactical")
+		_:
+			_cam_preset = "default"
+			if _stress_mode:
+				var is_web_cam := OS.has_feature("web")
+				_set_cam_goal(Vector3(0.0, 1.8, 0.0), 18.5 if is_web_cam else 31.5, 0.42 if is_web_cam else 0.46, 0.35, snap)
+			else:
+				_frame_for_effect(_cur_fx_id, snap)
+			if not snap:
+				_show_toast("Cam: Duel Default")
+	_push_web_state(false)
+
+
+func _cycle_camera_preset() -> void:
+	var order: Array[String] = ["default", "caster", "enemy", "low", "top"]
+	var idx := order.find(_cam_preset)
+	var next_p: String = order[(idx + 1) % order.size()]
+	_apply_camera_preset(next_p, false)
+
+
+func _set_turntable(on: bool, show_msg: bool = true) -> void:
+	_cam_turntable = on
+	_update_controls_hud()
+	if show_msg:
+		_show_toast("Turntable: %s" % ("ON" if on else "OFF"))
+	_push_web_state(false)
+
+
+func _set_cast_mode(on: bool, show_msg: bool = true) -> void:
+	_cast_mode = on
+	_update_controls_hud()
+	if show_msg:
+		_show_toast("Floor Cast: %s (click arena)" % ("ON" if on else "OFF"))
+	_push_web_state(false)
+
+
+func _toggle_playing() -> void:
+	_web_playing = not _web_playing
+	_update_controls_hud()
+	_show_toast("Playing" if _web_playing else "Paused (use , / . to step)")
+	_push_web_state(false)
+
+
+func _cycle_speed() -> void:
+	var speeds := [1.0, 0.5, 0.25, 0.1, 1.5]
+	var best_i := 0
+	var best_d := 1e9
+	for i in speeds.size():
+		var d := absf(_web_speed - speeds[i])
+		if d < best_d:
+			best_d = d
+			best_i = i
+	_web_speed = speeds[(best_i + 1) % speeds.size()]
+	_update_controls_hud()
+	_show_toast("Speed: %s×" % str(_web_speed))
+	_push_web_state(false)
+
+
+func _scrub_to(t_sec: float) -> void:
+	if _stress_mode or _manager == null or _cur_fx_id.is_empty():
+		return
+	_web_playing = false
+	var t := clampf(t_sec, 0.0, maxf(0.01, _cur_duration))
+	_cur_fx_elapsed = t
+	_replay_timer = t
+	var pos := Vector3(2.8, 0.0, 0.0) if _cur_fx_id.begins_with("impacts/") else Vector3.ZERO
+	var fx_seed := _web_seed if _web_seed > 0 else (101 + _cur_idx)
+	if _cur_handle < 0 or _manager.is_fx_done(_cur_handle):
+		_cur_handle = _manager.spawn(_cur_fx_id, pos, 0.0, 1.0, 1.0, fx_seed, _web_palette)
+	_manager.set_fx_time(_cur_handle, t, true)
+	if _act3d != null:
+		var ev: Dictionary = _act3d.evaluate(_cur_fx_id, _cur_meta, t, _env_time, false)
+		_cur_act_name = str(ev.get("act_name", ""))
+		_apply_act3d_poses(ev)
+		_update_ghosts(ev.get("ghosts"))
+		_update_action_camera_offsets(ev, 0.0, true)
+	else:
+		_update_knight_life(t)
+	_manager.step(0.0, _cam.global_position)
+	_update_hud(_hud_prims_last)
+	_push_web_state(false)
+
+
+func _step_frames(delta_frames: int) -> void:
+	if _stress_mode:
+		return
+	var fps := maxf(1.0, float(_cur_meta.get("fps", 30.0)))
+	var step_s := float(delta_frames) / fps
+	var cur_t := fposmod(_cur_fx_elapsed, _cur_duration) if (_cur_loop and _cur_duration > 0.0) else clampf(_cur_fx_elapsed, 0.0, _cur_duration)
+	var next_t := fposmod(cur_t + step_s, _cur_duration) if (_cur_loop and _cur_duration > 0.0) else clampf(cur_t + step_s, 0.0, _cur_duration)
+	_scrub_to(next_t)
+
+
+func _on_hud_scrubber_changed(val: float) -> void:
+	if _hud_scrub_syncing or _stress_mode:
+		return
+	_scrub_to(val * _cur_duration)
+
+
 func _build_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.name = "ArenaCamera"
@@ -5063,6 +5529,10 @@ func _build_camera() -> void:
 	_cam.far = 320.0
 	_cam.current = true
 	add_child(_cam)
+	_cam_yaw_goal = _cam_yaw
+	_cam_pitch_goal = _cam_pitch
+	_cam_dist_goal = _cam_dist
+	_cam_target_goal = _cam_target
 	_update_camera_transform(0.0)
 
 
@@ -5077,7 +5547,7 @@ func _update_camera_transform(shake_amp: float) -> void:
 	var sp := sin(_cam_pitch)
 	var cy := cos(_cam_yaw)
 	var sy := sin(_cam_yaw)
-	var eff_dist := _cam_dist if _stress_mode else clampf(_cam_dist + _act_cam_dolly, 2.2, 62.0)
+	var eff_dist := _cam_dist if _stress_mode else clampf(_cam_dist + _act_cam_dolly, 1.6, 62.0)
 	var eff_target := _cam_target if _stress_mode else (_cam_target + _act_cam_target_off)
 	if not _capture_mode and _vp_aspect < 0.95:
 		var p_scale := clampf(1.06 / maxf(_vp_aspect, 0.42), 1.0, 1.92)
@@ -5207,6 +5677,28 @@ func _build_hud() -> void:
 	_hud_stats.add_theme_color_override("font_color", Color(0.73, 0.87, 0.80))
 	vb.add_child(_hud_stats)
 
+	if not _capture_mode:
+		var scrub_row := HBoxContainer.new()
+		scrub_row.add_theme_constant_override("separation", 10)
+		vb.add_child(scrub_row)
+
+		_hud_scrubber = HSlider.new()
+		_hud_scrubber.min_value = 0.0
+		_hud_scrubber.max_value = 1.0
+		_hud_scrubber.step = 0.002
+		_hud_scrubber.value = 0.0
+		_hud_scrubber.custom_minimum_size = Vector2(220, 18)
+		_hud_scrubber.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_hud_scrubber.focus_mode = Control.FOCUS_NONE
+		_hud_scrubber.value_changed.connect(_on_hud_scrubber_changed)
+		scrub_row.add_child(_hud_scrubber)
+
+		_hud_time_lbl = Label.new()
+		_hud_time_lbl.add_theme_font_size_override("font_size", 12)
+		_hud_time_lbl.add_theme_color_override("font_color", Color(0.90, 0.82, 0.62))
+		_hud_time_lbl.text = "0.00 / 1.00s"
+		scrub_row.add_child(_hud_time_lbl)
+
 	var bot_margin := MarginContainer.new()
 	bot_margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bot_margin.add_theme_constant_override("margin_left", 18)
@@ -5248,8 +5740,10 @@ func _update_controls_hud() -> void:
 	var cam_tag := "ON" if _act_cam_enabled else "OFF"
 	var phys_tag := "ON" if _phys_enabled else "OFF"
 	var intel_tag := "ON" if _intel_enabled else "OFF"
-	var declip_tag := "ON" if _declip_enabled else "OFF"
-	var txt := "[Left/Right/Space] Prev/Next   [Tab] Cat   [A] Stress   [C] Cam:%s   [P] Phys:%s   [I] AI:%s   [K] Declip:%s   [N] Native   [R] Replay   [L] Share   [Drag/Wheel] Orbit" % [cam_tag, phys_tag, intel_tag, declip_tag]
+	var cast_tag := "ON" if _cast_mode else "OFF"
+	var orb_tag := "ON" if _cam_turntable else "OFF"
+	var play_tag := "PLAY" if _web_playing else "HOLD"
+	var txt := "[←/→/Space] FX  [H] %s  [,/.] Step  [S] %s×  [1-5/0] Cam  [O] Orbit:%s  [G/Alt+Click] Cast:%s  [C] ActCam:%s  [P] Phys:%s  [I] AI:%s  [R] Replay  [U] HUD  [LDrag/RDrag/Wheel] Orbit/Pan/Zoom" % [play_tag, str(_web_speed), orb_tag, cast_tag, cam_tag, phys_tag, intel_tag]
 	if _share_toast_timer > 0.0 and not _share_toast_text.is_empty():
 		txt += _share_toast_text
 	_hud_controls.text = txt
@@ -5275,35 +5769,37 @@ func _load_library() -> void:
 		_categories.append(str(k))
 
 
-func _frame_for_effect(id: String) -> void:
+func _frame_for_effect(id: String, snap: bool = false) -> void:
 	var cat := id.get_slice("/", 0)
+	_cam_preset = "default"
+	var tgt := Vector3(1.1, 1.15, 0.0)
+	var dist := 7.4
+	var pitch := 0.28
+	var yaw := 0.42
 	match cat:
 		"weather":
-			_cam_target = Vector3(0.0, 2.2, 0.0)
-			_cam_dist = 12.5
-			_cam_pitch = 0.24
-			_cam_yaw = 0.45
+			tgt = Vector3(0.0, 2.2, 0.0)
+			dist = 12.5
+			pitch = 0.24
+			yaw = 0.45
 		"explosions", "earth", "lightning", "fire":
-			_cam_target = Vector3(0.9, 1.35, 0.0)
-			_cam_dist = 8.4
-			_cam_pitch = 0.28
-			_cam_yaw = 0.42
+			tgt = Vector3(0.9, 1.35, 0.0)
+			dist = 8.4
+			pitch = 0.28
+			yaw = 0.42
 		"ui", "pickups":
-			_cam_target = Vector3(0.0, 1.15, 0.0)
-			_cam_dist = 5.4
-			_cam_pitch = 0.22
-			_cam_yaw = 0.35
+			tgt = Vector3(0.0, 1.15, 0.0)
+			dist = 5.4
+			pitch = 0.22
+			yaw = 0.35
 		"status":
-			_cam_target = Vector3(0.0, 1.05, 0.0)
-			_cam_dist = 5.2
-			_cam_pitch = 0.22
-			_cam_yaw = 0.38
+			tgt = Vector3(0.0, 1.05, 0.0)
+			dist = 5.2
+			pitch = 0.22
+			yaw = 0.38
 		_:
-			_cam_target = Vector3(1.1, 1.15, 0.0)
-			_cam_dist = 7.4
-			_cam_pitch = 0.28
-			_cam_yaw = 0.42
-	_update_camera_transform(0.0)
+			pass
+	_set_cam_goal(tgt, dist, pitch, yaw, snap or _capture_mode)
 
 
 func _play_index(idx: int, reset_camera: bool = true) -> void:
@@ -5311,6 +5807,7 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 		return
 	_stress_mode = false
 	_stress_slots.clear()
+	_user_cast_handles.clear()
 	_manager.clear_all()
 
 	_cur_idx = posmod(idx, _ids.size())
@@ -5357,6 +5854,7 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		return
 	_stress_mode = true
 	_stress_slots.clear()
+	_user_cast_handles.clear()
 	_manager.clear_all()
 	_sync_manager_colliders({}, {})
 	_sync_manager_intel({}, {}, 0.0)
@@ -5426,11 +5924,8 @@ func _enter_stress_mode(reset_camera := true) -> void:
 		_intel_last_stats = _intel3d.get_stats()
 		_intel_profile_id = int(_intel_last_stats.get("profile_id", 0))
 	if reset_camera:
-		_cam_target = Vector3(0.0, 1.8, 0.0)
-		_cam_dist = 18.5 if is_web else 31.5
-		_cam_pitch = 0.42 if is_web else 0.46
-		_cam_yaw = 0.35
-		_update_camera_transform(0.0)
+		_cam_preset = "default"
+		_set_cam_goal(Vector3(0.0, 1.8, 0.0), 18.5 if is_web else 31.5, 0.42 if is_web else 0.46, 0.35, _capture_mode)
 	_update_hud(0)
 	_sync_web_url()
 	_push_web_state(false)
@@ -5501,6 +5996,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _capture_mode:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		var has_mod: bool = event.ctrl_pressed or event.meta_pressed or event.alt_pressed
 		match event.keycode:
 			KEY_RIGHT, KEY_SPACE:
 				_play_index(_cur_idx + 1)
@@ -5511,6 +6007,46 @@ func _unhandled_input(event: InputEvent) -> void:
 					_enter_stress_mode(false)
 				else:
 					_play_index(_cur_idx, false)
+			KEY_H:
+				if not has_mod:
+					_toggle_playing()
+			KEY_COMMA:
+				if not has_mod:
+					_step_frames(-1)
+			KEY_PERIOD:
+				if not has_mod:
+					_step_frames(1)
+			KEY_S:
+				if not has_mod:
+					_cycle_speed()
+			KEY_O:
+				if not has_mod:
+					_set_turntable(not _cam_turntable, true)
+			KEY_G:
+				if not has_mod:
+					_set_cast_mode(not _cast_mode, true)
+			KEY_1:
+				if not has_mod:
+					_apply_camera_preset("default", false)
+			KEY_2:
+				if not has_mod:
+					_apply_camera_preset("caster", false)
+			KEY_3:
+				if not has_mod:
+					_apply_camera_preset("enemy", false)
+			KEY_4:
+				if not has_mod:
+					_apply_camera_preset("low", false)
+			KEY_5:
+				if not has_mod:
+					_apply_camera_preset("top", false)
+			KEY_0, KEY_HOME:
+				if not has_mod:
+					_apply_camera_preset("default", false)
+			KEY_U:
+				if not has_mod and not _web_embed and not _web_mobile_ui and _hud_layer != null:
+					_hud_user_hidden = not _hud_user_hidden
+					_hud_layer.visible = not _hud_user_hidden
 			KEY_TAB:
 				_cycle_category()
 			KEY_A:
@@ -5536,10 +6072,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_sync_web_url()
 				_push_web_state(false)
 			KEY_I:
-				if not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+				if not has_mod:
 					_toggle_intel()
 			KEY_K:
-				if not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+				if not has_mod:
 					_toggle_declip()
 			KEY_L:
 				_copy_share_link()
@@ -5548,11 +6084,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if not OS.has_feature("web"):
 					get_tree().quit(0)
+	elif event is InputEventMagnifyGesture:
+		var factor := clampf(float(event.factor), 0.72, 1.38)
+		_cam_dist_goal = clampf(_cam_dist_goal / factor, 1.8, 62.0)
+	elif event is InputEventPanGesture:
+		var d: Vector2 = event.delta
+		if event.ctrl_pressed or event.meta_pressed:
+			_cam_dist_goal = clampf(_cam_dist_goal * exp(d.y * 0.14), 1.8, 62.0)
+		elif event.shift_pressed:
+			_pan_camera_screen(d * 18.0)
+		else:
+			_cam_yaw_goal -= d.x * 0.085
+			_cam_pitch_goal = clampf(_cam_pitch_goal + d.y * 0.070, 0.04, 1.42)
+			_cam_preset = "custom"
 	elif event is InputEventScreenTouch:
 		var tid: int = event.index
 		if event.pressed:
 			_dragging = false
 			_panning = false
+			_cam_yaw_vel = 0.0
+			_cam_pitch_vel = 0.0
 			_touch_points[tid] = event.position
 			if _touch_points.size() == 1:
 				_touch_down_pos = event.position
@@ -5573,9 +6124,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			if was_single and not _touch_moved:
 				var now_ms := Time.get_ticks_msec()
 				if now_ms - _touch_down_ms <= 300 and end_pos.distance_to(_touch_down_pos) < 22.0:
-					if now_ms - _last_tap_ms <= 340 and end_pos.distance_to(_last_tap_pos) < 52.0:
+					if _cast_mode and not _stress_mode:
+						var hit_f := _raycast_arena_floor(end_pos)
+						if bool(hit_f.get("hit", false)):
+							_cast_effect_at_floor(hit_f["pos"])
+					elif now_ms - _last_tap_ms <= 340 and end_pos.distance_to(_last_tap_pos) < 52.0:
 						_last_tap_ms = 0
-						if _stress_mode:
+						var hit_k := _raycast_knights(end_pos)
+						if not hit_k.is_empty():
+							_apply_camera_preset(hit_k, false)
+						elif _stress_mode:
 							_enter_stress_mode(false)
 						else:
 							_play_index(_cur_idx, false)
@@ -5596,8 +6154,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _touch_points.size() == 1:
 			if event.position.distance_to(_touch_down_pos) > 12.0:
 				_touch_moved = true
-			_cam_yaw -= event.relative.x * 0.0085
-			_cam_pitch = clampf(_cam_pitch + event.relative.y * 0.007, 0.05, 1.35)
+			var dyaw: float = -event.relative.x * 0.0082
+			var dpitch: float = event.relative.y * 0.0068
+			_cam_yaw_goal += dyaw
+			_cam_pitch_goal = clampf(_cam_pitch_goal + dpitch, 0.04, 1.42)
+			_cam_yaw_vel = clampf(dyaw * 24.0, -4.5, 4.5)
+			_cam_pitch_vel = clampf(dpitch * 18.0, -2.6, 2.6)
+			_cam_preset = "custom"
 		elif _touch_points.size() >= 2:
 			_touch_moved = true
 			var pts_d := _touch_points.values()
@@ -5607,30 +6170,83 @@ func _unhandled_input(event: InputEvent) -> void:
 			var cur_mid := (d0 + d1) * 0.5
 			if _touch_prev_pinch > 12.0 and cur_dist > 12.0:
 				var ratio := clampf(_touch_prev_pinch / cur_dist, 0.72, 1.38)
-				_cam_dist = clampf(_cam_dist * ratio, 2.5, 58.0)
-				var delta_mid := cur_mid - _touch_prev_mid
-				_cam_target.y = clampf(_cam_target.y + delta_mid.y * 0.014, 0.2, 8.0)
+				_cam_dist_goal = clampf(_cam_dist_goal * ratio, 1.8, 62.0)
+				_pan_camera_screen(cur_mid - _touch_prev_mid)
 			_touch_prev_pinch = cur_dist
 			_touch_prev_mid = cur_mid
 	elif event is InputEventMouseButton:
 		if event.device == InputEvent.DEVICE_ID_EMULATION or not _touch_points.is_empty():
 			return
+		_last_hover_pos = event.position
+		_has_hover = true
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = event.pressed
+			if event.pressed:
+				_mouse_down_pos = event.position
+				_mouse_down_ms = Time.get_ticks_msec()
+				_mouse_moved = false
+				_cam_yaw_vel = 0.0
+				_cam_pitch_vel = 0.0
+				if event.shift_pressed:
+					_panning = true
+					_dragging = false
+				else:
+					_dragging = true
+					_panning = false
+			else:
+				var was_drag := _dragging
+				_dragging = false
+				_panning = false
+				if was_drag and not _mouse_moved:
+					var now_ms := Time.get_ticks_msec()
+					var ev_pos: Vector2 = event.position
+					var dist_px: float = ev_pos.distance_to(_mouse_down_pos)
+					if now_ms - _mouse_down_ms <= 320 and dist_px < 10.0:
+						if (event.alt_pressed or _cast_mode) and not _stress_mode:
+							var hit_floor := _raycast_arena_floor(event.position)
+							if bool(hit_floor.get("hit", false)):
+								_cast_effect_at_floor(hit_floor["pos"])
+						elif now_ms - _last_click_ms <= 340 and event.position.distance_to(_last_click_pos) < 18.0:
+							_last_click_ms = 0
+							var hit_knight := _raycast_knights(event.position)
+							if not hit_knight.is_empty():
+								_apply_camera_preset(hit_knight, false)
+							elif _stress_mode:
+								_enter_stress_mode(false)
+							else:
+								_play_index(_cur_idx, false)
+						else:
+							_last_click_ms = now_ms
+							_last_click_pos = event.position
 		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
 			_panning = event.pressed
+			if event.pressed:
+				_cam_yaw_vel = 0.0
+				_cam_pitch_vel = 0.0
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_cam_dist = clampf(_cam_dist * 0.88, 2.5, 58.0)
+			var wf := clampf(event.factor if event.factor > 0.0 else 1.0, 0.25, 3.0)
+			_cam_dist_goal = clampf(_cam_dist_goal * pow(0.88, wf), 1.8, 62.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_cam_dist = clampf(_cam_dist * 1.14, 2.5, 58.0)
+			var wf := clampf(event.factor if event.factor > 0.0 else 1.0, 0.25, 3.0)
+			_cam_dist_goal = clampf(_cam_dist_goal * pow(1.13, wf), 1.8, 62.0)
 	elif event is InputEventMouseMotion:
 		if event.device == InputEvent.DEVICE_ID_EMULATION or not _touch_points.is_empty():
 			return
+		_last_hover_pos = event.position
+		_has_hover = true
 		if _dragging:
-			_cam_yaw -= event.relative.x * 0.007
-			_cam_pitch = clampf(_cam_pitch + event.relative.y * 0.006, 0.05, 1.35)
+			if event.position.distance_to(_mouse_down_pos) > 5.0:
+				_mouse_moved = true
+			var dyaw: float = -event.relative.x * 0.0068
+			var dpitch: float = event.relative.y * 0.0058
+			_cam_yaw_goal += dyaw
+			_cam_pitch_goal = clampf(_cam_pitch_goal + dpitch, 0.04, 1.42)
+			_cam_yaw_vel = clampf(dyaw * 26.0, -5.0, 5.0)
+			_cam_pitch_vel = clampf(dpitch * 20.0, -2.8, 2.8)
+			_cam_preset = "custom"
 		elif _panning:
-			_cam_target.y = clampf(_cam_target.y + event.relative.y * 0.012, 0.2, 8.0)
+			if event.position.distance_to(_mouse_down_pos) > 5.0:
+				_mouse_moved = true
+			_pan_camera_screen(event.relative)
 
 
 func _update_brazier_lights(dt: float, force: bool = false) -> void:
@@ -5829,8 +6445,8 @@ func _process(delta: float) -> void:
 	_update_brazier_lights(base_dt)
 
 	if _stress_mode:
-		if _web_playing and not _dragging and _touch_points.is_empty():
-			_cam_yaw += base_dt * 0.08
+		if _web_playing and not _dragging and not _panning and _touch_points.is_empty():
+			_cam_yaw_goal += base_dt * 0.08
 		if _web_playing:
 			for slot in _stress_slots:
 				if not bool(slot["loop"]):
@@ -5921,6 +6537,9 @@ func _process(delta: float) -> void:
 	_sync_manager_colliders(caster_info, enemy_info)
 	_sync_manager_intel(caster_info, enemy_info, _cur_fx_elapsed)
 
+	_step_camera_motion(raw_dt)
+	_update_cast_reticle(raw_dt)
+
 	var t0_us := Time.get_ticks_usec()
 	var total_prims: int = _manager.step(fx_dt, _cam.global_position)
 	var sim_ms := float(Time.get_ticks_usec() - t0_us) / 1000.0
@@ -5940,12 +6559,13 @@ func _process(delta: float) -> void:
 	_hud_prims_last = total_prims
 
 	_hud_timer += raw_dt
-	if _hud_timer >= 0.10:
+	if _hud_timer >= 0.066:
 		_hud_timer = 0.0
 		_update_hud(total_prims)
-	if _is_web_cached and not _web_embed:
+	if _is_web_cached:
+		var push_interval := 0.066 if (_web_embed and _web_playing) else (0.16 if _web_playing else 0.50)
 		_web_state_push_timer += raw_dt
-		if _web_state_push_timer >= 0.20:
+		if _web_state_push_timer >= push_interval:
 			_web_state_push_timer = 0.0
 			_push_web_state(false)
 
@@ -5994,6 +6614,17 @@ func _update_hud(total_prims: int) -> void:
 		else:
 			stats_text += "   |   AI: OFF"
 	_hud_stats.text = stats_text
+	if _hud_scrubber != null and _hud_time_lbl != null:
+		_hud_scrubber.visible = not _stress_mode
+		_hud_time_lbl.visible = not _stress_mode
+		if not _stress_mode:
+			var t_disp := fposmod(_cur_fx_elapsed, _cur_duration) if (_cur_loop and _cur_duration > 0.0) else clampf(_cur_fx_elapsed, 0.0, _cur_duration)
+			var prog := clampf(t_disp / maxf(0.001, _cur_duration), 0.0, 1.0)
+			_hud_scrub_syncing = true
+			_hud_scrubber.value = prog
+			_hud_scrub_syncing = false
+			var state_mark := "" if _web_playing else " [HOLD]"
+			_hud_time_lbl.text = "%.2f / %.2fs%s" % [t_disp, _cur_duration, state_mark]
 
 
 func _resolve_capture_phase_time(phase: String, dur: float, hit_t: float) -> float:

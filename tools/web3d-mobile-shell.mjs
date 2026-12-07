@@ -240,6 +240,102 @@ html, body {
   scrollbar-width: none;
 }
 .pfx-pills::-webkit-scrollbar { display: none; }
+.pfx-scrub-row {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(200, 162, 83, 0.36);
+  background: linear-gradient(180deg, rgba(18, 15, 24, 0.90), rgba(10, 8, 14, 0.94));
+}
+.pfx-scrub-row.is-hidden { display: none; }
+.pfx-mini-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid rgba(200, 162, 83, 0.42);
+  background: rgba(12, 10, 16, 0.88);
+  color: #e7c87e;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pfx-scrub {
+  --slider-track-size: 4px;
+  --slider-thumb-size: 14px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 2px;
+  --slider-track-color: #342e40;
+  --slider-fill-color: #c8a253;
+  --slider-thumb-color: #e7c87e;
+  --slider-direction: to right;
+  --attr-min: 0;
+  --attr-max: 1000;
+  --control-value: 0;
+  --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  block-size: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+@supports not (opacity: progress(1, 0, 100)) {
+  .pfx-scrub {
+    --slider-progress: calc((var(--control-value) - var(--attr-min)) / max(1, (var(--attr-max) - var(--attr-min))) * 100%);
+  }
+}
+.pfx-scrub:focus-visible { outline: 2px solid #e7c87e; outline-offset: 2px; }
+.pfx-scrub::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(var(--slider-direction), var(--slider-fill-color) var(--slider-progress), var(--slider-track-color) var(--slider-progress));
+}
+.pfx-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 1px solid #09070b;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+.pfx-scrub::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+.pfx-scrub::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+.pfx-scrub::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 1px solid #09070b;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+.pfx-time {
+  flex: 0 0 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: #e7c87e;
+  min-width: 68px;
+  text-align: right;
+}
 .pfx-pill {
   appearance: none;
   flex: 1 0 auto;
@@ -482,8 +578,17 @@ ${MARKER}
   <button class="pfx-icon-btn pfx-restore" id="pfx-show-hud" type="button" aria-label="Show HUD">HUD</button>
 
   <div class="pfx-bottom-wrap">
-    <div class="pfx-hint" id="pfx-hint">1-finger orbit · 2-finger pinch zoom · double-tap replay</div>
+    <div class="pfx-hint" id="pfx-hint">1-finger orbit · 2-finger pinch/pan · double-tap focus/replay</div>
+    <div class="pfx-scrub-row" id="pfx-scrub-row">
+      <button class="pfx-mini-btn" id="pfx-play" type="button" aria-label="Pause">❚❚</button>
+      <input class="pfx-scrub" id="pfx-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Effect timeline">
+      <span class="pfx-time" id="pfx-time">0.00/1.00s</span>
+    </div>
     <div class="pfx-pills">
+      <button class="pfx-pill" id="pfx-preset" type="button">View: Duel</button>
+      <button class="pfx-pill" id="pfx-orbit" type="button">Orbit</button>
+      <button class="pfx-pill" id="pfx-cast" type="button">Floor Cast</button>
+      <button class="pfx-pill" id="pfx-speed" type="button">1×</button>
       <button class="pfx-pill is-on" id="pfx-phys" type="button">Phys: ON</button>
       <button class="pfx-pill is-on" id="pfx-intel" type="button" data-cmd="toggle_intel">AI: ON</button>
       <button class="pfx-pill is-on" id="pfx-cam" type="button">Cam: ON</button>
@@ -529,6 +634,14 @@ ${MARKER}
   var physBtn = document.getElementById('pfx-phys');
   var intelBtn = document.getElementById('pfx-intel');
   var camBtn = document.getElementById('pfx-cam');
+  var presetBtn = document.getElementById('pfx-preset');
+  var orbitBtn = document.getElementById('pfx-orbit');
+  var castBtn = document.getElementById('pfx-cast');
+  var speedBtn = document.getElementById('pfx-speed');
+  var playBtn = document.getElementById('pfx-play');
+  var scrubRow = document.getElementById('pfx-scrub-row');
+  var scrubEl = document.getElementById('pfx-scrub');
+  var timeEl = document.getElementById('pfx-time');
   var stressBtn = document.getElementById('pfx-stress');
   var resetBtn = document.getElementById('pfx-reset');
   var shareBtn = document.getElementById('pfx-share');
@@ -549,19 +662,29 @@ ${MARKER}
   var toastEl = document.getElementById('pfx-toast');
 
   var state = {
-    num: 1, total: 244, id: '', cat: '', theme: '', dur: 1.0,
+    num: 1, total: 244, id: '', cat: '', theme: '', t: 0, dur: 1.0, speed: 1.0, playing: true,
+    cam_preset: 'default', turntable: false, cast_mode: false,
     phys: true, intel_enabled: true, intel_profile: '', intel_agents: 0, intel_hits: 0, intel_evasions: 0,
     actcam: true, stress: false, deb: 0, spk: 0, cnt: 0, fps: 0, prims: 0,
     ids: [], categories: []
   };
+  var scrubbing = false;
   var activeCat = 'all';
   var toastTimer = 0;
   var mobileActive = false;
   var hudHidden = false;
   var prevUI = {
     num: null, fxid: null, sub: null,
-    phys: null, intel: null, actcam: null, stress: null, total: null
+    phys: null, intel: null, actcam: null, stress: null, total: null,
+    preset: null, turntable: null, cast_mode: null, speed: null, playing: null
   };
+  var PRESET_LABELS = { default: 'Duel', caster: 'Knight', enemy: 'Boss', low: 'Low', top: 'Top', custom: 'Free' };
+  function syncScrubVars() {
+    if (!scrubEl) return;
+    scrubEl.style.setProperty('--attr-min', scrubEl.min || '0');
+    scrubEl.style.setProperty('--attr-max', scrubEl.max || '1000');
+    scrubEl.style.setProperty('--control-value', scrubEl.value || '0');
+  }
 
   function isMobileMode() {
     if (uiParam === 'mobile') return true;
@@ -724,6 +847,41 @@ ${MARKER}
       stressBtn.textContent = state.stress ? 'Stress: ON' : 'Stress';
       stressBtn.classList.toggle('is-on', state.stress);
     }
+    if (scrubRow) scrubRow.classList.toggle('is-hidden', state.stress);
+    if (playBtn && prevUI.playing !== state.playing) {
+      prevUI.playing = state.playing;
+      playBtn.textContent = state.playing ? '❚❚' : '▶';
+      playBtn.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+    }
+    if (presetBtn && prevUI.preset !== state.cam_preset) {
+      prevUI.preset = state.cam_preset;
+      presetBtn.textContent = 'View: ' + (PRESET_LABELS[state.cam_preset] || 'Free');
+      presetBtn.classList.toggle('is-on', state.cam_preset !== 'default' && state.cam_preset !== 'custom');
+    }
+    if (orbitBtn && prevUI.turntable !== state.turntable) {
+      prevUI.turntable = state.turntable;
+      orbitBtn.textContent = state.turntable ? 'Orbit: ON' : 'Orbit';
+      orbitBtn.classList.toggle('is-on', state.turntable);
+    }
+    if (castBtn && prevUI.cast_mode !== state.cast_mode) {
+      prevUI.cast_mode = state.cast_mode;
+      castBtn.textContent = state.cast_mode ? 'Cast: ON' : 'Floor Cast';
+      castBtn.classList.toggle('is-on', state.cast_mode);
+    }
+    if (speedBtn && prevUI.speed !== state.speed) {
+      prevUI.speed = state.speed;
+      speedBtn.textContent = state.speed + '×';
+      speedBtn.classList.toggle('is-on', Math.abs(state.speed - 1) > 0.01);
+    }
+    if (!state.stress && scrubEl && timeEl) {
+      var dur = Math.max(0.05, Number(state.dur || 1));
+      var curT = Math.max(0, Math.min(dur, Number(state.t || 0)));
+      if (!scrubbing) {
+        scrubEl.value = String(Math.round((curT / dur) * 1000));
+        syncScrubVars();
+      }
+      timeEl.textContent = curT.toFixed(2) + '/' + dur.toFixed(2) + 's';
+    }
     var totalVal = state.total || 244;
     if (listBtn && prevUI.total !== totalVal) {
       prevUI.total = totalVal;
@@ -740,7 +898,13 @@ ${MARKER}
     state.id = s.id || state.id;
     state.cat = s.cat || state.cat;
     state.theme = s.theme || '';
+    state.t = s.t !== undefined ? Number(s.t) : state.t;
     state.dur = s.dur || state.dur;
+    state.speed = s.speed !== undefined ? Number(s.speed) : state.speed;
+    state.playing = s.playing !== undefined ? !!s.playing : state.playing;
+    state.cam_preset = s.cam_preset !== undefined ? String(s.cam_preset || 'default') : state.cam_preset;
+    state.turntable = s.turntable !== undefined ? !!s.turntable : state.turntable;
+    state.cast_mode = s.cast_mode !== undefined ? !!s.cast_mode : state.cast_mode;
     state.phys = s.phys !== undefined ? !!s.phys : state.phys;
     state.intel_enabled = s.intel_enabled !== undefined ? !!s.intel_enabled : state.intel_enabled;
     state.intel_profile = s.intel_profile !== undefined ? String(s.intel_profile || '') : state.intel_profile;
@@ -817,6 +981,21 @@ ${MARKER}
   prevBtn.addEventListener('click', function () { sendCmd({ action: 'prev' }); });
   nextBtn.addEventListener('click', function () { sendCmd({ action: 'next' }); });
   replayBtn.addEventListener('click', function () { sendCmd({ action: 'replay' }); });
+  if (playBtn) playBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_play' }); });
+  if (presetBtn) presetBtn.addEventListener('click', function () { sendCmd({ action: 'cycle_cam_preset' }); });
+  if (orbitBtn) orbitBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_turntable' }); });
+  if (castBtn) castBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_cast' }); });
+  if (speedBtn) speedBtn.addEventListener('click', function () { sendCmd({ action: 'cycle_speed' }); });
+  if (scrubEl) {
+    scrubEl.addEventListener('pointerdown', function () { scrubbing = true; });
+    scrubEl.addEventListener('pointerup', function () { scrubbing = false; });
+    scrubEl.addEventListener('change', function () { scrubbing = false; });
+    scrubEl.addEventListener('input', function () {
+      syncScrubVars();
+      var norm = Number(scrubEl.value) / 1000;
+      sendCmd({ seek_norm: norm });
+    });
+  }
   physBtn.addEventListener('click', function () { sendCmd({ physics: !state.phys }); });
   if (intelBtn) intelBtn.addEventListener('click', function () { sendCmd({ action: 'toggle_intel' }); });
   camBtn.addEventListener('click', function () { sendCmd({ actcam: !state.actcam }); });
