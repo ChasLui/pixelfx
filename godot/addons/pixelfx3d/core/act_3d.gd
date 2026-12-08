@@ -1203,6 +1203,10 @@ static func _archetype_for(fx_id: String, cat: String) -> Dictionary:
 			skin = SKIN_SHOCK; skin_s = 1.05
 		"nature/vine-whip":
 			arch = "whip_crack"; act_name = "Briar Thorn Lash"
+		"nature/spore-burst":
+			arch = "frost_nova_slam"; act_name = "Bioluminescent Spore Bloom"
+			col = Color(0.26, 0.87, 0.70, 1.0); core = Color(0.91, 1.0, 0.96, 1.0)
+			skin = Color(0.24, 0.86, 0.70, 1.0); skin_s = 0.62
 		"nature/quake", "nature/earth-spike", "nature/boulder":
 			arch = "earth_stomp"; act_name = "Tectonic Stone Upheaval"
 			skin = SKIN_STONE; skin_s = 0.65

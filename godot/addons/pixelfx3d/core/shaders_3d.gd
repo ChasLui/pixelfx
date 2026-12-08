@@ -330,6 +330,12 @@ static func create_all() -> Array[ShaderMaterial]:
 	return mats
 
 
+static func create_fungal_material() -> ShaderMaterial:
+	var atlas := get_noise_atlas()
+	var is_web := OS.has_feature("web")
+	return _make(_SHADER_FUNGAL_SOLID_WEB if is_web else _SHADER_FUNGAL_SOLID, 0, atlas)
+
+
 static func _make(code: String, priority: int = 0, atlas: ImageTexture = null) -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = code
@@ -549,6 +555,22 @@ void fragment() {
 		mask = (spine * 1.26 + (barb1 + barb2 * 0.94 + barb3 * 0.82) * 0.98 + hex_rim + glint * 0.62 + core + aura) * smoothstep(1.0, 0.86, r);
 		heat = clamp(spine * 0.82 + hex_rim * 0.78 + core, 0.0, 1.0);
 		hot = clamp(core + glint * 0.80 + spine * 0.58, 0.0, 1.0);
+	} else if (style == 8) {
+		// Style 8 (PARTICLE_SPORE): Delicate bioluminescent fungal spore orb with eccentric nucleus & firefly twinkle
+		vec4 sp_n = texture(noise_atlas, p * 0.75 + vec2(age * 0.28, -age * 0.22));
+		float ang = r > 1e-5 ? atan(p.y, p.x) : 0.0;
+		float cilia = 0.94 + 0.06 * cos(ang * 5.0 + sp_n.r * 5.0 + age * 3.5);
+		float rw = r / cilia;
+		float nucleus = exp(-dot(p - vec2(0.06, -0.05), p - vec2(0.06, -0.05)) * 42.0) * 1.50;
+		float cell = exp(-rw * rw * 9.5) * 0.78;
+		float membrane = smoothstep(0.08, 0.015, abs(rw - 0.36)) * 0.34;
+		float soft_halo = pow(max(0.0, 1.0 - r), 2.5) * 0.36;
+		float twinkle = 0.62 + 0.52 * pow(max(0.0, 0.5 + 0.5 * sin(TIME * 6.2 + age * 21.0 + sp_n.a * 16.0)), 2.4);
+		float clip_r = smoothstep(1.0, 0.80, r);
+		mask = (nucleus + cell + membrane + soft_halo) * twinkle * clip_r;
+		heat = clamp(nucleus * 0.95 + cell * 0.60 + membrane * 0.45, 0.0, 1.0);
+		hot = clamp(nucleus * 1.18 + membrane * 0.28, 0.0, 1.0);
+		chroma_mod = mix(vec3(0.92, 1.14, 1.08), vec3(1.10, 0.98, 1.14), smoothstep(0.28, 0.85, r) * 0.36);
 	} else {
 		// Style 0 (default): Fluid wispy curling flame/ember plasma + white-hot pinpoint core + micro-sparks
 		vec4 ns1 = texture(noise_atlas, vec2(p.y * 0.52 - age * 0.95, p.x * 0.52 + age * 0.35));
@@ -741,6 +763,17 @@ void fragment() {
 		mask = (spine * 1.26 + (barb1 + barb2 * 0.94) * 0.98 + hex_rim + core + aura) * smoothstep(1.0, 0.86, r);
 		heat = clamp(spine * 0.82 + hex_rim * 0.78 + core, 0.0, 1.0);
 		hot = clamp(core + spine * 0.58, 0.0, 1.0);
+	} else if (style == 8) {
+		vec4 sp_n = texture(noise_atlas, p * 0.75 + vec2(age * 0.28, -age * 0.22));
+		float nucleus = exp(-dot(p - vec2(0.08, -0.06), p - vec2(0.08, -0.06)) * 34.0) * 1.45;
+		float cell = exp(-r * r * 6.8) * 0.88;
+		float membrane = smoothstep(0.11, 0.02, abs(r - 0.44)) * 0.52;
+		float soft_halo = pow(max(0.0, 1.0 - r), 2.1) * 0.42;
+		float twinkle = 0.62 + 0.52 * pow(max(0.0, 0.5 + 0.5 * sin(TIME * 6.2 + age * 21.0 + sp_n.a * 16.0)), 2.4);
+		mask = (nucleus + cell + membrane + soft_halo) * twinkle * smoothstep(1.0, 0.80, r);
+		heat = clamp(nucleus * 0.92 + cell * 0.62 + membrane * 0.55, 0.0, 1.0);
+		hot = clamp(nucleus * 1.15 + membrane * 0.35, 0.0, 1.0);
+		chroma_mod = mix(vec3(0.92, 1.14, 1.08), vec3(1.12, 0.98, 1.16), smoothstep(0.28, 0.85, r) * 0.42);
 	} else {
 		vec4 ns1 = texture(noise_atlas, vec2(p.y * 0.52 - age * 0.95, p.x * 0.52 + age * 0.35));
 		vec4 ns2 = texture(noise_atlas, p * 0.95 + vec2(ns1.b - 0.5, -age * 1.35) * 0.45);
@@ -953,6 +986,42 @@ void fragment() {
 		float sparkle = smoothstep(0.76, 0.94, dust_a * 0.65 + dust_b * 0.35) * twinkle;
 		col = mix(shadow_c, crest_c, smoothstep(0.08, 0.92, ndl_v))
 			+ vec3(0.76, 0.94, 1.0) * (rim_ice * 0.28 + sparkle * (1.15 + hdr * 0.75));
+	} else if (style == 8) {
+		// Style 8 (PARTICLE_SPORE): Silky internally-backlit bioluminescent fungal spore plume with soft 3D normals & twinkling micro-spores
+		depth_fade = smoothstep(0.0, 0.48, depth_diff);
+		float eps = 0.065;
+		float d0 = cloud_height(p * 0.88, age);
+		float dx = cloud_height((p + vec2(eps, 0.0)) * 0.88, age);
+		float dy = cloud_height((p + vec2(0.0, eps)) * 0.88, age);
+		float radial = pow(smoothstep(1.0, 0.08, r), 1.15);
+		float edge_erode = radial * (0.38 + 0.86 * d0);
+		float thresh = 0.12 + age * 0.44;
+		mask = smoothstep(thresh, thresh + 0.46, edge_erode) * smoothstep(1.0, 0.72, r);
+
+		float sphere_z = sqrt(max(0.18, 1.0 - clamp(r * r * 0.74, 0.0, 0.82)));
+		vec3 raw_n = vec3(p.x * 0.56 + (d0 - dx) * 2.4, -p.y * 0.56 + (dy - d0) * 2.4, sphere_z * 0.94);
+		vec3 n_cl = length(raw_n) > 1e-4 ? normalize(raw_n) : vec3(0.0, 0.0, 1.0);
+		float ndl = dot(n_cl, key_l);
+		float sun_key = smoothstep(-0.38, 0.82, ndl);
+		float core_lume = smoothstep(0.32, 0.88, d0) * smoothstep(0.84, 0.10, r) * (1.0 - age * 0.38);
+
+		// Deep mystical abyssal-teal shadow belly -> silky viridian-aqua mist -> luminous backlit spore heart
+		vec3 deep_belly = lin_rgb * vec3(0.18, 0.28, 0.42);
+		vec3 lit_plume = lin_rgb * vec3(0.88, 1.08, 1.04);
+		vec3 inner_bio = mix(lin_rgb * vec3(0.75, 1.24, 1.16), vec3(0.42, 0.88, 0.78), 0.30);
+		vec3 shaded = mix(deep_belly, lit_plume, sun_key);
+		shaded = mix(shaded, inner_bio, core_lume * clamp(0.26 + hdr * 0.22, 0.22, 0.65));
+
+		float thin_rim = smoothstep(thresh + 0.34, thresh + 0.03, edge_erode) * mask;
+		float rim_view = pow(clamp(1.0 - max(n_cl.z, 0.0), 0.0, 1.0), 1.6);
+		vec3 rim_glow = mix(inner_bio, vec3(0.76, 0.98, 0.92), 0.32) * (0.20 + rim_view * 0.26 + max(0.0, hdr - 0.5) * 0.32);
+
+		// Delicate twinkling suspended micro-spores glinting inside the volumetric vapour
+		float sp_a = texture(noise_atlas, p * 1.45 + vec2(age * 0.20, -age * 0.28)).a;
+		float sp_b = texture(noise_atlas, p * 2.25 + vec2(-age * 0.16, age * 0.22)).a;
+		float twk = pow(max(0.0, 0.5 + 0.5 * sin(TIME * 7.2 + sp_a * 26.0 + age * 14.0)), 4.5);
+		float motes = smoothstep(0.76, 0.94, sp_a * 0.62 + sp_b * 0.38) * twk * smoothstep(0.90, 0.15, r);
+		col = shaded + rim_glow * thin_rim + mix(inner_bio, vec3(0.95, 1.0, 0.96), 0.55) * motes * (1.10 + hdr * 0.72);
 	} else {
 		// Style 4 (default): True finite-difference 3D normal-mapped billowing volumetric smoke
 		// Lambertian sunlit Erdtree key + cool twilight belly shadow + warm rim backscatter + deep ink/charcoal core
@@ -1896,6 +1965,28 @@ void fragment() {
 			* (0.55 + 0.45 * sin(age * 9.0 + q_s.r * 24.0)) * smoothstep(0.92, 0.10, r);
 		mask = (t1 * 0.90 + t2 + scorch_fiss + halo * 1.15 + spores * 1.25 + exp(-r * r * 5.0) * 0.42) * outer_clip;
 		hot = clamp(halo * 0.58 + spores * 0.90 + scorch_fiss * 0.55, 0.0, 1.0);
+	} else if (style == 8) {
+		// 8 (DECAL_MYCELIUM): Organic branching bioluminescent mycelial rhizomorph web, nutrient pulse & fairy-ring spore nodules
+		vec4 w_m = texture(noise_atlas, p * 0.55 + vec2(0.13, -0.27));
+		vec2 mp = p * 0.72 + (vec2(w_m.r, w_m.b) - 0.5) * 0.14;
+		float grow_r = smoothstep(0.98, 0.10, r);
+		// Primary & secondary Voronoi rhizomorph hyphae web
+		float hypha1 = smoothstep(0.115, 0.015, texture(noise_atlas, mp * 1.15).g) * grow_r;
+		float hypha2 = smoothstep(0.095, 0.014, texture(noise_atlas, mp * 2.10 + vec2(0.37, 0.61)).g) * smoothstep(0.88, 0.18, r) * 0.72;
+		// Organic radial root tendrils creeping outward from the toadstool cluster
+		float tendrils = smoothstep(0.088, 0.014, abs(sin((ang + w_m.b * 1.65) * 5.0 + r * 2.4))) * smoothstep(0.94, 0.08, r) * 0.78;
+		// Bioluminescent nutrient pulse racing outward along the hyphae veins
+		float pulse_wave = 0.55 + 0.55 * pow(max(0.0, 0.5 + 0.5 * sin(r * 13.0 - age * 11.5 - TIME * 2.8)), 2.6);
+		// Fairy-ring perimeter halo & twinkling spore nodules
+		float fairy_r = r + (w_m.r - 0.5) * 0.14;
+		float fairy_ring = smoothstep(0.042, 0.008, abs(fairy_r - 0.72)) * (0.42 + 0.68 * smoothstep(0.28, 0.72, w_m.b));
+		float nod_s = texture(noise_atlas, p * 1.85 + vec2(w_m.r * 0.18, -w_m.b * 0.18)).a;
+		float nodules = smoothstep(0.72, 0.93, nod_s) * (0.50 + 0.50 * sin(TIME * 6.0 + age * 10.0 + nod_s * 24.0)) * smoothstep(0.94, 0.12, r);
+		float root_bed = exp(-r * r * 6.5) * (0.24 + 0.16 * w_m.r);
+		float veins = (hypha1 * 0.96 + hypha2 * 0.82 + tendrils * 0.72) * pulse_wave;
+		mask = (veins + fairy_ring * 0.72 + nodules * 1.25 + root_bed) * outer_clip;
+		hot = clamp(veins * 0.42 + nodules * 0.90 + root_bed * 0.28, 0.0, 1.0);
+		tint_mod = mix(vec3(0.86, 1.12, 1.04), vec3(1.18, 0.82, 0.94), smoothstep(0.56, 0.88, fairy_r) * 0.32);
 	} else {
 		// 7 (DECAL_HEX): Crisp Nokron astrolabe hex circuits + animated circuit pulses + rotating vernier ring
 		float hd = sd_hex_grid(p * 5.4);
@@ -2038,6 +2129,25 @@ void fragment() {
 		float sparkle = smoothstep(0.80, 0.96, n2.a) * pow(max(0.0, 0.5 + 0.5 * sin(TIME * 8.5 + n2.a * 28.0)), 4.0);
 		col = mix(lin_rgb * vec3(0.36, 0.48, 0.70), lin_rgb * vec3(1.06, 1.16, 1.26), ndl_v)
 			+ vec3(0.76, 0.94, 1.0) * (rim_ice * 0.28 + sparkle * (1.1 + hdr * 0.65));
+	} else if (style == 8) {
+		vec2 drift = vec2(age * 0.22, -age * 0.32);
+		vec4 n1 = texture(noise_atlas, p * 0.38 + drift);
+		vec2 warp = vec2(n1.r - 0.5, n1.b - 0.5) * 0.20;
+		vec4 n2 = texture(noise_atlas, p * 0.82 + warp + drift * 1.3 + vec2(0.37, 0.61));
+		float d0 = clamp(n1.r * 0.66 + n2.r * 0.26 + n2.b * 0.08, 0.0, 1.0);
+		float edge_erode = smoothstep(1.0, 0.10, r) * (0.34 + 0.96 * d0);
+		float thresh = 0.11 + age * 0.46;
+		mask = smoothstep(thresh, thresh + 0.32, edge_erode) * smoothstep(1.0, 0.78, r);
+		float sphere_z = sqrt(max(0.14, 1.0 - clamp(r * r * 0.78, 0.0, 0.86)));
+		vec3 n_cl = normalize(vec3(p.x * 0.62 + (n1.r - n2.r) * 1.35, -p.y * 0.62 + (n1.b - 0.5) * 1.35, sphere_z * 0.92));
+		float sun_key = smoothstep(-0.36, 0.84, dot(n_cl, key_l));
+		float core_lume = smoothstep(0.28, 0.86, d0) * smoothstep(0.88, 0.12, r) * (1.0 - age * 0.35);
+		vec3 inner_bio = mix(lin_rgb * vec3(0.95, 1.38, 1.28), vec3(0.62, 1.0, 0.90), 0.32);
+		vec3 shaded = mix(lin_rgb * vec3(0.22, 0.32, 0.44), lin_rgb * vec3(1.12, 1.24, 1.18), sun_key);
+		shaded = mix(shaded, inner_bio, core_lume * clamp(0.32 + hdr * 0.24, 0.25, 0.78));
+		float thin_rim = smoothstep(thresh + 0.28, thresh + 0.02, edge_erode) * mask;
+		float motes = smoothstep(0.78, 0.95, n2.a) * pow(max(0.0, 0.5 + 0.5 * sin(TIME * 7.2 + n2.a * 26.0)), 4.0);
+		col = shaded + inner_bio * thin_rim * (0.32 + max(0.0, hdr - 0.5) * 0.45) + vec3(0.90, 1.0, 0.95) * motes * (1.1 + hdr * 0.75);
 	} else {
 		vec2 drift = vec2(age * 0.24, -age * 0.36);
 		vec4 n1 = texture(noise_atlas, p * 0.36 + drift);
@@ -2608,6 +2718,21 @@ void fragment() {
 		float spores = smoothstep(0.72, 0.94, q_s.a) * (0.55 + 0.45 * sin(age * 9.0 + q_s.r * 24.0)) * smoothstep(0.92, 0.10, r);
 		mask = (t1 * 0.95 + scorch_fiss + halo * 1.15 + spores * 1.25 + exp(-r * r * 5.0) * 0.42) * outer_clip;
 		hot = clamp(halo * 0.58 + spores * 0.90 + scorch_fiss * 0.55, 0.0, 1.0);
+	} else if (style == 8) {
+		vec4 w_m = texture(noise_atlas, p * 0.65 + vec2(0.13, -0.27));
+		vec4 w_m2 = texture(noise_atlas, p * 1.35 + vec2(0.37, 0.61));
+		float grow_r = smoothstep(0.98, 0.10, r);
+		float hypha = (smoothstep(0.115, 0.015, w_m.g) + smoothstep(0.095, 0.014, w_m2.g) * 0.70) * grow_r;
+		float tendrils = smoothstep(0.088, 0.014, abs(sin((ang + w_m.b * 1.65) * 5.0 + r * 2.4))) * smoothstep(0.94, 0.08, r) * 0.78;
+		float pulse_wave = 0.55 + 0.55 * pow(max(0.0, 0.5 + 0.5 * sin(r * 13.0 - age * 11.5 - TIME * 2.8)), 2.6);
+		float fairy_r = r + (w_m.r - 0.5) * 0.14;
+		float fairy_ring = smoothstep(0.042, 0.008, abs(fairy_r - 0.72)) * (0.42 + 0.68 * smoothstep(0.28, 0.72, w_m.b));
+		float nodules = smoothstep(0.73, 0.93, w_m2.a) * (0.50 + 0.50 * sin(TIME * 6.0 + age * 10.0 + w_m2.a * 24.0)) * smoothstep(0.94, 0.12, r);
+		float root_bed = exp(-r * r * 6.5) * (0.24 + 0.16 * w_m.r);
+		float veins = (hypha * 0.92 + tendrils * 0.72) * pulse_wave;
+		mask = (veins + fairy_ring * 0.72 + nodules * 1.25 + root_bed) * outer_clip;
+		hot = clamp(veins * 0.42 + nodules * 0.90 + root_bed * 0.28, 0.0, 1.0);
+		tint_mod = mix(vec3(0.86, 1.12, 1.04), vec3(1.18, 0.82, 0.94), smoothstep(0.56, 0.88, fairy_r) * 0.32);
 	} else {
 		float hd = sd_hex_grid(p * 5.4);
 		float grid = smoothstep(0.056, 0.011, hd) * smoothstep(0.90, 0.28, r);
@@ -2628,5 +2753,332 @@ void fragment() {
 	vec3 incand = mix(vec3(1.0, 0.96, 0.86), vec3(0.92, 0.98, 1.0), smoothstep(0.10, 0.50, lin_rgb.b - lin_rgb.r));
 	ALBEDO = mix(lin_rgb, incand, pow(clamp(hot, 0.0, 1.0), 3.0) * 0.36) * gain;
 	ALPHA = a;
+}
+"""
+
+
+# Dedicated Fungal Solid Batch (SOLID_FUNGAL = 5): Museum-grade sculpted 3D bioluminescent toadstool
+# with real-time elastic sprout/swell/tremble/squash-rebound/wilt vertex animation, velvety Amanita spotted cap,
+# 36-pleat incandescent bioluminescent gills, translucent pleated annulus veil, fibrous ivory stalk & glowing hyphae roots.
+const _SHADER_FUNGAL_SOLID := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, depth_draw_opaque;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_world_n;
+varying vec3 v_local_p;
+varying float v_gill_glow;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float u_burst = (v_custom.w > 0.05 && v_custom.w < 0.85) ? v_custom.w : 0.32;
+
+	// Elastic sprout growth with natural outBack overshoot
+	float grow_t = clamp(age / 0.14, 0.0, 1.0);
+	float grow = grow_t * grow_t * (3.0 - 2.0 * grow_t) + sin(grow_t * 3.1415926) * 0.14;
+	// Graceful end-of-life wilt & sink into the mycelial mat
+	float wilt = smoothstep(0.80, 1.0, age);
+	float sink = wilt * wilt * 0.92;
+
+	// Pre-burst charge inflation & high-frequency pressure tremble -> violent burst squash & harmonic spring rebound
+	float charge = smoothstep(0.09, u_burst, age) * (1.0 - smoothstep(u_burst, u_burst + 0.025, age));
+	float sx = 1.0;
+	float sy = 1.0;
+	float tremble = 0.0;
+	if (age < u_burst) {
+		float k = smoothstep(0.09, u_burst, age);
+		tremble = sin(age * 165.0 + VERTEX.x * 7.0) * 0.032 * k * k;
+		sx = 1.0 + 0.24 * k + tremble;
+		sy = 1.0 + 0.16 * k - tremble * 0.7;
+	} else {
+		float e = age - u_burst;
+		float sp = exp(-e * 11.0) * cos(e * 38.0);
+		sx = 1.0 + 0.26 * sp;
+		sy = 1.0 - 0.30 * sp;
+	}
+
+	// Organic living sway + cap-weighted inflation
+	float h_w = clamp(VERTEX.y, 0.0, 1.05);
+	float cap_w = smoothstep(0.42, 0.72, UV.y);
+	vec3 pos = VERTEX;
+	pos.x *= mix(1.0 + (sx - 1.0) * 0.38, sx, cap_w) * (1.0 - wilt * 0.26);
+	pos.z *= mix(1.0 + (sx - 1.0) * 0.38, sx, cap_w) * (1.0 - wilt * 0.26);
+	pos.y = pos.y * sy * max(0.02, grow) - sink;
+	// Subtle wilt cap droop & gentle forest breeze sway
+	pos.y -= cap_w * wilt * 0.18;
+	pos.x += (sin(TIME * 2.6 + h_w * 2.4 + age * 4.0) * 0.024 + tremble * 0.65) * h_w;
+	pos.z += cos(TIME * 2.1 + h_w * 2.0) * 0.018 * h_w;
+
+	VERTEX = pos;
+	v_local_p = pos;
+
+	// Bioluminescent gill luminescence envelope: builds throbbing -> blinds at burst -> warm residual pulse
+	float pulse_chg = smoothstep(0.06, u_burst, age) * (0.72 + 0.28 * sin(age * (32.0 + 55.0 * charge)));
+	float burst_flash = exp(-max(0.0, age - u_burst) * 14.0) * smoothstep(u_burst - 0.03, u_burst, age);
+	float post_glow = smoothstep(u_burst, u_burst + 0.04, age) * (1.0 - smoothstep(u_burst + 0.08, 0.92, age)) * (0.58 + 0.20 * sin(age * 16.0));
+	v_gill_glow = clamp(pulse_chg * 0.95 + burst_flash * 1.45 + post_glow * 0.68, 0.08, 2.2) * (1.0 - wilt * 0.85);
+
+	vec3 wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_n = length(wn) > 1e-4 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float hdr = max(v_custom.z, 0.5);
+	float u = UV.x;
+	float v = UV.y;
+
+	vec4 n_tex = texture(noise_atlas, vec2(u * 3.0, v * 4.5));
+	vec4 n_fine = texture(noise_atlas, vec2(u * 6.0 + 0.23, v * 8.0 + 0.41));
+
+	// Organic porous spore-ash dissolve on fade-in / fade-out
+	float dissolve_edge = 0.0;
+	if (v_color.a < 0.96) {
+		float d_noise = n_tex.r * 0.68 + n_fine.a * 0.32;
+		float cut = 1.0 - v_color.a;
+		if (d_noise < cut) {
+			discard;
+		}
+		dissolve_edge = smoothstep(cut + 0.14, cut, d_noise);
+	}
+
+	vec3 base_n = length(v_world_n) > 1e-4 ? normalize(v_world_n) : vec3(0.0, 1.0, 0.0);
+	if (!FRONT_FACING) {
+		base_n = -base_n;
+	}
+	vec3 n_view = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_view = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_view, v_view)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.4);
+
+	// Subtle procedural fungal velvet/fiber micro-bump
+	vec3 ref_up = abs(base_n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 tang = normalize(cross(ref_up, base_n));
+	vec3 bitang = cross(base_n, tang);
+	vec2 b_uv = vec2(u * 4.0, v * 5.0);
+	float bx = texture(noise_atlas, b_uv + vec2(0.015, 0.0)).r - n_tex.r;
+	float by = texture(noise_atlas, b_uv + vec2(0.0, 0.015)).r - n_tex.r;
+	vec3 nrm = normalize(base_n + (tang * bx + bitang * by) * 1.45);
+
+	// Arena lighting rig (warm golden Erdtree sun + cool twilight fill + upward bioluminescent gill bounce)
+	vec3 key_dir = normalize(vec3(0.48, 0.80, 0.36));
+	vec3 fill_dir = normalize(vec3(-0.62, 0.24, -0.74));
+	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(v_view, 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
+	float ndl = max(dot(nrm, key_dir), 0.0);
+	float fill = max(dot(nrm, fill_dir), 0.0);
+	vec3 half_v = normalize(key_dir + view_w);
+	float spec_dew = pow(max(dot(nrm, half_v), 0.0), 68.0);
+	float spec_velvet = pow(max(dot(nrm, half_v), 0.0), 16.0);
+
+	// Bioluminescent spore tint from instance COLOR (linearized)
+	vec3 bio_lin = pow(max(v_color.rgb, vec3(0.02, 0.18, 0.16)), vec3(2.2));
+	vec3 bio_hot = mix(bio_lin * vec3(0.82, 1.32, 1.22), vec3(0.78, 1.0, 0.94), 0.36);
+	float gain = 0.45 + log2(1.0 + hdr) * 0.50;
+
+	vec3 col = vec3(0.0);
+	if (v < 0.11) {
+		// Zone 0: Flared mycelial root buttresses & mossy volva base with creeping glowing hyphae
+		float h_t = clamp(v / 0.11, 0.0, 1.0);
+		float hyphae = smoothstep(0.15, 0.02, n_tex.g) * (0.55 + 0.45 * sin(age * 10.0 - v * 28.0));
+		vec3 root_base = mix(vec3(0.024, 0.038, 0.044), vec3(0.10, 0.085, 0.105), h_t) * (0.82 + 0.28 * n_tex.r);
+		vec3 lit = root_base * (0.26 + 0.72 * ndl + 0.22 * fill);
+		col = lit + bio_lin * (hyphae * (0.72 + 0.75 * v_gill_glow) + fresnel * 0.22) * gain;
+	} else if (v < 0.365) {
+		// Zone 1: Sculpted fibrous bone-ivory stalk (stipe) with vertical striations & gill bounce light
+		float st_t = clamp((v - 0.11) / 0.255, 0.0, 1.0);
+		float fiber = 0.86 + 0.18 * sin(u * 36.0 * 6.2831853 + n_tex.b * 2.5) * 0.5 + 0.12 * n_tex.b;
+		float ground_ao = mix(0.46, 1.0, smoothstep(0.0, 0.36, st_t));
+		float cap_shadow_ao = mix(1.0, 0.52, smoothstep(0.65, 1.0, st_t));
+		vec3 ivory = mix(vec3(0.13, 0.105, 0.145), vec3(0.48, 0.42, 0.40), smoothstep(0.0, 0.85, st_t)) * fiber;
+		vec3 lit = ivory * (0.24 + 0.76 * ndl + 0.24 * fill) * ground_ao * cap_shadow_ao + vec3(0.75, 0.72, 0.68) * spec_velvet * 0.07;
+		// Bioluminescent cyan-emerald bounce light cascading down from the glowing gills above
+		float gill_bounce = smoothstep(0.28, 1.0, st_t) * (0.35 + 0.65 * max(0.0, nrm.y * 0.5 + 0.5));
+		col = lit + bio_lin * gill_bounce * v_gill_glow * 0.62 * gain + bio_lin * fresnel * v_gill_glow * 0.16;
+	} else if (v < 0.458) {
+		// Zone 2: Delicate pleated veil skirt (annulus collar) with translucent backlit rim
+		float an_t = clamp((v - 0.365) / 0.093, 0.0, 1.0);
+		float lace = 0.82 + 0.24 * n_fine.a;
+		vec3 veil_c = mix(vec3(0.30, 0.26, 0.32), vec3(0.58, 0.53, 0.50), an_t) * lace;
+		float sss = (0.30 + 0.70 * an_t) * (0.40 + 0.60 * fresnel);
+		col = veil_c * (0.28 + 0.68 * ndl + 0.24 * fill) + bio_hot * sss * v_gill_glow * 0.52 * gain;
+	} else if (v < 0.695) {
+		// Zone 3: Deeply fluted 36-pleat bioluminescent underside gills (lamellae)
+		float g_t = clamp((v - 0.458) / 0.237, 0.0, 1.0);
+		float lam = 0.5 + 0.5 * sin(u * 36.0 * 6.2831853);
+		float fine_lam = 0.5 + 0.5 * sin(u * 72.0 * 6.2831853 + n_tex.r * 1.2);
+		float rib = pow(lam, 1.55) * 0.80 + fine_lam * 0.20;
+		float deep_cleft = 1.0 - rib;
+		// Intense jewel-like internal spore bioluminescence radiating from the deep gill recesses
+		float radial_hot = smoothstep(1.0, 0.12, g_t) * 0.76 + 0.24;
+		vec3 gill_flesh = mix(vec3(0.055, 0.042, 0.085), vec3(0.24, 0.30, 0.32), rib) * (0.28 + 0.48 * ndl + 0.20 * fill);
+		vec3 gill_emit = mix(bio_lin * 1.05, bio_hot, clamp(deep_cleft * 0.65 + v_gill_glow * 0.34, 0.0, 1.0));
+		float spore_flecks = smoothstep(0.72, 0.93, n_fine.a) * (0.6 + 0.4 * sin(TIME * 8.0 + u * 24.0));
+		col = gill_flesh + gill_emit * (0.30 + deep_cleft * 1.05 + spore_flecks * 0.50) * radial_hot * v_gill_glow * gain * 1.18;
+	} else if (v < 0.955) {
+		// Zone 4: Rich dark-fantasy velvety Amanita plum-crimson cap dome with subtle dew sheen & jewel-like rim SSS
+		float c_t = clamp((v - 0.695) / 0.260, 0.0, 1.0);
+		float rings = 0.94 + 0.06 * sin(c_t * 24.0 + n_tex.r * 3.0);
+		float velvet = 0.88 + 0.18 * n_tex.r - 0.06 * n_fine.a;
+		// Deep Soulsborne botanical plum-wine margin -> rich velvety scarlet-burgundy body -> warm crimson crown
+		vec3 rim_plum = vec3(0.032, 0.006, 0.028);
+		vec3 body_crimson = vec3(0.19, 0.018, 0.056);
+		vec3 crown_rose = vec3(0.38, 0.048, 0.092);
+		vec3 cap_col = mix(rim_plum, body_crimson, smoothstep(0.0, 0.42, c_t));
+		cap_col = mix(cap_col, crown_rose, smoothstep(0.38, 0.96, c_t));
+		cap_col *= rings * velvet;
+
+		// Tight jewel-like translucent bioluminescent rim glow ONLY along the thin overhanging lip
+		float rim_sss = smoothstep(0.26, 0.0, c_t) * (0.35 + 0.65 * fresnel) * v_gill_glow;
+		// Warm backlit velvet crimson subsurface scatter from the golden arena sun
+		float sun_sss = pow(max(0.0, dot(view_w, -key_dir)), 2.8) * (0.28 + 0.72 * (1.0 - ndl)) * (1.0 - c_t * 0.35);
+		vec3 lit = cap_col * (0.22 + 0.84 * ndl + 0.18 * fill)
+			+ vec3(0.55, 0.10, 0.16) * sun_sss * 0.34
+			+ vec3(1.0, 0.90, 0.84) * (spec_dew * 0.24 + spec_velvet * 0.07)
+			+ vec3(0.68, 0.22, 0.32) * fresnel * 0.22;
+		col = lit + bio_hot * rim_sss * 0.46 * gain;
+	} else {
+		// Zone 5: Sculpted 3D raised warm parchment-ivory Amanita velar spots/scales
+		float sp_t = clamp((v - 0.955) / 0.045, 0.0, 1.0);
+		float edge_ao = smoothstep(0.0, 0.35, sp_t);
+		vec3 spot_c = mix(vec3(0.24, 0.14, 0.18), vec3(0.68, 0.61, 0.54), edge_ao) * (0.92 + 0.12 * n_fine.r);
+		col = spot_c * (0.32 + 0.74 * ndl + 0.22 * fill)
+			+ vec3(0.95, 0.90, 0.84) * spec_velvet * 0.12
+			+ bio_hot * fresnel * v_gill_glow * 0.14 * gain;
+	}
+
+	col += bio_hot * dissolve_edge * 1.15 * gain;
+	ALBEDO = col;
+	ALPHA = 1.0;
+}
+"""
+
+
+const _SHADER_FUNGAL_SOLID_WEB := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, depth_draw_opaque;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_world_n;
+varying float v_gill_glow;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float u_burst = (v_custom.w > 0.05 && v_custom.w < 0.85) ? v_custom.w : 0.32;
+
+	float grow_t = clamp(age / 0.14, 0.0, 1.0);
+	float grow = grow_t * grow_t * (3.0 - 2.0 * grow_t) + sin(grow_t * 3.1415926) * 0.14;
+	float wilt = smoothstep(0.80, 1.0, age);
+	float sink = wilt * wilt * 0.92;
+
+	float charge = smoothstep(0.09, u_burst, age) * (1.0 - smoothstep(u_burst, u_burst + 0.025, age));
+	float sx = 1.0;
+	float sy = 1.0;
+	float tremble = 0.0;
+	if (age < u_burst) {
+		float k = smoothstep(0.09, u_burst, age);
+		tremble = sin(age * 165.0 + VERTEX.x * 7.0) * 0.032 * k * k;
+		sx = 1.0 + 0.24 * k + tremble;
+		sy = 1.0 + 0.16 * k - tremble * 0.7;
+	} else {
+		float e = age - u_burst;
+		float sp = exp(-e * 11.0) * cos(e * 38.0);
+		sx = 1.0 + 0.26 * sp;
+		sy = 1.0 - 0.30 * sp;
+	}
+
+	float h_w = clamp(VERTEX.y, 0.0, 1.05);
+	float cap_w = smoothstep(0.42, 0.72, UV.y);
+	vec3 pos = VERTEX;
+	pos.x *= mix(1.0 + (sx - 1.0) * 0.38, sx, cap_w) * (1.0 - wilt * 0.26);
+	pos.z *= mix(1.0 + (sx - 1.0) * 0.38, sx, cap_w) * (1.0 - wilt * 0.26);
+	pos.y = pos.y * sy * max(0.02, grow) - sink - cap_w * wilt * 0.18;
+	pos.x += (sin(TIME * 2.6 + h_w * 2.4 + age * 4.0) * 0.024 + tremble * 0.65) * h_w;
+	VERTEX = pos;
+
+	float pulse_chg = smoothstep(0.06, u_burst, age) * (0.72 + 0.28 * sin(age * (32.0 + 55.0 * charge)));
+	float burst_flash = exp(-max(0.0, age - u_burst) * 14.0) * smoothstep(u_burst - 0.03, u_burst, age);
+	float post_glow = smoothstep(u_burst, u_burst + 0.04, age) * (1.0 - smoothstep(u_burst + 0.08, 0.92, age)) * (0.58 + 0.20 * sin(age * 16.0));
+	v_gill_glow = clamp(pulse_chg * 0.95 + burst_flash * 1.45 + post_glow * 0.68, 0.08, 2.2) * (1.0 - wilt * 0.85);
+
+	vec3 wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_n = length(wn) > 1e-4 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float hdr = max(v_custom.z, 0.5);
+	float u = UV.x;
+	float v = UV.y;
+	vec4 n_tex = texture(noise_atlas, vec2(u * 3.0, v * 4.5));
+
+	float dissolve_edge = 0.0;
+	if (v_color.a < 0.96) {
+		float d_noise = n_tex.r * 0.72 + n_tex.a * 0.28;
+		float cut = 1.0 - v_color.a;
+		if (d_noise < cut) { discard; }
+		dissolve_edge = smoothstep(cut + 0.14, cut, d_noise);
+	}
+
+	vec3 nrm = length(v_world_n) > 1e-4 ? normalize(v_world_n) : vec3(0.0, 1.0, 0.0);
+	if (!FRONT_FACING) { nrm = -nrm; }
+	vec3 n_view = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_view = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - clamp(abs(dot(n_view, v_view)), 0.0, 1.0)), 2.4);
+
+	vec3 key_dir = normalize(vec3(0.48, 0.80, 0.36));
+	vec3 fill_dir = normalize(vec3(-0.62, 0.24, -0.74));
+	float ndl = max(dot(nrm, key_dir), 0.0);
+	float fill = max(dot(nrm, fill_dir), 0.0);
+	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(v_view, 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
+	float spec_dew = pow(max(dot(nrm, normalize(key_dir + view_w)), 0.0), 38.0);
+
+	vec3 bio_lin = pow(max(v_color.rgb, vec3(0.02, 0.18, 0.16)), vec3(1.5));
+	vec3 bio_hot = mix(bio_lin * vec3(0.88, 1.32, 1.22), vec3(0.88, 1.0, 0.96), 0.38);
+	float gain = 0.55 + log2(1.0 + hdr) * 0.58;
+
+	vec3 col;
+	if (v < 0.11) {
+		float hyphae = smoothstep(0.16, 0.02, n_tex.g);
+		col = mix(vec3(0.06, 0.08, 0.09), vec3(0.22, 0.17, 0.20), v / 0.11) * (0.30 + 0.65 * ndl + 0.22 * fill)
+			+ bio_lin * (hyphae * (0.85 + 0.85 * v_gill_glow) + fresnel * 0.35) * gain;
+	} else if (v < 0.365) {
+		float st_t = clamp((v - 0.11) / 0.255, 0.0, 1.0);
+		vec3 ivory = mix(vec3(0.28, 0.24, 0.29), vec3(0.80, 0.74, 0.71), st_t) * (0.86 + 0.18 * n_tex.b);
+		col = ivory * (0.28 + 0.68 * ndl + 0.24 * fill) + bio_lin * smoothstep(0.30, 1.0, st_t) * v_gill_glow * 0.75 * gain;
+	} else if (v < 0.458) {
+		float an_t = clamp((v - 0.365) / 0.093, 0.0, 1.0);
+		col = mix(vec3(0.58, 0.52, 0.57), vec3(0.88, 0.84, 0.80), an_t) * (0.32 + 0.62 * ndl + 0.25 * fill)
+			+ bio_hot * (0.35 + 0.65 * an_t) * v_gill_glow * 0.68 * gain;
+	} else if (v < 0.695) {
+		float g_t = clamp((v - 0.458) / 0.237, 0.0, 1.0);
+		float rib = 0.5 + 0.5 * sin(u * 20.0 * 6.2831853);
+		float deep_cleft = 1.0 - rib;
+		col = vec3(0.24, 0.22, 0.28) * (0.30 + 0.45 * ndl)
+			+ mix(bio_lin, bio_hot, clamp(deep_cleft * 0.68 + v_gill_glow * 0.35, 0.0, 1.0)) * (0.42 + deep_cleft * 0.88) * (1.0 - g_t * 0.65) * v_gill_glow * gain * 1.25;
+	} else if (v < 0.955) {
+		float c_t = clamp((v - 0.695) / 0.260, 0.0, 1.0);
+		vec3 cap_col = mix(vec3(0.07, 0.015, 0.055), vec3(0.36, 0.045, 0.115), smoothstep(0.0, 0.42, c_t));
+		cap_col = mix(cap_col, vec3(0.58, 0.095, 0.175), smoothstep(0.38, 0.96, c_t)) * (0.88 + 0.18 * n_tex.r);
+		float rim_sss = smoothstep(0.26, 0.0, c_t) * (0.35 + 0.65 * fresnel) * v_gill_glow;
+		col = cap_col * (0.26 + 0.78 * ndl + 0.20 * fill) + vec3(1.0, 0.92, 0.86) * spec_dew * 0.24
+			+ vec3(0.72, 0.26, 0.36) * fresnel * 0.22 + bio_hot * rim_sss * 0.46 * gain;
+	} else {
+		col = vec3(0.80, 0.74, 0.67) * (0.36 + 0.68 * ndl + 0.22 * fill) + bio_hot * fresnel * v_gill_glow * 0.16 * gain;
+	}
+	col += bio_hot * dissolve_edge * 1.35 * gain;
+	ALBEDO = col;
+	ALPHA = 1.0;
 }
 """

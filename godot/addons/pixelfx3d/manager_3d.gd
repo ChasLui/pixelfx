@@ -33,6 +33,14 @@ var _uploaded_gd_flags := PackedByteArray()
 var _mm_nodes: Array[MultiMeshInstance3D] = []
 var _mm_res: Array[MultiMesh] = []
 var _mm_rids: Array[RID] = []
+var _mm_fungal_node: MultiMeshInstance3D = null
+var _mm_fungal_res: MultiMesh = null
+var _mm_fungal_rid: RID
+var _fungal_buf := PackedFloat32Array()
+var _solid_split_buf := PackedFloat32Array()
+var _fungal_cap: int = 0
+var _last_fungal_count: int = 0
+var _last_solid_vis_count: int = 0
 var _buffers: Array[PackedFloat32Array] = []
 var _v4_buffers: Array[PackedVector4Array] = []
 var _caps := PackedInt32Array()
@@ -98,10 +106,16 @@ func _clear_backends_and_visuals() -> void:
 	_has_visible_state = false
 	if _last_counts.size() == SCHEMA.BATCH_COUNT:
 		_last_counts.fill(0)
+	_last_fungal_count = 0
+	_last_solid_vis_count = 0
 	for bi in _mm_res.size():
 		var mm := _mm_res[bi]
 		if mm != null:
 			mm.visible_instance_count = 0
+	if _mm_fungal_res != null:
+		_mm_fungal_res.visible_instance_count = 0
+	if _use_compact_caps and _fungal_cap > 32:
+		_resize_fungal_batch(16)
 	for ol in _light_nodes:
 		if is_instance_valid(ol) and ol.visible:
 			ol.visible = false
@@ -136,6 +150,21 @@ func _resize_batch(bi: int, new_cap: int) -> void:
 		_mm_res[bi].instance_count = new_cap
 		_mm_res[bi].visible_instance_count = 0
 		_mm_rids[bi] = _mm_res[bi].get_rid()
+		if bi == SCHEMA.BATCH_SHELL_SOLID:
+			_last_solid_vis_count = 0
+			_solid_split_buf = PackedFloat32Array()
+	_state_dirty = true
+
+
+func _resize_fungal_batch(new_cap: int) -> void:
+	_fungal_cap = maxi(16, new_cap)
+	_fungal_buf = PackedFloat32Array()
+	_fungal_buf.resize(_fungal_cap * SCHEMA.INSTANCE_STRIDE)
+	if _mm_fungal_res != null:
+		_mm_fungal_res.instance_count = _fungal_cap
+		_mm_fungal_res.visible_instance_count = 0
+		_mm_fungal_rid = _mm_fungal_res.get_rid()
+	_last_fungal_count = 0
 	_state_dirty = true
 
 static func _next_pow2_cap(needed: int, cur_cap: int) -> int:
@@ -249,6 +278,44 @@ func _ensure_init() -> void:
 			_mm_res[bi] = mm
 			_mm_rids[bi] = mm.get_rid()
 			_mm_nodes[bi] = mmi
+
+	var fungal_big_aabb := AABB(Vector3(-500.0, -500.0, -500.0), Vector3(1000.0, 1000.0, 1000.0))
+	if is_instance_valid(_mm_fungal_node) and _mm_fungal_res != null:
+		if _fungal_cap < 16:
+			_resize_fungal_batch(16)
+		else:
+			_mm_fungal_res.visible_instance_count = 0
+			_mm_fungal_rid = _mm_fungal_res.get_rid()
+		_mm_fungal_node.top_level = true
+	else:
+		if is_instance_valid(_mm_fungal_node):
+			_mm_fungal_node.queue_free()
+		_fungal_cap = 16
+		_fungal_buf = PackedFloat32Array()
+		_fungal_buf.resize(_fungal_cap * SCHEMA.INSTANCE_STRIDE)
+		var fmm := MultiMesh.new()
+		fmm.transform_format = MultiMesh.TRANSFORM_3D
+		fmm.use_colors = true
+		fmm.use_custom_data = true
+		fmm.mesh = MESHES.toadstool_mesh()
+		fmm.instance_count = _fungal_cap
+		fmm.visible_instance_count = 0
+
+		var fmmi := MultiMeshInstance3D.new()
+		fmmi.name = "Batch4b_FungalSolid"
+		fmmi.top_level = true
+		fmmi.multimesh = fmm
+		fmmi.material_override = SHADERS.create_fungal_material()
+		fmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fmmi.extra_cull_margin = 1000.0
+		fmmi.custom_aabb = fungal_big_aabb
+		add_child(fmmi)
+
+		_mm_fungal_res = fmm
+		_mm_fungal_rid = fmm.get_rid()
+		_mm_fungal_node = fmmi
+	_last_fungal_count = 0
+	_last_solid_vis_count = 0
 
 	var can_reuse_lights := _light_nodes.size() == SCHEMA.MAX_LIGHTS
 	if can_reuse_lights:
@@ -635,6 +702,64 @@ func step(dt: float, cam_pos := Vector3(0.0, 3.0, 6.0)) -> int:
 		_last_counts[bi] = count
 		var rid: RID = _mm_rids[bi]
 		if not rid.is_valid():
+			continue
+		if bi == SCHEMA.BATCH_SHELL_SOLID:
+			if count == 0:
+				if _last_solid_vis_count != 0:
+					_mm_res[bi].visible_instance_count = 0
+					_last_solid_vis_count = 0
+				if _last_fungal_count != 0 and _mm_fungal_res != null:
+					_mm_fungal_res.visible_instance_count = 0
+					_last_fungal_count = 0
+				continue
+			if used_v4:
+				_buffers[bi] = _v4_buffers[bi].to_byte_array().to_float32_array()
+			var sbuf: PackedFloat32Array = _buffers[bi]
+			var stride := SCHEMA.INSTANCE_STRIDE
+			var fungal_n := 0
+			for si in count:
+				var st := sbuf[si * stride + 17]
+				if st > 4.5 and st < 5.5:
+					fungal_n += 1
+			if fungal_n == 0:
+				RenderingServer.multimesh_set_buffer(rid, sbuf)
+				if count != _last_solid_vis_count:
+					_mm_res[bi].visible_instance_count = count
+					_last_solid_vis_count = count
+				if _last_fungal_count != 0 and _mm_fungal_res != null:
+					_mm_fungal_res.visible_instance_count = 0
+					_last_fungal_count = 0
+			else:
+				if fungal_n > _fungal_cap:
+					_resize_fungal_batch(_next_pow2_cap(fungal_n, _fungal_cap))
+				var need_s_floats := cap * stride
+				if _solid_split_buf.size() != need_s_floats:
+					_solid_split_buf.resize(need_s_floats)
+				var solid_n := 0
+				var f_idx := 0
+				for si in count:
+					var src_o := si * stride
+					var st := sbuf[src_o + 17]
+					if st > 4.5 and st < 5.5:
+						var dst_f := f_idx * stride
+						for k in stride:
+							_fungal_buf[dst_f + k] = sbuf[src_o + k]
+						f_idx += 1
+					else:
+						var dst_s := solid_n * stride
+						for k in stride:
+							_solid_split_buf[dst_s + k] = sbuf[src_o + k]
+						solid_n += 1
+				if solid_n > 0:
+					RenderingServer.multimesh_set_buffer(rid, _solid_split_buf)
+				if solid_n != _last_solid_vis_count:
+					_mm_res[bi].visible_instance_count = solid_n
+					_last_solid_vis_count = solid_n
+				if _mm_fungal_rid.is_valid():
+					RenderingServer.multimesh_set_buffer(_mm_fungal_rid, _fungal_buf)
+				if fungal_n != _last_fungal_count and _mm_fungal_res != null:
+					_mm_fungal_res.visible_instance_count = fungal_n
+					_last_fungal_count = fungal_n
 			continue
 		if count > 0:
 			if used_v4:

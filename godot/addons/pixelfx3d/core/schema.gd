@@ -56,6 +56,7 @@ const PARTICLE_SMOKE := 4
 const PARTICLE_ASH := 5
 const PARTICLE_BLOOD := 6
 const PARTICLE_FROST := 7
+const PARTICLE_SPORE := 8
 
 const DECAL_GLOW := 0
 const DECAL_RUNE := 1
@@ -65,6 +66,7 @@ const DECAL_FROST := 4
 const DECAL_RIPPLE := 5
 const DECAL_ABYSS := 6
 const DECAL_HEX := 7
+const DECAL_MYCELIUM := 8
 
 const BEAM_PILLAR := 0
 const BEAM_FLAME := 1
@@ -78,6 +80,7 @@ const SOLID_DARK_CORE := 1
 const SOLID_BLADE := 2
 const SOLID_ROCK := 3
 const SOLID_SHARD := 4
+const SOLID_FUNGAL := 5
 
 const FLAG_DIRECTIONAL := 1
 const FLAG_SCREEN := 2
@@ -104,6 +107,7 @@ const PAL := {
 	"void_gravity": ["#0B0714", "#46237A", "#9A66E8", "#F0E0FF"],
 	"frenzied": ["#2E1605", "#C46B0E", "#FFBA24", "#FFF9CC"],
 	"nature_gold": ["#1C2B18", "#4F8A42", "#A8D66E", "#F5FFD6"],
+	"spore_bloom": ["#07242C", "#166E6A", "#42DEB4", "#E8FFF5"],
 	"scifi_gold": ["#121D2E", "#2C7DA0", "#76E0F5", "#F0FCFF"],
 }
 
