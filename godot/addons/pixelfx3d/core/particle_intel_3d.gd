@@ -2726,43 +2726,7 @@ func _build_synapse_links(t_fx: float, is_stress: bool) -> void:
 	if env_alpha <= 0.04:
 		env_alpha = 0.20
 
-	# 1. PROFILE_CHAIN_ARC: Delicate multi-hop electric relay arcs (blade -> enemy -> braziers/pillars) + tight local spark jumps
-	if _profile_id == PROFILE_CHAIN_ARC:
-		if _relay_n >= 2:
-			for ri in _relay_n - 1:
-				if _active_links_count >= budget:
-					break
-				var pa: Vector3 = _relay_pts[ri]
-				var pb: Vector3 = _relay_pts[ri + 1]
-				# Crisp delicate primary relay arc (radius ~0.014..0.022m, moderate HDR 1.5..2.1)
-				_add_link(pa, pb, 0.036, 0.78 * env_alpha, 2.05, LINK_STYLE_ARC, float(ri) * 1.37 + _sim_time * 3.4, _col_primary)
-				if _active_links_count + 1 < budget:
-					var mid := pa.lerp(pb, 0.5) + Vector3(0.0, 0.16 * sin(_sim_time * 14.0 + float(ri)), 0.14 * cos(_sim_time * 11.0 + float(ri)))
-					_add_link(pa, mid, 0.022, 0.52 * env_alpha, 1.55, LINK_STYLE_ARC, float(ri) * 2.1 + _sim_time * 4.4, _col_secondary)
-					_add_link(mid, pb, 0.022, 0.52 * env_alpha, 1.55, LINK_STYLE_ARC, float(ri) * 2.7 + _sim_time * 4.4, _col_secondary)
-
-		# Short local electric jumps from fastest agents near relay anchors (<= 1.25m, never cross-screen webs)
-		var jump_r2 := 1.25 * 1.25
-		for ai in _active_n:
-			if _active_links_count >= budget:
-				break
-			var idx: int = _active_list[ai]
-			if _a_role[idx] == 0 and (idx & 1) != 0:
-				continue
-			var ap: Vector3 = _a_pos[idx]
-			var best_ri := -1
-			var best_d2 := jump_r2
-			for ri in _relay_n:
-				var d2 := ap.distance_squared_to(_relay_pts[ri])
-				if d2 > 0.06 and d2 < best_d2:
-					best_d2 = d2
-					best_ri = ri
-			if best_ri >= 0:
-				var fall := 1.0 - sqrt(best_d2) / 1.25
-				_add_link(ap, _relay_pts[best_ri], lerpf(0.018, 0.028, fall), (0.35 + 0.35 * fall) * env_alpha, lerpf(1.40, 1.95, fall), LINK_STYLE_ARC, float(idx) * 0.41 + _sim_time * 3.8, _col_primary)
-		return
-
-	# 2. PROFILE_ORBIT_SWARM & PROFILE_GUARD_AURA: Subtle delicate constellation / rune threads (<= 1.35m, max 18..28 links)
+	# 1. PROFILE_ORBIT_SWARM & PROFILE_GUARD_AURA: Subtle delicate constellation / rune threads (<= 1.35m, max 18..28 links)
 	if _profile_id == PROFILE_ORBIT_SWARM or _profile_id == PROFILE_GUARD_AURA:
 		var max_const_links := mini(budget, 26 if _profile_id == PROFILE_ORBIT_SWARM else 22)
 		var max_d2 := 1.35 * 1.35
@@ -2796,8 +2760,8 @@ func _build_synapse_links(t_fx: float, is_stress: bool) -> void:
 							j = _grid_next[j]
 		return
 
-	# 3. ALL OTHER PROFILES (homing_intercept, blade_slipstream, vortex_converge, shield_flow_avoid, flock_murmuration, passive):
-	#    Sleek velocity motion-ribbon tails trailing behind fastest/evading agents — ZERO spiderweb triangulation!
+	# 2. ALL OTHER PROFILES (chain_arc_seek, homing_intercept, blade_slipstream, vortex_converge, shield_flow_avoid, flock_murmuration, passive):
+	#    Sleek velocity motion-ribbon tails trailing behind fastest/evading agents — ZERO blade-tip tethers or spiderweb lines!
 	var act_l := _active_list
 	var a_pos := _a_pos; var a_vel := _a_vel; var a_acc := _a_acc
 	var a_state := _a_state; var a_phase := _a_phase
