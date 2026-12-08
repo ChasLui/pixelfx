@@ -18,6 +18,7 @@ extends RefCounted
 
 const U = preload("res://addons/pixelfx3d/core/knight_geo_utils_3d.gd")
 const KHand = preload("res://addons/pixelfx3d/core/knight_hand_geo_3d.gd")
+const KFoot = preload("res://addons/pixelfx3d/core/knight_foot_geo_3d.gd")
 
 
 static func append_bone_geo(
@@ -53,9 +54,9 @@ static func append_bone_geo(
 		"knee_r":
 			_build_knee(buckets, pose, 1.0, is_enemy, lod)
 		"foot_l":
-			_build_foot(buckets, pose, -1.0, is_enemy, lod)
+			KFoot.append_foot_geo(buckets, pose, -1.0, is_enemy, lod)
 		"foot_r":
-			_build_foot(buckets, pose, 1.0, is_enemy, lod)
+			KFoot.append_foot_geo(buckets, pose, 1.0, is_enemy, lod)
 
 
 # ==============================================================================
@@ -1235,38 +1236,34 @@ static func _build_knee(
 	var ankle_p: Vector3 = pose["ankle_r"] if side > 0.0 else pose["ankle_l"]
 
 	# 7a. Anatomically Contoured Calf-Sculpted Fluted Greave (distinct gastrocnemius swell + sleek Achilles taper!)
-	var gr_bot := ankle_p - Vector3(0.0, 0.020, 0.0)
-	var gr_rxs := [0.060 * sc, 0.054 * sc, 0.068 * sc, 0.088 * sc, 0.084 * sc, 0.064 * sc]
-	var gr_rzs := [0.056 * sc, 0.050 * sc, 0.063 * sc, 0.080 * sc, 0.077 * sc, 0.061 * sc]
+	# Distal shaft starts along shin_up at +0.056*sc so it overlaps seamlessly into KFoot.append_greave_ankle_geo()!
+	var shin_up := (knee_p - ankle_p).normalized()
+	var gr_bot := ankle_p + shin_up * (0.056 * sc)
+	var gr_rxs := [0.0565 * sc, 0.063 * sc, 0.077 * sc, 0.088 * sc, 0.084 * sc, 0.064 * sc]
+	var gr_rzs := [0.0525 * sc, 0.059 * sc, 0.071 * sc, 0.080 * sc, 0.077 * sc, 0.061 * sc]
 	U.append_fluted_tube(b_iron, gr_bot, knee_p,
 		gr_rxs, gr_rzs,
 		U.lod_seg(18, 12, lod, 8), 6, 0.0022 * sc, Vector3.RIGHT, 0.013 * sc,
-		true, true, 0.92, 0.72)
+		false, true, 0.92, 0.72)
 
-	# Gilded shin keel crest running down greave front
+	# Gilded shin keel crest running straight down greave anterior keel to upper ankle collar
 	U.append_bevel_strip(b_trim,
-		ankle_p + Vector3(0.068 * sc, 0.050, side * 0.004),
+		gr_bot + shin_up * (0.012 * sc) + Vector3(0.068 * sc, 0.0, side * 0.004),
 		knee_p + Vector3(0.080 * sc, -0.068, side * 0.006),
-		0.009, 0.010, U.col_v(0.98, 0.86, 0.92, 1.0))
+		0.0080, 0.0090, U.col_v(0.98, 0.86, 0.92, 1.0))
 
-	# Sculpted Ankle Malleolus Guard Domes & Greave Straps (Desktop)
+	# Twin contoured greave leather closure straps + lateral brass buckles (Desktop)
 	if lod >= U.LOD_HIGH:
-		for m_s in [-1.0, 1.0]:
-			U.append_medallion(b_iron, ankle_p + Vector3(0.0, 0.010, m_s * 0.058 * sc),
-				Vector3(0.0, 0.0, m_s), Vector3.UP, 0.022 * sc, 0.024 * sc, 0.011,
-				U.col_v(0.90, 0.55, 0.10, 1.0), 10)
-
-		# Twin greave leather closure straps + lateral buckles (contoured +0.012m outside flutes & shin keel!)
 		var g_up := (knee_p - gr_bot).normalized()
-		for frac in [0.32, 0.70]:
+		for frac in [0.24, 0.68]:
 			var sp := gr_bot.lerp(knee_p, frac)
 			var bkl_dir := Vector3(-0.12, 0.0, side).normalized()
 			var sr := _append_contoured_limb_strap(
 				b_leath, gr_bot, knee_p, frac, gr_rxs, gr_rzs,
 				0.0022 * sc, Vector3.RIGHT, 0.013 * sc,
-				0.012, 0.009, 18, bkl_dir
+				0.0045, 0.009, 18, bkl_dir
 			)
-			U.append_buckle(b_trim, sp + bkl_dir * (sr + 0.003),
+			U.append_buckle(b_trim, sp + bkl_dir * (sr + 0.0028),
 				bkl_dir, g_up, 0.019, 0.020, 0.007,
 				U.col_v(0.96, 0.84, 0.72, 1.0))
 
@@ -1368,225 +1365,18 @@ static func _build_knee(
 			Vector3.LEFT, Vector3.UP, Vector3.BACK, Vector3(0.010, 0.024, 0.110 * sc),
 			U.col_v(0.65, 0.10, 0.0, 1.0))
 
-	# 7c. Soft-Skinned Knee Seal & Recessed Ankle Mail Sleeve (strictly inside greave Achilles taper!)
+	# 7c. Soft-Skinned Knee Seal + Sculpted Flared Greave Ankle Bell & Soft-Skinned Mail Stocking
 	if lod >= U.LOD_WEB:
-		var foot_bone := U.BONE_FOOT_R if side > 0.0 else U.BONE_FOOT_L
 		var kb_v0 := (b_mail["v"] as PackedVector3Array).size()
 		U.append_joint_ellipsoid(b_mail, knee_p + Vector3(-0.012, 0.0, 0.0),
 			0.066 * sc, 0.066 * sc, 0.062 * sc, U.lod_seg(10, 6, lod), U.col_v(0.46, 0.03, 0.0, 1.0))
 		U.set_soft_skin_range(b_mail, kb_v0, (b_mail["v"] as PackedVector3Array).size(), hip_bone, 0.50)
-		U.append_soft_joint_sleeve(
-			b_mail,
-			ankle_p + Vector3(0.0, 0.038 * sc, 0.0), ankle_p - Vector3(0.0, 0.034 * sc, 0.0),
-			0.044 * sc, 0.042 * sc, 0.048 * sc, 0.046 * sc, 0.052 * sc, 0.050 * sc,
-			U.lod_seg(12, 8, lod), foot_bone, 0.92, 0.12,
-			U.col_v(0.32, 0.02, 0.0, 1.0), U.col_v(0.54, 0.04, 0.0, 1.0)
-		)
+	KFoot.append_greave_ankle_geo(buckets, pose, side, is_enemy, lod)
 
 
 # ==============================================================================
-# 8. FEET: 6-Lame Articulated Gothic Sabatons + Pointed Solleret + Rowel Spurs
+# 8. FEET: Delegated to knight_foot_geo_3d.gd (KFoot.append_foot_geo)
 # ==============================================================================
-
-static func _sabaton_arch_ring(
-	cb: Vector3,
-	by: Vector3,
-	bz: Vector3,
-	hw: float,
-	yt: float,
-	keel_h: float,
-	base_y: float,
-	curved: bool
-) -> PackedVector3Array:
-	# Sleek Gothic curved sabaton arch cross-section (CW outward advancing along +bx; +bz x +bx == +by!)
-	var h := maxf(0.004, yt - base_y)
-	if curved:
-		return PackedVector3Array([
-			cb + bz * hw + by * base_y,
-			cb + bz * (hw * 0.96) + by * (base_y + h * 0.38),
-			cb + bz * (hw * 0.78) + by * (base_y + h * 0.74),
-			cb + bz * (hw * 0.42) + by * (base_y + h * 0.94),
-			cb + by * (yt + keel_h),
-			cb - bz * (hw * 0.42) + by * (base_y + h * 0.94),
-			cb - bz * (hw * 0.78) + by * (base_y + h * 0.74),
-			cb - bz * (hw * 0.96) + by * (base_y + h * 0.38),
-			cb - bz * hw + by * base_y,
-			cb + by * base_y,
-		])
-	return PackedVector3Array([
-		cb + bz * hw + by * base_y,
-		cb + bz * (hw * 0.86) + by * (base_y + h * 0.68),
-		cb + by * (yt + keel_h),
-		cb - bz * (hw * 0.86) + by * (base_y + h * 0.68),
-		cb - bz * hw + by * base_y,
-		cb + by * base_y,
-	])
-
-
-static func _build_foot(
-	buckets: Dictionary,
-	pose: Dictionary,
-	side: float,
-	is_enemy: bool,
-	lod: int
-) -> void:
-	var b_iron: Dictionary = buckets["iron"]
-	var b_trim: Dictionary = buckets["trim"]
-	var b_mail: Dictionary = buckets["mail"]
-	var b_leath: Dictionary = buckets["leather"]
-	var sc: float = pose["bulk"]
-	var ankle_p: Vector3 = pose["ankle_r"] if side > 0.0 else pose["ankle_l"]
-	var yaw_rad := deg_to_rad(-26.0) if side > 0.0 else deg_to_rad(12.0)
-
-	# 8a. Sculpted Ankle Collar + Dark Chainmail/Leather Ankle Gusset Ball (strictly y >= 0.055)
-	# Tapers cleanly inside greave bell cuff with darkened top cap & dark mail gusset ball so
-	# extreme rear-foot plantarflexion reveals authentic dark mail/leather with ZERO bright white disc!
-	var cuff_segs := U.lod_seg(14, 10, lod, 8)
-	var cuff_rings: Array = [
-		U.ellipse_ring(Vector3(ankle_p.x, 0.055, ankle_p.z), Vector3.RIGHT, Vector3.BACK, 0.065 * sc, 0.061 * sc, cuff_segs),
-		U.ellipse_ring(Vector3(ankle_p.x, 0.088, ankle_p.z), Vector3.RIGHT, Vector3.BACK, 0.064 * sc, 0.060 * sc, cuff_segs),
-		U.ellipse_ring(Vector3(ankle_p.x, 0.114, ankle_p.z), Vector3.RIGHT, Vector3.BACK, 0.052 * sc, 0.049 * sc, cuff_segs),
-	]
-	U.append_loft(b_iron, cuff_rings, [0.0, 0.55, 1.0], true, true, true,
-		null, Vector3(ankle_p.x, 0.104, ankle_p.z), U.COL_DEFAULT,
-		[U.col_v(0.84, 0.30, 0.0, 1.0), U.col_v(0.88, 0.38, 0.0, 1.0), U.col_v(0.25, 0.0, 0.0, 1.0)])
-	# Dark chainmail & leather ankle gusset ball centered at ankle_p (y=0.10) sealing extreme ankle bend
-	U.append_joint_ellipsoid(b_mail, ankle_p + Vector3(0.0, 0.004, 0.0),
-		0.058 * sc, 0.060 * sc, 0.055 * sc, U.lod_seg(10, 8, lod, 6), U.col_v(0.25, 0.0, 0.0, 1.0))
-	U.append_joint_ellipsoid(b_leath, Vector3(ankle_p.x, 0.116, ankle_p.z),
-		0.053 * sc, 0.022 * sc, 0.050 * sc, U.lod_seg(10, 8, lod, 6), U.col_v(0.25, 0.0, 0.0, 1.0))
-
-	var basis := Basis(Vector3.UP, yaw_rad)
-	var bx := basis.x
-	var by := Vector3.UP
-	var bz := basis.z
-	var heel_base := Vector3(ankle_p.x, 0.0, ankle_p.z) - bx * (0.062 * sc)
-
-	# 8b. Grounded Dark Leather Sole Base + Armored Heel Cup (strictly flat at y == 0.0!)
-	var sole_stations := [
-		[0.000, 0.015, 0.049 * sc],
-		[0.075 * sc, 0.015, 0.058 * sc],
-		[0.165 * sc, 0.015, 0.061 * sc],
-		[0.240 * sc, 0.014, 0.044 * sc],
-		[0.292 * sc, 0.012, 0.018 * sc],
-	]
-	var s_rings: Array = []
-	var s_vs: Array[float] = []
-	for si in sole_stations.size():
-		var st: Array = sole_stations[si]
-		var dx: float = st[0]; var yt: float = st[1]; var hw: float = st[2]
-		var cb := heel_base + bx * dx
-		# 6-pt CW outward cross-section advancing along +bx (right-handed: +bz x +bx == +by!)
-		s_rings.append(PackedVector3Array([
-			cb + bz * hw + by * 0.001,
-			cb + bz * (hw * 0.92) + by * yt,
-			cb + by * (yt + 0.002),
-			cb - bz * (hw * 0.92) + by * yt,
-			cb - bz * hw + by * 0.001,
-			cb + by * 0.000,
-		]))
-		s_vs.append(float(si) / float(sole_stations.size() - 1))
-	U.append_loft(b_leath, s_rings, s_vs, false, true, true,
-		heel_base - bx * 0.008 + by * 0.008, heel_base + bx * (0.308 * sc) + by * 0.007,
-		U.col_v(0.58, 0.10, 0.0, 1.0))
-
-	# 8c. Armored Heel Counter Cup (y = 0.010 .. 0.115)
-	var use_curved := lod >= U.LOD_WEB
-	var hc_rings: Array = []
-	var hc_stations := [
-		[-0.004 * sc, 0.090 * sc, 0.052 * sc],
-		[0.032 * sc, 0.114 * sc, 0.062 * sc],
-		[0.074 * sc, 0.112 * sc, 0.064 * sc],
-	]
-	for si in hc_stations.size():
-		var st: Array = hc_stations[si]
-		var dx: float = st[0]; var yt: float = st[1]; var hw: float = st[2]
-		hc_rings.append(_sabaton_arch_ring(heel_base + bx * dx, by, bz, hw, yt, 0.003 * sc, 0.010, use_curved))
-	U.append_loft(b_iron, hc_rings, [0.0, 0.5, 1.0], true, true, true,
-		heel_base - bx * 0.014 + by * 0.048, null, U.col_v(0.90, 0.35, 0.0, 1.0))
-
-	# 8d. 6 Sleek Curved Overlapping Gothic Instep Lames + Lateral Brass Rivets + Pointed Solleret Toe Cap
-	var n_slames := 6 if lod >= U.LOD_HIGH else (4 if lod == U.LOD_WEB else 3)
-	var foot_start := 0.064 * sc
-	var foot_end := 0.256 * sc
-	var s_riv_pos: Array = []
-	var s_riv_nrm: Array = []
-	for li in n_slames:
-		var f0 := float(li) / float(n_slames)
-		var f1 := minf(1.0, float(li + 1) / float(n_slames) + 0.048)
-		var l_rings: Array = []
-		var l_cols: Array = []
-		for rk in 3:
-			var u_rk := float(rk) * 0.5
-			var f := lerpf(f0, f1, u_rk)
-			var dx := lerpf(foot_start, foot_end, f)
-			var yt := lerpf(0.114, 0.042, pow(f, 0.80)) * sc
-			var hw := lerpf(0.064, 0.040, pow(f, 1.32)) * sc
-			var step_h := (0.0028 if rk == 0 else (0.0020 if rk == 1 else -0.0006)) * sc
-			var step_w := (0.0022 if rk == 0 else (0.0014 if rk == 1 else 0.0)) * sc
-			var keel_h := (0.0046 if rk == 1 else 0.0038) * sc
-			l_rings.append(_sabaton_arch_ring(heel_base + bx * dx, by, bz, hw + step_w, yt + step_h, keel_h, 0.010, use_curved))
-			var col_k := U.col_v(0.94, 0.78, 0.08, 1.0) if rk == 0 else (U.col_v(0.90, 0.36, 0.0, 1.0) if rk == 1 else U.col_v(0.46, 0.08, 0.0, 1.0))
-			l_cols.append(col_k)
-			if lod >= U.LOD_HIGH and rk == 1:
-				for rs in [-1.0, 1.0]:
-					s_riv_pos.append(heel_base + bx * dx + bz * (rs * (hw + 0.001)) + by * maxf(0.028, yt * 0.42))
-					s_riv_nrm.append((bz * rs + by * 0.25).normalized())
-		U.append_loft(b_iron, l_rings, [0.0, 0.5, 1.0], true, true, true, null, null, U.COL_DEFAULT, l_cols)
-	if not s_riv_pos.is_empty():
-		U.append_rivet_row(b_trim, s_riv_pos, s_riv_nrm, 0.0028, 0.0022, 6, U.col_v(0.96, 0.86, 0.72, 1.0))
-
-	# Pointed Gothic Solleret Toe Cap (strictly y >= 0.006, smooth curved arch tapering to crisp tip)
-	var toe_base := heel_base + bx * (0.244 * sc)
-	var toe_tip := heel_base + bx * ((0.324 if is_enemy else 0.312) * sc) + by * 0.014
-	var t_r0 := _sabaton_arch_ring(toe_base, by, bz, 0.044 * sc, 0.044 * sc, 0.004 * sc, 0.007, use_curved)
-	var t_r1 := _sabaton_arch_ring(toe_base + bx * (0.042 * sc), by, bz, 0.023 * sc, 0.026 * sc, 0.003 * sc, 0.008, use_curved)
-	U.append_loft(b_iron, [t_r0, t_r1], [0.0, 0.72], true, true, true, null, toe_tip,
-		U.col_v(0.96, 0.85, 0.15, 1.0))
-
-	# Gilded instep ridge strip down sabaton centerline
-	U.append_bevel_strip(b_trim,
-		heel_base + bx * (0.072 * sc) + by * (0.118 * sc),
-		heel_base + bx * (0.278 * sc) + by * (0.034 * sc),
-		0.006, 0.006, U.col_v(0.98, 0.88, 0.90, 1.0))
-
-	# 8e. Sculpted Knight Rowel Spur on Heel Cup (strictly y >= 0.042!)
-	if lod >= U.LOD_WEB:
-		var sp_y := 0.054
-		var yoke_pts: Array[Vector3] = [
-			heel_base + bx * (0.048 * sc) - bz * (0.058 * sc) + by * sp_y,
-			heel_base + bx * (0.002 * sc) - bz * (0.054 * sc) + by * sp_y,
-			heel_base - bx * (0.018 * sc) + by * sp_y,
-			heel_base + bx * (0.002 * sc) + bz * (0.054 * sc) + by * sp_y,
-			heel_base + bx * (0.048 * sc) + bz * (0.058 * sc) + by * sp_y,
-		]
-		U.append_filigree_arch(b_trim, yoke_pts, 0.0055, 0.0055, 4, U.col_v(0.96, 0.86, 0.85, 1.0), false)
-		# Rearward spur neck shank
-		var neck0 := heel_base - bx * (0.016 * sc) + by * sp_y
-		var neck1 := heel_base - bx * (0.058 * sc) + by * (sp_y + 0.004)
-		U.append_basis_cylinder(b_trim, neck0, neck1, -bx, by, bz, 0.006, 0.0045, 6,
-			U.col_v(0.96, 0.86, 0.85, 1.0), true)
-		# 6-point star rowel wheel (center y = 0.058, radius = 0.015 -> min_y = 0.043 >= 0.04!)
-		var rowel_c := neck1 - bx * 0.008
-		var n_pts := 6 if lod >= U.LOD_HIGH else 4
-		var star_r0 := PackedVector3Array()
-		var star_r1 := PackedVector3Array()
-		var star_n := n_pts * 2
-		star_r0.resize(star_n)
-		star_r1.resize(star_n)
-		for k in star_n:
-			var a := float(k) / float(star_n) * TAU
-			var rr := 0.015 if (k % 2 == 0) else 0.0065
-			# Advancing along +bz: ax_x = by, ax_y = bz, ax_z = bx -> by x bz == bx (right-handed!)
-			var off_rh := by * (cos(a) * rr) + bx * (sin(a) * rr)
-			star_r0[k] = rowel_c - bz * 0.0025 + off_rh
-			star_r1[k] = rowel_c + bz * 0.0025 + off_rh
-		U.append_loft(b_trim, [star_r0, star_r1], [0.0, 1.0], false, true, true,
-			rowel_c - bz * 0.004, rowel_c + bz * 0.004, U.col_v(1.0, 0.92, 0.95, 1.0))
-
-		# Instep leather spur strap + side buckle
-		U.append_buckle(b_trim, heel_base + bx * (0.052 * sc) + bz * (side * 0.062 * sc) + by * 0.058,
-			bz * side, by, 0.016, 0.018, 0.006, U.col_v(0.96, 0.84, 0.72, 1.0))
 
 
 # ==============================================================================
@@ -1608,9 +1398,10 @@ static func _append_contoured_limb_strap(
 	sides: int,
 	sample_dir: Vector3
 ) -> float:
-	# Evaluates exact fluted limb + anterior keel cross-section at `frac`, then wraps a 3-ring
-	# crowned watertight leather band strictly +`clearance` (0.010..0.012m) outside the maximum
-	# underlying steel radius -> ZERO Z-fighting anywhere along thighs, greaves, or arms!
+	# Evaluates exact fluted limb + anterior keel cross-section at `frac`, then wraps a 4-ring
+	# tapered, watertight beveled leather band whose upper/lower tucked edges sample exact limb
+	# taper and clear every flute trough (-max_flute - 0.0020m) -> ZERO open seams or Z-fighting
+	# across thighs, greaves, and arms!
 	# Returns the outer strap radius along `sample_dir` for flush brass buckle placement.
 	var diff := p1 - p0
 	var seg_len := diff.length()
@@ -1622,12 +1413,18 @@ static func _append_contoured_limb_strap(
 	var ax_z: Vector3 = frame[2]
 
 	var n_st := rx_list.size()
-	var f_idx := clampf(frac, 0.0, 1.0) * float(n_st - 1)
-	var i0 := clampi(int(floor(f_idx)), 0, n_st - 1)
-	var i1 := mini(n_st - 1, i0 + 1)
-	var lt := f_idx - float(i0)
-	var rx_base := lerpf(float(rx_list[i0]), float(rx_list[i1]), lt)
-	var rz_base := lerpf(float(rz_list[i0]), float(rz_list[i1]), lt)
+	var sample_rad := func(f_val: float) -> Vector2:
+		var f_idx := clampf(f_val, 0.0, 1.0) * float(n_st - 1)
+		var i0 := clampi(int(floor(f_idx)), 0, n_st - 1)
+		var i1 := mini(n_st - 1, i0 + 1)
+		var lt := f_idx - float(i0)
+		return Vector2(
+			lerpf(float(rx_list[i0]), float(rx_list[i1]), lt),
+			lerpf(float(rz_list[i0]), float(rz_list[i1]), lt)
+		)
+	var r_mid := sample_rad.call(frac) as Vector2
+	var rx_base: float = r_mid.x
+	var rz_base: float = r_mid.y
 	var end_fade := sin(clampf(frac, 0.0, 1.0) * PI)
 	var max_flute := absf(flute_amp) * (0.25 + 0.75 * end_fade)
 
@@ -1645,13 +1442,21 @@ static func _append_contoured_limb_strap(
 	var step := TAU / float(sides)
 	var rings: Array = []
 	var rcols: Array = [
-		U.col_v(0.56, 0.08, 0.0, 1.0),
-		U.col_v(0.76, 0.22, 0.0, 1.0),
-		U.col_v(0.56, 0.08, 0.0, 1.0),
+		U.col_v(0.42, 0.04, 0.0, 1.0),
+		U.col_v(0.76, 0.24, 0.0, 1.0),
+		U.col_v(0.76, 0.24, 0.0, 1.0),
+		U.col_v(0.42, 0.04, 0.0, 1.0),
 	]
-	for rk in 3:
-		var dy := lerpf(-half_h, half_h, float(rk) * 0.5)
-		var crown := 0.0028 if rk == 1 else 0.0
+	var dy_list: Array[float] = [-half_h, -half_h * 0.72, half_h * 0.72, half_h]
+	var is_outer: Array[bool] = [false, true, true, false]
+	for rk in 4:
+		var dy := dy_list[rk]
+		var f_rk := clampf(frac + dy / seg_len, 0.0, 1.0)
+		var r_rk := sample_rad.call(f_rk) as Vector2
+		var ef_rk := sin(f_rk * PI)
+		var fl_rk := absf(flute_amp) * (0.25 + 0.75 * ef_rk)
+		# Outer rings clear maximum flute crests by +clearance; tucked edges clear flute troughs by -2.0mm
+		var r_add_base := (fl_rk + clearance + 0.0024) if is_outer[rk] else (-fl_rk - 0.0020)
 		var ring := PackedVector3Array()
 		ring.resize(sides)
 		for i in sides:
@@ -1661,14 +1466,20 @@ static func _append_contoured_limb_strap(
 			var keel_val := 0.0
 			if has_keel:
 				var k_dot := maxf(0.0, ca * k_local.x + sa * k_local.y)
-				keel_val = pow(k_dot, 2.8) * keel_amp * (0.35 + 0.65 * end_fade)
-			var r_add := max_flute + clearance + crown
-			var lx := ca * (rx_base + r_add) + (k_local.x * keel_val if has_keel else 0.0)
-			var lz := sa * (rz_base + r_add) + (k_local.y * keel_val if has_keel else 0.0)
+				keel_val = pow(k_dot, 2.8) * keel_amp * (0.35 + 0.65 * ef_rk)
+			var rx_eff := maxf(0.012, r_rk.x + r_add_base)
+			var rz_eff := maxf(0.012, r_rk.y + r_add_base)
+			var lx := ca * rx_eff + (k_local.x * keel_val if has_keel else 0.0)
+			var lz := sa * rz_eff + (k_local.y * keel_val if has_keel else 0.0)
 			ring[i] = c + ax_y * dy + ax_x * lx + ax_z * lz
 		rings.append(ring)
 
-	U.append_loft(b_leath, rings, [0.0, 0.5, 1.0], true, true, true, null, null, U.col_v(0.74, 0.16, 0.0, 1.0), rcols)
+	var v_st0 := (b_leath["v"] as PackedVector3Array).size()
+	U.append_loft(b_leath, rings, [0.0, 0.16, 0.84, 1.0], true, true, true, null, null, U.col_v(0.74, 0.16, 0.0, 1.0), rcols)
+	var uvs: PackedVector2Array = b_leath["uv"]
+	for vi in range(v_st0, uvs.size()):
+		uvs[vi] = Vector2(uvs[vi].x, lerpf(0.0, 0.385, clampf(uvs[vi].y, 0.0, 1.0)))
+	b_leath["uv"] = uvs
 
 	# Compute exact outer strap radius along `sample_dir` for flush buckle seating
 	var sd := sample_dir - ax_y * ax_y.dot(sample_dir)
@@ -1676,4 +1487,4 @@ static func _append_contoured_limb_strap(
 	var sc_x := sd_n.dot(ax_x)
 	var sc_z := sd_n.dot(ax_z)
 	var k_s := pow(maxf(0.0, sc_x * k_local.x + sc_z * k_local.y), 2.8) * keel_amp * (0.35 + 0.65 * end_fade) if has_keel else 0.0
-	return Vector2(sc_x * (rx_base + max_flute + clearance + 0.0028), sc_z * (rz_base + max_flute + clearance + 0.0028)).length() + k_s
+	return Vector2(sc_x * (rx_base + max_flute + clearance + 0.0024), sc_z * (rz_base + max_flute + clearance + 0.0024)).length() + k_s
