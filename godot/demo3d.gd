@@ -5769,6 +5769,14 @@ func _load_library() -> void:
 		_categories.append(str(k))
 
 
+func _effect_spawn_pos(id: String) -> Vector3:
+	if id.begins_with("impacts/"):
+		return Vector3(2.8, 0.0, 0.0)
+	if id == "nature/spore-burst":
+		return Vector3(1.70, 0.0, 0.0)
+	return Vector3.ZERO
+
+
 func _frame_for_effect(id: String, snap: bool = false) -> void:
 	var cat := id.get_slice("/", 0)
 	_cam_preset = "default"
@@ -5776,6 +5784,13 @@ func _frame_for_effect(id: String, snap: bool = false) -> void:
 	var dist := 7.4
 	var pitch := 0.28
 	var yaw := 0.42
+	if id == "nature/spore-burst":
+		tgt = Vector3(1.62, 1.15, 0.0)
+		dist = 6.4
+		pitch = 0.23
+		yaw = 0.35
+		_set_cam_goal(tgt, dist, pitch, yaw, snap or _capture_mode)
+		return
 	match cat:
 		"weather":
 			tgt = Vector3(0.0, 2.2, 0.0)
@@ -5830,9 +5845,7 @@ func _play_index(idx: int, reset_camera: bool = true) -> void:
 	_replay_timer = 0.0
 	_reset_action_state(reset_camera)
 
-	var pos := Vector3(0.0, 0.0, 0.0)
-	if id.begins_with("impacts/"):
-		pos = Vector3(2.8, 0.0, 0.0)
+	var pos := _effect_spawn_pos(id)
 	var fx_seed := _web_seed if _web_seed > 0 else (101 + _cur_idx)
 	_cur_handle = _manager.spawn(id, pos, 0.0, 1.0, 1.0, fx_seed, _web_palette)
 	if _phys3d != null:
@@ -6822,7 +6835,7 @@ func _run_capture_previews() -> void:
 		var meta: Dictionary = _lib.meta_of(id)
 		var dur := maxf(0.1, float(meta.get("duration", 1.0)))
 		var hit_t := float(meta.get("hit_time", -1.0))
-		var pos := Vector3(2.8, 0.0, 0.0) if id.begins_with("impacts/") else Vector3.ZERO
+		var pos := _effect_spawn_pos(id)
 		var fx_seed := 101 + maxi(0, idx)
 
 		_stress_mode = false
@@ -6966,7 +6979,7 @@ func _run_capture_sequence() -> void:
 		var meta: Dictionary = _lib.meta_of(id)
 		var dur := maxf(0.1, float(meta.get("duration", 1.0)))
 		var hit_t := float(meta.get("hit_time", -1.0))
-		var pos := Vector3(2.8, 0.0, 0.0) if id.begins_with("impacts/") else Vector3.ZERO
+		var pos := _effect_spawn_pos(id)
 
 		var phase_entries: Array[Dictionary] = []
 		if _capture_phases.is_empty():

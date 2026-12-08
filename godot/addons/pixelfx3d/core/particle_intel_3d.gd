@@ -615,6 +615,8 @@ static func _resolve_pal_key(cat: String, nm: String, theme: String) -> String:
 			return "carian"
 		if theme.contains("frost") or theme.contains("zamor") or theme.contains("ice") or theme.contains("snow") or theme.contains("blizzard"):
 			return "frostbite"
+		if theme.contains("spore") or theme.contains("fungal") or theme.contains("mycel"):
+			return "spore_bloom"
 		if theme.contains("scarlet") or theme.contains("rot") or theme.contains("aeonia") or theme.contains("malenia"):
 			return "scarlet_rot"
 		if theme.contains("poison") or theme.contains("venom") or theme.contains("acid") or theme.contains("toxic"):
@@ -651,7 +653,9 @@ static func _resolve_pal_key(cat: String, nm: String, theme: String) -> String:
 		return "grace"
 	if nm.contains("earth") or nm.contains("quake") or nm.contains("boulder") or nm.contains("ground-") or nm.contains("dirt") or nm.contains("petrified"):
 		return "earth"
-	if cat == "nature" or nm.contains("poison") or nm.contains("acid") or nm.contains("toxic") or nm.contains("spore") or nm.contains("leaf") or nm.contains("vine"):
+	if nm.contains("spore"):
+		return "spore_bloom"
+	if cat == "nature" or nm.contains("poison") or nm.contains("acid") or nm.contains("toxic") or nm.contains("leaf") or nm.contains("vine"):
 		return "poison" if (nm.contains("poison") or nm.contains("acid") or nm.contains("toxic")) else "nature_gold"
 	if cat == "water" or nm.contains("water") or nm.contains("wave") or nm.contains("rain") or nm.contains("bubble") or nm.contains("geyser") or nm.contains("whirlpool"):
 		return "water"

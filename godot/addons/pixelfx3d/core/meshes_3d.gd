@@ -198,6 +198,234 @@ static func solid_mesh() -> ArrayMesh:
 	return U.build_mesh(b["v"], b["n"], b["uv"], b["idx"], true)
 
 
+static func toadstool_mesh() -> ArrayMesh:
+	# Museum-grade sculpted 3D bioluminescent toadstool (Amanita / Siofra Ancestral Fungal form):
+	#   UV.y zone encoding (no mesh vertex colors, so MultiMesh instance COLOR stays 100% pure):
+	#     [0.00 .. 0.10] Flared mycelial root buttresses & swollen volva base (extends to y=-0.06)
+	#     [0.10 .. 0.36] Gently S-curved organic fibrous stalk (stipe)
+	#     [0.36 .. 0.46] Ruffled pleated veil skirt (annulus collar)
+	#     [0.46 .. 0.68] Deeply fluted radial bioluminescent underside gills (lamellae)
+	#     [0.68 .. 0.95] Thick rolled undulating cap lip & domed velvety pileus crown
+	#     [0.96 .. 1.00] Sculpted 3D raised velar spots/scales nestled on the upper cap dome
+	# 100% CW outward normals, zero degenerate tris, desktop & Web LOD.
+	var is_web := OS.has_feature("web")
+	var cache_key := "toadstool_mesh_web" if is_web else "toadstool_mesh_desktop"
+	var wr = _pbr_cache.get(cache_key, null)
+	if wr is WeakRef:
+		var cached = wr.get_ref()
+		if cached is ArrayMesh:
+			return cached
+
+	var sides := 20 if is_web else 36
+	var b := U.make_bucket()
+
+	# Organic subtle S-curve spine offset for a living, sculpted silhouette
+	var spine := func(h: float) -> Vector3:
+		var t := clampf(h, 0.0, 1.05)
+		return Vector3(
+			sin(t * 2.55) * 0.042 + t * 0.018,
+			0.0,
+			cos(t * 2.10 + 0.5) * 0.024 - 0.020
+		)
+
+	# 1. Continuous watertight main body loft: roots -> volva -> stalk -> fluted gills -> rolled lip -> dome
+	# Proportions crafted so the curved ivory stalk, pleated veil skirt, and 36 fluted glowing gills
+	# remain clearly visible beneath the overhanging velvet cap from 3/4 arena camera angles.
+	# Each profile entry: [height_y, base_radius, uv_v, root_amp, flute_amp, gill_amp, cap_lobe_amp]
+	var profile: Array = [
+		[-0.060, 0.230, 0.00, 0.24, 0.00, 0.00, 0.00],  # Embedded mycelial root flare
+		[ 0.015, 0.185, 0.05, 0.18, 0.02, 0.00, 0.00],  # Root buttress collar
+		[ 0.090, 0.158, 0.10, 0.08, 0.03, 0.00, 0.00],  # Swollen lower volva bulb
+		[ 0.200, 0.122, 0.16, 0.02, 0.04, 0.00, 0.00],  # Lower stalk waist
+		[ 0.340, 0.104, 0.23, 0.00, 0.04, 0.00, 0.00],  # Mid stalk
+		[ 0.480, 0.096, 0.30, 0.00, 0.035, 0.00, 0.00], # Upper stalk below annulus
+		[ 0.610, 0.104, 0.36, 0.00, 0.025, 0.00, 0.00], # Stalk neck approaching gills
+		[ 0.695, 0.120, 0.46, 0.00, 0.00, 0.012, 0.00], # Inner gill attachment collar
+		[ 0.715, 0.215, 0.51, 0.00, 0.00, 0.030, 0.01], # Vaulted inner gill chamber
+		[ 0.695, 0.345, 0.57, 0.00, 0.00, 0.038, 0.02], # Mid fluted gill lamellae
+		[ 0.652, 0.475, 0.63, 0.00, 0.00, 0.032, 0.032],# Outer flared gills
+		[ 0.616, 0.558, 0.68, 0.00, 0.00, 0.010, 0.042],# Underside cap margin curl
+		[ 0.642, 0.588, 0.72, 0.00, 0.00, 0.00, 0.046], # Rolled overhanging cap rim
+		[ 0.702, 0.568, 0.76, 0.00, 0.00, 0.00, 0.038], # Lower cap shoulder
+		[ 0.782, 0.495, 0.81, 0.00, 0.00, 0.00, 0.026], # Mid cap dome slope
+		[ 0.868, 0.388, 0.86, 0.00, 0.00, 0.00, 0.015], # Upper dome curve
+		[ 0.942, 0.255, 0.90, 0.00, 0.00, 0.00, 0.008], # Crown shoulder
+		[ 0.992, 0.125, 0.93, 0.00, 0.00, 0.00, 0.004], # Umbo crown ring
+		[ 1.018, 0.042, 0.95, 0.00, 0.00, 0.00, 0.001], # Apex ring
+	]
+	if is_web:
+		profile = [
+			[-0.060, 0.230, 0.00, 0.22, 0.00, 0.00, 0.00],
+			[ 0.065, 0.165, 0.08, 0.12, 0.02, 0.00, 0.00],
+			[ 0.250, 0.114, 0.18, 0.00, 0.035, 0.00, 0.00],
+			[ 0.460, 0.098, 0.29, 0.00, 0.030, 0.00, 0.00],
+			[ 0.615, 0.106, 0.36, 0.00, 0.020, 0.00, 0.00],
+			[ 0.700, 0.135, 0.47, 0.00, 0.00, 0.015, 0.00],
+			[ 0.702, 0.310, 0.56, 0.00, 0.00, 0.034, 0.02],
+			[ 0.630, 0.525, 0.65, 0.00, 0.00, 0.020, 0.038],
+			[ 0.646, 0.586, 0.72, 0.00, 0.00, 0.00, 0.044],
+			[ 0.742, 0.532, 0.79, 0.00, 0.00, 0.00, 0.030],
+			[ 0.865, 0.390, 0.86, 0.00, 0.00, 0.00, 0.015],
+			[ 0.958, 0.210, 0.91, 0.00, 0.00, 0.00, 0.006],
+			[ 1.015, 0.048, 0.95, 0.00, 0.00, 0.00, 0.001],
+		]
+
+	var body_rings: Array = []
+	var body_uvs: Array[float] = []
+	var gill_freq := float(sides) * 0.5
+	for row in profile:
+		var hy: float = row[0]
+		var br: float = row[1]
+		var uv_v: float = row[2]
+		var root_a: float = row[3]
+		var flute_a: float = row[4]
+		var gill_a: float = row[5]
+		var lobe_a: float = row[6]
+		var center: Vector3 = spine.call(hy)
+		var ring := PackedVector3Array()
+		ring.resize(sides)
+		for i in sides:
+			var ang := float(i) / float(sides) * TAU
+			var ca := cos(ang)
+			var sa := sin(ang)
+			var r_mod := 1.0
+			var y_mod := 0.0
+			if root_a > 0.0:
+				r_mod += root_a * (0.5 + 0.5 * cos(ang * 7.0 + 0.4))
+				r_mod += root_a * 0.35 * sin(ang * 3.0 - 0.8)
+			if flute_a > 0.0:
+				r_mod += flute_a * cos(ang * 12.0 + hy * 6.0)
+			if lobe_a > 0.0:
+				var lob := 0.65 * sin(ang * 5.0 + 0.35) + 0.35 * cos(ang * 3.0 - 0.9)
+				r_mod += lobe_a * lob
+				y_mod += lobe_a * 0.45 * sin(ang * 5.0 + 0.55)
+			if gill_a > 0.0:
+				var lam := sin(ang * gill_freq)
+				y_mod -= gill_a * (0.55 + 0.45 * lam)
+				r_mod += gill_a * 0.16 * lam
+			var rr := maxf(0.012, br * r_mod)
+			ring[i] = Vector3(center.x + ca * rr, hy + y_mod, center.z + sa * rr)
+		body_rings.append(ring)
+		body_uvs.append(uv_v)
+
+	var bot_center: Vector3 = spine.call(-0.06) + Vector3(0.0, -0.065, 0.0)
+	var top_center: Vector3 = spine.call(1.03) + Vector3(0.0, 1.030, 0.0)
+	U.append_loft(b, body_rings, body_uvs, true, true, true, bot_center, top_center)
+
+	# 2. Delicate pleated veil skirt (annulus collar) around mid-upper stalk (UV.y 0.37..0.45)
+	# Positioned slightly lower so the 36 fluted bioluminescent underside gills shine cleanly beneath the cap!
+	var ann_profile: Array = [
+		[0.490, 0.104, 0.37, 0.00],
+		[0.460, 0.158, 0.40, 0.055],
+		[0.410, 0.206, 0.43, 0.115],
+		[0.376, 0.218, 0.45, 0.135],
+	]
+	if is_web:
+		ann_profile = [
+			[0.490, 0.104, 0.37, 0.00],
+			[0.438, 0.178, 0.41, 0.085],
+			[0.378, 0.214, 0.45, 0.125],
+		]
+	var ann_rings: Array = []
+	var ann_uvs: Array[float] = []
+	for arow in ann_profile:
+		var hy: float = arow[0]
+		var br: float = arow[1]
+		var uv_v: float = arow[2]
+		var pleat: float = arow[3]
+		var center: Vector3 = spine.call(hy)
+		var ring := PackedVector3Array()
+		ring.resize(sides)
+		for i in sides:
+			var ang := float(i) / float(sides) * TAU
+			var wave := sin(ang * 10.0 + 0.3) * 0.65 + cos(ang * 6.0 - 0.7) * 0.35
+			var rr := br * (1.0 + pleat * wave)
+			var yy := hy + pleat * 0.16 * wave
+			ring[i] = Vector3(center.x + cos(ang) * rr, yy, center.z + sin(ang) * rr)
+		ann_rings.append(ring)
+		ann_uvs.append(uv_v)
+	# Order rings from bottom hem up to stalk attachment so outward normals face outward/upward
+	ann_rings.reverse()
+	ann_uvs.reverse()
+	U.append_loft(b, ann_rings, ann_uvs, true, false, false)
+
+	# 3. Sculpted 3D raised Amanita velar spots/scales sampled DIRECTLY on the actual cap dome profile
+	#    (exact surface point + exact analytical tangent/normal -> 100% flush, zero floating!).
+	var cap_start := 0
+	for pi in profile.size():
+		if float(profile[pi][2]) >= 0.72:
+			cap_start = pi
+			break
+	var cap_count := profile.size() - cap_start
+
+	var sample_cap_pt := func(saz: float, u_frac: float) -> Vector3:
+		var fidx := clampf(u_frac, 0.0, 1.0) * float(cap_count - 1)
+		var i0 := cap_start + clampi(int(floorf(fidx)), 0, cap_count - 2)
+		var i1 := i0 + 1
+		var frac: float = fidx - floorf(fidx)
+		var r0: Array = profile[i0]
+		var r1: Array = profile[i1]
+		var hy := lerpf(float(r0[0]), float(r1[0]), frac)
+		var br := lerpf(float(r0[1]), float(r1[1]), frac)
+		var lobe_a := lerpf(float(r0[6]), float(r1[6]), frac)
+		var lob := 0.65 * sin(saz * 5.0 + 0.35) + 0.35 * cos(saz * 3.0 - 0.9)
+		var rr := br * (1.0 + lobe_a * lob)
+		var yy := hy + lobe_a * 0.45 * sin(saz * 5.0 + 0.55)
+		var c: Vector3 = spine.call(hy)
+		return Vector3(c.x + cos(saz) * rr, yy, c.z + sin(saz) * rr)
+
+	# Each spot: [azimuth_rad, cap_frac (0.18=lower dome .. 0.80=near crown), radius, height]
+	var spots: Array = [
+		[0.40, 0.74, 0.056, 0.017],
+		[2.35, 0.68, 0.054, 0.016],
+		[4.45, 0.72, 0.052, 0.016],
+		[1.15, 0.46, 0.050, 0.015],
+		[2.95, 0.42, 0.048, 0.015],
+		[4.95, 0.48, 0.052, 0.015],
+		[5.85, 0.30, 0.044, 0.013],
+		[0.72, 0.24, 0.042, 0.013],
+		[3.78, 0.28, 0.046, 0.014],
+		[1.82, 0.22, 0.040, 0.012],
+	]
+	if is_web:
+		spots = spots.slice(0, 6)
+	var spot_sides := 6 if is_web else 8
+	for sp in spots:
+		var saz: float = sp[0]
+		var cf: float = sp[1]
+		var sr: float = sp[2]
+		var sh: float = sp[3]
+		var spos: Vector3 = sample_cap_pt.call(saz, cf)
+		var p_du: Vector3 = sample_cap_pt.call(saz + 0.04, cf) - sample_cap_pt.call(saz - 0.04, cf)
+		var p_dv: Vector3 = sample_cap_pt.call(saz, minf(0.98, cf + 0.04)) - sample_cap_pt.call(saz, maxf(0.02, cf - 0.04))
+		var snrm := p_dv.cross(p_du).normalized()
+		if snrm.y < 0.0:
+			snrm = -snrm
+		var sframe := U.ortho_frame_from_up(snrm)
+		var sax_x: Vector3 = sframe[0]
+		var sax_y: Vector3 = sframe[1]
+		var sax_z: Vector3 = sframe[2]
+		var sr0 := PackedVector3Array()
+		var sr1 := PackedVector3Array()
+		sr0.resize(spot_sides)
+		sr1.resize(spot_sides)
+		for k in spot_sides:
+			var a := float(k) / float(spot_sides) * TAU
+			var irreg := 1.0 + 0.12 * sin(a * 3.0 + saz * 2.0)
+			var d := sax_x * cos(a) + sax_z * sin(a)
+			# Embed base ring -0.022 inside the cap so spots sit 100% flush with zero floating gap
+			sr0[k] = spos - sax_y * 0.022 + d * (sr * irreg)
+			sr1[k] = spos + sax_y * (sh * 0.72) + d * (sr * 0.62 * irreg)
+		U.append_loft(
+			b, [sr0, sr1], [0.968, 0.988], true, false, true,
+			null, spos + sax_y * sh
+		)
+
+	var mesh := U.build_mesh(b["v"], b["n"], b["uv"], b["idx"], false)
+	_pbr_cache[cache_key] = weakref(mesh)
+	return mesh
+
+
 static func beam_mesh() -> ArrayMesh:
 	# Open tapered cylinder from y=0.0 to y=1.0: 28x14 desktop, 16x8 Web
 	var is_web := OS.has_feature("web")

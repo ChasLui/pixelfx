@@ -1772,7 +1772,7 @@ static func classify_effect(fx_id: String, meta: Dictionary) -> Dictionary:
 	elif cat == "explosions" or nm.contains("explosion") or nm.contains("nuke") or nm.contains("grenade") \
 			or nm.contains("firework") or nm.contains("thunderclap") or nm.contains("emp-blast") \
 			or nm.contains("mana-burst") or nm.contains("sunburst") or nm.contains("smoke-bomb") \
-			or nm.contains("cartoon-pow") or nm.contains("spore-burst") or nm.contains("acid-splash") \
+			or nm.contains("cartoon-pow") or nm.contains("acid-splash") \
 			or nm.contains("energy-core") or nm.contains("charge-up") or nm.contains("ball-lightning") \
 			or nm.contains("plasma-ball") or nm.contains("tesla-coil") or nm.contains("fire-ring"):
 		field_kind = FIELD_SHOCKWAVE
@@ -1792,7 +1792,7 @@ static func classify_effect(fx_id: String, meta: Dictionary) -> Dictionary:
 		wave_thickness = 2.3
 	elif cat == "holy" or cat == "arcane" or cat == "fire" or cat == "spawn" or cat == "pickups" \
 			or cat == "status" or cat == "shadow" or cat == "lightning" or cat == "scifi" \
-			or nm.contains("bloom") or nm.contains("poison") or nm.contains("toxic"):
+			or nm.contains("bloom") or nm.contains("poison") or nm.contains("toxic") or nm.contains("spore-burst"):
 		field_kind = FIELD_CEREMONIAL
 		wave_speed = 11.5
 		wave_strength = 12.5
@@ -1845,7 +1845,12 @@ static func classify_effect(fx_id: String, meta: Dictionary) -> Dictionary:
 		theme_col = Color(0.34, 0.76, 0.95, 1.0)
 		spark_col = Color(0.75, 0.95, 1.0, 1.0)
 		dust_col = Color(0.58, 0.82, 0.92, 1.0)
-	elif cat == "nature" and (nm.contains("poison") or nm.contains("acid") or nm.contains("toxic") or nm.contains("spore") or nm.contains("leaf")):
+	elif cat == "nature" and nm.contains("spore"):
+		style = STYLE_BASALT_MAGMA
+		theme_col = Color(0.22, 0.82, 0.66, 1.0)
+		spark_col = Color(0.68, 0.98, 0.88, 1.0)
+		dust_col = Color(0.14, 0.36, 0.34, 1.0)
+	elif cat == "nature" and (nm.contains("poison") or nm.contains("acid") or nm.contains("toxic") or nm.contains("leaf")):
 		style = STYLE_BASALT_MAGMA
 		theme_col = Color(0.48, 0.86, 0.28, 1.0)
 		spark_col = Color(0.74, 0.96, 0.46, 1.0)
