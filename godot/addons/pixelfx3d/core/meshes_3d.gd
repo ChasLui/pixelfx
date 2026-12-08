@@ -426,6 +426,187 @@ static func toadstool_mesh() -> ArrayMesh:
 	return mesh
 
 
+static func ice_spire_mesh() -> ArrayMesh:
+	# Museum-grade sculpted 3D Hoarfrost Glacier Spire Cluster (Elden Ring Zamor / Crystalline Ice Blade):
+	#   UV.y zone encoding (no mesh vertex colors, so MultiMesh instance COLOR stays 100% pure):
+	#     [0.00 .. 0.14] Fractured basal hoarfrost rime-ice collar & heaved stone-ice wedges (embedded to y=-0.075)
+	#     [0.14 .. 0.98] Faceted asymmetric glacial greatsword-blade + 4 flanking jagged crystal sub-spires
+	# 100% CW outward flat-cleaved crystal normals, zero degenerate tris, Desktop & Web LOD.
+	var is_web := OS.has_feature("web")
+	var cache_key := "ice_spire_mesh_web" if is_web else "ice_spire_mesh_desktop"
+	var wr = _pbr_cache.get(cache_key, null)
+	if wr is WeakRef:
+		var cached = wr.get_ref()
+		if cached is ArrayMesh:
+			return cached
+
+	var b := U.make_bucket()
+
+	# 1. Hero Central Chiseled Glacial Greatsword-Blade (swept diamond-blade section with stepped cleavage ledges)
+	var hero_prof: Array = [
+		[-0.075, 0.255, 0.145, 0.000, 0.15, 0.00],  # Embedded root base
+		[ 0.040, 0.275, 0.155, 0.015, 0.20, 0.02],  # Flared basal haunch
+		[ 0.220, 0.245, 0.135, 0.048, 0.34, 0.05],  # Lower blade shaft
+		[ 0.380, 0.268, 0.142, 0.088, 0.46, 0.08],  # First serrated cleavage barb flare
+		[ 0.445, 0.192, 0.112, 0.105, 0.52, 0.10],  # Cleavage notch step-in
+		[ 0.640, 0.208, 0.114, 0.158, 0.67, 0.14],  # Second jagged glacial shoulder
+		[ 0.705, 0.138, 0.082, 0.178, 0.74, 0.17],  # Upper cleavage step-in
+		[ 0.920, 0.076, 0.048, 0.242, 0.89, 0.21],  # Tapered dagger neck
+	]
+	if is_web:
+		hero_prof = [
+			[-0.075, 0.255, 0.145, 0.000, 0.15, 0.00],
+			[ 0.180, 0.248, 0.138, 0.040, 0.31, 0.04],
+			[ 0.395, 0.262, 0.140, 0.092, 0.48, 0.08],
+			[ 0.460, 0.186, 0.108, 0.110, 0.54, 0.10],
+			[ 0.680, 0.165, 0.094, 0.170, 0.72, 0.15],
+			[ 0.915, 0.078, 0.048, 0.240, 0.89, 0.20],
+		]
+	_append_glacial_blade(
+		b, Vector3(0.0, 0.0, 0.0), Vector3(0.14, 0.99, -0.02).normalized(),
+		Vector3(1.0, 0.0, 0.0), hero_prof, 1.12, 0.295, -0.085, 0.16
+	)
+
+	# 2. Rear Swept Talon Blade (leaning boldly forward behind the hero blade, twin serrated silhouette)
+	var rear_prof: Array = [
+		[-0.065, 0.178, 0.102, 0.000, 0.16, 0.10],
+		[ 0.150, 0.168, 0.096, 0.032, 0.34, 0.14],
+		[ 0.360, 0.176, 0.094, 0.082, 0.54, 0.18],
+		[ 0.420, 0.118, 0.068, 0.098, 0.61, 0.21],
+		[ 0.620, 0.062, 0.038, 0.152, 0.84, 0.26],
+	]
+	_append_glacial_blade(
+		b, Vector3(0.145, -0.015, 0.095), Vector3(0.46, 0.86, 0.22).normalized(),
+		Vector3(0.92, 0.0, 0.39), rear_prof, 0.78, 0.195, -0.075, 0.12
+	)
+
+	# 3. Lateral Crystal Buttress Blade (+Z/-X flank for dramatic 3D silhouette from all camera angles)
+	var lat1_prof: Array = [
+		[-0.060, 0.152, 0.092, 0.000, 0.16, -0.15],
+		[ 0.160, 0.142, 0.084, 0.025, 0.38, -0.10],
+		[ 0.360, 0.106, 0.064, 0.060, 0.65, -0.04],
+		[ 0.510, 0.052, 0.034, 0.092, 0.86,  0.02],
+	]
+	_append_glacial_blade(
+		b, Vector3(-0.105, -0.018, -0.125), Vector3(-0.34, 0.84, -0.42).normalized(),
+		Vector3(0.68, 0.0, -0.73), lat1_prof, 0.63, 0.115, -0.070, 0.14
+	)
+
+	# 4. Opposing Lateral Buttress Fang (-X/+Z flank)
+	var lat2_prof: Array = [
+		[-0.055, 0.132, 0.082, 0.000, 0.16, 0.24],
+		[ 0.150, 0.120, 0.074, 0.020, 0.42, 0.28],
+		[ 0.340, 0.064, 0.042, 0.052, 0.76, 0.34],
+	]
+	_append_glacial_blade(
+		b, Vector3(-0.085, -0.020, 0.138), Vector3(-0.26, 0.78, 0.57).normalized(),
+		Vector3(0.54, 0.0, 0.84), lat2_prof, 0.49, 0.072, -0.065, 0.12
+	)
+
+	# 5. Low Aggressive Front Guard Fang jutting forward at the base
+	var guard_prof: Array = [
+		[-0.050, 0.125, 0.076, 0.000, 0.15, 0.05],
+		[ 0.130, 0.112, 0.068, 0.028, 0.42, 0.08],
+		[ 0.295, 0.055, 0.036, 0.062, 0.78, 0.12],
+	]
+	_append_glacial_blade(
+		b, Vector3(-0.155, -0.020, -0.015), Vector3(-0.56, 0.82, -0.08).normalized(),
+		Vector3(0.98, 0.0, -0.18), guard_prof, 0.43, 0.085, -0.060, 0.10
+	)
+
+	# 6. Fractured Basal Hoarfrost Rime-Ice Collar Wedges (UV.y 0.00..0.135) bursting out of the stone floor
+	var n_wedges := 4 if is_web else 6
+	for wi in n_wedges:
+		var ang := float(wi) / float(n_wedges) * TAU + 0.32
+		var ca := cos(ang)
+		var sa := sin(ang)
+		var w_orig := Vector3(ca * 0.21, -0.040, sa * 0.21)
+		var w_up := Vector3(ca * 0.64, 0.77, sa * 0.64).normalized()
+		var w_chord := Vector3(-sa, 0.0, ca)
+		var w_h := 0.21 + 0.07 * sin(float(wi) * 2.4 + 0.5)
+		var w_prof: Array = [
+			[-0.040, 0.135, 0.078, 0.000, 0.00, ang * 0.3],
+			[ w_h * 0.45, 0.105, 0.058, 0.018, 0.065, ang * 0.3 + 0.05],
+			[ w_h * 0.80, 0.054, 0.032, 0.032, 0.115, ang * 0.3 + 0.10],
+		]
+		_append_glacial_blade(
+			b, w_orig, w_up, w_chord, w_prof, w_h, 0.044, -0.045, 0.08, 0.135
+		)
+
+	var mesh := U.build_mesh(b["v"], b["n"], b["uv"], b["idx"], true)
+	_pbr_cache[cache_key] = weakref(mesh)
+	return mesh
+
+
+static func _append_glacial_blade(
+	b: Dictionary,
+	origin: Vector3,
+	axis_up: Vector3,
+	chord_hint: Vector3,
+	profile: Array,
+	tip_h: float,
+	tip_sweep: float,
+	root_h: float,
+	edge_sharp: float = 0.14,
+	tip_uv: float = 0.98
+) -> void:
+	# Builds a crisp 6-sided asymmetric diamond-blade glacial spire with stepped cleavage ledges
+	# and swept organic crest curve. Each profile entry: [h, rx_chord, rz_thick, sweep_x, uv_v, twist_rad].
+	var up := axis_up.normalized()
+	var ax_x := chord_hint - up * chord_hint.dot(up)
+	if ax_x.length_squared() < 1e-6:
+		var ref := Vector3(0.0, 0.0, 1.0) if absf(up.z) < 0.9 else Vector3(1.0, 0.0, 0.0)
+		ax_x = up.cross(ref)
+	ax_x = ax_x.normalized()
+	var ax_z := ax_x.cross(up).normalized()
+
+	# 6-sided diamond-dagger cross-section: razor leading/trailing edges (+ax_x/-ax_x) + beveled diamond cheeks
+	var base_pts: Array[Vector2] = [
+		Vector2( 1.0 + edge_sharp,  0.00),
+		Vector2( 0.36,              0.92),
+		Vector2(-0.42,              0.86),
+		Vector2(-1.0 - edge_sharp * 0.65, 0.00),
+		Vector2(-0.42,             -0.86),
+		Vector2( 0.36,             -0.92),
+	]
+
+	var rings: Array = []
+	var uv_vs: Array[float] = []
+	for row in profile:
+		var h_loc: float = float(row[0])
+		var rx: float = float(row[1])
+		var rz: float = float(row[2])
+		var sw: float = float(row[3])
+		var uv_v: float = float(row[4])
+		var tw: float = float(row[5])
+		var ct := cos(tw)
+		var st := sin(tw)
+		var center := origin + up * h_loc + ax_x * sw
+		var ring := PackedVector3Array()
+		ring.resize(6)
+		for i in 6:
+			var bp := base_pts[i]
+			var lx := bp.x * rx
+			var lz := bp.y * rz
+			var rx_t := lx * ct - lz * st
+			var rz_t := lx * st + lz * ct
+			ring[i] = center + ax_x * rx_t + ax_z * rz_t
+		rings.append(ring)
+		uv_vs.append(uv_v)
+
+	var root_pt := origin + up * root_h
+	var tip_pt := origin + up * tip_h + ax_x * tip_sweep
+	U.append_loft(b, rings, uv_vs, false, true, true, root_pt, tip_pt)
+	# Ensure apex cap vertices carry accurate tip_uv for razor tip highlight zone
+	if tip_uv < 0.96 and b.has("uv"):
+		var uvs: PackedVector2Array = b["uv"]
+		var sz := uvs.size()
+		for k in range(maxi(0, sz - 18), sz):
+			if uvs[k].y > tip_uv:
+				uvs[k] = Vector2(uvs[k].x, tip_uv)
+		b["uv"] = uvs
+
+
 static func beam_mesh() -> ArrayMesh:
 	# Open tapered cylinder from y=0.0 to y=1.0: 28x14 desktop, 16x8 Web
 	var is_web := OS.has_feature("web")

@@ -1195,6 +1195,10 @@ static func _archetype_for(fx_id: String, cat: String) -> Dictionary:
 		"ice/frost-nova":
 			arch = "frost_nova_slam"; act_name = "Zamor Hoarfrost Nova Slam"
 			skin = SKIN_ICE; skin_s = 1.05
+		"ice/ice-spikes":
+			arch = "frost_nova_slam"; act_name = "Hoarfrost Glacier Spire Wave"
+			col = Color(0.26, 0.82, 1.0, 1.0); core = Color(0.95, 0.99, 1.0, 1.0)
+			skin = SKIN_ICE; skin_s = 1.10
 		"ice/freeze":
 			arch = "status_affliction"; act_name = "Hoarfrost Encase & Shatter"
 			skin = SKIN_ICE; skin_s = 1.15
