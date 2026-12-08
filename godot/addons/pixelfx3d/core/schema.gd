@@ -67,6 +67,7 @@ const DECAL_RIPPLE := 5
 const DECAL_ABYSS := 6
 const DECAL_HEX := 7
 const DECAL_MYCELIUM := 8
+const DECAL_FROST_RIME := 9
 
 const BEAM_PILLAR := 0
 const BEAM_FLAME := 1
@@ -81,6 +82,7 @@ const SOLID_BLADE := 2
 const SOLID_ROCK := 3
 const SOLID_SHARD := 4
 const SOLID_FUNGAL := 5
+const SOLID_ICE_SPIRE := 6
 
 const FLAG_DIRECTIONAL := 1
 const FLAG_SCREEN := 2
@@ -97,6 +99,7 @@ const PAL := {
 	"ancient_lightning": ["#33080C", "#B81D24", "#FF5247", "#FFE6D4"],
 	"gold_lightning": ["#3B2B0A", "#C49729", "#FFE066", "#FFFFEC"],
 	"frostbite": ["#142A3D", "#4A8CB8", "#A8E2FF", "#F5FCFF"],
+	"glacier_spire": ["#07193D", "#1558B0", "#5CE2FF", "#F5FDFF"],
 	"bloodflame": ["#1F0409", "#8A0E1B", "#E02834", "#FFC4A8"],
 	"scarlet_rot": ["#2B0C14", "#8C2232", "#D95D4E", "#F7C59F"],
 	"poison": ["#142412", "#3B6E28", "#82B842", "#DCF2A6"],

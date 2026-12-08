@@ -336,6 +336,12 @@ static func create_fungal_material() -> ShaderMaterial:
 	return _make(_SHADER_FUNGAL_SOLID_WEB if is_web else _SHADER_FUNGAL_SOLID, 0, atlas)
 
 
+static func create_ice_spire_material() -> ShaderMaterial:
+	var atlas := get_noise_atlas()
+	var is_web := OS.has_feature("web")
+	return _make(_SHADER_ICE_SPIRE_SOLID_WEB if is_web else _SHADER_ICE_SPIRE_SOLID, 0, atlas)
+
+
 static func _make(code: String, priority: int = 0, atlas: ImageTexture = null) -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = code
@@ -1987,6 +1993,32 @@ void fragment() {
 		mask = (veins + fairy_ring * 0.72 + nodules * 1.25 + root_bed) * outer_clip;
 		hot = clamp(veins * 0.42 + nodules * 0.90 + root_bed * 0.28, 0.0, 1.0);
 		tint_mod = mix(vec3(0.86, 1.12, 1.04), vec3(1.18, 0.82, 0.94), smoothstep(0.56, 0.88, fairy_r) * 0.32);
+	} else if (style == 9) {
+		// 9 (DECAL_FROST_RIME): Organic parallax-occluded glacial frost fissures + jagged hoarfrost rime needles + diamond glints
+		vec4 w_f = texture(noise_atlas, p * 0.48 + vec2(0.21, -0.17));
+		vec2 fp = p * 0.66 + (vec2(w_f.r, w_f.b) - 0.5) * 0.11;
+		float rad_fade = smoothstep(0.98, 0.18, r);
+		// 3-layer parallax sunken glacial fractures glowing abyssal sapphire -> electric cyan
+		float c0 = texture(noise_atlas, fp * 1.05).g;
+		float c1 = texture(noise_atlas, fp * 1.05 - p_off * 0.028).g;
+		float c2 = texture(noise_atlas, fp * 1.05 - p_off * 0.062).g;
+		float c_sub = texture(noise_atlas, fp * 2.15 + vec2(0.43, 0.19)).g;
+		float f_lip = smoothstep(0.145, 0.024, c0) * rad_fade;
+		float f_wall = smoothstep(0.112, 0.018, c1) * rad_fade;
+		float f_core = smoothstep(0.080, 0.010, c2) * rad_fade;
+		float f_micro = smoothstep(0.095, 0.014, c_sub) * smoothstep(0.88, 0.14, r) * 0.68;
+		// Jagged radial frost-fern rime needles crystallizing outward
+		float needles = smoothstep(0.082, 0.012, abs(sin((ang + w_f.b * 0.72) * 7.0 + r * 3.2))) * smoothstep(0.94, 0.12, r) * (0.55 + 0.55 * w_f.r);
+		float rime_bed = exp(-r * r * 3.8) * (0.34 + 0.32 * w_f.r);
+		// Crisp frost crystallization freeze-wave + twinkling diamond dust glints
+		float wave_r = fract(age * 0.95) * 0.88;
+		float freeze_front = smoothstep(0.09, 0.012, abs(r - wave_r)) * smoothstep(0.65, 0.0, age) * 0.85;
+		float gl_s = texture(noise_atlas, p * 2.20 + vec2(w_f.r * 0.14, -w_f.b * 0.14)).a;
+		float glints = smoothstep(0.74, 0.94, gl_s) * (0.45 + 0.55 * sin(TIME * 8.5 + gl_s * 34.0 + age * 12.0)) * smoothstep(0.94, 0.08, r);
+		float cracks = f_lip * 0.58 + f_wall * 0.80 + f_core * 1.32 + f_micro;
+		mask = (cracks + needles * 0.66 + rime_bed + freeze_front + glints * 1.35) * outer_clip;
+		hot = clamp(f_core * 0.92 + f_wall * 0.42 + freeze_front * 0.85 + glints * 0.95, 0.0, 1.0);
+		tint_mod = mix(vec3(0.45, 0.84, 1.32), vec3(0.92, 1.04, 1.12), clamp(f_core * 0.72 + needles * 0.42 + glints * 0.6, 0.0, 1.0));
 	} else {
 		// 7 (DECAL_HEX): Crisp Nokron astrolabe hex circuits + animated circuit pulses + rotating vernier ring
 		float hd = sd_hex_grid(p * 5.4);
@@ -2733,6 +2765,18 @@ void fragment() {
 		mask = (veins + fairy_ring * 0.72 + nodules * 1.25 + root_bed) * outer_clip;
 		hot = clamp(veins * 0.42 + nodules * 0.90 + root_bed * 0.28, 0.0, 1.0);
 		tint_mod = mix(vec3(0.86, 1.12, 1.04), vec3(1.18, 0.82, 0.94), smoothstep(0.56, 0.88, fairy_r) * 0.32);
+	} else if (style == 9) {
+		vec4 w_f = texture(noise_atlas, p * 0.58 + vec2(0.21, -0.17));
+		vec4 w_f2 = texture(noise_atlas, p * 1.15 - p_off * 0.048 + vec2(0.43, 0.19));
+		float rad_fade = smoothstep(0.98, 0.18, r);
+		float f_lip = smoothstep(0.145, 0.024, w_f.g) * rad_fade;
+		float f_core = smoothstep(0.092, 0.012, w_f2.g) * rad_fade;
+		float needles = smoothstep(0.082, 0.012, abs(sin((ang + w_f.b * 0.72) * 7.0 + r * 3.2))) * smoothstep(0.94, 0.12, r) * (0.55 + 0.55 * w_f.r);
+		float rime_bed = exp(-r * r * 3.8) * (0.34 + 0.32 * w_f.r);
+		float glints = smoothstep(0.74, 0.94, w_f2.a) * (0.45 + 0.55 * sin(TIME * 8.5 + w_f2.a * 34.0)) * smoothstep(0.94, 0.08, r);
+		mask = (f_lip * 0.78 + f_core * 1.42 + needles * 0.66 + rime_bed + glints * 1.35) * outer_clip;
+		hot = clamp(f_core * 0.92 + glints * 0.95, 0.0, 1.0);
+		tint_mod = mix(vec3(0.45, 0.84, 1.32), vec3(0.92, 1.04, 1.12), clamp(f_core * 0.72 + needles * 0.42 + glints * 0.6, 0.0, 1.0));
 	} else {
 		float hd = sd_hex_grid(p * 5.4);
 		float grid = smoothstep(0.056, 0.011, hd) * smoothstep(0.90, 0.28, r);
@@ -3078,6 +3122,296 @@ void fragment() {
 		col = vec3(0.80, 0.74, 0.67) * (0.36 + 0.68 * ndl + 0.22 * fill) + bio_hot * fresnel * v_gill_glow * 0.16 * gain;
 	}
 	col += bio_hot * dissolve_edge * 1.35 * gain;
+	ALBEDO = col;
+	ALPHA = 1.0;
+}
+"""
+
+
+# Dedicated Ice Spire Solid Batch (SOLID_ICE_SPIRE = 6): Museum-grade sculpted 3D Hoarfrost Glacier Blade Cluster
+# with kinetic outBack ground eruption punch, harmonic pre-shatter tremor, 2-layer parallax internal crystal fractures,
+# deep abyssal sapphire subsurface translucency, frosted basal rime collar, travelling prismatic glint wave,
+# and synchronized pre-shatter fracture-vein ignition.
+const _SHADER_ICE_SPIRE_SOLID := """
+shader_type spatial;
+render_mode cull_back, unshaded, depth_draw_opaque;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_world_n;
+varying vec3 v_local_p;
+varying float v_birth_flash;
+varying float v_shimmer_band;
+varying float v_stress;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float shim_t0 = (v_custom.w > 0.05 && v_custom.w < 0.82) ? v_custom.w : 0.44;
+
+	// Act II: Snappy kinetic outBack upward eruption punch out of the stone floor
+	float g_u = clamp(age / 0.095, 0.0, 1.0);
+	float s1 = g_u - 1.0;
+	float grow = max(0.02, 1.0 + 2.75 * s1 * s1 * s1 + 1.75 * s1 * s1);
+	// Momentary crisp white freeze-flash right on eruption punch
+	v_birth_flash = exp(-age * 36.0) * smoothstep(0.0, 0.012, age + 0.012);
+
+	// Act III: Travelling diagonal prismatic glint wave sweeping up the crystal facets from base to tip
+	float shim_prog = (age - shim_t0) / 0.18;
+	float shim_active = step(0.0, shim_prog) * step(shim_prog, 1.30);
+	float d_shim = abs((UV.y + sin(UV.x * 6.2831853) * 0.09) - clamp(shim_prog, 0.0, 1.15));
+	v_shimmer_band = shim_active * exp(-d_shim * d_shim * 18.0) * smoothstep(1.30, 0.92, shim_prog);
+
+	// Act IV: High-frequency harmonic crystalline tremor + pre-shatter fracture stress build
+	float stress = smoothstep(0.76, 0.96, age);
+	v_stress = stress;
+	float h_w = clamp(VERTEX.y, 0.0, 1.15);
+	float tremor = sin(age * 245.0 + VERTEX.y * 14.0 + MODEL_MATRIX[3].x * 5.0) * 0.026 * stress * stress;
+	float swell = 1.0 + 0.055 * smoothstep(0.86, 0.98, age);
+
+	vec3 pos = VERTEX;
+	pos.x = pos.x * swell + tremor * h_w;
+	pos.z = pos.z * swell + cos(age * 215.0 + MODEL_MATRIX[3].z * 7.0) * 0.018 * stress * stress * h_w;
+	// Anchor buried basal collar below floor while punching blade upward
+	pos.y = pos.y * grow - (1.0 - min(grow, 1.0)) * 0.14;
+
+	VERTEX = pos;
+	v_local_p = pos;
+
+	vec3 wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_n = length(wn) > 1e-4 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float hdr = max(v_custom.z, 0.5);
+	float u = UV.x;
+	float v = UV.y;
+
+	// Vertically elongated diagonal glacial cleavage UVs (natural crystal stress veins, never uniform honeycomb!)
+	vec2 vor_uv = vec2(u * 1.35 + v * 0.42 + v_local_p.x * 0.38, v * 1.15 - u * 0.25 + v_local_p.z * 0.35);
+	vec4 vor0 = texture(noise_atlas, vor_uv);
+	vec4 fine0 = texture(noise_atlas, vec2(u * 2.6 + 0.31, v * 3.4 + 0.57));
+
+	// Crisp crystalline fracture shatter-dissolve at end of life (synchronized with shard storm)
+	float dissolve_edge = 0.0;
+	if (v_color.a < 0.96) {
+		float d_noise = vor0.g * 0.55 + fine0.r * 0.45;
+		float cut = 1.0 - v_color.a;
+		if (d_noise < cut) {
+			discard;
+		}
+		dissolve_edge = smoothstep(cut + 0.14, cut, d_noise);
+	}
+
+	// Orthonormal world tangent frame & tangent-space view ray for true internal glacial refraction parallax
+	vec3 base_n = length(v_world_n) > 1e-4 ? normalize(v_world_n) : vec3(0.0, 1.0, 0.0);
+	vec3 ref_up = abs(base_n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 t_raw = cross(ref_up, base_n);
+	vec3 tang = length(t_raw) > 1e-4 ? normalize(t_raw) : vec3(1.0, 0.0, 0.0);
+	vec3 bitang = cross(base_n, tang);
+
+	vec3 n_view = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_view = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_view, v_view)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.65);
+	float razor_rim = pow(max(0.0, 1.0 - ndv), 5.2);
+
+	vec3 view_raw = (INV_VIEW_MATRIX * vec4(v_view, 0.0)).xyz;
+	vec3 view_w = length(view_raw) > 1e-4 ? normalize(view_raw) : vec3(0.0, 0.0, 1.0);
+	vec3 view_ts = vec3(dot(view_w, tang), dot(view_w, bitang), max(abs(dot(view_w, base_n)), 0.24));
+	vec2 p_dir = clamp(view_ts.xy / view_ts.z, vec2(-1.5), vec2(1.5));
+
+	// Ultra-subtle glacial polish ripple (preserves razor flat-faceted crystal planes!)
+	float hx = texture(noise_atlas, vor_uv + vec2(0.018, 0.0)).b;
+	float hy = texture(noise_atlas, vor_uv + vec2(0.0, 0.018)).b;
+	vec2 v_grad = clamp(vec2(vor0.b - hx, vor0.b - hy) * 4.5, vec2(-0.35), vec2(0.35));
+	vec3 n_pert = base_n + (tang * v_grad.x + bitang * v_grad.y) * 0.12;
+	vec3 nrm = length(n_pert) > 1e-4 ? normalize(n_pert) : base_n;
+
+	// Arena key & cool twilight fill lighting with strong facet-to-facet contrast
+	vec3 key_dir = normalize(vec3(0.48, 0.80, 0.35));
+	vec3 fill_dir = normalize(vec3(-0.66, 0.20, -0.72));
+	float ndl = max(dot(nrm, key_dir), 0.0);
+	float fill = max(dot(nrm, fill_dir), 0.0);
+	vec3 half_v = normalize(key_dir + view_w);
+	float spec_glass = pow(max(dot(nrm, half_v), 0.0), 86.0);
+	float spec_broad = pow(max(dot(nrm, half_v), 0.0), 22.0);
+	// Secondary sharp arena back-rim specular catchlight
+	vec3 half_fill = normalize(fill_dir + view_w);
+	float spec_fill = pow(max(dot(nrm, half_fill), 0.0), 42.0);
+
+	// 2-layer view-dependent internal parallax cleavage veins (sparse & organic, NOT honeycomb!)
+	vec4 inner1 = texture(noise_atlas, vor_uv - p_dir * 0.065 + vec2(0.17, 0.29));
+	vec4 inner2 = texture(noise_atlas, vor_uv * 1.35 - p_dir * 0.145 + vec2(0.53, 0.13));
+	float vein_mask = smoothstep(0.38, 0.82, fine0.b * 0.65 + vor0.r * 0.35);
+	float cleave1 = smoothstep(0.11, 0.012, inner1.g) * vein_mask;
+	float cleave2 = smoothstep(0.10, 0.010, inner2.g) * (0.45 + 0.55 * vein_mask);
+	float caustic_cloud = smoothstep(0.32, 0.86, inner1.b * 0.55 + inner2.r * 0.45);
+	float bubbles = smoothstep(0.79, 0.96, inner1.a * 0.55 + inner2.a * 0.45) * (0.55 + 0.45 * sin(TIME * 6.5 + inner2.r * 22.0));
+
+	// Subsurface glacial translucency: deep dark-sapphire thick core -> jewel azure mid -> luminous diamond-cyan razor tips
+	float tip_thin = smoothstep(0.36, 0.98, v);
+	float rime_zone = smoothstep(0.16, 0.03, v);
+	float sss_back = pow(max(0.0, dot(view_w, -key_dir)), 2.6) * (0.30 + 0.70 * (1.0 - ndl));
+	float edge_thin = clamp(fresnel * 0.76 + tip_thin * 0.58, 0.0, 1.0);
+
+	vec3 abyss_sapphire = vec3(0.006, 0.026, 0.115);
+	vec3 deep_glacier = vec3(0.018, 0.115, 0.365);
+	vec3 vivid_azure = vec3(0.068, 0.385, 0.780);
+	vec3 arctic_cyan = vec3(0.240, 0.820, 1.000);
+	vec3 diamond_white = vec3(0.950, 0.992, 1.000);
+
+	// Rich faceted optical shading: dark indigo-sapphire shadow facets contrasted against glowing azure-cyan lit planes
+	float facet_light = clamp(0.14 + 0.72 * pow(ndl, 1.15) + 0.18 * fill, 0.0, 1.0);
+	vec3 core_col = mix(abyss_sapphire, deep_glacier, smoothstep(0.0, 0.55, facet_light));
+	core_col = mix(core_col, vivid_azure, smoothstep(0.42, 1.0, facet_light) * (0.68 + 0.32 * tip_thin));
+	// Translucent internal glacial turquoise caustic glow shining from deep inside the crystal
+	core_col += mix(deep_glacier, arctic_cyan, 0.62) * caustic_cloud * (0.16 + 0.36 * sss_back + 0.24 * tip_thin);
+	core_col = mix(core_col, arctic_cyan, clamp(edge_thin * 0.46 + tip_thin * tip_thin * 0.34, 0.0, 0.74));
+
+	float gain = 0.42 + log2(1.0 + hdr) * 0.42;
+	vec3 internal_refract = mix(vivid_azure * 1.40, arctic_cyan * 1.30, 0.58) * (cleave1 * 0.46 + cleave2 * 0.52)
+		+ diamond_white * bubbles * 0.82;
+
+	vec3 glass_lit = core_col * (0.90 + 0.16 * vor0.b)
+		+ internal_refract * gain * 0.54
+		+ arctic_cyan * (fresnel * 0.78 + spec_broad * 0.28 + spec_fill * 0.45) * gain
+		+ diamond_white * (spec_glass * 1.65 + razor_rim * 1.15 * gain);
+
+	// Frosted snow-rime basal collar (v < 0.15) anchoring the spire into stone with crisp ground AO
+	float ground_ao = mix(0.42, 1.0, smoothstep(0.0, 0.14, v));
+	vec3 rime_col = mix(vec3(0.055, 0.145, 0.305), vec3(0.46, 0.72, 0.88), clamp(0.22 + 0.74 * ndl + 0.18 * fill, 0.0, 1.0))
+		* (0.86 + 0.24 * fine0.r) * ground_ao
+		+ diamond_white * smoothstep(0.78, 0.96, fine0.a) * 0.48;
+	vec3 col = mix(glass_lit, rime_col, rime_zone * 0.84);
+
+	// Act II/III/IV signature dynamic luminance (kept crisp & jewel-like, never flat white clipped!):
+	//   1) Momentary birth white-cyan freeze punch
+	//   2) Sweeping prismatic diamond shimmer wave down the ridge
+	//   3) Pre-shatter internal fracture veins igniting cyan -> white through the deep blue crystal
+	float stress_veins = smoothstep(0.16, 0.015, min(vor0.g, inner1.g)) * v_stress;
+	float pre_flash = pow(smoothstep(0.88, 0.99, age), 2.2);
+	col += mix(arctic_cyan, diamond_white, 0.72) * (v_birth_flash * 1.05 + v_shimmer_band * 0.78) * gain;
+	col += mix(arctic_cyan, diamond_white, clamp(pre_flash * 0.75 + 0.30, 0.0, 1.0))
+		* (stress_veins * 1.15 + pre_flash * 0.65 + dissolve_edge * 1.15) * gain;
+
+	ALBEDO = col;
+	ALPHA = 1.0;
+}
+"""
+
+
+const _SHADER_ICE_SPIRE_SOLID_WEB := """
+shader_type spatial;
+render_mode cull_back, unshaded, depth_draw_opaque;
+
+uniform sampler2D noise_atlas : repeat_enable, filter_linear_mipmap;
+
+varying vec4 v_color;
+varying vec4 v_custom;
+varying vec3 v_world_n;
+varying float v_birth_flash;
+varying float v_shimmer_band;
+varying float v_stress;
+
+void vertex() {
+	v_color = COLOR;
+	v_custom = INSTANCE_CUSTOM;
+
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float shim_t0 = (v_custom.w > 0.05 && v_custom.w < 0.82) ? v_custom.w : 0.44;
+
+	float g_u = clamp(age / 0.095, 0.0, 1.0);
+	float s1 = g_u - 1.0;
+	float grow = max(0.02, 1.0 + 2.75 * s1 * s1 * s1 + 1.75 * s1 * s1);
+	v_birth_flash = exp(-age * 36.0) * smoothstep(0.0, 0.012, age + 0.012);
+
+	float shim_prog = (age - shim_t0) / 0.18;
+	float shim_active = step(0.0, shim_prog) * step(shim_prog, 1.30);
+	float d_shim = abs((UV.y + sin(UV.x * 6.2831853) * 0.09) - clamp(shim_prog, 0.0, 1.15));
+	v_shimmer_band = shim_active * exp(-d_shim * d_shim * 18.0) * smoothstep(1.30, 0.92, shim_prog);
+
+	float stress = smoothstep(0.76, 0.96, age);
+	v_stress = stress;
+	float h_w = clamp(VERTEX.y, 0.0, 1.15);
+	float tremor = sin(age * 245.0 + VERTEX.y * 14.0 + MODEL_MATRIX[3].x * 5.0) * 0.026 * stress * stress;
+	float swell = 1.0 + 0.055 * smoothstep(0.86, 0.98, age);
+
+	vec3 pos = VERTEX;
+	pos.x = pos.x * swell + tremor * h_w;
+	pos.z = pos.z * swell;
+	pos.y = pos.y * grow - (1.0 - min(grow, 1.0)) * 0.14;
+	VERTEX = pos;
+
+	vec3 wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_n = length(wn) > 1e-4 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float age = clamp(v_custom.x, 0.0, 1.0);
+	float hdr = max(v_custom.z, 0.5);
+	float v = UV.y;
+
+	vec2 vor_uv = vec2(UV.x * 1.35 + v * 0.42, v * 1.15 - UV.x * 0.25);
+	vec4 vor0 = texture(noise_atlas, vor_uv);
+	vec4 inner1 = texture(noise_atlas, vor_uv * 1.35 + vec2(0.19, 0.31));
+
+	float dissolve_edge = 0.0;
+	if (v_color.a < 0.96) {
+		float d_noise = vor0.g * 0.55 + inner1.r * 0.45;
+		float cut = 1.0 - v_color.a;
+		if (d_noise < cut) { discard; }
+		dissolve_edge = smoothstep(cut + 0.14, cut, d_noise);
+	}
+
+	vec3 nrm = length(v_world_n) > 1e-4 ? normalize(v_world_n) : vec3(0.0, 1.0, 0.0);
+	vec3 n_view = length(NORMAL) > 1e-4 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0);
+	vec3 v_view = length(VIEW) > 1e-4 ? normalize(VIEW) : vec3(0.0, 0.0, 1.0);
+	float ndv = clamp(abs(dot(n_view, v_view)), 0.0, 1.0);
+	float fresnel = pow(max(0.0, 1.0 - ndv), 2.65);
+	float razor_rim = pow(max(0.0, 1.0 - ndv), 5.2);
+
+	vec3 key_dir = normalize(vec3(0.48, 0.80, 0.35));
+	vec3 fill_dir = normalize(vec3(-0.66, 0.20, -0.72));
+	float ndl = max(dot(nrm, key_dir), 0.0);
+	float fill = max(dot(nrm, fill_dir), 0.0);
+	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(v_view, 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
+	float spec_glass = pow(max(dot(nrm, normalize(key_dir + view_w)), 0.0), 64.0);
+
+	float tip_thin = smoothstep(0.36, 0.98, v);
+	float rime_zone = smoothstep(0.16, 0.03, v);
+	float vein_mask = smoothstep(0.38, 0.82, inner1.b * 0.65 + vor0.r * 0.35);
+	float cleave = smoothstep(0.11, 0.012, vor0.g) * vein_mask * 0.55 + smoothstep(0.10, 0.010, inner1.g) * 0.45;
+	float gain = 0.50 + log2(1.0 + hdr) * 0.46;
+
+	vec3 abyss_sapphire = vec3(0.024, 0.068, 0.220);
+	vec3 deep_glacier = vec3(0.055, 0.245, 0.580);
+	vec3 vivid_azure = vec3(0.145, 0.520, 0.880);
+	vec3 arctic_cyan = vec3(0.340, 0.860, 1.000);
+	vec3 diamond_white = vec3(0.960, 0.995, 1.000);
+
+	float facet_light = clamp(0.16 + 0.70 * ndl + 0.18 * fill, 0.0, 1.0);
+	vec3 core_col = mix(abyss_sapphire, deep_glacier, smoothstep(0.0, 0.55, facet_light));
+	core_col = mix(core_col, vivid_azure, smoothstep(0.42, 1.0, facet_light) * (0.68 + 0.32 * tip_thin));
+	core_col = mix(core_col, arctic_cyan, clamp((fresnel * 0.72 + tip_thin * 0.52) * 0.48, 0.0, 0.74));
+	vec3 glass_lit = core_col * (0.90 + 0.16 * vor0.b)
+		+ arctic_cyan * (cleave * 0.46 + fresnel * 0.74) * gain
+		+ diamond_white * (spec_glass * 1.45 + razor_rim * 1.08 * gain);
+
+	vec3 rime_col = mix(vec3(0.12, 0.26, 0.46), vec3(0.64, 0.82, 0.94), clamp(0.24 + 0.70 * ndl + 0.20 * fill, 0.0, 1.0)) * (0.88 + 0.18 * inner1.r);
+	vec3 col = mix(glass_lit, rime_col, rime_zone * 0.82);
+
+	float stress_veins = smoothstep(0.16, 0.015, min(vor0.g, inner1.g)) * v_stress;
+	float pre_flash = pow(smoothstep(0.88, 0.99, age), 2.2);
+	col += mix(arctic_cyan, diamond_white, 0.72) * (v_birth_flash * 1.00 + v_shimmer_band * 0.74) * gain;
+	col += mix(arctic_cyan, diamond_white, clamp(pre_flash * 0.75 + 0.30, 0.0, 1.0))
+		* (stress_veins * 1.10 + pre_flash * 0.62 + dissolve_edge * 1.08) * gain;
+
 	ALBEDO = col;
 	ALPHA = 1.0;
 }

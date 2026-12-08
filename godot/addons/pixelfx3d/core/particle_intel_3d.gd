@@ -613,6 +613,8 @@ static func _resolve_pal_key(cat: String, nm: String, theme: String) -> String:
 			return "glintstone"
 		if theme.contains("carian") or theme.contains("ranni") or theme.contains("moon") or theme.contains("star"):
 			return "carian"
+		if theme.contains("glacier") or theme.contains("hoarfrost") and theme.contains("spire"):
+			return "glacier_spire"
 		if theme.contains("frost") or theme.contains("zamor") or theme.contains("ice") or theme.contains("snow") or theme.contains("blizzard"):
 			return "frostbite"
 		if theme.contains("spore") or theme.contains("fungal") or theme.contains("mycel"):

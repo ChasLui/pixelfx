@@ -5798,6 +5798,13 @@ func _frame_for_effect(id: String, snap: bool = false) -> void:
 		yaw = 0.35
 		_set_cam_goal(tgt, dist, pitch, yaw, snap or _capture_mode)
 		return
+	if id == "ice/ice-spikes":
+		tgt = Vector3(1.52, 1.04, 0.0)
+		dist = 7.1
+		pitch = 0.24
+		yaw = 0.36
+		_set_cam_goal(tgt, dist, pitch, yaw, snap or _capture_mode)
+		return
 	match cat:
 		"weather":
 			tgt = Vector3(0.0, 2.2, 0.0)
