@@ -114,6 +114,7 @@ class WeaponTrail:
 	var head: int = -1
 	var count: int = 0
 	var fade: float = 0.0
+	var was_on: bool = false
 	var col: Color = Color(1.0, 0.72, 0.28, 1.0)
 	var core: Color = Color(1.0, 0.96, 0.85, 1.0)
 	var strength: float = 1.0
@@ -125,11 +126,13 @@ class WeaponTrail:
 		head = -1
 		count = 0
 		fade = 0.0
+		was_on = false
 
 	func clear() -> void:
 		head = -1
 		count = 0
 		fade = 0.0
+		was_on = false
 		if mesh != null:
 			mesh.clear_surfaces()
 		if is_instance_valid(mi):
@@ -4590,6 +4593,9 @@ func _update_single_weapon_trail(
 
 	var has_blade := is_on and _get_blade_world_endpoints(wrapper, knight)
 	if has_blade:
+		if not tr.was_on:
+			tr.count = 0
+		tr.was_on = true
 		tr.fade = 1.0
 		tr.col = col_in
 		tr.core = core_in
@@ -4610,6 +4616,7 @@ func _update_single_weapon_trail(
 			tr.ages[tr.head] = 0.0
 			tr.count = mini(tr.count + 1, TRAIL_CAP)
 	else:
+		tr.was_on = false
 		if dt_step > 0.0:
 			tr.fade = maxf(0.0, tr.fade - dt_step * 7.5)
 		if tr.fade <= 0.005:
