@@ -34,6 +34,8 @@ const SHIELD_LOCAL_NORMAL_RAW := Vector3(0.42, 0.05, -0.905)
 const SHIELD_LOCAL_UP_RAW := Vector3(0.04, 1.0, 0.04)
 
 # Sabaton local sole control points (ankle pivot rests at y = 0.10m above stone floor)
+# Legacy un-yawed anchors preserved for public API compatibility; `_sole_points()` below
+# supplies exact baked-yaw (+12 deg left / -26 deg right) & bulk-scaled envelopes!
 const SOLE_HEEL := Vector3(-0.045, -0.10, 0.0)
 const SOLE_TOE := Vector3(0.175, -0.10, 0.0)
 const SOLE_IN := Vector3(0.060, -0.10, -0.042)
@@ -80,6 +82,13 @@ var _sh_local_n: Vector3 = Vector3.RIGHT
 var _sh_local_u: Vector3 = Vector3.UP
 var _sh_local_r: Vector3 = Vector3.BACK
 
+# Precomputed yawed & scaled sabaton sole footprint envelopes (zero per-frame alloc!)
+# Each entry: [heel, toe, ball_lat, ball_med, heel_lat, heel_med] in FootPivot local space.
+var _sole_cl: PackedVector3Array = PackedVector3Array()
+var _sole_cr: PackedVector3Array = PackedVector3Array()
+var _sole_el: PackedVector3Array = PackedVector3Array()
+var _sole_er: PackedVector3Array = PackedVector3Array()
+
 # Live telemetry counters (for HUD & verification)
 var _foot_fixes: int = 0
 var _blade_floor_fixes: int = 0
@@ -107,6 +116,32 @@ func _init() -> void:
 	_sh_local_n = SHIELD_LOCAL_NORMAL_RAW.normalized()
 	_sh_local_u = (SHIELD_LOCAL_UP_RAW - _sh_local_n * _sh_local_n.dot(SHIELD_LOCAL_UP_RAW)).normalized()
 	_sh_local_r = _sh_local_u.cross(_sh_local_n).normalized()
+	_sole_cl = _build_sole_envelope(false, false)
+	_sole_cr = _build_sole_envelope(false, true)
+	_sole_el = _build_sole_envelope(true, false)
+	_sole_er = _build_sole_envelope(true, true)
+
+
+static func _build_sole_envelope(is_enemy: bool, is_right: bool) -> PackedVector3Array:
+	var sc := 1.08 if is_enemy else 1.0
+	var side := 1.0 if is_right else -1.0
+	var yaw := deg_to_rad(-26.0) if is_right else deg_to_rad(12.0)
+	var b := Basis(Vector3.UP, yaw)
+	var bx := b.x
+	var bz := b.z
+	var b_out := bz * side
+	var b_in := -bz * side
+	var toe_fwd := (0.258 if is_enemy else 0.246) * sc
+	var heel_back := -0.070 * sc
+	var ball_fwd := 0.136 * sc
+	return PackedVector3Array([
+		bx * heel_back + Vector3(0.0, -0.10, 0.0),
+		bx * toe_fwd + b_in * (0.005 * sc) + Vector3(0.0, -0.10, 0.0),
+		bx * ball_fwd + b_out * (0.064 * sc) + Vector3(0.0, -0.10, 0.0),
+		bx * ball_fwd + b_in * (0.058 * sc) + Vector3(0.0, -0.10, 0.0),
+		bx * (-0.030 * sc) + b_out * (0.054 * sc) + Vector3(0.0, -0.10, 0.0),
+		bx * (-0.030 * sc) + b_in * (0.050 * sc) + Vector3(0.0, -0.10, 0.0),
+	])
 
 
 func set_enabled(on: bool) -> void:
@@ -461,7 +496,7 @@ func resolve_single_knight(wrapper: Node3D, knight: Node3D, is_enemy: bool, uplo
 	var bone_map: Dictionary = rig.get("bone_map", {}) if skel != null else {}
 
 	# 1. Exact 2-Foot Sabaton Ground-Plane Locking & Ankle Leveling
-	_resolve_feet_ground(wrapper, rig, skel, bone_map)
+	_resolve_feet_ground(wrapper, rig, skel, bone_map, is_enemy)
 
 	# 2. Greatsword Blade vs Stone Floor Anti-Penetration (Analytical Jacobian)
 	_resolve_blade_floor(rig, skel, bone_map)
@@ -486,39 +521,46 @@ func resolve_single_knight(wrapper: Node3D, knight: Node3D, is_enemy: bool, uplo
 		_upload_cloak_declip_uniforms(rig, true)
 
 
-func _resolve_feet_ground(wrapper: Node3D, rig: Dictionary, skel: Skeleton3D, bone_map: Dictionary) -> void:
+func _resolve_feet_ground(wrapper: Node3D, rig: Dictionary, skel: Skeleton3D, bone_map: Dictionary, is_enemy: bool = false) -> void:
 	var fl_raw = rig.get("foot_l", null)
 	var fr_raw = rig.get("foot_r", null)
 	if not (is_instance_valid(fl_raw) and fl_raw is Node3D) or not (is_instance_valid(fr_raw) and fr_raw is Node3D):
 		return
 	var fl: Node3D = fl_raw
 	var fr: Node3D = fr_raw
+	var pts_l: PackedVector3Array = _sole_el if is_enemy else _sole_cl
+	var pts_r: PackedVector3Array = _sole_er if is_enemy else _sole_cr
 
 	# Pass 1: Gentle ankle leveling if toe or heel digs noticeably below the other end
-	for pair in [["foot_l", fl], ["foot_r", fr]]:
-		var fkey: String = pair[0]
-		var fn: Node3D = pair[1]
+	# Uses exact baked-yaw & bulk-scaled heel/toe anchors so foot_r (-26 deg) & Enemy (1.08x) level cleanly!
+	for idx_f in 2:
+		var fkey: String = "foot_l" if idx_f == 0 else "foot_r"
+		var fn: Node3D = fl if idx_f == 0 else fr
+		var pts: PackedVector3Array = pts_l if idx_f == 0 else pts_r
 		var xf := fn.global_transform
-		var heel_y := (xf * SOLE_HEEL).y
-		var toe_y := (xf * SOLE_TOE).y
+		var p_heel := xf * pts[0]
+		var p_toe := xf * pts[1]
+		var heel_y := p_heel.y
+		var toe_y := p_toe.y
+		var span := maxf(0.18, Vector2(p_toe.x - p_heel.x, p_toe.z - p_heel.z).length())
 		if toe_y < _floor_y - FLOOR_EPS and toe_y < heel_y - 0.008:
 			# Dorsiflex (+rot.z) to lift toe level with stone floor
-			var dz := clampf(atan2(heel_y - toe_y, 0.22) * 0.72, 0.0, 0.55)
+			var dz := clampf(atan2(heel_y - toe_y, span) * 0.72, 0.0, 0.55)
 			var cur := fn.rotation
 			_set_joint_rot(rig, skel, bone_map, fkey, Vector3(cur.x, cur.y, clampf(cur.z + dz, -1.2, 1.2)))
 		elif heel_y < _floor_y - FLOOR_EPS and heel_y < toe_y - 0.008:
 			# Plantarflex (-rot.z) to lift sunken heel
-			var dz := clampf(atan2(toe_y - heel_y, 0.22) * 0.65, 0.0, 0.45)
+			var dz := clampf(atan2(toe_y - heel_y, span) * 0.65, 0.0, 0.45)
 			var cur := fn.rotation
 			_set_joint_rot(rig, skel, bone_map, fkey, Vector3(cur.x, cur.y, clampf(cur.z - dz, -1.2, 1.2)))
 
-	# Pass 2: Exact minimum sole elevation across all 8 sabaton sole vertices
+	# Pass 2: Exact minimum sole elevation across all 12 yawed & scaled sabaton footprint vertices
 	var fl_xf := fl.global_transform
 	var fr_xf := fr.global_transform
-	var min_y := minf(
-		minf(minf((fl_xf * SOLE_HEEL).y, (fl_xf * SOLE_TOE).y), minf((fl_xf * SOLE_IN).y, (fl_xf * SOLE_OUT).y)),
-		minf(minf((fr_xf * SOLE_HEEL).y, (fr_xf * SOLE_TOE).y), minf((fr_xf * SOLE_IN).y, (fr_xf * SOLE_OUT).y))
-	)
+	var min_y := 1e9
+	for pi in pts_l.size():
+		min_y = minf(min_y, (fl_xf * pts_l[pi]).y)
+		min_y = minf(min_y, (fr_xf * pts_r[pi]).y)
 	# Also ensure knees & pelvis never sink below stone floor
 	var kl_raw = rig.get("knee_l", null)
 	var kr_raw = rig.get("knee_r", null)
